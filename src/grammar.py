@@ -1,10 +1,12 @@
 # grammar.py
 #
-# A Language's Grammar. For now it holds the Parts of Speech, and the Grammatical Categories with their Values.
-# NOTE: Inflection Classes, Derivation, Word Order, and Morphological Type go here too as they're added,
+# A Language's Grammar. For now it holds the Parts of Speech, the Grammatical Categories with their Values,
+# and the Word Order and Morphological Type.
+# NOTE: Inflection Classes and Derivation go here too as they're added,
 # so Paradigms and Derivation can be worked out in one place.
 
 from collections.abc import Callable, Iterable
+from enum import IntEnum
 from typing import Protocol
 
 from leipzig import leipzig_abbreviation
@@ -118,6 +120,9 @@ class Grammar:
         # Categories are kept in the user's order. Values live in their Category, and are indexed here by ID too.
         self._categories: list[GrammaticalCategory] = []
         self._values: dict[int, Value] = {}
+        # These only describe the Language for now, so they can be set to anything.
+        self.word_order = WordOrder.SOV
+        self.morphological_type = MorphologicalType.AGGLUTINATIVE
 
     @property
     def parts_of_speech(self) -> list[PartOfSpeech]:
@@ -397,4 +402,21 @@ def _move[T](items: list[T], item: T, index: int):
     items.remove(item)
     items.insert(max(0, min(index, len(items))), item)
 
-__all__ = ["Grammar", "GrammaticalCategory", "PartOfSpeech", "Value"]
+class WordOrder(IntEnum):
+    """The basic order of subject, verb, and object. The values match the WordOrder enum in the .proto."""
+    SOV = 0
+    SVO = 1
+    VSO = 2
+    VOS = 3
+    OVS = 4
+    OSV = 5
+    FREE = 6
+
+class MorphologicalType(IntEnum):
+    """How a Language builds words. The values match the MorphologicalType enum in the .proto."""
+    AGGLUTINATIVE = 0
+    ISOLATING = 1
+    FUSIONAL = 2
+    POLYSYNTHETIC = 3
+
+__all__ = ["Grammar", "GrammaticalCategory", "MorphologicalType", "PartOfSpeech", "Value", "WordOrder"]

@@ -1,9 +1,9 @@
 # grammar_page.py
 
 from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QScrollArea, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QComboBox, QFrame, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QScrollArea, QVBoxLayout, QWidget
 
-from grammar import GrammaticalCategory, PartOfSpeech, Value
+from grammar import GrammaticalCategory, MorphologicalType, PartOfSpeech, Value, WordOrder
 from leipzig import leipzig_abbreviation
 from widgets import Button, Card, PageHeader, label
 from wordweaver_project import Language
@@ -498,6 +498,66 @@ class CategoriesCard(Card):
         self._show_value_error(None)
         self._changed()
 
+class WordOrderCard(Card):
+    """Picks the Language's Word Order and Morphological Type."""
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.language: Language | None = None
+        self.content.addWidget(label("WORD ORDER AND MORPHOLOGICAL TYPE", "section"))
+        how_to = label("How sentences are put together and how words are built. These only describe the Language for now.",
+                       "muted", self)
+        how_to.setWordWrap(True)
+        self.content.addWidget(how_to)
+
+        # First, the Word Order box.
+        row = QHBoxLayout()
+        row.addWidget(label("Word Order", parent=self))
+        self.word_order = QComboBox(self)
+        for order, text in ((WordOrder.SOV, "SOV (subject, object, verb)"), (WordOrder.SVO, "SVO (subject, verb, object)"),
+                            (WordOrder.VSO, "VSO (verb, subject, object)"), (WordOrder.VOS, "VOS (verb, object, subject)"),
+                            (WordOrder.OVS, "OVS (object, verb, subject)"), (WordOrder.OSV, "OSV (object, subject, verb)"),
+                            (WordOrder.FREE, "Free (any order)")):
+            self.word_order.addItem(text, order)
+        self.word_order.currentIndexChanged.connect(self._on_word_order)
+        row.addWidget(self.word_order)
+        row.addStretch()
+        self.content.addLayout(row)
+
+        # Then the Morphological Type box.
+        row = QHBoxLayout()
+        row.addWidget(label("Morphological Type", parent=self))
+        self.morphological_type = QComboBox(self)
+        for kind, text in ((MorphologicalType.ISOLATING, "Isolating (one morpheme per word)"),
+                           (MorphologicalType.AGGLUTINATIVE, "Agglutinative (affixes stack, one meaning each)"),
+                           (MorphologicalType.FUSIONAL, "Fusional (one affix, many meanings)"),
+                           (MorphologicalType.POLYSYNTHETIC, "Polysynthetic (whole sentences in one word)")):
+            self.morphological_type.addItem(text, kind)
+        self.morphological_type.currentIndexChanged.connect(self._on_morphological_type)
+        row.addWidget(self.morphological_type)
+        row.addStretch()
+        self.content.addLayout(row)
+
+    def set_language(self, language: Language | None):
+        self.language = language
+        # Set the boxes without their signals, so showing a Language doesn't count as editing it.
+        for box in (self.word_order, self.morphological_type):
+            box.blockSignals(True)
+        if language is not None:
+            self.word_order.setCurrentIndex(self.word_order.findData(language.grammar.word_order))
+            self.morphological_type.setCurrentIndex(self.morphological_type.findData(language.grammar.morphological_type))
+        for box in (self.word_order, self.morphological_type):
+            box.blockSignals(False)
+            box.setEnabled(language is not None)
+
+    def _on_word_order(self, _index: int):
+        if self.language is not None:
+            self.language.grammar.word_order = self.word_order.currentData()
+
+    def _on_morphological_type(self, _index: int):
+        if self.language is not None:
+            self.language.grammar.morphological_type = self.morphological_type.currentData()
+
 class GrammarPage(QWidget):
     """Edit one Language's Grammar."""
 
@@ -532,6 +592,8 @@ class GrammarPage(QWidget):
         # Categories link to Parts of Speech, so show the new ones there too.
         self.parts_of_speech_card.changed.connect(self.categories_card.refresh)
         layout.addWidget(self.categories_card)
+        self.word_order_card = WordOrderCard(body)
+        layout.addWidget(self.word_order_card)
         layout.addStretch()
 
     def set_language(self, language: Language | None):
@@ -539,10 +601,11 @@ class GrammarPage(QWidget):
         self.header.subtitle.setText(f"How the words of {language.name} work." if language is not None else "")
         self.parts_of_speech_card.set_language(language)
         self.categories_card.set_language(language)
+        self.word_order_card.set_language(language)
 
     def showEvent(self, event):
         # Entries get their Part of Speech in the Lexicon, so recount them whenever this page comes up.
         super().showEvent(event)
         self.parts_of_speech_card.refresh()
 
-__all__ = ["CategoriesCard", "GrammarPage", "PartsOfSpeechCard"]
+__all__ = ["CategoriesCard", "GrammarPage", "PartsOfSpeechCard", "WordOrderCard"]

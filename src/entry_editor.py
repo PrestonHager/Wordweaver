@@ -2,16 +2,16 @@
 
 from dataclasses import dataclass, field
 
-from PyQt6.QtCore import pyqtSignal
-from PyQt6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
-                             QMessageBox, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget)
+from PyQt6.QtCore import QSize, pyqtSignal
+from PyQt6.QtWidgets import (QBoxLayout, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
+                             QListWidget, QMessageBox, QPlainTextEdit, QPushButton, QSizePolicy, QSpacerItem, QVBoxLayout, QWidget)
 
 from concepticon import concepticon_lookup
 from lexicon import AffixType, ConceptReference, Definition, Entry, Form, FormCheck, MorphemeRole, check_form
 from sense_picker import SensePicker
 from senses import Sense, SenseLookup, lookup_for
 from tag_widgets import TagPicker
-from widgets import label
+from widgets import DialogBody, fit_to_screen, label
 from wordweaver_project import DEFAULT_GLOSS_LANGUAGE, Language
 
 @dataclass
@@ -263,11 +263,13 @@ class EntryEditor(QDialog):
     """
 
     def __init__(self, language: Language, entry: Entry | None=None, parent: QWidget | None=None,
-                 gloss_language: str=DEFAULT_GLOSS_LANGUAGE, senses: SenseLookup | None=None, concepts: SenseLookup | None=None):
+                 gloss_language: str=DEFAULT_GLOSS_LANGUAGE, senses: SenseLookup | None=None, concepts: SenseLookup | None=None,
+                 available: QSize | None=None):
         """
         :param gloss_language: str: The Project's Gloss Language, which picks the dictionary to search.
         :param senses: SenseLookup | None: The dictionary to search, instead of the one for the Gloss Language.
         :param concepts: SenseLookup | None: The Concepticon lookup to search, instead of the app's own.
+        :param available: QSize | None: The room to fit the dialog into, instead of the screen it's on.
         """
         super().__init__(parent)
         self.language = language
@@ -284,7 +286,15 @@ class EntryEditor(QDialog):
         # Phonemes added to the Inventory from the Form warnings, so the page can refresh anything showing it.
         self.added_phonemes: list[str] = []
 
-        layout = QVBoxLayout(self)
+        # The fields go in a body that scrolls on a short screen, with the Entry's fields and the Definitions as two columns.
+        # They're stacked unless the dialog is too tall, see _set_wide.
+        body = QWidget(self)
+        self.columns = QBoxLayout(QBoxLayout.Direction.TopToBottom, body)
+        self.columns.setContentsMargins(0, 0, 0, 0)
+        layout = QVBoxLayout()
+        self.columns.addLayout(layout)
+        definitions = self._definitions_column = QVBoxLayout()
+        self.columns.addLayout(definitions)
         form_layout = QFormLayout()
         self.form_input = QLineEdit(self)
         self.form_input.setPlaceholderText("IPA, like kata")
@@ -311,18 +321,21 @@ class EntryEditor(QDialog):
         self.morpheme_fields = MorphemeFields(language, entry, self)
         form_layout.addRow("Morpheme:", self.morpheme_fields)
         layout.addLayout(form_layout)
+        # This only stretches when the columns are side by side, so the Entry's fields stay at the top.
+        self._column_end = QSpacerItem(0, 0, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
+        layout.addItem(self._column_end)
 
         # First, the list of Definitions with buttons to add, remove, and reorder them.
         self.definition_list = QListWidget(self)
         self.definition_list.currentRowChanged.connect(self._on_definition_picked)
-        layout.addWidget(self.definition_list)
+        definitions.addWidget(self.definition_list)
         definition_buttons = QHBoxLayout()
         for text, slot in (("Add Definition", self._add_definition), ("Remove Definition", self._remove_definition),
                            ("Move Up", lambda: self._move_definition(-1)), ("Move Down", lambda: self._move_definition(1))):
             button = QPushButton(text, self)
             button.clicked.connect(slot)
             definition_buttons.addWidget(button)
-        layout.addLayout(definition_buttons)
+        definitions.addLayout(definition_buttons)
 
         # Then the fields for the picked Definition.
         definition_layout = QFormLayout()
@@ -353,17 +366,30 @@ class EntryEditor(QDialog):
         self.unlink_button.clicked.connect(self.unlink_sense)
         reference_row.addWidget(self.unlink_button)
         definition_layout.addRow("Concept Reference:", reference_row)
-        layout.addLayout(definition_layout)
+        definitions.addLayout(definition_layout)
 
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, self)
-        buttons.accepted.connect(self.accept)
-        buttons.rejected.connect(self.reject)
-        layout.addWidget(buttons)
+        # The buttons stay outside the body, so they show even when it scrolls.
+        outer = QVBoxLayout(self)
+        self.body = DialogBody(body, self)
+        outer.addWidget(self.body)
+        self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, self)
+        self.buttons.accepted.connect(self.accept)
+        self.buttons.rejected.connect(self.reject)
+        outer.addWidget(self.buttons)
 
         if entry is not None:
             self.form_input.setText(str(entry.form))
         self.form_warnings.update_form(self.form_input.text())
         self._refresh_list(0)
+        fit_to_screen(self, self.body, self._set_wide, available)
+
+    def _set_wide(self, wide: bool):
+        # Put the Definitions beside the Entry's fields instead of under them, for screens that are short but wide.
+        self.columns.setDirection(QBoxLayout.Direction.LeftToRight if wide else QBoxLayout.Direction.TopToBottom)
+        # The gap is a margin, since the columns' spacing would carry into every layout inside them.
+        self._definitions_column.setContentsMargins(12 if wide else 0, 0, 0, 0)
+        self._column_end.changeSize(0, 0, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Expanding if wide else QSizePolicy.Policy.Fixed)
+        self.columns.invalidate()
 
     def _refresh_list(self, row: int):
         # Rebuild the list. Callers save the fields first, since the drafts may have moved since.
