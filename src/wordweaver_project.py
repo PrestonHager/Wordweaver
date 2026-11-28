@@ -7,7 +7,7 @@ from enum import IntEnum
 from pathlib import Path
 
 from allophones import AllophoneRule, AllophoneRules
-from grammar import Grammar, GrammaticalCategory, InflectionClass, InflectionRule, PartOfSpeech, Value
+from grammar import Grammar, GrammaticalCategory, InflectionClass, InflectionRule, MorphologicalType, PartOfSpeech, Value, WordOrder
 from lexicon import AffixType, ConceptReference, ConceptSource, Definition, Entry, Form, Lexicon, MorphemeRole
 from lexicon_csv import export_csv
 from phoneme_classes import DEFAULT_CLASS_ID_BLOCK, PhonemeClass, PhonemeClasses
@@ -346,7 +346,8 @@ class Project:
             contents.add_record(ChunkType.LANGUAGES, pb.Language(
                 id=language.id, name=strings.index(language.name), kind=language.kind, default_class_ids_start=language._classes.default_ids_start,  # pyright: ignore[reportArgumentType]  LanguageKind has the proto enum's values.
                 stress=suprasegmentals.stress, tones=[strings.index(tone) for tone in suprasegmentals.tones], length=suprasegmentals.length,
-                stress_rule=int(language.phonotactics.stress_rule)))  # pyright: ignore[reportArgumentType]  StressRule has the proto enum's values.
+                stress_rule=int(language.phonotactics.stress_rule),  # pyright: ignore[reportArgumentType]  StressRule has the proto enum's values.
+                word_order=int(language.grammar.word_order), morphological_type=int(language.grammar.morphological_type)))  # pyright: ignore[reportArgumentType]  Same for these.
             for phoneme in language.inventory:
                 # The Frequency is left out when there isn't one, so it loads back as None.
                 contents.add_record(ChunkType.PHONEMES, pb.Phoneme(id=phoneme.id, language_id=language.id, symbol=strings.index(phoneme.symbol), frequency=language.inventory.frequency(phoneme.symbol)))
@@ -465,6 +466,11 @@ class Project:
             # A stress rule from a newer version that we don't know about falls back to initial stress.
             if record.stress_rule in StressRule._value2member_map_:
                 language.phonotactics.stress_rule = StressRule(record.stress_rule)
+            # Same for the Word Order and Morphological Type, which fall back to the defaults.
+            if record.word_order in WordOrder._value2member_map_:
+                language.grammar.word_order = WordOrder(record.word_order)
+            if record.morphological_type in MorphologicalType._value2member_map_:
+                language.grammar.morphological_type = MorphologicalType(record.morphological_type)
             languages[record.id] = language
             project._languages.append(language)
         for record in contents.records(ChunkType.PHONEMES):

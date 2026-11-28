@@ -48,6 +48,25 @@ enum StressRule {
   STRESS_RULE_FREE = 4;
 }
 
+// The basic order of subject, verb, and object. The values match WordOrder in grammar.py.
+enum WordOrder {
+  WORD_ORDER_SOV = 0;
+  WORD_ORDER_SVO = 1;
+  WORD_ORDER_VSO = 2;
+  WORD_ORDER_VOS = 3;
+  WORD_ORDER_OVS = 4;
+  WORD_ORDER_OSV = 5;
+  WORD_ORDER_FREE = 6;
+}
+
+// How a Language builds words. The values match MorphologicalType in grammar.py.
+enum MorphologicalType {
+  MORPHOLOGICAL_TYPE_AGGLUTINATIVE = 0;
+  MORPHOLOGICAL_TYPE_ISOLATING = 1;
+  MORPHOLOGICAL_TYPE_FUSIONAL = 2;
+  MORPHOLOGICAL_TYPE_POLYSYNTHETIC = 3;
+}
+
 message Language {
   uint64 id = 1;
   uint32 name = 2;
@@ -63,6 +82,9 @@ message Language {
   bool length = 7;
   // The stress rule from the Phonotactics. Files from before it load as initial stress.
   StressRule stress_rule = 8;
+  // The Grammar's Word Order and Morphological Type. Files from before them load as SOV and agglutinative.
+  WordOrder word_order = 9;
+  MorphologicalType morphological_type = 10;
 }
 
 // Chunk LANGUAGES.
