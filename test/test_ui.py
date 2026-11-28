@@ -15,7 +15,7 @@ from PyQt6.QtWidgets import QApplication
 
 from main import App
 from lexicon import Form
-from phonotactics import ConstraintAtom, SyllablePart
+from phonotactics import ConstraintAtom, ConstraintMode, SyllablePart
 from theme import theme
 from wordweaver_project import Project
 
@@ -214,6 +214,48 @@ class TestApp(unittest.TestCase):
         constraints.list.item(0).setCheckState(Qt.CheckState.Checked)  # pyright: ignore[reportOptionalMemberAccess]
         self.assertTrue(constraint.enabled)
         self.assertEqual(lexicon.lexicon_list.count(), 1)
+
+    def test_add_a_place_match_from_the_card(self):
+        self.language.inventory.set_symbols(["p", "t", "m", "n", "a"])
+        self.language.phonotactics.add_syllable_structure("(C)V(C)")
+        self.window.nav_buttons["phonotactics"].click()
+        page = self.window.phonotactics_page
+        constraints = page.constraints_card
+        # The match row only shows once you pick that mode.
+        self.assertFalse(constraints.match_box.isVisibleTo(constraints))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug.
+        constraints.mode.setCurrentIndex(constraints.mode.findData(ConstraintMode.MATCH))
+        self.assertTrue(constraints.match_box.isVisibleTo(constraints))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug.
+        self.assertEqual(constraints.across.text(), "In the next syllable")
+        # First, a match needs exactly one first spot.
+        constraints.add_constraint()
+        self.assertTrue(constraints.error.isVisibleTo(constraints))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug.
+        self.assertEqual(self.language.phonotactics.constraints, [])
+        # Now add a Coda Nasal that matches the place of the next Onset.
+        constraints.add_atom("N", True)
+        constraints.part.setCurrentIndex(constraints.part.findData(SyllablePart.CODA))
+        self.assertEqual(constraints.target_part.currentData(), SyllablePart.ONSET)
+        self.assertEqual(constraints.target.currentText(), "Any Phoneme")
+        constraints.add_constraint()
+        self.assertFalse(constraints.error.isVisibleTo(constraints))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug.
+        self.assertEqual(constraints.list.item(0).text(), "Coda Nasal matches place of next Onset")  # pyright: ignore[reportOptionalMemberAccess]
+        # Then the Form check flags /anpa/ and passes /ampa/.
+        check = page.check_card
+        check.form_input.setText("anpa")
+        check.check()
+        self.assertIn("Coda Nasal matches place of next Onset, in syllable 1, /an/", check.result.text())
+        check.form_input.setText("ampa")
+        check.check()
+        self.assertEqual(check.result.text(), "Fits the Phonotactics.")
+        # A target from the list goes on the rule too.
+        constraints.add_atom("m", False)
+        constraints.target.setCurrentIndex(constraints.target.findText("Stop"))
+        constraints.add_constraint()
+        self.assertEqual(constraints.list.item(1).text(), "Coda m matches place of Stop in next Onset")  # pyright: ignore[reportOptionalMemberAccess]
+        # Finally, removing it takes it out of the list.
+        constraints.list.setCurrentRow(0)
+        constraints.remove_constraint()
+        self.assertEqual(len(self.language.phonotactics.constraints), 1)
+        self.assertEqual(self.language.phonotactics.check("anpa"), [])
 
     def temp_dir(self) -> str:
         # Save somewhere that goes away after the test, so we can check the Project gets marked dirty.

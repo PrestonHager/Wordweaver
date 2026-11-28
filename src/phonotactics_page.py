@@ -5,7 +5,7 @@ from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import QAbstractItemView, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLayout, QLineEdit, QListWidget, QListWidgetItem, QScrollArea, QSpinBox, QVBoxLayout, QWidget
 
 from lexicon import Form
-from phonotactics import ConstraintAtom, ConstraintMode, PhonotacticConstraint, Position, SyllablePart, SyllablePosition, SyllableStructure, parse_notation, write_notation, write_syllables
+from phonotactics import ConstraintAtom, ConstraintMode, IPAFeature, PhonotacticConstraint, Position, SyllablePart, SyllablePosition, SyllableStructure, parse_notation, write_notation, write_syllables
 from theme import theme
 from widgets import Button, Card, FlowLayout, PageHeader, label
 from wordweaver_project import Language
@@ -450,7 +450,8 @@ class ConstraintsCard(Card):
         title.addStretch()
         self.content.addLayout(title)
         how_to = label("Ban a Phoneme or Class in a Syllable Part, or add several atoms to ban a sequence. "
-                       "Sequences may cross syllable boundaries. Untick a constraint to switch it off without removing it.", "muted", self)
+                       "Sequences may cross syllable boundaries. Match a feature to make one spot share its place with a later one, "
+                       "like a Coda nasal and the next Onset. Untick a constraint to switch it off without removing it.", "muted", self)
         how_to.setWordWrap(True)
         self.content.addWidget(how_to)
         self.list = QListWidget(self)
@@ -482,11 +483,34 @@ class ConstraintsCard(Card):
         self.mode = QComboBox(self)
         self.mode.addItem("Ban sequence", ConstraintMode.BAN)
         self.mode.addItem("Only allow sequence", ConstraintMode.ALLOW)
+        self.mode.addItem("Match a feature", ConstraintMode.MATCH)
         scope.addWidget(self.mode)
         self.across = QCheckBox("Across syllable boundaries", self)
         self.across.setChecked(True)
         scope.addWidget(self.across)
         self.content.addLayout(scope)
+        # A match constraint needs a second spot and a feature, so these only show for that mode.
+        self.match_box = QWidget(self)
+        match_row = QHBoxLayout(self.match_box)
+        match_row.setContentsMargins(0, 0, 0, 0)
+        match_row.addWidget(label("MATCHES", "section", self.match_box))
+        self.feature = QComboBox(self.match_box)
+        for value in IPAFeature:
+            self.feature.addItem(str(value).capitalize(), value)
+        match_row.addWidget(self.feature)
+        match_row.addWidget(label("of", "muted", self.match_box))
+        self.target = QComboBox(self.match_box)
+        match_row.addWidget(self.target)
+        self.target_part = QComboBox(self.match_box)
+        self.target_part.addItem("Anywhere", None)
+        for value in SyllablePart:
+            self.target_part.addItem(str(value), value)
+        self.target_part.setCurrentIndex(self.target_part.findData(SyllablePart.ONSET))
+        match_row.addWidget(self.target_part)
+        match_row.addStretch()
+        self.content.addWidget(self.match_box)
+        self.mode.currentIndexChanged.connect(self._show_mode)
+        self._show_mode()
         buttons = QHBoxLayout()
         self.add_button = Button("Add Constraint", "plus", "primary", parent=self)
         self.add_button.clicked.connect(self.add_constraint)
@@ -523,8 +547,18 @@ class ConstraintsCard(Card):
         self.count.setText(str(len(constraints)))
         self.remove_button.setEnabled(self.list.currentItem() is not None)
         self.labels.clear()
+        # Fill the second spot's choices, keeping the one that was picked if it's still there.
+        # The data is "class:" or "phoneme:" and then the value, since Qt can't compare Python tuples.
+        picked = self.target.currentData()
+        self.target.clear()
+        self.target.addItem("Any Phoneme", "")
         if self.language is None:
             return
+        for phoneme_class in self.language.classes:
+            self.target.addItem(phoneme_class.name, f"class:{phoneme_class.label or phoneme_class.name}")
+        for symbol in self.language.inventory.symbols:
+            self.target.addItem(symbol, f"phoneme:{symbol}")
+        self.target.setCurrentIndex(max(0, self.target.findData(picked or "")))
         for phoneme_class in self.language.classes:
             value = phoneme_class.label or phoneme_class.name
             button = Button(value, parent=self.labels_box)
@@ -591,8 +625,11 @@ class ConstraintsCard(Card):
         if self.language is None:
             return
         try:
-            self.language.phonotactics.add_constraint(
-                self.atoms, self.part.currentData(), self.position.currentData(), self.across.isChecked(), self.mode.currentData())
+            if self.mode.currentData() is ConstraintMode.MATCH:
+                self._add_match()
+            else:
+                self.language.phonotactics.add_constraint(
+                    self.atoms, self.part.currentData(), self.position.currentData(), self.across.isChecked(), self.mode.currentData())
         except ValueError as e:
             self.error.setText(str(e))
             self.error.show()
@@ -601,6 +638,23 @@ class ConstraintsCard(Card):
         self.clear_sequence()
         self.refresh()
         self.changed.emit()
+
+    def _add_match(self):
+        # The picked atom is the first spot, and the second spot comes from the match row.
+        assert self.language is not None
+        if len(self.atoms) != 1:
+            raise ValueError("Pick one Phoneme or Class for the first spot, like N for a Coda nasal")
+        kind, _, value = (self.target.currentData() or "").partition(":")
+        target = ConstraintAtom(value, kind == "class") if value else None
+        self.language.phonotactics.add_match_constraint(
+            self.atoms[0], self.part.currentData(), target, self.target_part.currentData(),
+            self.feature.currentData(), self.position.currentData(), self.across.isChecked())
+
+    def _show_mode(self):
+        # In a match, the boundary box says whether the second spot is in the next syllable.
+        matching = self.mode.currentData() is ConstraintMode.MATCH
+        self.match_box.setVisible(matching)
+        self.across.setText("In the next syllable" if matching else "Across syllable boundaries")
 
     def remove_constraint(self):
         item = self.list.currentItem()
