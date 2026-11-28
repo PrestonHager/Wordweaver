@@ -5,7 +5,7 @@ from PyQt6.QtWidgets import QCheckBox, QComboBox, QDialog, QHBoxLayout, QLineEdi
 
 import logging
 
-from entry_editor import EntryEditor
+from entry_editor import EntryEditor, morpheme_notation
 from grammar import PartOfSpeech
 from lexicon import Entry, SearchField, SortOrder
 from tag_widgets import TagFilter, TagManager
@@ -148,6 +148,13 @@ class LexiconPage(QWidget):
             entry_part_of_speech = grammar.part_of_speech_of(entry)
             part = f"  ({entry_part_of_speech.name})" if entry_part_of_speech is not None else ""
             text = f"{form}{part}  {'  '.join(meanings)}"
+            # Roots and Affixes say what they are, and a word built from Morphemes shows its breakdown.
+            if entry.is_affix:
+                text += f"  ({entry.affix_type}: {morpheme_notation(entry)})"
+            elif entry.is_root:
+                text += "  (Root)"
+            elif entry.morpheme_ids:
+                text += f"  = {' + '.join(morpheme_notation(m) for m in self.language.lexicon.morphemes_of(entry))}"
             tag_names = [tag.name for tag_id in entry.tag_ids if (tag := self.project.tags.get(tag_id)) is not None]
             if tag_names:
                 text += f"  [{', '.join(tag_names)}]"
@@ -222,9 +229,15 @@ class LexiconPage(QWidget):
         entry = self._picked_entry()
         if entry is None or self.language is None:
             return
-        answer = QMessageBox.question(self, "Remove Entry", f"Remove /{entry.form}/ ({'; '.join(entry.glosses)})?")
+        question = f"Remove /{entry.form}/ ({'; '.join(entry.glosses)})?"
+        # Warn when words are built from it, since removing it takes it out of their Morphemes too.
+        words = self.language.lexicon.built_from(entry)
+        if words:
+            names = "\n".join(f"/{w.form}/  {'; '.join(w.glosses)}" for w in words)
+            question += f"\n\nThese words are built from it, and it'll be taken out of their Morphemes:\n{names}"
+        answer = QMessageBox.question(self, "Remove Entry", question)
         if answer == QMessageBox.StandardButton.Yes:
-            self.language.lexicon.remove(entry)
+            self.language.lexicon.remove(entry, unlink=True)
             self._update_lexicon_list()
             self.logger.info(f"Removed Entry: {entry}")
 

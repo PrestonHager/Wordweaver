@@ -242,10 +242,36 @@ class Definition:
     def __repr__(self) -> str:
         return f"<Definition {self.id}: {'; '.join(self.glosses)}>"
 
-class Entry:
-    """One item in a Lexicon, with one Form and one or more Definitions in order."""
+class MorphemeRole(IntEnum):
+    """Whether an Entry is a Root, an Affix, or a word built from Morphemes."""
+    # The values match the MorphemeRole enum in the .proto, so they can be saved as is.
+    WORD = 0
+    ROOT = 1
+    AFFIX = 2
 
-    def __init__(self, id: int, form: Form, definitions: Iterable[Definition], tag_ids: Iterable[int]=(), part_of_speech_id: int | None=None):
+    def __str__(self) -> str:
+        return self.name.capitalize()
+
+class AffixType(IntEnum):
+    """How an Affix attaches to a Root."""
+    # The values match the AffixType enum in the .proto. 0 there means "not an Affix".
+    PREFIX = 1
+    SUFFIX = 2
+    INFIX = 3
+    CIRCUMFIX = 4
+
+    def __str__(self) -> str:
+        return self.name.capitalize()
+
+class Entry:
+    """One item in a Lexicon, with one Form and one or more Definitions in order.
+
+    An Entry is a Root, an Affix, or a word, which is its Morpheme role.
+    A word can be built from an ordered list of Root and Affix Entries in the same Lexicon.
+    """
+
+    def __init__(self, id: int, form: Form, definitions: Iterable[Definition], tag_ids: Iterable[int]=(), part_of_speech_id: int | None=None,
+                 morpheme_role: MorphemeRole=MorphemeRole.WORD, affix_type: AffixType | None=None, morpheme_ids: Iterable[int]=()):
         # Entries are made and changed by the Lexicon, which hands out the ID.
         self._id = id
         self._form = form
@@ -254,6 +280,10 @@ class Entry:
         self._definitions = list(definitions)
         # The Part of Speech belongs to the Language's Grammar, so the Entry only keeps its ID too.
         self._part_of_speech_id = part_of_speech_id
+        self._morpheme_role = morpheme_role
+        self._affix_type = affix_type
+        # The same Morpheme can show up twice, like in reduplication, so repeats are kept.
+        self._morpheme_ids = list(morpheme_ids)
 
     @property
     def id(self) -> int:
@@ -283,6 +313,37 @@ class Entry:
         return self._part_of_speech_id
 
     @property
+    def morpheme_role(self) -> MorphemeRole:
+        return self._morpheme_role
+
+    @property
+    def affix_type(self) -> AffixType | None:
+        """How the Affix attaches, or None if the Entry isn't an Affix."""
+        return self._affix_type
+
+    @property
+    def morpheme_ids(self) -> tuple[int, ...]:
+        """The IDs of the Morpheme Entries a word is built from, in order. Use Lexicon.morphemes_of to get the Entries."""
+        return tuple(self._morpheme_ids)
+
+    @property
+    def is_root(self) -> bool:
+        return self._morpheme_role is MorphemeRole.ROOT
+
+    @property
+    def is_affix(self) -> bool:
+        return self._morpheme_role is MorphemeRole.AFFIX
+
+    @property
+    def is_word(self) -> bool:
+        return self._morpheme_role is MorphemeRole.WORD
+
+    @property
+    def is_morpheme(self) -> bool:
+        """Whether the Entry is a Root or an Affix, so a word can be built from it."""
+        return not self.is_word
+
+    @property
     def etymons(self) -> tuple:
         # TODO: Etymons come with the Descent spec. Until then every Entry is a Coinage.
         return ()
@@ -298,6 +359,14 @@ class Entry:
 
     def __repr__(self) -> str:
         return f"<Entry {self.id} /{self.form}/: {'; '.join(self.glosses)}>"
+
+class MorphemeInUseError(ValueError):
+    """An Entry can't be removed or made a word, since other words are built from it."""
+
+    def __init__(self, morpheme: Entry, words: list[Entry]):
+        super().__init__(f"Entry {morpheme.id} is a Morpheme in {len(words)} word{'s' if len(words) != 1 else ''}")
+        self.morpheme = morpheme
+        self.words = words
 
 class SeedConcept(Protocol):
     """A concept to seed a Lexicon with, like a Concepticon concept from the Swadesh 100."""
@@ -373,13 +442,87 @@ class Lexicon:
         if form is not None:
             entry._form = _to_form(form)
 
-    def remove(self, entry: Entry):
+    def remove(self, entry: Entry, unlink: bool=False):
         """Remove an Entry and its Definitions. Their IDs are never handed out again.
+
+        If words are built from the Entry, it's only removed with `unlink`, which also takes it out of their Morphemes.
+
+        :raises KeyError: If the Entry isn't in this Lexicon.
+        :raises MorphemeInUseError: If words are built from the Entry and `unlink` is off. Nothing is removed then.
+        """
+        self._check(entry)
+        words = self.built_from(entry)
+        if words and not unlink:
+            raise MorphemeInUseError(entry, words)
+        # Take it out of every word first, so no word is left pointing at a missing Entry.
+        for word in words:
+            word._morpheme_ids = [id for id in word._morpheme_ids if id != entry.id]
+        del self._entries[entry.id]
+
+    def set_morpheme_role(self, entry: Entry, role: MorphemeRole, affix_type: AffixType | None=None):
+        """Make an Entry a Root, an Affix, or a word. An Affix needs an `affix_type`, and nothing else takes one.
+
+        A word has to drop its Morphemes before it can become a Root or Affix, with set_morphemes(entry, []).
+
+        :raises KeyError: If the Entry isn't in this Lexicon.
+        :raises ValueError: If `affix_type` is missing for an Affix or given for anything else, or the Entry is a word that still has Morphemes.
+        :raises MorphemeInUseError: If it would become a word while other words are built from it.
+        """
+        self._check(entry)
+        role = MorphemeRole(role)
+        if role is MorphemeRole.AFFIX:
+            if affix_type is None:
+                raise ValueError("An Affix needs an attachment type, like prefix or suffix")
+            affix_type = AffixType(affix_type)
+        elif affix_type is not None:
+            raise ValueError(f"Only an Affix has an attachment type, not a {role}")
+        if role is not MorphemeRole.WORD and entry._morpheme_ids:
+            raise ValueError(f"Entry {entry.id} is built from Morphemes, so it can't be a {role} until they're cleared")
+        if role is MorphemeRole.WORD:
+            words = self.built_from(entry)
+            if words:
+                raise MorphemeInUseError(entry, words)
+        entry._morpheme_role = role
+        entry._affix_type = affix_type
+
+    def set_morphemes(self, entry: Entry, morphemes: Iterable[Entry]):
+        """Set the Roots and Affixes a word is built from, in order, replacing what it had.
+
+        A compound is just a word built from several Roots. The same Morpheme can be listed more than once.
+        An empty list makes it a plain word again.
+
+        :raises KeyError: If the Entry or any of the Morphemes isn't in this Lexicon.
+        :raises ValueError: If the Entry isn't a word, or one of the Morphemes is a word or the Entry itself.
+        """
+        self._check(entry)
+        morphemes = list(morphemes)
+        # Check everything before changing anything, so a bad Morpheme doesn't leave the word half built.
+        if not entry.is_word:
+            raise ValueError(f"Only a word can be built from Morphemes, and Entry {entry.id} is a {entry.morpheme_role}")
+        for morpheme in morphemes:
+            self._check(morpheme)
+            if morpheme is entry:
+                raise ValueError("A word can't be built from itself")
+            if not morpheme.is_morpheme:
+                raise ValueError(f"Entry {morpheme.id} is a word, so it can't be one of the Morphemes. Make it a Root or Affix first")
+        entry._morpheme_ids = [morpheme.id for morpheme in morphemes]
+
+    def morphemes_of(self, entry: Entry) -> list[Entry]:
+        """The Root and Affix Entries a word is built from, in order. Empty for Roots, Affixes, and plain words.
 
         :raises KeyError: If the Entry isn't in this Lexicon.
         """
         self._check(entry)
-        del self._entries[entry.id]
+        return [self._entries[id] for id in entry._morpheme_ids]
+
+    def built_from(self, morpheme: Entry) -> list[Entry]:
+        """Every word that has `morpheme` in its Morphemes, in Lexicon order."""
+        return [e for e in self._entries.values() if morpheme.id in e._morpheme_ids]
+
+    def with_role(self, *roles: MorphemeRole) -> list[Entry]:
+        """Every Entry with one of these Morpheme roles, in Lexicon order. With no roles, every Root and Affix."""
+        roles = roles or (MorphemeRole.ROOT, MorphemeRole.AFFIX)
+        return [e for e in self._entries.values() if e.morpheme_role in roles]
 
     def add_definition(self, entry: Entry, glosses: Iterable[str], terms: Iterable[str]=(), description: str="", index: int | None=None) -> Definition:
         """Give an Entry another Definition, at the end or at `index`.
@@ -637,4 +780,4 @@ def _clean_terms(terms: Iterable[str]) -> tuple[str, ...]:
     # Technical terms are optional, so blank ones are just dropped.
     return tuple(t.strip() for t in terms if t.strip())
 
-__all__ = ["ConceptReference", "ConceptSource", "Definition", "Entry", "Form", "FormCheck", "LENGTH_MARK", "Lexicon", "SearchField", "SeedConcept", "SortOrder", "check_form"]
+__all__ = ["AffixType", "ConceptReference", "ConceptSource", "Definition", "Entry", "Form", "FormCheck", "LENGTH_MARK", "Lexicon", "MorphemeInUseError", "MorphemeRole", "SearchField", "SeedConcept", "SortOrder", "check_form"]
