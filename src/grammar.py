@@ -5,6 +5,7 @@
 # so Paradigms and Derivation can be worked out in one place.
 
 from collections.abc import Callable
+from enum import IntEnum
 
 from lexicon import Entry, Lexicon
 
@@ -44,6 +45,9 @@ class Grammar:
         self._lexicon = lexicon
         self._new_id = new_id
         self._parts_of_speech: dict[int, PartOfSpeech] = {}
+        # These only describe the Language for now, so they can be set to anything.
+        self.word_order = WordOrder.SOV
+        self.morphological_type = MorphologicalType.AGGLUTINATIVE
 
     @property
     def parts_of_speech(self) -> list[PartOfSpeech]:
@@ -119,4 +123,21 @@ class Grammar:
         # Put back a Part of Speech loaded from a file, keeping its ID.
         self._parts_of_speech[part_of_speech.id] = part_of_speech
 
-__all__ = ["Grammar", "PartOfSpeech"]
+class WordOrder(IntEnum):
+    """The basic order of subject, verb, and object. The values match the WordOrder enum in the .proto."""
+    SOV = 0
+    SVO = 1
+    VSO = 2
+    VOS = 3
+    OVS = 4
+    OSV = 5
+    FREE = 6
+
+class MorphologicalType(IntEnum):
+    """How a Language builds words. The values match the MorphologicalType enum in the .proto."""
+    AGGLUTINATIVE = 0
+    ISOLATING = 1
+    FUSIONAL = 2
+    POLYSYNTHETIC = 3
+
+__all__ = ["Grammar", "MorphologicalType", "PartOfSpeech", "WordOrder"]
