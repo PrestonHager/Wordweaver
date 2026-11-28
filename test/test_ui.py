@@ -7,10 +7,13 @@ from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.append(str(Path(__file__).resolve().parent.parent / "src"))
 
+from unittest import mock
+
 from PyQt6.QtWidgets import QApplication
 
 from main import App
-from phonotactics import SyllablePart
+from lexicon import Form
+from phonotactics import ConstraintAtom, SyllablePart
 from theme import theme
 from wordweaver_project import Project
 
@@ -138,6 +141,35 @@ class TestApp(unittest.TestCase):
         card.rename()
         self.assertEqual((stop.name, stop.label), ("Stop", "P"))
         self.assertTrue(card.error.isVisibleTo(card))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug.
+    def test_lexicon_lists_entries_that_break_the_phonotactics(self):
+        self.language.inventory.set_symbols(["p", "t", "a"])
+        self.language.phonotactics.add_syllable_structure("CV(C)")
+        self.language.lexicon.add(Form.parse("pa"), ["fish"])
+        broken = self.language.lexicon.add(Form.parse("pat"), ["bird"])
+        self.window.nav_buttons["lexicon"].click()
+        page = self.window.lexicon_page
+        page.breaking_filter.setChecked(True)
+        self.assertEqual(page.lexicon_list.count(), 0)
+        # First, ban stops in the Coda from the Phonotactics page, and the Lexicon picks it up.
+        constraints = self.window.phonotactics_page.constraints_card
+        constraints.add_atom("S", True)
+        constraints.part.setCurrentIndex(constraints.part.findData(SyllablePart.CODA))
+        constraints.add_constraint()
+        self.assertEqual(page.lexicon_list.count(), 1)
+        item = page.lexicon_list.item(0)
+        self.assertIn("/pat/", item.text())
+        self.assertIn("⚠", item.text())
+        self.assertIn("syllable 1", item.toolTip())
+        # Then open it in the Entry editor, without showing the dialog.
+        page.lexicon_list.setCurrentItem(item)
+        with mock.patch("lexicon_page.EntryEditor") as editor:
+            editor.return_value.added_phonemes = []
+            page.edit_entry()
+        self.assertIs(editor.call_args.args[1], broken)
+        # Finally, removing the constraint clears the list again.
+        constraints.list.setCurrentRow(0)
+        constraints.remove_constraint()
+        self.assertEqual(page.lexicon_list.count(), 0)
 
 if __name__ == "__main__":
     unittest.main()
