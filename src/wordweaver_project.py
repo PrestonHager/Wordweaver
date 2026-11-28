@@ -7,7 +7,7 @@ from enum import IntEnum
 from pathlib import Path
 
 from allophones import WORD_BOUNDARY, AllophoneRule, AllophoneRules, ContextSide
-from grammar import Grammar, PartOfSpeech
+from grammar import Grammar, GrammaticalCategory, PartOfSpeech, Value
 from lexicon import ConceptReference, ConceptSource, Definition, Entry, Form, Lexicon
 from lexicon_csv import export_csv
 from phoneme_classes import DEFAULT_CLASS_ID_BLOCK, PhonemeClass, PhonemeClasses
@@ -69,7 +69,7 @@ class Language:
 
     @property
     def grammar(self) -> Grammar:
-        """The Language's Grammar, with its Parts of Speech, and the Entries' place in it."""
+        """The Language's Grammar, with its Parts of Speech and Grammatical Categories, and the Entries' place in it."""
         return self._grammar
 
     @property
@@ -364,6 +364,15 @@ class Project:
                 contents.add_record(ChunkType.PHONEME_CLASSES, record)
             for part_of_speech in language.grammar.parts_of_speech:
                 contents.add_record(ChunkType.PARTS_OF_SPEECH, pb.PartOfSpeech(id=part_of_speech.id, language_id=language.id, name=strings.index(part_of_speech.name)))
+            # Categories and Values keep their place in the order, so Paradigms come back the same way round.
+            for position, category in enumerate(language.grammar.categories):
+                contents.add_record(ChunkType.GRAMMATICAL_CATEGORIES, pb.GrammaticalCategory(
+                    id=category.id, language_id=language.id, name=strings.index(category.name),
+                    part_of_speech_ids=category.part_of_speech_ids, position=position))
+                for value_position, value in enumerate(category.values):
+                    contents.add_record(ChunkType.CATEGORY_VALUES, pb.CategoryValue(
+                        id=value.id, category_id=category.id, name=strings.index(value.name),
+                        abbreviation=strings.index(value.abbreviation), position=value_position))
             for entry in language.lexicon:
                 form = [strings.index(symbol) for symbol in entry.form.phonemes]
                 contents.add_record(ChunkType.ENTRIES, pb.Entry(id=entry.id, language_id=language.id, form=form, tag_ids=entry.tag_ids,
@@ -474,6 +483,21 @@ class Project:
             if record.language_id not in languages:
                 raise CorruptFileError(f"Part of Speech {record.id} belongs to a Language that isn't in the file")
             languages[record.language_id].grammar._restore_part_of_speech(PartOfSpeech(record.id, strings[record.name]))
+        # Then the Grammatical Categories, which point at the Parts of Speech, and their Values.
+        # The records come in ID order, so sorting by position keeps ID order for ties.
+        grammars = {}
+        for record in sorted(contents.records(ChunkType.GRAMMATICAL_CATEGORIES), key=lambda record: record.position):
+            if record.language_id not in languages:
+                raise CorruptFileError(f"Grammatical Category {record.id} belongs to a Language that isn't in the file")
+            grammar = languages[record.language_id].grammar
+            if any(grammar.get_part_of_speech(id) is None for id in record.part_of_speech_ids):
+                raise CorruptFileError(f"Grammatical Category {record.id} has a Part of Speech that isn't in its Language")
+            grammar._restore_category(GrammaticalCategory(record.id, strings[record.name], record.part_of_speech_ids))
+            grammars[record.id] = grammar
+        for record in sorted(contents.records(ChunkType.CATEGORY_VALUES), key=lambda record: record.position):
+            if record.category_id not in grammars:
+                raise CorruptFileError(f"Value {record.id} belongs to a Grammatical Category that isn't in the file")
+            grammars[record.category_id]._restore_value(Value(record.id, record.category_id, strings[record.name], strings[record.abbreviation]))
         # Then gather each Entry's Definitions, and put the Entries back into their Lexicons.
         # The records come in ID order, so sorting by position keeps ID order for ties, like in files saved before positions.
         definitions: dict[int, list[Definition]] = {}
@@ -594,4 +618,4 @@ def _side_from_record(record: pb.ContextSide, phonemes: dict[int, Phoneme], clas
     # Anything else, including a kind from a newer version, means nothing in particular.
     return None
 
-__all__ = ["DEFAULT_GLOSS_LANGUAGE", "Language", "LanguageKind", "Project", "ProjectFileError", "CorruptFileError", "NewerVersionError", "UnknownChunkError", "Tag", "normalize_language_code", "WORD_BOUNDARY", "AllophoneRule", "SyllableStructure", "Grammar", "PartOfSpeech"]
+__all__ = ["DEFAULT_GLOSS_LANGUAGE", "Language", "LanguageKind", "Project", "ProjectFileError", "CorruptFileError", "NewerVersionError", "UnknownChunkError", "Tag", "normalize_language_code", "WORD_BOUNDARY", "AllophoneRule", "SyllableStructure", "Grammar", "GrammaticalCategory", "PartOfSpeech", "Value"]

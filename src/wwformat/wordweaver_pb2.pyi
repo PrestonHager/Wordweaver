@@ -297,6 +297,46 @@ class PartOfSpeechTable(_message.Message):
     records: _containers.RepeatedCompositeFieldContainer[PartOfSpeech]
     def __init__(self, records: _Optional[_Iterable[_Union[PartOfSpeech, _Mapping]]] = ...) -> None: ...
 
+class GrammaticalCategory(_message.Message):
+    __slots__ = ("id", "language_id", "name", "part_of_speech_ids", "position")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    LANGUAGE_ID_FIELD_NUMBER: _ClassVar[int]
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    PART_OF_SPEECH_IDS_FIELD_NUMBER: _ClassVar[int]
+    POSITION_FIELD_NUMBER: _ClassVar[int]
+    id: int
+    language_id: int
+    name: int
+    part_of_speech_ids: _containers.RepeatedScalarFieldContainer[int]
+    position: int
+    def __init__(self, id: _Optional[int] = ..., language_id: _Optional[int] = ..., name: _Optional[int] = ..., part_of_speech_ids: _Optional[_Iterable[int]] = ..., position: _Optional[int] = ...) -> None: ...
+
+class GrammaticalCategoryTable(_message.Message):
+    __slots__ = ("records",)
+    RECORDS_FIELD_NUMBER: _ClassVar[int]
+    records: _containers.RepeatedCompositeFieldContainer[GrammaticalCategory]
+    def __init__(self, records: _Optional[_Iterable[_Union[GrammaticalCategory, _Mapping]]] = ...) -> None: ...
+
+class CategoryValue(_message.Message):
+    __slots__ = ("id", "category_id", "name", "abbreviation", "position")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    CATEGORY_ID_FIELD_NUMBER: _ClassVar[int]
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    ABBREVIATION_FIELD_NUMBER: _ClassVar[int]
+    POSITION_FIELD_NUMBER: _ClassVar[int]
+    id: int
+    category_id: int
+    name: int
+    abbreviation: int
+    position: int
+    def __init__(self, id: _Optional[int] = ..., category_id: _Optional[int] = ..., name: _Optional[int] = ..., abbreviation: _Optional[int] = ..., position: _Optional[int] = ...) -> None: ...
+
+class CategoryValueTable(_message.Message):
+    __slots__ = ("records",)
+    RECORDS_FIELD_NUMBER: _ClassVar[int]
+    records: _containers.RepeatedCompositeFieldContainer[CategoryValue]
+    def __init__(self, records: _Optional[_Iterable[_Union[CategoryValue, _Mapping]]] = ...) -> None: ...
+
 class Patch(_message.Message):
     __slots__ = ("strings", "singles", "upserts", "deletes")
     STRINGS_FIELD_NUMBER: _ClassVar[int]

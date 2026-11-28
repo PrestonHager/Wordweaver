@@ -247,6 +247,40 @@ message PartOfSpeechTable {
   repeated PartOfSpeech records = 1;
 }
 
+// A Grammatical Category in a Language's Grammar, like tense or case.
+// A Language's Categories are kept in `position` order, then ID order for any ties.
+message GrammaticalCategory {
+  uint64 id = 1;
+  uint64 language_id = 2;
+  uint32 name = 3;
+  // The IDs of the Parts of Speech it applies to, in the order they were linked.
+  repeated uint64 part_of_speech_ids = 4;
+  // Where the Category goes among its Language's Categories, starting at 0.
+  uint32 position = 5;
+}
+
+// Chunk GRAMMATICAL_CATEGORIES.
+message GrammaticalCategoryTable {
+  repeated GrammaticalCategory records = 1;
+}
+
+// A Value of a Grammatical Category, like past or plural.
+// A Category's Values are kept in `position` order, then ID order for any ties.
+message CategoryValue {
+  uint64 id = 1;
+  uint64 category_id = 2;
+  uint32 name = 3;
+  // The gloss abbreviation, like PST. It can be blank.
+  uint32 abbreviation = 4;
+  // Where the Value goes among its Category's Values, starting at 0.
+  uint32 position = 5;
+}
+
+// Chunk CATEGORY_VALUES.
+message CategoryValueTable {
+  repeated CategoryValue records = 1;
+}
+
 // Chunk PATCH. One save's worth of changes, applied on top of everything before it.
 // Patches are generic: they replace whole messages and point at records by table and ID.
 message Patch {
