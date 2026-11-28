@@ -4,7 +4,7 @@ from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QAbstractItemView, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLayout, QLineEdit, QListWidget, QListWidgetItem, QScrollArea, QSpinBox, QVBoxLayout, QWidget
 
 from lexicon import Form
-from phonotactics import ConstraintAtom, ConstraintMode, Position, SyllablePart, SyllablePosition, SyllableStructure, parse_notation, write_notation, write_syllables
+from phonotactics import ConstraintAtom, ConstraintMode, Position, StressRule, SyllablePart, SyllablePosition, SyllableStructure, parse_notation, write_notation, write_syllables
 from widgets import Button, Card, FlowLayout, PageHeader, label
 from wordweaver_project import Language
 
@@ -292,6 +292,9 @@ class FormCheckCard(Card):
             phonotactics = self.language.phonotactics
             violations = phonotactics.check(text)
             syllables = phonotactics.syllabify(text)
+            # Show Stress too, when the rule says where it goes. Free stress can't be known from the Form, so it's left off.
+            if syllables:
+                syllables = phonotactics.apply_suprasegmentals(syllables)
             self.syllables.setText(f"/{write_syllables(syllables)}/" if syllables else "")
             self.result.setProperty("role", "error" if violations else "muted")
             if violations:
@@ -303,6 +306,55 @@ class FormCheckCard(Card):
         if style is not None:
             style.unpolish(self.result)
             style.polish(self.result)
+
+class StressCard(Card):
+    """Picks the Language's stress rule, which says which syllable of a Form gets Stress."""
+
+    # Sent when the rule changes, so anything showing stress marks can redraw.
+    changed = pyqtSignal()  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.language: Language | None = None
+        self.content.addWidget(label("STRESS", "section"))
+        row = QHBoxLayout()
+        self.rule = QComboBox(self)
+        for rule, text in ((StressRule.INITIAL, "Initial (first syllable)"), (StressRule.FINAL, "Final (last syllable)"),
+                           (StressRule.PENULTIMATE, "Penultimate (second to last)"),
+                           (StressRule.ANTEPENULTIMATE, "Antepenultimate (third to last)"),
+                           (StressRule.FREE, "Free (any one syllable)")):
+            self.rule.addItem(text, rule)
+        self.rule.currentIndexChanged.connect(self._on_rule)
+        row.addWidget(self.rule)
+        row.addStretch()
+        self.content.addLayout(row)
+        self.note = label("", "muted", self)
+        self.note.setWordWrap(True)
+        self.content.addWidget(self.note)
+
+    def set_language(self, language: Language | None):
+        self.language = language
+        self.refresh()
+
+    def refresh(self):
+        # Set the box without its signal, so showing a Language doesn't count as editing it.
+        self.rule.blockSignals(True)
+        if self.language is not None:
+            self.rule.setCurrentIndex(self.rule.findData(self.language.phonotactics.stress_rule))
+        self.rule.blockSignals(False)
+        self.rule.setEnabled(self.language is not None)
+        if self.language is not None and not self.language.phonotactics.uses_stress:
+            self.note.setText("This Language doesn't use Stress, so generated Forms get no stress marks. "
+                              "Turn on Stress on the Phonology page to use this rule.")
+        else:
+            self.note.setText("Each generated Form gets one stressed syllable, marked with ˈ. "
+                              "Forms too short for the rule are stressed on the syllable nearest to it.")
+
+    def _on_rule(self, _index: int):
+        if self.language is None:
+            return
+        self.language.phonotactics.stress_rule = self.rule.currentData()
+        self.changed.emit()
 
 class WordGeneratorCard(Card):
     """Generates new Forms from the Language's Syllable Structures."""
@@ -370,7 +422,7 @@ class WordGeneratorCard(Card):
         try:
             seed_text = self.seed.text().strip()
             seed = int(seed_text) if seed_text else None
-            forms = self.language.generate_forms(
+            batch = self.language.generate_syllables(
                 self.count.value(), (self.minimum.value(), self.maximum.value()), seed
             )
         except ValueError as error:
@@ -379,9 +431,10 @@ class WordGeneratorCard(Card):
             return
         self._show_error(None)
         self.forms.clear()
-        for form in forms:
-            syllables = self.language.phonotactics.syllabify(form)
-            item = QListWidgetItem(write_syllables(syllables) if syllables is not None else str(form), self.forms)
+        # Show each Form with its syllable breaks and stress marks, but keep the plain Form to add to the Lexicon.
+        for syllables in batch:
+            form = Form(symbol for syllable in syllables for symbol in syllable.phonemes)
+            item = QListWidgetItem(write_syllables(syllables), self.forms)
             item.setData(Qt.ItemDataRole.UserRole, form)
 
     def _picked_forms(self) -> list[Form]:
@@ -591,9 +644,12 @@ class PhonotacticsPage(QWidget):
         layout.addWidget(self.structures_card)
         self.constraints_card = ConstraintsCard(body)
         layout.addWidget(self.constraints_card)
+        self.stress_card = StressCard(body)
+        layout.addWidget(self.stress_card)
         self.check_card = FormCheckCard(body)
         self.structures_card.changed.connect(self.check_card.check)
         self.constraints_card.changed.connect(self.check_card.check)
+        self.stress_card.changed.connect(self.check_card.check)
         layout.addWidget(self.check_card)
         self.generator_card = WordGeneratorCard(body)
         self.generator_card.lexicon_changed.connect(self.lexicon_changed)
@@ -605,14 +661,22 @@ class PhonotacticsPage(QWidget):
         self.header.subtitle.setText(f"How the Phonemes of {language.name} combine into syllables." if language is not None else "")
         self.structures_card.set_language(language)
         self.constraints_card.set_language(language)
+        self.stress_card.set_language(language)
         self.check_card.set_language(language)
         self.generator_card.set_language(language)
+
+    def showEvent(self, event):
+        # Stress is turned on and off on the Phonology page, so check it again whenever this page comes up.
+        super().showEvent(event)
+        self.stress_card.refresh()
+        self.check_card.check()
 
     def refresh(self):
         # Classes and the inventory live on the Phonology page, so redraw anything that uses them.
         self.structures_card.refresh()
         self.constraints_card.refresh()
+        self.stress_card.refresh()
         self.check_card.check()
         self.generator_card.set_language(self.language)
 
-__all__ = ["ConstraintsCard", "FormCheckCard", "PhonotacticsPage", "StructureView", "WordGeneratorCard"]
+__all__ = ["ConstraintsCard", "FormCheckCard", "PhonotacticsPage", "StressCard", "StructureView", "WordGeneratorCard"]
