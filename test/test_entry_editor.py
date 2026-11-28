@@ -14,8 +14,8 @@ sys.path.append(str(Path(__file__).resolve().parent.parent / "src"))
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QApplication, QDialog
 
-from entry_editor import EntryEditor, HomophoneWarning
-from lexicon import Form
+from entry_editor import EntryEditor, HomophoneWarning, MorphemeFields, MorphemePicker
+from lexicon import AffixType, Form, MorphemeRole
 from wordweaver_project import Project
 
 app = QApplication.instance() or QApplication([])
@@ -115,6 +115,101 @@ class TestEntryEditorFormCheck(unittest.TestCase):
         warning.assert_called_once()
         self.assertEqual(editor.entry.tag_ids, (self.tag.id,))
         self.assertEqual(len(self.language.lexicon.homophones_of("tata")), 2)
+
+class TestEntryEditorMorphemes(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.file = os.path.join(self.temp_dir.name, "test.wwproj")
+        self.project = Project("Test Project")
+        self.language = self.project.add_language("Testish")
+        self.language.inventory.set_symbols(["s", "u", "n", "f", "l", "a", "w"])
+        self.lexicon = self.language.lexicon
+        self.sun = self.lexicon.add("sun", ["sun"])
+        self.flower = self.lexicon.add("flawa", ["flower"])
+        self.plural = self.lexicon.add("s", ["PL"])
+        self.lexicon.set_morpheme_role(self.sun, MorphemeRole.ROOT)
+        self.lexicon.set_morpheme_role(self.flower, MorphemeRole.ROOT)
+        self.lexicon.set_morpheme_role(self.plural, MorphemeRole.AFFIX, AffixType.SUFFIX)
+
+    def tearDown(self):
+        self.temp_dir.cleanup()
+
+    def pick(self, fields: MorphemeFields, morpheme):
+        # Stand in for the user picking a Morpheme in the picker dialog.
+        def choose(picker):
+            picker.choice_list.setCurrentRow(picker.choices.index(morpheme))
+            picker.accept()
+            return QDialog.DialogCode.Accepted
+        with mock.patch.object(MorphemePicker, "exec", new=choose):
+            fields.add_morpheme()
+
+    def test_set_affix_role_and_type(self):
+        editor = EntryEditor(self.language)
+        editor.form_input.setText("an")
+        editor.glosses_input.setPlainText("not")
+        fields = editor.morpheme_fields
+        # The attachment type only shows for an Affix, and the Morpheme list only for a word.
+        self.assertFalse(fields.affix_type_picker.isVisibleTo(editor))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug, see pyproject.
+        self.assertTrue(fields.built_from.isVisibleTo(editor))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug, see pyproject.
+        fields.role_picker.setCurrentIndex(fields.role_picker.findData(MorphemeRole.AFFIX))
+        self.assertTrue(fields.affix_type_picker.isVisibleTo(editor))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug, see pyproject.
+        self.assertFalse(fields.built_from.isVisibleTo(editor))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug, see pyproject.
+        fields.affix_type_picker.setCurrentIndex(fields.affix_type_picker.findData(AffixType.PREFIX))
+        editor.accept()
+        self.assertEqual(editor.entry.morpheme_role, MorphemeRole.AFFIX)
+        self.assertEqual(editor.entry.affix_type, AffixType.PREFIX)
+
+    def test_build_a_compound_and_show_the_breakdown(self):
+        editor = EntryEditor(self.language)
+        editor.form_input.setText("sunflawas")
+        editor.glosses_input.setPlainText("sunflowers")
+        fields = editor.morpheme_fields
+        # The picker only offers Roots and Affixes.
+        self.assertEqual(fields.choices(), [self.sun, self.flower, self.plural])
+        for morpheme in (self.flower, self.sun, self.plural):
+            self.pick(fields, morpheme)
+        # Put the sun first, then check the breakdown.
+        fields.morpheme_list.setCurrentRow(1)
+        fields.move_morpheme(-1)
+        self.assertEqual(fields.breakdown_label.text(), "sun + flawa + -s\nsun-flower-PL")
+        editor.accept()
+        assert editor.entry is not None
+        self.assertEqual(self.lexicon.morphemes_of(editor.entry), [self.sun, self.flower, self.plural])
+        # The breakdown comes back when it's opened again after a save and load.
+        self.project.save(self.file)
+        language = Project.load(self.file).languages[0]
+        reopened = EntryEditor(language, language.lexicon.get(editor.entry.id))
+        self.assertEqual(reopened.morpheme_fields.morpheme_list.count(), 3)
+        self.assertEqual(reopened.morpheme_fields.breakdown_label.text(), "sun + flawa + -s\nsun-flower-PL")
+
+    def test_cancel_leaves_the_entry_alone(self):
+        word = self.lexicon.add("suns", ["suns"])
+        editor = EntryEditor(self.language, word)
+        self.pick(editor.morpheme_fields, self.sun)
+        editor.reject()
+        self.assertEqual(word.morpheme_ids, ())
+
+    def test_word_becoming_a_root_drops_its_morphemes(self):
+        word = self.lexicon.add("suns", ["suns"])
+        self.lexicon.set_morphemes(word, [self.sun, self.plural])
+        editor = EntryEditor(self.language, word)
+        fields = editor.morpheme_fields
+        fields.role_picker.setCurrentIndex(fields.role_picker.findData(MorphemeRole.ROOT))
+        editor.accept()
+        self.assertTrue(word.is_root)
+        self.assertEqual(word.morpheme_ids, ())
+
+    def test_root_in_use_cant_become_a_word(self):
+        word = self.lexicon.add("suns", ["suns"])
+        self.lexicon.set_morphemes(word, [self.sun, self.plural])
+        editor = EntryEditor(self.language, self.sun)
+        fields = editor.morpheme_fields
+        fields.role_picker.setCurrentIndex(fields.role_picker.findData(MorphemeRole.WORD))
+        with mock.patch("entry_editor.QMessageBox.warning") as warning:
+            editor.accept()
+        warning.assert_called_once()
+        self.assertNotEqual(editor.result(), QDialog.DialogCode.Accepted)
+        self.assertTrue(self.sun.is_root)
 
 if __name__ == "__main__":
     unittest.main()

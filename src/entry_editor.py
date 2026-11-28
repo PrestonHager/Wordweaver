@@ -3,11 +3,11 @@
 from dataclasses import dataclass, field
 
 from PyQt6.QtCore import pyqtSignal
-from PyQt6.QtWidgets import (QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+from PyQt6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
                              QMessageBox, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget)
 
 from concepticon import concepticon_lookup
-from lexicon import ConceptReference, Definition, Entry, Form, FormCheck, check_form
+from lexicon import AffixType, ConceptReference, Definition, Entry, Form, FormCheck, MorphemeRole, check_form
 from sense_picker import SensePicker
 from senses import Sense, SenseLookup, lookup_for
 from tag_widgets import TagPicker
@@ -85,6 +85,177 @@ class FormWarnings(QWidget):
         self.phoneme_added.emit(symbol)
         self.update_form(self._text)
 
+def morpheme_notation(entry: Entry) -> str:
+    """An Entry's Form written the way a Morpheme breakdown shows it, with hyphens where an Affix attaches, like -s or un-."""
+    form = str(entry.form) or "?"
+    match entry.affix_type:
+        case AffixType.PREFIX:
+            return f"{form}-"
+        case AffixType.SUFFIX:
+            return f"-{form}"
+        case AffixType.INFIX:
+            return f"<{form}>"
+        case AffixType.CIRCUMFIX:
+            return f"{form} (circumfix)"
+    return form
+
+def breakdown_text(morphemes: list[Entry]) -> str:
+    """A word's Morphemes as two lines: their Forms, then their first Glosses, like "un- + sun + -s" over "not-sun-PL"."""
+    if not morphemes:
+        return ""
+    forms = " + ".join(morpheme_notation(m) for m in morphemes)
+    glosses = "-".join(m.glosses[0] if m.glosses else "?" for m in morphemes)
+    return f"{forms}\n{glosses}"
+
+def _morpheme_item_text(entry: Entry) -> str:
+    kind = str(entry.affix_type) if entry.affix_type is not None else str(entry.morpheme_role)
+    return f"{morpheme_notation(entry)}  {'; '.join(entry.glosses)}  ({kind})"
+
+class MorphemePicker(QDialog):
+    """Lists a Lexicon's Roots and Affixes so you can pick one to build a word from."""
+
+    def __init__(self, choices: list[Entry], parent: QWidget | None=None):
+        super().__init__(parent)
+        self.choices = choices
+        self.picked: Entry | None = None
+        self.setWindowTitle("Add Morpheme")
+
+        layout = QVBoxLayout(self)
+        self.filter_input = QLineEdit(self)
+        self.filter_input.setPlaceholderText("Filter by Form or Gloss")
+        self.filter_input.textChanged.connect(self._update_list)
+        layout.addWidget(self.filter_input)
+        self.choice_list = QListWidget(self)
+        self.choice_list.itemDoubleClicked.connect(self.accept)
+        layout.addWidget(self.choice_list)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, self)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+        self._update_list()
+
+    def _update_list(self):
+        text = self.filter_input.text().strip().casefold()
+        self.choice_list.clear()
+        self._shown = [e for e in self.choices if not text or text in _morpheme_item_text(e).casefold()]
+        for entry in self._shown:
+            self.choice_list.addItem(_morpheme_item_text(entry))
+        self.choice_list.setCurrentRow(0)
+
+    def accept(self):
+        row = self.choice_list.currentRow()
+        if not 0 <= row < len(self._shown):
+            return
+        self.picked = self._shown[row]
+        super().accept()
+
+class MorphemeFields(QWidget):
+    """The Entry editor's Morpheme role, the Affix attachment type, and for a word the Morphemes it's built from.
+
+    Like the rest of the editor, nothing here changes the Lexicon. EntryEditor.accept writes it all at once.
+    """
+
+    def __init__(self, language: Language, entry: Entry | None=None, parent: QWidget | None=None):
+        super().__init__(parent)  # pyright: ignore[reportArgumentType]  PyQt6 stub bug, see pyproject.
+        self.language = language
+        self.entry = entry
+        self._morphemes = language.lexicon.morphemes_of(entry) if entry is not None else []
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        role_row = QHBoxLayout()
+        self.role_picker = QComboBox(self)
+        for role in MorphemeRole:
+            self.role_picker.addItem(str(role), role)
+        role_row.addWidget(self.role_picker)
+        self.affix_type_picker = QComboBox(self)
+        self.affix_type_picker.setToolTip("How the Affix attaches to a Root")
+        for affix_type in AffixType:
+            self.affix_type_picker.addItem(str(affix_type), affix_type)
+        role_row.addWidget(self.affix_type_picker)
+        role_row.addStretch()
+        layout.addLayout(role_row)
+
+        # Only a word is built from Morphemes, so this part hides for Roots and Affixes.
+        self.built_from = QWidget(self)
+        built_layout = QVBoxLayout(self.built_from)
+        built_layout.setContentsMargins(0, 0, 0, 0)
+        built_layout.addWidget(label("Built from these Morphemes, in order. Leave it empty for a word that isn't broken down.", "muted", self.built_from))
+        self.morpheme_list = QListWidget(self.built_from)
+        self.morpheme_list.setMaximumHeight(110)
+        built_layout.addWidget(self.morpheme_list)
+        morpheme_buttons = QHBoxLayout()
+        for text, slot in (("Add Morpheme…", self.add_morpheme), ("Remove", self.remove_morpheme),
+                           ("Move Up", lambda: self.move_morpheme(-1)), ("Move Down", lambda: self.move_morpheme(1))):
+            button = QPushButton(text, self.built_from)
+            button.clicked.connect(slot)
+            morpheme_buttons.addWidget(button)
+        built_layout.addLayout(morpheme_buttons)
+        self.breakdown_label = label("", None, self.built_from)
+        self.breakdown_label.setWordWrap(True)
+        built_layout.addWidget(self.breakdown_label)
+        layout.addWidget(self.built_from)
+
+        # Now load the Entry's role, if there is one, then hook up the pickers so the right parts show.
+        if entry is not None:
+            self.role_picker.setCurrentIndex(self.role_picker.findData(entry.morpheme_role))
+            if entry.affix_type is not None:
+                self.affix_type_picker.setCurrentIndex(self.affix_type_picker.findData(entry.affix_type))
+        else:
+            self.affix_type_picker.setCurrentIndex(self.affix_type_picker.findData(AffixType.SUFFIX))
+        self.role_picker.currentIndexChanged.connect(self._update_visibility)
+        self._update_visibility()
+        self._refresh_list(0)
+
+    def role(self) -> MorphemeRole:
+        return self.role_picker.currentData()
+
+    def affix_type(self) -> AffixType | None:
+        return self.affix_type_picker.currentData() if self.role() is MorphemeRole.AFFIX else None
+
+    def morphemes(self) -> list[Entry]:
+        """The picked Morphemes, or none if the Entry isn't going to be a word."""
+        if self.role() is not MorphemeRole.WORD:
+            return []
+        # Skip any that stopped being a Root or Affix while the editor was open, like from the Homophone warning.
+        return [m for m in self._morphemes if m in self.language.lexicon and m.is_morpheme]
+
+    def choices(self) -> list[Entry]:
+        """Every Root and Affix you can add, which is all of them except this Entry."""
+        return [e for e in self.language.lexicon.with_role() if e is not self.entry]
+
+    def add_morpheme(self):
+        picker = MorphemePicker(self.choices(), self)
+        if picker.exec() == QDialog.DialogCode.Accepted and picker.picked is not None:
+            self._morphemes.append(picker.picked)
+            self._refresh_list(len(self._morphemes) - 1)
+
+    def remove_morpheme(self):
+        row = self.morpheme_list.currentRow()
+        if 0 <= row < len(self._morphemes):
+            del self._morphemes[row]
+            self._refresh_list(min(row, len(self._morphemes) - 1))
+
+    def move_morpheme(self, step: int):
+        row = self.morpheme_list.currentRow()
+        if not (0 <= row < len(self._morphemes) and 0 <= row + step < len(self._morphemes)):
+            return
+        self._morphemes[row], self._morphemes[row + step] = self._morphemes[row + step], self._morphemes[row]
+        self._refresh_list(row + step)
+
+    def _update_visibility(self):
+        role = self.role()
+        self.affix_type_picker.setVisible(role is MorphemeRole.AFFIX)
+        self.built_from.setVisible(role is MorphemeRole.WORD)
+
+    def _refresh_list(self, row: int):
+        self.morpheme_list.clear()
+        for morpheme in self._morphemes:
+            self.morpheme_list.addItem(_morpheme_item_text(morpheme))
+        self.morpheme_list.setCurrentRow(row)
+        self.breakdown_label.setText(breakdown_text(self._morphemes))
+        self.breakdown_label.setVisible(bool(self._morphemes))
+
 class EntryEditor(QDialog):
     """A dialog for adding a new Entry to a Language's Lexicon, or editing one that's already there.
 
@@ -128,6 +299,8 @@ class EntryEditor(QDialog):
         if language.lexicon.tags is not None:
             self.tag_picker = TagPicker(language.lexicon.tags, entry, self)
             form_layout.addRow("Tags:", self.tag_picker)
+        self.morpheme_fields = MorphemeFields(language, entry, self)
+        form_layout.addRow("Morpheme:", self.morpheme_fields)
         layout.addLayout(form_layout)
 
         # First, the list of Definitions with buttons to add, remove, and reorder them.
@@ -308,10 +481,19 @@ class EntryEditor(QDialog):
                 return
         # Now split the Form using the Language's Phonemes, so multi-letter ones stay whole.
         form = Form.parse(self.form_input.text(), self.language.inventory.symbols)
+        lexicon = self.language.lexicon
+        # A Root or Affix that other words are built from can't become a word, or they'd lose a piece.
+        role = self.morpheme_fields.role()
+        if self.entry is not None and role is MorphemeRole.WORD and not self.entry.is_word:
+            words = lexicon.built_from(self.entry)
+            if words:
+                names = "\n".join(f"/{w.form}/  {'; '.join(w.glosses)}" for w in words)
+                QMessageBox.warning(self, "Can't Make It a Word",
+                                    f"These words are built from this {self.entry.morpheme_role}, so it has to stay a Root or Affix:\n{names}")
+                return
         # Next, check for Homophones, which you can still save anyway.
         if not self._check_homophones(form):
             return
-        lexicon = self.language.lexicon
         # Then write the drafts into the Lexicon, adding new Definitions before removing old ones so one is always left.
         if self.entry is None:
             first = self._drafts[0]
@@ -336,6 +518,14 @@ class EntryEditor(QDialog):
         # After that, put the Definitions in the order they're listed.
         for index, definition in enumerate(kept):
             lexicon.move_definition(self.entry, definition, index)
+        # Then set the Morpheme role. A word gets its role before its Morphemes, and anything else drops its Morphemes first.
+        if role is MorphemeRole.WORD:
+            lexicon.set_morpheme_role(self.entry, role)
+            lexicon.set_morphemes(self.entry, self.morpheme_fields.morphemes())
+        else:
+            if self.entry.is_word:
+                lexicon.set_morphemes(self.entry, [])
+            lexicon.set_morpheme_role(self.entry, role, self.morpheme_fields.affix_type())
         # Finally, put on just the checked Tags.
         if self.tag_picker is not None:
             self.tag_picker.apply(lexicon, self.entry)
@@ -391,4 +581,4 @@ class HomophoneWarning(QDialog):
         self.opened = self.matches[max(self.match_list.currentRow(), 0)]
         self.reject()
 
-__all__ = ["EntryEditor", "FormWarnings", "HomophoneWarning"]
+__all__ = ["EntryEditor", "FormWarnings", "HomophoneWarning", "MorphemeFields", "MorphemePicker", "breakdown_text", "morpheme_notation"]

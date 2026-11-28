@@ -11,10 +11,10 @@ sys.path.append(str(Path(__file__).resolve().parent.parent / "src"))
 from unittest import mock
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QApplication
+from PyQt6.QtWidgets import QApplication, QMessageBox
 
 from main import App
-from lexicon import Form
+from lexicon import AffixType, Form, MorphemeRole
 from phonotactics import STRESS_MARK, ConstraintAtom, ConstraintMode, StressRule, SyllablePart
 from theme import theme
 from wordweaver_project import Project
@@ -227,6 +227,30 @@ class TestApp(unittest.TestCase):
         card.rename()
         self.assertEqual((stop.name, stop.label), ("Stop", "P"))
         self.assertTrue(card.error.isVisibleTo(card))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug.
+
+    def test_lexicon_shows_morphemes_and_warns_before_removing_one(self):
+        lexicon = self.language.lexicon
+        root = lexicon.add("pa", ["fish"])
+        suffix = lexicon.add("a", ["PL"])
+        lexicon.set_morpheme_role(root, MorphemeRole.ROOT)
+        lexicon.set_morpheme_role(suffix, MorphemeRole.AFFIX, AffixType.SUFFIX)
+        word = lexicon.add("paa", ["fishes"])
+        lexicon.set_morphemes(word, [root, suffix])
+        self.window.nav_buttons["lexicon"].click()
+        page = self.window.lexicon_page
+        page.refresh(self.project, self.language)
+        texts = [page.lexicon_list.item(row).text() for row in range(page.lexicon_list.count())]
+        self.assertIn("(Root)", texts[0])
+        self.assertIn("(Suffix: -a)", texts[1])
+        self.assertIn("= pa + -a", texts[2])
+        # Removing the Root warns that a word is built from it, then takes it out of that word.
+        page.lexicon_list.setCurrentRow(0)
+        with mock.patch("lexicon_page.QMessageBox.question", return_value=QMessageBox.StandardButton.Yes) as question:
+            page.remove_entry()
+        self.assertIn("/paa/", question.call_args.args[2])
+        self.assertNotIn(root, lexicon)
+        self.assertEqual(lexicon.morphemes_of(word), [suffix])
+
     def test_lexicon_lists_entries_that_break_the_phonotactics(self):
         self.language.inventory.set_symbols(["p", "t", "a"])
         self.language.phonotactics.add_syllable_structure("CV(C)")
