@@ -1,7 +1,7 @@
 # phonotactics.py
 
 from collections.abc import Callable, Iterable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum, IntEnum
 import math
 import random
@@ -9,6 +9,10 @@ import random
 from lexicon import Form
 from phoneme_classes import PhonemeClass, PhonemeClasses
 from phonology import PhonemeInventory
+from suprasegmentals import Suprasegmentals
+
+# The IPA primary stress mark, written before the stressed syllable.
+STRESS_MARK = "ˈ"
 
 class SyllablePart(Enum):
     """The three parts of a syllable."""
@@ -27,6 +31,32 @@ class SyllablePosition(IntEnum):
     LAST = 3
     ONLY = 4
     NON_FIRST = 5
+
+class StressRule(IntEnum):
+    """Which syllable of a Form gets Stress. The values match the StressRule enum in the .proto."""
+    INITIAL = 0
+    FINAL = 1
+    PENULTIMATE = 2
+    ANTEPENULTIMATE = 3
+    FREE = 4
+
+    def place(self, count: int, rng: random.Random | None = None) -> int | None:
+        """Get the index of the stressed syllable in a Form with `count` syllables.
+
+        When a Form is too short for the rule, the syllable nearest to where the rule points gets it.
+        Free stress picks one with `rng`, so it gives None without one, and so does a Form with no syllables.
+        """
+        if count < 1:
+            return None
+        if self is StressRule.FREE:
+            return rng.randrange(count) if rng is not None else None
+        index = {
+            StressRule.INITIAL: 0,
+            StressRule.FINAL: count - 1,
+            StressRule.PENULTIMATE: count - 2,
+            StressRule.ANTEPENULTIMATE: count - 3,
+        }[self]
+        return max(0, min(index, count - 1))
 
 class ConstraintMode(IntEnum):
     """Whether a Phonotactic Constraint bans or allows its sequence."""
@@ -257,11 +287,14 @@ class Syllable:
     """One syllable of a Form, and how it fits its Syllable Structure.
 
     `positions` says which position of the structure each Phoneme fills, and `parts` which part of the syllable it's in.
+    The Suprasegmentals the syllable carries come after that. They're all unset on a syllable from `syllabify`,
+    and `Phonotactics.apply_suprasegmentals` fills them in from the Language's rules.
     """
     phonemes: tuple[str, ...]
     structure: SyllableStructure
     positions: tuple[int, ...]
     parts: tuple[SyllablePart, ...]
+    stressed: bool = False
 
     def _in(self, part: SyllablePart) -> tuple[str, ...]:
         return tuple(p for p, q in zip(self.phonemes, self.parts) if q is part)
@@ -279,11 +312,15 @@ class Syllable:
         return self._in(SyllablePart.CODA)
 
     def __str__(self) -> str:
-        return "".join(self.phonemes)
+        # NOTE: Tone and Length marks go here too, so every place that shows a syllable gets them.
+        return (STRESS_MARK if self.stressed else "") + "".join(self.phonemes)
 
 def write_syllables(syllables: list[Syllable]) -> str:
-    """Write syllables with breaks between them, like ta.sta."""
-    return ".".join(str(s) for s in syllables)
+    """Write syllables with breaks between them, like ta.sta, or taˈsta when the second one is stressed.
+
+    The stress mark already shows where a syllable starts, so there's no break before it.
+    """
+    return "".join(("" if i == 0 or s.stressed else ".") + str(s) for i, s in enumerate(syllables))
 
 @dataclass(frozen=True)
 class Violation:
@@ -305,17 +342,35 @@ class ConstraintViolation(Violation):
     constraint: PhonotacticConstraint | None = None
 
 class Phonotactics:
-    """A Language's rules for how its Phonemes combine: its Syllable Structures for now.
+    """A Language's rules for how its Phonemes combine: its Syllable Structures, Phonotactic Constraints, and stress rule.
 
     You can edit the rules, split a Form into syllables, and check a Form to get back what it breaks.
+    `suprasegmentals` are the Language's settings, which say whether syllables carry Stress at all.
     """
 
-    def __init__(self, inventory: PhonemeInventory, classes: PhonemeClasses, new_id: Callable[[], int]):
+    def __init__(self, inventory: PhonemeInventory, classes: PhonemeClasses, new_id: Callable[[], int],
+                 suprasegmentals: Suprasegmentals | None = None):
         self._inventory = inventory
         self._classes = classes
         self._new_id = new_id
         self._structures: list[SyllableStructure] = []
         self._constraints: list[PhonotacticConstraint] = []
+        self.suprasegmentals = suprasegmentals if suprasegmentals is not None else Suprasegmentals()
+        # Where Stress goes. It's kept when the Language stops using Stress, so turning it back on brings it back.
+        self.stress_rule = StressRule.INITIAL
+
+    @property
+    def uses_stress(self) -> bool:
+        return self.suprasegmentals.stress
+
+    def apply_suprasegmentals(self, syllables: list[Syllable], rng: random.Random | None = None) -> list[Syllable]:
+        """Put the Language's Suprasegmentals on a Form's syllables, and get back new syllables that carry them.
+
+        Stress goes where the stress rule puts it, and anything the Language doesn't use is cleared.
+        Free stress needs `rng` to pick a syllable, so without one the syllables are left unstressed.
+        """
+        stressed = self.stress_rule.place(len(syllables), rng) if self.uses_stress else None
+        return [replace(syllable, stressed=index == stressed) for index, syllable in enumerate(syllables)]
 
     @property
     def syllable_structures(self) -> list[SyllableStructure]:
@@ -438,8 +493,19 @@ class Phonotactics:
                        existing: Iterable[Form] = ()) -> list[Form]:
         """Generate distinct Forms that pass this Language's Phonotactics.
 
+        This is `generate_syllables` without the syllables, for when you only need the Forms.
+        """
+        return [Form(symbol for syllable in syllables for symbol in syllable.phonemes)
+                for syllables in self.generate_syllables(count, syllable_range, seed, attempt_limit, existing)]
+
+    def generate_syllables(self, count: int, syllable_range: tuple[int, int] = (1, 3),
+                           seed: int | None = None, attempt_limit: int | None = None,
+                           existing: Iterable[Form] = ()) -> list[list[Syllable]]:
+        """Generate distinct Forms that pass this Language's Phonotactics, each one as its syllables.
+
+        The syllables carry the Language's Suprasegmentals, so write them with `write_syllables` to show the marks.
         ``syllable_range`` is an inclusive minimum and maximum. Forms in ``existing`` are
-        skipped, and ``seed`` makes the batch repeatable. A ValueError is raised when
+        skipped, and ``seed`` makes the batch repeatable, free stress included. A ValueError is raised when
         the requested batch cannot be produced before the attempt limit.
         """
         if count < 0:
@@ -462,20 +528,21 @@ class Phonotactics:
                               if not position.optional and position.phoneme_class is not None):
             raise ValueError("Can't generate Forms: a required position has no Phonemes")
         found = set(existing or ())
-        result: list[Form] = []
+        result: list[list[Syllable]] = []
         rng = random.Random(seed)
         for _ in range(attempt_limit):
             if len(result) == count:
                 return result
             chosen = [rng.choice(usable) for _ in range(rng.randint(minimum, maximum))]
             variants = [self._generation_variants(structure, rng) for structure in chosen]
-            generated_syllables = self._generate_syllables(chosen, variants, weights, rng, found)
+            generated_syllables = self._fill_syllables(chosen, variants, weights, rng, found)
             if generated_syllables is None:
                 continue
             form = Form(symbol for syllable in generated_syllables for symbol in syllable.phonemes)
             if form not in found:
                 found.add(form)
-                result.append(form)
+                # Suprasegmentals go on last, since the Phonotactic Constraints don't look at them.
+                result.append(self.apply_suprasegmentals(generated_syllables, rng))
                 if len(result) == count:
                     return result
         raise ValueError(f"Couldn't generate {count} Forms in {attempt_limit} attempts; "
@@ -491,9 +558,9 @@ class Phonotactics:
         rng.shuffle(variants)
         return variants
 
-    def _generate_syllables(self, structures: list[SyllableStructure], variants: list[list[list[int]]],
-                            weights: dict[str, float], rng: random.Random,
-                            excluded: set[Form] | None = None) -> list[Syllable] | None:
+    def _fill_syllables(self, structures: list[SyllableStructure], variants: list[list[list[int]]],
+                        weights: dict[str, float], rng: random.Random,
+                        excluded: set[Form] | None = None) -> list[Syllable] | None:
         """Find one valid set of syllables for selected structures by backtracking."""
         selected: list[tuple[SyllableStructure, list[int]]] = []
 
@@ -622,5 +689,5 @@ def _fill(phonemes: tuple[str, ...], positions: list[Position], sets: list[set[s
     return walk(0, 0)
 
 __all__ = ["CantSyllabify", "ConstraintAtom", "ConstraintViolation", "PhonotacticConstraint", "Phonotactics", "Position",
-           "Syllable", "SyllablePart", "SyllablePosition", "SyllableStructure", "ConstraintMode", "Violation",
+           "STRESS_MARK", "StressRule", "Syllable", "SyllablePart", "SyllablePosition", "SyllableStructure", "ConstraintMode", "Violation",
            "parse_notation", "write_notation", "write_syllables"]

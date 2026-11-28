@@ -11,7 +11,7 @@ from lexicon import ConceptReference, ConceptSource, Definition, Entry, Form, Le
 from lexicon_csv import export_csv
 from phoneme_classes import DEFAULT_CLASS_ID_BLOCK, PhonemeClass, PhonemeClasses
 from phonology import Phoneme, PhonemeInventory
-from phonotactics import ConstraintAtom, ConstraintMode, Phonotactics, SyllablePart, SyllablePosition, SyllableStructure, Violation, parse_notation
+from phonotactics import ConstraintAtom, ConstraintMode, Phonotactics, StressRule, Syllable, SyllablePart, SyllablePosition, SyllableStructure, Violation, parse_notation
 from suprasegmentals import Suprasegmentals
 from tags import Tag, Tags
 from wwformat import ChunkType, CorruptFileError, FileContents, NewerVersionError, ProjectFileError, StringTable, UnknownChunkError, pb
@@ -59,16 +59,24 @@ class Language:
         self._classes = PhonemeClasses(self.inventory, new_id, default_class_ids_start)
         self.lexicon = Lexicon(new_id, tags=tags)
         self._allophone_rules = AllophoneRules(self.inventory, self._classes, new_id)
-        self.suprasegmentals = Suprasegmentals()
-        self._phonotactics = Phonotactics(self.inventory, self._classes, new_id)
+        self._phonotactics = Phonotactics(self.inventory, self._classes, new_id, Suprasegmentals())
 
     @property
     def id(self) -> int:
         return self._id
 
     @property
+    def suprasegmentals(self) -> Suprasegmentals:
+        """The Language's Suprasegmental settings. The Phonotactics read them to put Stress on syllables."""
+        return self._phonotactics.suprasegmentals
+
+    @suprasegmentals.setter
+    def suprasegmentals(self, suprasegmentals: Suprasegmentals):
+        self._phonotactics.suprasegmentals = suprasegmentals
+
+    @property
     def phonotactics(self) -> Phonotactics:
-        """The Language's Phonotactics: its Syllable Structures, and checking Forms against them."""
+        """The Language's Phonotactics: its Syllable Structures, Phonotactic Constraints, and stress rule, and checking Forms against them."""
         return self._phonotactics
 
     @property
@@ -105,6 +113,13 @@ class Language:
                        seed: int | None = None, attempt_limit: int | None = None) -> list[Form]:
         """Generate new Forms that pass this Language's Phonotactics."""
         return self._phonotactics.generate_forms(
+            count, syllables, seed, attempt_limit, (entry.form for entry in self.lexicon)
+        )
+
+    def generate_syllables(self, count: int, syllables: tuple[int, int] = (1, 3),
+                           seed: int | None = None, attempt_limit: int | None = None) -> list[list[Syllable]]:
+        """Generate new Forms like `generate_forms`, each one as its syllables with their Suprasegmentals."""
+        return self._phonotactics.generate_syllables(
             count, syllables, seed, attempt_limit, (entry.form for entry in self.lexicon)
         )
 
@@ -189,6 +204,13 @@ class Project:
         if language not in self._languages:
             raise ValueError(f"{language.name} isn't in this Project")
         return language.generate_forms(count, syllables, seed, attempt_limit)
+
+    def generate_syllables(self, language: Language, count: int, syllables: tuple[int, int] = (1, 3),
+                           seed: int | None = None, attempt_limit: int | None = None) -> list[list[Syllable]]:
+        """Generate new Forms for a Language like `generate_forms`, each one as its syllables with their Suprasegmentals."""
+        if language not in self._languages:
+            raise ValueError(f"{language.name} isn't in this Project")
+        return language.generate_syllables(count, syllables, seed, attempt_limit)
 
     def apply_generated_forms(self, language: Language, forms: Iterable[Form],
                               fill_unfinished: bool = False) -> list[Entry]:
@@ -315,7 +337,8 @@ class Project:
             suprasegmentals = language.suprasegmentals
             contents.add_record(ChunkType.LANGUAGES, pb.Language(
                 id=language.id, name=strings.index(language.name), kind=language.kind, default_class_ids_start=language._classes.default_ids_start,  # pyright: ignore[reportArgumentType]  LanguageKind has the proto enum's values.
-                stress=suprasegmentals.stress, tones=[strings.index(tone) for tone in suprasegmentals.tones], length=suprasegmentals.length))
+                stress=suprasegmentals.stress, tones=[strings.index(tone) for tone in suprasegmentals.tones], length=suprasegmentals.length,
+                stress_rule=int(language.phonotactics.stress_rule)))  # pyright: ignore[reportArgumentType]  StressRule has the proto enum's values.
             for phoneme in language.inventory:
                 # The Frequency is left out when there isn't one, so it loads back as None.
                 contents.add_record(ChunkType.PHONEMES, pb.Phoneme(id=phoneme.id, language_id=language.id, symbol=strings.index(phoneme.symbol), frequency=language.inventory.frequency(phoneme.symbol)))
@@ -396,6 +419,9 @@ class Project:
                 language.suprasegmentals = Suprasegmentals(record.stress, [strings[tone] for tone in record.tones], record.length)
             except ValueError as e:
                 raise CorruptFileError(f"Language {record.id} has bad tones") from e
+            # A stress rule from a newer version that we don't know about falls back to initial stress.
+            if record.stress_rule in StressRule._value2member_map_:
+                language.phonotactics.stress_rule = StressRule(record.stress_rule)
             languages[record.id] = language
             project._languages.append(language)
         for record in contents.records(ChunkType.PHONEMES):
