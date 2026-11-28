@@ -2,8 +2,11 @@
 #
 # Small building blocks every page shares, so the app looks the same everywhere.
 
-from PyQt6.QtCore import QPoint, QRect, QSize, Qt, pyqtSignal
-from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QLayout, QPushButton, QSizePolicy, QVBoxLayout, QWidget
+from collections.abc import Callable
+
+from PyQt6.QtCore import QEvent, QMargins, QObject, QPoint, QRect, QSize, Qt, pyqtSignal
+from PyQt6.QtGui import QGuiApplication
+from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QLayout, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget
 
 from icons import bind_icon
 
@@ -200,4 +203,123 @@ def hline(parent: QWidget | None = None) -> QFrame:
     line.setProperty("card", True)
     return line
 
-__all__ = ["Button", "Card", "Chip", "EmptyState", "FlowLayout", "PageHeader", "label", "hline"]
+class DialogBody(QScrollArea):
+    """Holds a dialog's fields and scrolls them up and down once they're taller than `max_height`.
+
+    It asks for the fields' full size, so a dialog with room to spare looks the same as without it.
+    Keep the dialog's buttons outside of it so they always show. See `fit_to_screen`.
+    """
+
+    def __init__(self, body: QWidget, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.max_height: int | None = None
+        self.setWidgetResizable(True)
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setWidget(body)
+        self._update_scroll_bar()
+
+    def set_max_height(self, height: int | None):
+        self.max_height = height
+        self._update_scroll_bar()
+        self.updateGeometry()
+
+    def is_capped(self) -> bool:
+        """Whether the fields are taller than `max_height`, so they scroll."""
+        return self.max_height is not None and self._full_size().height() > self.max_height
+
+    def _update_scroll_bar(self):
+        # NOTE: with word wrapped labels in the body, QScrollArea scrolls whenever it's shorter than the body's
+        # preferred height, even when everything fits at its minimum. So we only let it scroll once it's capped.
+        policy = Qt.ScrollBarPolicy.ScrollBarAsNeeded if self.is_capped() else Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        if self.verticalScrollBarPolicy() != policy:
+            self.setVerticalScrollBarPolicy(policy)
+
+    def eventFilter(self, a0: QObject | None, a1: QEvent | None) -> bool:
+        # The scroll area already watches the body, but it doesn't pass on size changes, so the dialog wouldn't grow.
+        if a0 is self.widget() and a1 is not None and a1.type() == QEvent.Type.LayoutRequest:
+            self._update_scroll_bar()
+            self.updateGeometry()
+        return super().eventFilter(a0, a1)
+
+    def _scroll_bar_width(self) -> int:
+        scroll_bar = self.verticalScrollBar()
+        return scroll_bar.sizeHint().width() if scroll_bar is not None else 0
+
+    def _full_size(self) -> QSize:
+        # The body's size with nothing scrolled.
+        body = self.widget()
+        if body is None:
+            return QSize()
+        hint = body.sizeHint()
+        # Word wrapped labels can need more height than the hint says at that width.
+        if body.hasHeightForWidth():
+            hint.setHeight(max(hint.height(), body.heightForWidth(hint.width())))
+        return hint
+
+    def sizeHint(self) -> QSize:
+        if self.widget() is None:
+            return super().sizeHint()
+        hint = self._full_size()
+        # Past the cap it scrolls, so it needs room for the scroll bar too.
+        if self.max_height is not None and hint.height() > self.max_height:
+            return QSize(hint.width() + self._scroll_bar_width(), self.max_height)
+        return hint
+
+    def minimumSizeHint(self) -> QSize:
+        body = self.widget()
+        if body is None:
+            return super().minimumSizeHint()
+        # Leave room for the scroll bar only when it can show, so a dialog that fits keeps its old width.
+        minimum = body.minimumSizeHint()
+        if not self.is_capped():
+            return minimum
+        return QSize(minimum.width() + self._scroll_bar_width(), min(minimum.height(), self.max_height or 0))
+
+def available_size(widget: QWidget, margin: int = 32) -> QSize:
+    """The room on the screen the widget's parent window is on, minus a margin on each side."""
+    parent = widget.parentWidget()
+    window = parent.window() if parent is not None else widget
+    screen = (window.screen() if window is not None else None) or QGuiApplication.primaryScreen()
+    if screen is None:
+        return QSize(1280, 800)
+    return screen.availableGeometry().size().shrunkBy(QMargins(margin, margin, margin, margin))
+
+def fit_to_screen(dialog: QWidget, body: DialogBody, widen: Callable[[bool], None] | None = None,
+                  available: QSize | None = None):
+    """Size a dialog so it fits on its screen.
+
+    If it's too tall, it first calls `widen(True)` to try a wider layout, and keeps it if that's shorter and still fits across.
+    Whatever's still too tall scrolls inside `body`.
+    Pass `available` to fit it into some other size instead of the screen, like in tests.
+    """
+    available = available if available is not None else available_size(dialog)
+    dialog.ensurePolished()
+
+    def measure() -> QSize:
+        # The layouts keep old sizes around until the dialog is shown, so we clear them out to measure it now.
+        for widget in dialog.findChildren(QWidget):
+            widget.updateGeometry()
+        for layout in dialog.findChildren(QLayout):
+            layout.invalidate()
+        return dialog.sizeHint()
+
+    # First, see how big the dialog wants to be with nothing scrolling.
+    body.set_max_height(None)
+    size = measure()
+    # Then try the wide layout, but only keep it if it helps.
+    if widen is not None and size.height() > available.height():
+        widen(True)
+        wide = measure()
+        if wide.height() < size.height() and wide.width() <= available.width():
+            size = wide
+        else:
+            widen(False)
+            size = measure()
+    # Finally, cap the body so the rest of the dialog, like its buttons, always fits on screen.
+    rest = size.height() - body.sizeHint().height()
+    body.set_max_height(max(available.height() - rest, 0))
+    dialog.resize(measure().boundedTo(available))
+
+__all__ = ["Button", "Card", "Chip", "DialogBody", "EmptyState", "FlowLayout", "PageHeader", "available_size", "fit_to_screen",
+           "label", "hline"]
