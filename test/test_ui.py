@@ -406,6 +406,53 @@ class TestApp(unittest.TestCase):
         self.assertEqual(lexicon.part_of_speech_filter.currentData(), None)
         self.assertEqual(lexicon.lexicon_list.count(), 2)
 
+    def test_grammar_page_manages_categories(self):
+        self.window.nav_buttons["grammar"].click()
+        page = self.window.grammar_page
+        card = page.categories_card
+        grammar = self.language.grammar
+        # First, a Part of Speech added on the page shows up to link to.
+        page.parts_of_speech_card.name_input.setText("verb")
+        page.parts_of_speech_card.add_part_of_speech()
+        verb = grammar.parts_of_speech[0]
+        # Now add two Categories, which picks each new one.
+        for name in ("number", "tense"):
+            card.name_input.setText(name)
+            card.add_category()
+        self.assertEqual([c.name for c in grammar.categories], ["number", "tense"])
+        self.assertEqual(card.count.text(), "2")
+        tense = grammar.categories[1]
+        self.assertIs(card.picked(), tense)
+        self.assertEqual(card.parts_list.count(), 1)
+        # Then tick verb, and give it Values, which get their Leipzig abbreviations.
+        card.parts_list.item(0).setCheckState(Qt.CheckState.Checked)  # pyright: ignore[reportOptionalMemberAccess]
+        self.assertEqual(grammar.categories_for(verb), [tense])
+        for name in ("past", "present"):
+            card.value_input.setText(name)
+            card.add_value()
+        card.value_input.setText("remote past")
+        card.abbreviation_input.setText("REM")
+        card.add_value()
+        self.assertEqual([(v.name, v.abbreviation) for v in tense.values], [("past", "PST"), ("present", "PRS"), ("remote past", "REM")])
+        card.value_input.setText("Past")
+        card.add_value()
+        self.assertTrue(card.value_error.isVisibleTo(card))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug.
+        # Edit one's abbreviation, and move it to the top.
+        card.values_list.setCurrentRow(1)
+        self.assertEqual(card.abbreviation_input.text(), "PRS")
+        card.abbreviation_input.setText("NPST")
+        card.save_value()
+        card.move_value(-1)
+        self.assertEqual([(v.name, v.abbreviation) for v in tense.values], [("present", "NPST"), ("past", "PST"), ("remote past", "REM")])
+        # Move the Category up too.
+        card.move_category(-1)
+        self.assertEqual([c.name for c in grammar.categories], ["tense", "number"])
+        self.assertIs(card.picked(), tense)
+        # Finally, removing one with Values asks first.
+        with mock.patch("grammar_page.QMessageBox.question", return_value=QMessageBox.StandardButton.Yes):
+            card.remove_category()
+        self.assertEqual([c.name for c in grammar.categories], ["number"])
+
     def temp_dir(self) -> str:
         # Save somewhere that goes away after the test, so we can check the Project gets marked dirty.
         folder = tempfile.TemporaryDirectory()
