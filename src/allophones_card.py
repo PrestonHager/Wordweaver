@@ -5,7 +5,8 @@ from typing import Any
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QComboBox, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QWidget
 
-from allophones import WORD_BOUNDARY, AllophoneRule, ContextSide
+from allophones import AllophoneRule, ContextSide
+from context_picker import ContextSidePicker
 from widgets import Button, Card, label
 from wordweaver_project import Language
 
@@ -55,12 +56,10 @@ class AllophonesCard(Card):
         self.allophone_input.setMaximumWidth(180)
         form.addWidget(self.allophone_input)
         form.addWidget(label("/", parent=self))
-        self.before_picker = _OptionPicker(self)
-        self.before_picker.setToolTip("What comes before")
+        self.before_picker = ContextSidePicker("What comes before", self)
         form.addWidget(self.before_picker)
         form.addWidget(label("_", parent=self))
-        self.after_picker = _OptionPicker(self)
-        self.after_picker.setToolTip("What comes after")
+        self.after_picker = ContextSidePicker("What comes after", self)
         form.addWidget(self.after_picker)
         form.addStretch()
         self.content.addLayout(form)
@@ -105,12 +104,8 @@ class AllophonesCard(Card):
         # Then refill the pickers, keeping what they had picked if it's still there.
         symbols = self.language.inventory.symbols if self.language is not None else []
         self._fill(self.phoneme_picker, [(f"/{s}/", s) for s in symbols])
-        sides = [("anything", None), ("# word edge", WORD_BOUNDARY)]
-        if self.language is not None:
-            sides += [(c.name, c) for c in self.language.classes if c.phonemes or not c.is_default]
-            sides += [(f"/{p.symbol}/", p) for p in self.language.inventory]
-        self._fill(self.before_picker, sides)
-        self._fill(self.after_picker, sides)
+        self.before_picker.set_language(self.language)
+        self.after_picker.set_language(self.language)
         self._show_selected()
 
     def _fill(self, picker: _OptionPicker, options: list[tuple[str, Any]]):
@@ -157,12 +152,12 @@ class AllophonesCard(Card):
             return
         self._pick(self.phoneme_picker, rule.phoneme.symbol)
         self.allophone_input.setText(rule.allophone)
-        self._pick(self.before_picker, rule.before)
-        self._pick(self.after_picker, rule.after)
+        self.before_picker.set_side(rule.before)
+        self.after_picker.set_side(rule.after)
 
     def _form(self) -> tuple[str, str, ContextSide, ContextSide]:
         return (self._value(self.phoneme_picker), self.allophone_input.text().strip(),
-                self._value(self.before_picker), self._value(self.after_picker))
+                self.before_picker.side(), self.after_picker.side())
 
     def add_rule(self):
         if self.language is None:

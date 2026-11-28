@@ -16,6 +16,7 @@ from PyQt6.QtWidgets import QApplication, QMessageBox
 from derive_dialog import DeriveDialog
 from main import App
 from lexicon import AffixType, Form, MorphemeRole
+from paradigm_table import IrregularFormDialog
 from phonotactics import STRESS_MARK, ConstraintAtom, ConstraintMode, StressRule, SyllablePart
 from theme import theme
 from wordweaver_project import Project
@@ -561,6 +562,151 @@ class TestApp(unittest.TestCase):
         self.assertIn("Derived into /paap/", page.derivation_label.text())
         self.assertFalse(page.source_button.isVisibleTo(page))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug.
 
+    def test_paradigm_table_irregular_forms(self):
+        # First, set up nouns with number, a plural suffix, and two Roots.
+        # The Forms all fit (C)V(C) syllables, so none of the cells get a Phonotactics warning over the irregular highlight.
+        self.language.phonotactics.add_syllable_structure("(C)V(C)")
+        grammar = self.language.grammar
+        lexicon = self.language.lexicon
+        noun = grammar.add_part_of_speech("noun")
+        number = grammar.add_category("number", [noun])
+        grammar.add_value(number, "singular")
+        plural = grammar.add_value(number, "plural")
+        suffix = lexicon.add("a", ["PL"])
+        lexicon.set_morpheme_role(suffix, MorphemeRole.AFFIX, AffixType.SUFFIX)
+        grammar.add_inflection_rule(grammar.default_inflection_class(noun), [plural], suffix)
+        house = lexicon.add("pa", ["house"])
+        grammar.set_part_of_speech(house, noun)
+        other = lexicon.add("ap", ["home"])
+        lexicon.set_morpheme_role(other, MorphemeRole.ROOT)
+        # Now pick the house Entry, whose plural is regular.
+        self.window.nav_buttons["lexicon"].click()
+        lexicon_page = self.window.lexicon_page
+        lexicon_page.refresh(self.project, self.language)
+        row = next(r for r in range(lexicon_page.lexicon_list.count())
+                   if lexicon_page.lexicon_list.item(r).data(Qt.ItemDataRole.UserRole) == house.id)  # pyright: ignore[reportOptionalMemberAccess]
+        lexicon_page.lexicon_list.setCurrentRow(row)
+        table = lexicon_page.paradigm_table
+        self.assertEqual(table.item(0, 1).text(), "/paa/")  # pyright: ignore[reportOptionalMemberAccess]
+        regular_background = table.item(0, 1).background().color()  # pyright: ignore[reportOptionalMemberAccess]
+
+        # Then edit the plural cell, type an empty Form, which is refused, then a real one as Suppletion.
+        def fill(dialog: IrregularFormDialog):
+            self.assertEqual(dialog.root_picker.count(), 1)
+            self.assertFalse(dialog.clear_button.isVisibleTo(dialog))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug.
+            dialog.save()
+            self.assertTrue(dialog.error.isVisibleTo(dialog))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug.
+            dialog.form_input.setText("pap")
+            dialog.suppletion_box.setChecked(True)
+            dialog.save()
+            return dialog.result()
+        with mock.patch.object(IrregularFormDialog, "exec", new=fill):
+            table.edit_cell(0, 1)
+        cell = grammar.paradigm(house)[[plural]]
+        self.assertEqual(str(cell.form), "pap")
+        self.assertEqual(cell.suppletion_root_id, other.id)
+        # The table shows it straight away, highlighted with the theme's soft accent.
+        item = table.item(0, 1)
+        assert item is not None
+        self.assertEqual(item.text(), "/pap/")
+        self.assertEqual(item.background().color().name(), theme.color("accent_soft"))
+        self.assertNotEqual(item.background().color(), regular_background)
+        self.assertIn("Suppletion from /ap/", item.toolTip())
+        self.assertIn("/paa/", item.toolTip())
+
+        # Editing it again shows the Clear button, which brings back the regular form.
+        def clear(dialog: IrregularFormDialog):
+            self.assertTrue(dialog.clear_button.isVisibleTo(dialog))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug.
+            self.assertEqual(dialog.form_input.text(), "pap")
+            self.assertTrue(dialog.suppletion_box.isChecked())
+            dialog.clear()
+            return dialog.result()
+        with mock.patch.object(IrregularFormDialog, "exec", new=clear):
+            table.edit_cell(0, 1)
+        self.assertEqual(table.item(0, 1).text(), "/paa/")  # pyright: ignore[reportOptionalMemberAccess]
+        self.assertEqual(grammar.irregular_forms, [])
+        # Clearing from the menu works the same, for a hand-made one.
+        grammar.set_irregular_form(house, [plural], "pe")
+        lexicon_page._update_paradigm()
+        self.assertEqual(table.item(0, 1).text(), "/pe/")  # pyright: ignore[reportOptionalMemberAccess]
+        self.assertIn("made by hand", table.item(0, 1).toolTip())  # pyright: ignore[reportOptionalMemberAccess]
+        table.clear_cell(0, 1)
+        self.assertEqual(table.item(0, 1).text(), "/paa/")  # pyright: ignore[reportOptionalMemberAccess]
+
+    def test_grammar_page_manages_inflection_classes(self):
+        grammar = self.language.grammar
+        verb = grammar.add_part_of_speech("verb")
+        sing = self.language.lexicon.add("pa", ["sing"])
+        grammar.set_part_of_speech(sing, verb)
+        self.window.nav_buttons["grammar"].click()
+        page = self.window.grammar_page
+        card = page.classes_card
+        rules_card = page.rules_card
+        # The window isn't shown, so the page's showEvent doesn't refresh it for us.
+        card.refresh()
+        rules_card.refresh()
+        self.assertEqual(card.list.count(), 1)
+        # First, add a strong Class, which shows up in the rules card's Class picker too.
+        card.name_input.setText("strong")
+        card.add_class()
+        strong = grammar.find_inflection_class(verb, "strong")
+        assert strong is not None
+        self.assertEqual(card.count.text(), "2")
+        self.assertEqual(rules_card.class_picker.count(), 2)
+        # Picking it shows its rules on the rules card.
+        card.list.setCurrentRow(1)
+        self.assertIs(rules_card.inflection_class(), strong)
+        # Then rename it, and say a name can't be used twice.
+        card.name_input.setText("irregular")
+        card.rename_class()
+        self.assertEqual(strong.name, "irregular")
+        card.name_input.setText("default")
+        card.rename_class()
+        self.assertTrue(card.error.isVisibleTo(card))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug.
+        # The default can't be removed.
+        card.list.setCurrentRow(0)
+        self.assertFalse(card.remove_button.isEnabled())
+        # Finally, removing the other one asks first, and moves its Entry back to the default.
+        grammar.set_inflection_class(sing, strong)
+        card.list.setCurrentRow(1)
+        with mock.patch("grammar_page.QMessageBox.question", return_value=QMessageBox.StandardButton.Yes):
+            card.remove_class()
+        self.assertEqual(grammar.inflection_classes_for(verb), [grammar.default_inflection_class(verb)])
+        self.assertIs(grammar.inflection_class_of(sing), grammar.default_inflection_class(verb))
+        self.assertEqual(rules_card.class_picker.count(), 1)
+
+    def test_lexicon_filters_by_inflection_class(self):
+        grammar = self.language.grammar
+        lexicon = self.language.lexicon
+        verb = grammar.add_part_of_speech("verb")
+        strong = grammar.add_inflection_class(verb, "strong")
+        walk = lexicon.add("pa", ["walk"])
+        sing = lexicon.add("apa", ["sing"])
+        lexicon.add("papa", ["house"])
+        grammar.set_part_of_speech(walk, verb)
+        grammar.set_part_of_speech(sing, verb)
+        grammar.set_inflection_class(sing, strong)
+        page = self.window.lexicon_page
+        page.refresh(self.project, self.language)
+        class_filter = page.inflection_class_filter
+        # First, the Class filter stays hidden until a Part of Speech is picked.
+        self.assertFalse(class_filter.isVisibleTo(page))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug.
+        page.part_of_speech_filter.setCurrentIndex(page.part_of_speech_filter.findData(verb.id))
+        self.assertTrue(class_filter.isVisibleTo(page))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug.
+        self.assertEqual([class_filter.itemText(i) for i in range(class_filter.count())], ["Any Class", "Default", "strong"])
+        self.assertEqual(page.lexicon_list.count(), 2)
+        # Then each Class shows just its Entries, and the default has the ones that didn't pick one.
+        class_filter.setCurrentIndex(class_filter.findData(strong.id))
+        self.assertEqual(page.lexicon_list.count(), 1)
+        self.assertIn("sing", page.lexicon_list.item(0).text())  # pyright: ignore[reportOptionalMemberAccess]
+        class_filter.setCurrentIndex(class_filter.findData(grammar.default_inflection_class(verb).id))
+        self.assertEqual(page.lexicon_list.count(), 1)
+        self.assertIn("walk", page.lexicon_list.item(0).text())  # pyright: ignore[reportOptionalMemberAccess]
+        # Finally, going back to any Part of Speech hides it and clears it.
+        page.part_of_speech_filter.setCurrentIndex(0)
+        self.assertFalse(class_filter.isVisibleTo(page))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug.
+        self.assertEqual(page.lexicon_list.count(), 3)
+
     def test_paradigm_table_warns_on_cells_that_break_phonotactics(self):
         # First, make plurals end in /kt/, which (C)V(C) syllables can't hold.
         self.language.inventory.set_symbols(["p", "t", "k", "a"])
@@ -593,6 +739,17 @@ class TestApp(unittest.TestCase):
         self.assertIn("can't be split into syllables", bad.toolTip())
         self.assertNotIn("can't be split", good.toolTip())
         self.assertNotEqual(good.background().color().name(), theme.color("warning_soft"))
+        # An Irregular Form gets checked too, and the table keeps checking after it changes one itself.
+        grammar.set_irregular_form(house, [plural], "pa")
+        lexicon_page._update_paradigm()
+        bad = table.item(0, 1)
+        assert bad is not None
+        self.assertNotIn("can't be split", bad.toolTip())
+        table.clear_cell(0, 1)
+        bad = table.item(0, 1)
+        assert bad is not None
+        self.assertEqual(bad.text(), "/pakt/")
+        self.assertIn("can't be split into syllables", bad.toolTip())
 
     def temp_dir(self) -> str:
         # Save somewhere that goes away after the test, so we can check the Project gets marked dirty.

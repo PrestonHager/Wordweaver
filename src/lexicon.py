@@ -11,7 +11,7 @@ from tags import Tag, Tags
 
 # The Grammar module imports this one, so we only import it back for type checking.
 if TYPE_CHECKING:
-    from grammar import PartOfSpeech
+    from grammar import InflectionClass, PartOfSpeech
 
 # The IPA length mark. A long Phoneme is a Phoneme followed by it, like aː.
 LENGTH_MARK = "ː"
@@ -272,7 +272,7 @@ class Entry:
 
     def __init__(self, id: int, form: Form, definitions: Iterable[Definition], tag_ids: Iterable[int]=(), part_of_speech_id: int | None=None,
                  morpheme_role: MorphemeRole=MorphemeRole.WORD, affix_type: AffixType | None=None, morpheme_ids: Iterable[int]=(),
-                 derived_from_id: int | None=None, derivation_rule_id: int | None=None):
+                 inflection_class_id: int | None=None, derived_from_id: int | None=None, derivation_rule_id: int | None=None):
         # Entries are made and changed by the Lexicon, which hands out the ID.
         self._id = id
         self._form = form
@@ -285,6 +285,8 @@ class Entry:
         self._affix_type = affix_type
         # The same Morpheme can show up twice, like in reduplication, so repeats are kept.
         self._morpheme_ids = list(morpheme_ids)
+        # None means the Entry uses its Part of Speech's default Inflection Class.
+        self._inflection_class_id = inflection_class_id
         # The Entry and Derivation rule this one was derived from, if any. Only the Grammar sets these.
         self._derived_from_id = derived_from_id
         self._derivation_rule_id = derivation_rule_id
@@ -315,6 +317,11 @@ class Entry:
     def part_of_speech_id(self) -> int | None:
         """The ID of this Entry's Part of Speech, or None. Look it up in the Language's Grammar to get its name."""
         return self._part_of_speech_id
+
+    @property
+    def inflection_class_id(self) -> int | None:
+        """The ID of the Inflection Class this Entry picked, or None if it uses its Part of Speech's default. Grammar.inflection_class_of gives the Class."""
+        return self._inflection_class_id
 
     @property
     def morpheme_role(self) -> MorphemeRole:
@@ -646,6 +653,9 @@ class Lexicon:
     def _set_part_of_speech(self, entry: Entry, part_of_speech_id: int | None):
         # The Grammar calls this, since it's the one that knows which Parts of Speech exist.
         self._check(entry)
+        # Inflection Classes belong to one Part of Speech, so a new Part of Speech puts the Entry back on the default.
+        if part_of_speech_id != entry._part_of_speech_id:
+            entry._inflection_class_id = None
         entry._part_of_speech_id = part_of_speech_id
 
     def _set_derivation(self, entry: Entry, derived_from_id: int | None, derivation_rule_id: int | None):
@@ -654,9 +664,21 @@ class Lexicon:
         entry._derived_from_id = derived_from_id
         entry._derivation_rule_id = derivation_rule_id
 
+    def with_inflection_class(self, inflection_class: "InflectionClass") -> list[Entry]:
+        """Find every Entry that inflects by an Inflection Class, in Lexicon order.
+
+        A default Class has every Entry of its Part of Speech that didn't pick another one.
+        """
+        return [entry for entry in self._entries.values() if _in_class(entry, inflection_class)]
+
+    def _set_inflection_class(self, entry: Entry, inflection_class_id: int | None):
+        # The Grammar calls this, after checking the Class goes with the Entry's Part of Speech.
+        self._check(entry)
+        entry._inflection_class_id = inflection_class_id
+
     def search(self, text: str="", field: SearchField=SearchField.GLOSS, tag: Tag | None=None, sort: SortOrder=SortOrder.BEST_MATCH,
-               part_of_speech: "PartOfSpeech | None"=None) -> list[Entry]:
-        """Find the Entries whose Form, Gloss, or Definition description matches `text`, optionally only those with `tag` or `part_of_speech`.
+               part_of_speech: "PartOfSpeech | None"=None, inflection_class: "InflectionClass | None"=None) -> list[Entry]:
+        """Find the Entries whose Form, Gloss, or Definition description matches `text`, optionally only those with `tag`, `part_of_speech`, or `inflection_class`.
 
         Forms match the IPA text as typed, ignoring spaces. Glosses and descriptions ignore case.
         An Entry matches a Gloss or description search if any of its Definitions does.
@@ -670,6 +692,8 @@ class Lexicon:
         entries = self._entries.values() if tag is None else self.tagged(tag)
         if part_of_speech is not None:
             entries = [entry for entry in entries if entry._part_of_speech_id == part_of_speech.id]
+        if inflection_class is not None:
+            entries = [entry for entry in entries if _in_class(entry, inflection_class)]
         # First, rank every Entry against the query, and drop the ones that don't match at all.
         ranked = []
         for entry in entries:
@@ -763,6 +787,14 @@ class Lexicon:
 
     def __contains__(self, entry: Entry) -> bool:
         return self._entries.get(entry.id) is entry
+
+def _in_class(entry: Entry, inflection_class: "InflectionClass") -> bool:
+    # An Entry that didn't pick a Class is in its Part of Speech's default one.
+    if entry._part_of_speech_id != inflection_class.part_of_speech_id:
+        return False
+    if entry._inflection_class_id is None:
+        return inflection_class.is_default
+    return entry._inflection_class_id == inflection_class.id
 
 def _to_form(form: Form | str) -> Form:
     return form if isinstance(form, Form) else Form.parse(form)

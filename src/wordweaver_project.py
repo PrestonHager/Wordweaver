@@ -7,12 +7,13 @@ from dataclasses import replace
 from enum import IntEnum
 from pathlib import Path
 
-from allophones import WORD_BOUNDARY, AllophoneRule, AllophoneRules, ContextSide
-from grammar import DerivationRule, Grammar, GrammaticalCategory, InflectionClass, InflectionRule, MorphologicalType, Paradigm, PartOfSpeech, Value, WordOrder
+from allophones import AllophoneRule, AllophoneRules
+from grammar import DerivationRule, Grammar, GrammaticalCategory, InflectionAction, InflectionClass, InflectionRule, IrregularForm, IrregularOrigin, MorphologicalType, Paradigm, PartOfSpeech, Value, WordOrder
 from lexicon import AffixType, ConceptReference, ConceptSource, Definition, Entry, Form, Lexicon, MorphemeRole
 from lexicon_csv import export_csv
 from phoneme_classes import DEFAULT_CLASS_ID_BLOCK, PhonemeClass, PhonemeClasses
 from phonology import Phoneme, PhonemeInventory
+from sound_context import WORD_BOUNDARY, Context, ContextSide
 from phonotactics import ConstraintAtom, ConstraintMode, IPAFeature, Phonotactics, StressRule, Syllable, SyllablePart, SyllablePosition, SyllableStructure, Violation, parse_notation
 from suprasegmentals import Suprasegmentals
 from tags import Tag, Tags
@@ -62,7 +63,7 @@ class Language:
         self.lexicon = Lexicon(new_id, tags=tags)
         self._allophone_rules = AllophoneRules(self.inventory, self._classes, new_id)
         self._phonotactics = Phonotactics(self.inventory, self._classes, new_id, Suprasegmentals())
-        self._grammar = Grammar(self.lexicon, new_id)
+        self._grammar = Grammar(self.lexicon, new_id, self.inventory, self._classes)
 
     @property
     def id(self) -> int:
@@ -393,9 +394,16 @@ class Project:
                     id=inflection_class.id, part_of_speech_id=inflection_class.part_of_speech_id,
                     name=strings.index(inflection_class.name), is_default=inflection_class.is_default))
                 for rule_position, rule in enumerate(inflection_class.rules):
+                    # A rule that names a Phoneme or Class that's gone isn't saved, like an Allophone Rule.
+                    if not language.grammar.rule_is_live(rule):
+                        continue
                     contents.add_record(ChunkType.INFLECTION_RULES, pb.InflectionRule(
                         id=rule.id, inflection_class_id=inflection_class.id, value_ids=rule.value_ids,
-                        affix_id=rule.affix_id, position=rule_position))
+                        affix_id=rule.affix_id, position=rule_position,
+                        condition_before=_side_to_record(rule.condition.before), condition_after=_side_to_record(rule.condition.after),
+                        action=int(rule.action),  # pyright: ignore[reportArgumentType]  InflectionAction has the proto enum's values.
+                        change_from=rule.change_from.id if rule.change_from is not None else 0,
+                        change_to=rule.change_to.id if rule.change_to is not None else 0))
             for derivation_rule in language.grammar.derivation_rules:
                 contents.add_record(ChunkType.DERIVATION_RULES, pb.DerivationRule(
                     id=derivation_rule.id, source_part_of_speech_id=derivation_rule.source_part_of_speech_id,
@@ -407,7 +415,7 @@ class Project:
                     part_of_speech_id=entry.part_of_speech_id or 0,
                     morpheme_role=int(entry.morpheme_role),  # pyright: ignore[reportArgumentType]  MorphemeRole has the proto enum's values.
                     affix_type=int(entry.affix_type or 0),  # pyright: ignore[reportArgumentType]  AffixType has the proto enum's values.
-                    morpheme_ids=entry.morpheme_ids,
+                    morpheme_ids=entry.morpheme_ids, inflection_class_id=entry.inflection_class_id or 0,
                     derived_from_id=entry.derived_from_id or 0, derivation_rule_id=entry.derivation_rule_id or 0))
                 for position, definition in enumerate(entry.definitions):
                     record = pb.Definition(
@@ -423,6 +431,13 @@ class Project:
                         record.concept_source = reference.source  # pyright: ignore[reportAttributeAccessIssue]  ConceptSource has the proto enum's values.
                         record.concept_id = strings.index(reference.id)
                     contents.add_record(ChunkType.DEFINITIONS, record)
+            # Only the Irregular Forms are saved, even orphaned ones, since regular cells come back from the rules.
+            for irregular in language.grammar.irregular_forms:
+                contents.add_record(ChunkType.IRREGULAR_FORMS, pb.IrregularForm(
+                    id=irregular.id, entry_id=irregular.entry_id, value_ids=irregular.value_ids,
+                    form=[strings.index(symbol) for symbol in irregular.form.phonemes],
+                    origin=int(irregular.origin),  # pyright: ignore[reportArgumentType]  IrregularOrigin has the proto enum's values.
+                    suppletion_root_id=irregular.suppletion_root_id or 0))
             for rule in language.allophone_rules:
                 contents.add_record(ChunkType.ALLOPHONE_RULES, pb.AllophoneRule(
                     id=rule.id, language_id=language.id, phoneme_id=rule.phoneme.id, allophone=strings.index(rule.allophone),
@@ -583,6 +598,7 @@ class Project:
                 affix_type = AffixType(record.affix_type) if record.affix_type in AffixType._value2member_map_ else AffixType.SUFFIX
             entry = Entry(record.id, form, definitions[record.id], record.tag_ids, part_of_speech_id,
                           morpheme_role=role, affix_type=affix_type, morpheme_ids=record.morpheme_ids,
+                          inflection_class_id=_load_inflection_class_id(record, language.grammar, part_of_speech_id),
                           derived_from_id=record.derived_from_id or None, derivation_rule_id=record.derivation_rule_id or None)
             language.lexicon._restore(entry)
             entry_ids.add(record.id)
@@ -604,10 +620,30 @@ class Project:
             grammar = class_grammars[record.inflection_class_id]
             if not record.value_ids or any(grammar.get_value(id) is None for id in record.value_ids):
                 raise CorruptFileError(f"Inflection rule {record.id} marks a Value that isn't in its Language")
+            # Files from before Root changes leave the action out, which reads as attaching the Affix.
+            # NOTE: an action from a newer version can't be guessed at, so the file counts as corrupt.
+            if record.action not in InflectionAction._value2member_map_:
+                raise CorruptFileError(f"Inflection rule {record.id} has an action we don't know about")
+            action = InflectionAction(record.action)
+            phonemes = {p.id: p for p in grammar._inventory}
+            change_from = change_to = None
+            if action is InflectionAction.ROOT_CHANGE:
+                # A Root change needs the Phoneme it changes, and the one it turns into unless it deletes.
+                if record.change_from not in phonemes or (record.change_to and record.change_to not in phonemes):
+                    raise CorruptFileError(f"Inflection rule {record.id} changes a Phoneme that isn't in its Language")
+                change_from = phonemes[record.change_from]
+                change_to = phonemes[record.change_to] if record.change_to else None
             # The Affix only has to be there. It may have been made a Root since, which the Paradigm just skips.
-            if grammar._lexicon.get(record.affix_id) is None:
+            elif grammar._lexicon.get(record.affix_id) is None:
                 raise CorruptFileError(f"Inflection rule {record.id} attaches an Entry that isn't in its Language")
-            grammar._restore_inflection_rule(InflectionRule(record.id, record.inflection_class_id, record.value_ids, record.affix_id))
+            # Files from before conditions leave them out, which reads as no condition.
+            classes = {c.id: c for c in grammar._classes}
+            owner = f"Inflection rule {record.id}"
+            condition = Context(_side_from_record(record.condition_before, phonemes, classes, owner),
+                                _side_from_record(record.condition_after, phonemes, classes, owner))
+            grammar._restore_inflection_rule(InflectionRule(record.id, record.inflection_class_id, record.value_ids, record.affix_id, condition,
+                                                            action, change_from, change_to))
+        _load_irregular_forms(project, contents)
         # Then the Derivation rules, which point at two Parts of Speech and an Affix Entry in one Language.
         for record in contents.records(ChunkType.DERIVATION_RULES):
             grammar = part_of_speech_grammars.get(record.source_part_of_speech_id)
@@ -632,8 +668,8 @@ class Project:
             classes = {c.id: c for c in language.classes}
             if record.phoneme_id not in phonemes:
                 raise CorruptFileError(f"Allophone Rule {record.id} is for a Phoneme that isn't in its Language")
-            before = _side_from_record(record.before, phonemes, classes, record.id)
-            after = _side_from_record(record.after, phonemes, classes, record.id)
+            before = _side_from_record(record.before, phonemes, classes, f"Allophone Rule {record.id}")
+            after = _side_from_record(record.after, phonemes, classes, f"Allophone Rule {record.id}")
             language._allophone_rules._restore(record.id, phonemes[record.phoneme_id], strings[record.allophone], before, after)
         # And the Syllable Structures, which only need their notation to be readable.
         for record in contents.records(ChunkType.SYLLABLE_STRUCTURES):
@@ -690,6 +726,27 @@ def _load_concept_reference(record, strings) -> ConceptReference | None:
         raise CorruptFileError(f"Definition {record.id} has a Concept Reference without an ID")
     return ConceptReference(ConceptSource(record.concept_source), strings[record.concept_id])
 
+def _load_irregular_forms(project: "Project", contents: FileContents):
+    # Put back each Entry's Irregular Forms, once the Entries and Values they point at are loaded.
+    strings = contents.strings
+    languages = {entry.id: language for language in project._languages for entry in language.lexicon}
+    for record in contents.records(ChunkType.IRREGULAR_FORMS):
+        language = languages.get(record.entry_id)
+        if language is None:
+            raise CorruptFileError(f"Irregular Form {record.id} belongs to an Entry that isn't in the file")
+        grammar = language.grammar
+        if any(grammar.get_value(id) is None for id in record.value_ids):
+            raise CorruptFileError(f"Irregular Form {record.id} has a Value that isn't in its Language")
+        # NOTE: the Values don't have to make a cell of the Paradigm right now, since orphaned ones are kept on purpose.
+        # An origin from a newer version that we don't know about falls back to hand-made, and so does a Suppletion whose Root is gone.
+        origin = IrregularOrigin(record.origin) if record.origin in IrregularOrigin._value2member_map_ else IrregularOrigin.HAND_MADE
+        root = language.lexicon.get(record.suppletion_root_id) if origin is IrregularOrigin.SUPPLETION else None
+        if root is None:
+            origin = IrregularOrigin.HAND_MADE
+        form = Form(strings[symbol] for symbol in record.form)
+        grammar._restore_irregular_form(IrregularForm(record.id, record.entry_id, record.value_ids, form, origin, root.id if root is not None else None))
+
+# Allophone Rules and Inflection conditions save their contexts the same way, one ContextSide record per side.
 def _side_to_record(side: ContextSide) -> pb.ContextSide:
     if side is WORD_BOUNDARY:
         return pb.ContextSide(kind=pb.CONTEXT_WORD_BOUNDARY)
@@ -699,18 +756,29 @@ def _side_to_record(side: ContextSide) -> pb.ContextSide:
         return pb.ContextSide(kind=pb.CONTEXT_PHONEME, id=side.id)
     return pb.ContextSide()
 
-def _side_from_record(record: pb.ContextSide, phonemes: dict[int, Phoneme], classes: dict[int, PhonemeClass], rule_id: int) -> ContextSide:
+def _side_from_record(record: pb.ContextSide, phonemes: dict[int, Phoneme], classes: dict[int, PhonemeClass], owner: str) -> ContextSide:
+    # The owner is what the context belongs to, like "Allophone Rule 12", for the error message.
     if record.kind == pb.CONTEXT_WORD_BOUNDARY:
         return WORD_BOUNDARY
     if record.kind == pb.CONTEXT_PHONEME:
         if record.id not in phonemes:
-            raise CorruptFileError(f"Allophone Rule {rule_id} has a context Phoneme that isn't in its Language")
+            raise CorruptFileError(f"{owner} has a context Phoneme that isn't in its Language")
         return phonemes[record.id]
     if record.kind == pb.CONTEXT_PHONEME_CLASS:
         if record.id not in classes:
-            raise CorruptFileError(f"Allophone Rule {rule_id} has a context Class that isn't in its Language")
+            raise CorruptFileError(f"{owner} has a context Class that isn't in its Language")
         return classes[record.id]
     # Anything else, including a kind from a newer version, means nothing in particular.
     return None
 
-__all__ = ["DEFAULT_GLOSS_LANGUAGE", "Language", "LanguageKind", "Project", "ProjectFileError", "CorruptFileError", "NewerVersionError", "UnknownChunkError", "Tag", "normalize_language_code", "WORD_BOUNDARY", "AllophoneRule", "SyllableStructure", "Grammar", "GrammaticalCategory", "PartOfSpeech", "Value"]
+def _load_inflection_class_id(record, grammar: Grammar, part_of_speech_id: int | None) -> int | None:
+    # 0 means the Entry uses the default, and so do files from before Entries could pick a Class.
+    if not record.inflection_class_id:
+        return None
+    inflection_class = grammar.get_inflection_class(record.inflection_class_id)
+    if inflection_class is None or inflection_class.part_of_speech_id != part_of_speech_id:
+        raise CorruptFileError(f"Entry {record.id} has an Inflection Class that isn't for its Part of Speech")
+    # The default is kept as None in memory, so the Entry follows it.
+    return None if inflection_class.is_default else inflection_class.id
+
+__all__ = ["DEFAULT_GLOSS_LANGUAGE", "Language", "LanguageKind", "Project", "ProjectFileError", "CorruptFileError", "NewerVersionError", "UnknownChunkError", "Tag", "normalize_language_code", "WORD_BOUNDARY", "AllophoneRule", "Context", "SyllableStructure", "Grammar", "GrammaticalCategory", "PartOfSpeech", "Value"]

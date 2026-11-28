@@ -159,6 +159,8 @@ message Entry {
   AffixType affix_type = 7;
   // For a word, the Root and Affix Entries it's built from, in order. They're in the same Language.
   repeated uint64 morpheme_ids = 8;
+  // The ID of the Inflection Class the Entry picked, from its Part of Speech's Classes. 0 means it uses the default.
+  uint64 inflection_class_id = 9;
   // The Entry this one was derived from, in the same Language. 0 means it wasn't, or its source was removed.
   uint64 derived_from_id = 10;
   // The Derivation rule this Entry was made with. 0 means it wasn't, or the rule was removed.
@@ -354,11 +356,51 @@ message InflectionRule {
   uint64 affix_id = 4;
   // Where the rule goes among its Class's rules, starting at 0.
   uint32 position = 5;
+  // The condition on the sounds next to the Affix, written before _ after, where the _ is the Affix.
+  // Both left out means the rule always applies.
+  ContextSide condition_before = 20;
+  ContextSide condition_after = 21;
+  // What the rule does. Files from before Root changes leave it out, which reads as attaching the Affix.
+  InflectionAction action = 30;
+  // For a Root change, X → Y as Phoneme IDs. A change_to of 0 deletes X. The condition above is the A_B.
+  uint64 change_from = 31;
+  uint64 change_to = 32;
+}
+
+enum InflectionAction {
+  INFLECTION_ACTION_AFFIX = 0;
+  INFLECTION_ACTION_ROOT_CHANGE = 1;
 }
 
 // Chunk INFLECTION_RULES.
 message InflectionRuleTable {
   repeated InflectionRule records = 1;
+}
+
+// Where an Irregular Form came from. The values match IrregularOrigin in grammar.py.
+// 2 is held for Recalculation, which comes with the Descent spec (ADR 0002).
+enum IrregularOrigin {
+  IRREGULAR_ORIGIN_HAND_MADE = 0;
+  IRREGULAR_ORIGIN_SUPPLETION = 1;
+}
+
+// One Paradigm cell of an Entry that doesn't follow the Inflection rules.
+// Regular cells are never saved, only these.
+message IrregularForm {
+  uint64 id = 1;
+  uint64 entry_id = 2;
+  // The cell's Values. Their order doesn't matter.
+  repeated uint64 value_ids = 3;
+  // The Form, one IPA symbol per Phoneme, in order.
+  repeated uint32 form = 4;
+  IrregularOrigin origin = 5;
+  // For Suppletion, the Root Entry it comes from, in the same Language. 0 otherwise.
+  uint64 suppletion_root_id = 6;
+}
+
+// Chunk IRREGULAR_FORMS.
+message IrregularFormTable {
+  repeated IrregularForm records = 1;
 }
 
 // Makes a new Entry of the target Part of Speech from one of the source Part of Speech by attaching an Affix.

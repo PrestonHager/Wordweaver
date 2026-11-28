@@ -7,7 +7,7 @@ import logging
 
 from derive_dialog import DeriveDialog, derivation_text
 from entry_editor import EntryEditor, morpheme_notation
-from grammar import PartOfSpeech
+from grammar import InflectionClass, PartOfSpeech
 from lexicon import Entry, SearchField, SortOrder
 from paradigm_table import ParadigmTable
 from tag_widgets import TagFilter, TagManager
@@ -90,6 +90,12 @@ class LexiconPage(QWidget):
         self.part_of_speech_filter.setMinimumWidth(140)
         self.part_of_speech_filter.currentIndexChanged.connect(self._update_lexicon_list)
         filters.addWidget(self.part_of_speech_filter)
+        # Inflection Classes belong to one Part of Speech, so this one only shows once a Part of Speech is picked.
+        self.inflection_class_filter = QComboBox(self.list_card)
+        self.inflection_class_filter.setMinimumWidth(120)
+        self.inflection_class_filter.setToolTip("Only show Entries in this Inflection Class")
+        self.inflection_class_filter.currentIndexChanged.connect(self._update_lexicon_list)
+        filters.addWidget(self.inflection_class_filter)
         filters.addStretch()
         self.list_card.content.addLayout(filters)
         self.lexicon_list = QListWidget(self.list_card)
@@ -128,6 +134,7 @@ class LexiconPage(QWidget):
         self.paradigm_table.setMinimumHeight(90)
         self.paradigm_table.setMaximumHeight(240)
         self.paradigm_card.content.addWidget(self.paradigm_table)
+        self.paradigm_card.content.addWidget(label("Double-click a cell to give it an Irregular Form.", "muted", self.paradigm_card))
         layout.addWidget(self.paradigm_card)
 
         # Finally, what to show when the Lexicon is empty.
@@ -151,9 +158,10 @@ class LexiconPage(QWidget):
         # The Parts of Speech can change on the Grammar page or with the Language, so refill that filter too.
         grammar = self.language.grammar
         part_of_speech = self._refresh_part_of_speech_filter()
+        inflection_class = self._refresh_inflection_class_filter(part_of_speech)
         # Now search inside that Tag and Part of Speech, and let the Lexicon decide the order.
         entries = self.language.lexicon.search(self.search_box.text(), self.search_field_picker.currentData(), tag=tag, sort=self.sort_picker.currentData(),
-                                               part_of_speech=part_of_speech)
+                                               part_of_speech=part_of_speech, inflection_class=inflection_class)
         # Next, keep only the unfinished Entries, if that's ticked.
         if self.unfinished_filter.isChecked():
             entries = [entry for entry in entries if entry.is_unfinished]
@@ -215,6 +223,8 @@ class LexiconPage(QWidget):
             self.paradigm_table.show_paradigm(None)
             return
         self.paradigm_title.setText(f"PARADIGM OF /{entry.form}/")
+        self.paradigm_table.symbols = self.language.inventory.symbols
+        self.paradigm_table.paradigm_of = self.language.paradigm
         self.paradigm_table.show_paradigm(self.language.paradigm(entry), self.language.grammar)
 
     def _refresh_part_of_speech_filter(self) -> PartOfSpeech | None:
@@ -231,6 +241,22 @@ class LexiconPage(QWidget):
         self.part_of_speech_filter.blockSignals(False)
         picked_id = self.part_of_speech_filter.currentData()
         return grammar.get_part_of_speech(picked_id) if picked_id is not None else None
+
+    def _refresh_inflection_class_filter(self, part_of_speech: PartOfSpeech | None) -> InflectionClass | None:
+        # Refill it with the Part of Speech's Classes, keeping the pick, and return it. It's hidden with no Part of Speech.
+        assert self.language is not None
+        grammar = self.language.grammar
+        picked_id = self.inflection_class_filter.currentData()
+        self.inflection_class_filter.blockSignals(True)
+        self.inflection_class_filter.clear()
+        self.inflection_class_filter.addItem("Any Class", None)
+        for inflection_class in grammar.inflection_classes_for(part_of_speech) if part_of_speech is not None else []:
+            self.inflection_class_filter.addItem(inflection_class.name, inflection_class.id)
+        self.inflection_class_filter.setCurrentIndex(max(self.inflection_class_filter.findData(picked_id), 0) if picked_id is not None else 0)
+        self.inflection_class_filter.blockSignals(False)
+        self.inflection_class_filter.setVisible(part_of_speech is not None)
+        picked_id = self.inflection_class_filter.currentData()
+        return grammar.get_inflection_class(picked_id) if picked_id is not None else None
 
     def _update_buttons(self):
         picked = self.lexicon_list.currentItem() is not None
