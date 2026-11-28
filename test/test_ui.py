@@ -561,6 +561,39 @@ class TestApp(unittest.TestCase):
         self.assertIn("Derived into /paap/", page.derivation_label.text())
         self.assertFalse(page.source_button.isVisibleTo(page))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug.
 
+    def test_paradigm_table_warns_on_cells_that_break_phonotactics(self):
+        # First, make plurals end in /kt/, which (C)V(C) syllables can't hold.
+        self.language.inventory.set_symbols(["p", "t", "k", "a"])
+        self.language.phonotactics.add_syllable_structure("(C)V(C)")
+        grammar = self.language.grammar
+        lexicon = self.language.lexicon
+        noun = grammar.add_part_of_speech("noun")
+        number = grammar.add_category("number", [noun])
+        grammar.add_value(number, "singular")
+        plural = grammar.add_value(number, "plural")
+        house = lexicon.add("pa", ["house"])
+        grammar.set_part_of_speech(house, noun)
+        suffix = lexicon.add("kt", ["PL"])
+        lexicon.set_morpheme_role(suffix, MorphemeRole.AFFIX, AffixType.SUFFIX)
+        grammar.add_inflection_rule(grammar.default_inflection_class(noun), [plural], suffix)
+        # Now pick the Entry, and check only the plural cell gets the warning colors and the reason.
+        self.window.nav_buttons["lexicon"].click()
+        lexicon_page = self.window.lexicon_page
+        lexicon_page.refresh(self.project, self.language)
+        entry_list = lexicon_page.lexicon_list
+        rows = [row for row in range(entry_list.count()) if entry_list.item(row).data(Qt.ItemDataRole.UserRole) == house.id]  # pyright: ignore[reportOptionalMemberAccess]
+        entry_list.setCurrentRow(rows[0])
+        table = lexicon_page.paradigm_table
+        good, bad = table.item(0, 0), table.item(0, 1)
+        assert good is not None and bad is not None
+        self.assertEqual(bad.text(), "/pakt/")
+        self.assertEqual(bad.background().color().name(), theme.color("warning_soft"))
+        self.assertEqual(bad.foreground().color().name(), theme.color("warning"))
+        self.assertIn("Built with", bad.toolTip())
+        self.assertIn("can't be split into syllables", bad.toolTip())
+        self.assertNotIn("can't be split", good.toolTip())
+        self.assertNotEqual(good.background().color().name(), theme.color("warning_soft"))
+
     def temp_dir(self) -> str:
         # Save somewhere that goes away after the test, so we can check the Project gets marked dirty.
         folder = tempfile.TemporaryDirectory()
