@@ -10,7 +10,7 @@ from os import path
 sys.path.append(path.abspath(path.join(path.dirname(__file__), '../src')))
 
 from lexicon import Form
-from phonotactics import CantSyllabify, ConstraintAtom, ConstraintMode, SyllablePart, SyllablePosition, write_syllables
+from phonotactics import CantSyllabify, ConstraintAtom, ConstraintMode, ConstraintViolation, SyllablePart, SyllablePosition, write_syllables
 from wordweaver_project import Project
 
 class TestPhonotactics(unittest.TestCase):
@@ -281,6 +281,69 @@ class TestPhonotactics(unittest.TestCase):
         self.assertEqual(len(loaded.constraints), 1)
         self.assertEqual(loaded.constraints[0].mode, ConstraintMode.ALLOW)
         self.assertEqual(loaded.constraints[0].position, SyllablePosition.FIRST)
+    def breaking(self) -> dict[str, list]:
+        # Map each listed Entry's Form to its violations, so the tests read easily.
+        return {str(entry.form): violations for entry, violations in self.project.entries_breaking_phonotactics(self.language)}
+
+    def test_lexicon_entries_that_break_a_constraint(self):
+        self.phonotactics.add_syllable_structure("(C)V(C)")
+        self.phonotactics.add_constraint([ConstraintAtom("S", True), ConstraintAtom("S", True)])
+        lexicon = self.language.lexicon
+        lexicon.add(Form.parse("patka"), ["dog"])
+        lexicon.add(Form.parse("pasta"), ["cat"])
+        broken = self.breaking()
+        self.assertEqual(list(broken), ["patka"])
+        violation = broken["patka"][0]
+        self.assertIsInstance(violation, ConstraintViolation)
+        self.assertIs(violation.constraint, self.phonotactics.constraints[0])
+        # The stops sit across pat.ka, so it happened in the first syllable.
+        self.assertEqual(violation.syllable, 0)
+        self.assertIn("syllable 1, /pat/", violation.message)
+
+    def test_lexicon_entries_that_cant_be_split(self):
+        self.phonotactics.add_syllable_structure("CV")
+        self.language.lexicon.add(Form.parse("pta"), ["bird"])
+        self.language.lexicon.add(Form.parse("pa"), ["fish"])
+        broken = self.breaking()
+        self.assertEqual(list(broken), ["pta"])
+        self.assertIsInstance(broken["pta"][0], CantSyllabify)
+        self.assertIn("can't be split", broken["pta"][0].message)
+
+    def test_passing_and_empty_forms_are_left_out(self):
+        self.phonotactics.add_syllable_structure("CV")
+        self.language.lexicon.add(Form.parse("papa"), ["father"])
+        self.language.lexicon.add(Form(), ["mother"])
+        self.assertEqual(self.breaking(), {})
+        # Even with no Syllable Structures, where every Form breaks the rules, the empty one isn't listed.
+        self.phonotactics.remove_syllable_structure(self.phonotactics.syllable_structures[0])
+        self.assertEqual(list(self.breaking()), ["papa"])
+
+    def test_list_follows_constraint_changes(self):
+        self.phonotactics.add_syllable_structure("CVC")
+        constraint = self.phonotactics.add_constraint([ConstraintAtom("S", True)], SyllablePart.CODA)
+        self.language.lexicon.add(Form.parse("pat"), ["one"])
+        self.language.lexicon.add(Form.parse("tapmat"), ["two"])
+        self.assertEqual(list(self.breaking()), ["pat", "tapmat"])
+        self.assertEqual(self.breaking()["tapmat"][0].syllable, 0)
+        # Only the last syllable's Coda now, so tap.mat breaks it in its second syllable.
+        constraint.position = SyllablePosition.LAST
+        constraint.atoms = (ConstraintAtom("p", False),)
+        self.assertEqual(self.breaking(), {})
+        constraint.atoms = (ConstraintAtom("t", False),)
+        self.assertEqual(list(self.breaking()), ["pat", "tapmat"])
+        self.assertEqual(self.breaking()["tapmat"][0].syllable, 1)
+        # Then removing it clears the list.
+        self.phonotactics.remove_constraint(constraint)
+        self.assertEqual(self.breaking(), {})
+
+    def test_list_follows_entry_changes(self):
+        self.phonotactics.add_syllable_structure("CV")
+        entry = self.language.lexicon.add(Form.parse("pa"), ["fish"])
+        self.assertEqual(self.breaking(), {})
+        self.language.lexicon.edit(entry, form=Form.parse("pat"))
+        self.assertEqual(list(self.breaking()), ["pat"])
+        self.language.lexicon.remove(entry)
+        self.assertEqual(self.breaking(), {})
 
 if __name__ == "__main__":
     unittest.main()

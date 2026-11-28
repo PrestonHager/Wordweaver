@@ -566,6 +566,8 @@ class PhonotacticsPage(QWidget):
     """Edit one Language's Phonotactics and check Forms against them."""
 
     lexicon_changed = pyqtSignal()  # pyright: ignore[reportCallIssue] PyQt6 stub bug, see pyproject.
+    # Sent when a Syllable Structure or Phonotactic Constraint changes, so the Lexicon can check its Entries again.
+    rules_changed = pyqtSignal()  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)  # pyright: ignore[reportArgumentType]  PyQt6 stub bug, see pyproject.
@@ -594,6 +596,8 @@ class PhonotacticsPage(QWidget):
         self.check_card = FormCheckCard(body)
         self.structures_card.changed.connect(self.check_card.check)
         self.constraints_card.changed.connect(self.check_card.check)
+        self.structures_card.changed.connect(self.rules_changed)
+        self.constraints_card.changed.connect(self.rules_changed)
         layout.addWidget(self.check_card)
         self.generator_card = WordGeneratorCard(body)
         self.generator_card.lexicon_changed.connect(self.lexicon_changed)
