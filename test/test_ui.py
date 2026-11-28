@@ -15,6 +15,7 @@ from PyQt6.QtWidgets import QApplication, QMessageBox
 
 from main import App
 from lexicon import AffixType, Form, MorphemeRole
+from paradigm_table import IrregularFormDialog
 from phonotactics import STRESS_MARK, ConstraintAtom, ConstraintMode, StressRule, SyllablePart
 from theme import theme
 from wordweaver_project import Project
@@ -502,6 +503,75 @@ class TestApp(unittest.TestCase):
         card.remove_rule()
         self.assertEqual(grammar.default_inflection_class(noun).rules, ())
         self.assertEqual(table.item(0, 0).text(), "/pa/")  # pyright: ignore[reportOptionalMemberAccess]
+
+    def test_paradigm_table_irregular_forms(self):
+        # First, set up nouns with number, a plural suffix, and two Roots.
+        grammar = self.language.grammar
+        lexicon = self.language.lexicon
+        noun = grammar.add_part_of_speech("noun")
+        number = grammar.add_category("number", [noun])
+        grammar.add_value(number, "singular")
+        plural = grammar.add_value(number, "plural")
+        suffix = lexicon.add("a", ["PL"])
+        lexicon.set_morpheme_role(suffix, MorphemeRole.AFFIX, AffixType.SUFFIX)
+        grammar.add_inflection_rule(grammar.default_inflection_class(noun), [plural], suffix)
+        house = lexicon.add("pa", ["house"])
+        grammar.set_part_of_speech(house, noun)
+        other = lexicon.add("ap", ["home"])
+        lexicon.set_morpheme_role(other, MorphemeRole.ROOT)
+        # Now pick the house Entry, whose plural is regular.
+        self.window.nav_buttons["lexicon"].click()
+        lexicon_page = self.window.lexicon_page
+        lexicon_page.refresh(self.project, self.language)
+        row = next(r for r in range(lexicon_page.lexicon_list.count())
+                   if lexicon_page.lexicon_list.item(r).data(Qt.ItemDataRole.UserRole) == house.id)  # pyright: ignore[reportOptionalMemberAccess]
+        lexicon_page.lexicon_list.setCurrentRow(row)
+        table = lexicon_page.paradigm_table
+        self.assertEqual(table.item(0, 1).text(), "/paa/")  # pyright: ignore[reportOptionalMemberAccess]
+        regular_background = table.item(0, 1).background().color()  # pyright: ignore[reportOptionalMemberAccess]
+
+        # Then edit the plural cell, type an empty Form, which is refused, then a real one as Suppletion.
+        def fill(dialog: IrregularFormDialog):
+            self.assertEqual(dialog.root_picker.count(), 1)
+            self.assertFalse(dialog.clear_button.isVisibleTo(dialog))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug.
+            dialog.save()
+            self.assertTrue(dialog.error.isVisibleTo(dialog))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug.
+            dialog.form_input.setText("pip")
+            dialog.suppletion_box.setChecked(True)
+            dialog.save()
+            return dialog.result()
+        with mock.patch.object(IrregularFormDialog, "exec", new=fill):
+            table.edit_cell(0, 1)
+        cell = grammar.paradigm(house)[[plural]]
+        self.assertEqual(str(cell.form), "pip")
+        self.assertEqual(cell.suppletion_root_id, other.id)
+        # The table shows it straight away, highlighted with the theme's soft accent.
+        item = table.item(0, 1)
+        assert item is not None
+        self.assertEqual(item.text(), "/pip/")
+        self.assertEqual(item.background().color().name(), theme.color("accent_soft"))
+        self.assertNotEqual(item.background().color(), regular_background)
+        self.assertIn("Suppletion from /ap/", item.toolTip())
+        self.assertIn("/paa/", item.toolTip())
+
+        # Editing it again shows the Clear button, which brings back the regular form.
+        def clear(dialog: IrregularFormDialog):
+            self.assertTrue(dialog.clear_button.isVisibleTo(dialog))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug.
+            self.assertEqual(dialog.form_input.text(), "pip")
+            self.assertTrue(dialog.suppletion_box.isChecked())
+            dialog.clear()
+            return dialog.result()
+        with mock.patch.object(IrregularFormDialog, "exec", new=clear):
+            table.edit_cell(0, 1)
+        self.assertEqual(table.item(0, 1).text(), "/paa/")  # pyright: ignore[reportOptionalMemberAccess]
+        self.assertEqual(grammar.irregular_forms, [])
+        # Clearing from the menu works the same, for a hand-made one.
+        grammar.set_irregular_form(house, [plural], "pe")
+        lexicon_page._update_paradigm()
+        self.assertEqual(table.item(0, 1).text(), "/pe/")  # pyright: ignore[reportOptionalMemberAccess]
+        self.assertIn("made by hand", table.item(0, 1).toolTip())  # pyright: ignore[reportOptionalMemberAccess]
+        table.clear_cell(0, 1)
+        self.assertEqual(table.item(0, 1).text(), "/paa/")  # pyright: ignore[reportOptionalMemberAccess]
 
     def temp_dir(self) -> str:
         # Save somewhere that goes away after the test, so we can check the Project gets marked dirty.

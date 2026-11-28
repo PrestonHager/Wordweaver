@@ -425,6 +425,10 @@ class CategoriesCard(Card):
         if picked.values:
             rules = {rule.id for value in picked.values for rule in self.language.grammar.rules_marking(value)}
             also = f", and {len(rules)} Inflection rule{'' if len(rules) == 1 else 's'} that mark{'s' if len(rules) == 1 else ''} them" if rules else ""
+            # Irregular Forms of cells with its Values go too.
+            irregular = {f.id for value in picked.values for f in self.language.grammar.irregular_forms_with(value)}
+            if irregular:
+                also += f", and {_count(len(irregular), 'Irregular Form')}"
             answer = QMessageBox.question(self, "Remove Grammatical Category",
                                           f"Remove \"{picked.name}\" and its {len(picked.values)} Value{'' if len(picked.values) == 1 else 's'}{also}?")
             if answer != QMessageBox.StandardButton.Yes:
@@ -496,10 +500,13 @@ class CategoriesCard(Card):
         if value is None or self.language is None:
             return
         # The Inflection rules that mark it go with it, so ask first if there are any.
+        # The same goes for Irregular Forms of cells with it.
         rules = self.language.grammar.rules_marking(value)
-        if rules:
+        irregular = self.language.grammar.irregular_forms_with(value)
+        if rules or irregular:
+            lost = [_count(len(rules), "Inflection rule"), _count(len(irregular), "Irregular Form")]
             answer = QMessageBox.question(self, "Remove Value",
-                                          f"{len(rules)} Inflection rule{' marks' if len(rules) == 1 else 's mark'} \"{value.name}\". Remove it and {'that rule' if len(rules) == 1 else 'those rules'}?")
+                                          f"Remove \"{value.name}\"? That also removes {' and '.join(item for item in lost if item)}.")
             if answer != QMessageBox.StandardButton.Yes:
                 return
         self.language.grammar.remove_value(value)
@@ -847,5 +854,11 @@ class GrammarPage(QWidget):
         super().showEvent(event)
         self.parts_of_speech_card.refresh()
         self.rules_card.refresh()
+
+def _count(count: int, noun: str) -> str:
+    # Say how many, like "1 Irregular Form" or "2 Irregular Forms", or nothing for none.
+    if not count:
+        return ""
+    return f"{count} {noun}{'' if count == 1 else 's'}"
 
 __all__ = ["CategoriesCard", "GrammarPage", "InflectionRulesCard", "PartsOfSpeechCard"]

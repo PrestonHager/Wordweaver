@@ -49,6 +49,11 @@ class ContextKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     CONTEXT_WORD_BOUNDARY: _ClassVar[ContextKind]
     CONTEXT_PHONEME: _ClassVar[ContextKind]
     CONTEXT_PHONEME_CLASS: _ClassVar[ContextKind]
+
+class IrregularOrigin(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    IRREGULAR_ORIGIN_HAND_MADE: _ClassVar[IrregularOrigin]
+    IRREGULAR_ORIGIN_SUPPLETION: _ClassVar[IrregularOrigin]
 LANGUAGE_KIND_LANGUAGE: LanguageKind
 LANGUAGE_KIND_PROTO_LANGUAGE: LanguageKind
 LANGUAGE_KIND_DIALECT: LanguageKind
@@ -74,6 +79,8 @@ CONTEXT_ANYTHING: ContextKind
 CONTEXT_WORD_BOUNDARY: ContextKind
 CONTEXT_PHONEME: ContextKind
 CONTEXT_PHONEME_CLASS: ContextKind
+IRREGULAR_ORIGIN_HAND_MADE: IrregularOrigin
+IRREGULAR_ORIGIN_SUPPLETION: IrregularOrigin
 
 class StringTable(_message.Message):
     __slots__ = ("strings",)
@@ -402,6 +409,28 @@ class InflectionRuleTable(_message.Message):
     RECORDS_FIELD_NUMBER: _ClassVar[int]
     records: _containers.RepeatedCompositeFieldContainer[InflectionRule]
     def __init__(self, records: _Optional[_Iterable[_Union[InflectionRule, _Mapping]]] = ...) -> None: ...
+
+class IrregularForm(_message.Message):
+    __slots__ = ("id", "entry_id", "value_ids", "form", "origin", "suppletion_root_id")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    ENTRY_ID_FIELD_NUMBER: _ClassVar[int]
+    VALUE_IDS_FIELD_NUMBER: _ClassVar[int]
+    FORM_FIELD_NUMBER: _ClassVar[int]
+    ORIGIN_FIELD_NUMBER: _ClassVar[int]
+    SUPPLETION_ROOT_ID_FIELD_NUMBER: _ClassVar[int]
+    id: int
+    entry_id: int
+    value_ids: _containers.RepeatedScalarFieldContainer[int]
+    form: _containers.RepeatedScalarFieldContainer[int]
+    origin: IrregularOrigin
+    suppletion_root_id: int
+    def __init__(self, id: _Optional[int] = ..., entry_id: _Optional[int] = ..., value_ids: _Optional[_Iterable[int]] = ..., form: _Optional[_Iterable[int]] = ..., origin: _Optional[_Union[IrregularOrigin, str]] = ..., suppletion_root_id: _Optional[int] = ...) -> None: ...
+
+class IrregularFormTable(_message.Message):
+    __slots__ = ("records",)
+    RECORDS_FIELD_NUMBER: _ClassVar[int]
+    records: _containers.RepeatedCompositeFieldContainer[IrregularForm]
+    def __init__(self, records: _Optional[_Iterable[_Union[IrregularForm, _Mapping]]] = ...) -> None: ...
 
 class Patch(_message.Message):
     __slots__ = ("strings", "singles", "upserts", "deletes")

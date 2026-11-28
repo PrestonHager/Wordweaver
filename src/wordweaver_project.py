@@ -7,7 +7,7 @@ from enum import IntEnum
 from pathlib import Path
 
 from allophones import WORD_BOUNDARY, AllophoneRule, AllophoneRules, ContextSide
-from grammar import Grammar, GrammaticalCategory, InflectionClass, InflectionRule, PartOfSpeech, Value
+from grammar import Grammar, GrammaticalCategory, InflectionClass, InflectionRule, IrregularForm, IrregularOrigin, PartOfSpeech, Value
 from lexicon import AffixType, ConceptReference, ConceptSource, Definition, Entry, Form, Lexicon, MorphemeRole
 from lexicon_csv import export_csv
 from phoneme_classes import DEFAULT_CLASS_ID_BLOCK, PhonemeClass, PhonemeClasses
@@ -404,6 +404,13 @@ class Project:
                         record.concept_source = reference.source  # pyright: ignore[reportAttributeAccessIssue]  ConceptSource has the proto enum's values.
                         record.concept_id = strings.index(reference.id)
                     contents.add_record(ChunkType.DEFINITIONS, record)
+            # Only the Irregular Forms are saved, even orphaned ones, since regular cells come back from the rules.
+            for irregular in language.grammar.irregular_forms:
+                contents.add_record(ChunkType.IRREGULAR_FORMS, pb.IrregularForm(
+                    id=irregular.id, entry_id=irregular.entry_id, value_ids=irregular.value_ids,
+                    form=[strings.index(symbol) for symbol in irregular.form.phonemes],
+                    origin=int(irregular.origin),  # pyright: ignore[reportArgumentType]  IrregularOrigin has the proto enum's values.
+                    suppletion_root_id=irregular.suppletion_root_id or 0))
             for rule in language.allophone_rules:
                 contents.add_record(ChunkType.ALLOPHONE_RULES, pb.AllophoneRule(
                     id=rule.id, language_id=language.id, phoneme_id=rule.phoneme.id, allophone=strings.index(rule.allophone),
@@ -583,6 +590,7 @@ class Project:
             if grammar._lexicon.get(record.affix_id) is None:
                 raise CorruptFileError(f"Inflection rule {record.id} attaches an Entry that isn't in its Language")
             grammar._restore_inflection_rule(InflectionRule(record.id, record.inflection_class_id, record.value_ids, record.affix_id))
+        _load_irregular_forms(project, contents)
         # Then put back the Allophone Rules, now that everything they point at is loaded.
         for record in contents.records(ChunkType.ALLOPHONE_RULES):
             if record.language_id not in languages:
@@ -649,6 +657,26 @@ def _load_concept_reference(record, strings) -> ConceptReference | None:
     if not strings[record.concept_id]:
         raise CorruptFileError(f"Definition {record.id} has a Concept Reference without an ID")
     return ConceptReference(ConceptSource(record.concept_source), strings[record.concept_id])
+
+def _load_irregular_forms(project: "Project", contents: FileContents):
+    # Put back each Entry's Irregular Forms, once the Entries and Values they point at are loaded.
+    strings = contents.strings
+    languages = {entry.id: language for language in project._languages for entry in language.lexicon}
+    for record in contents.records(ChunkType.IRREGULAR_FORMS):
+        language = languages.get(record.entry_id)
+        if language is None:
+            raise CorruptFileError(f"Irregular Form {record.id} belongs to an Entry that isn't in the file")
+        grammar = language.grammar
+        if any(grammar.get_value(id) is None for id in record.value_ids):
+            raise CorruptFileError(f"Irregular Form {record.id} has a Value that isn't in its Language")
+        # NOTE: the Values don't have to make a cell of the Paradigm right now, since orphaned ones are kept on purpose.
+        # An origin from a newer version that we don't know about falls back to hand-made, and so does a Suppletion whose Root is gone.
+        origin = IrregularOrigin(record.origin) if record.origin in IrregularOrigin._value2member_map_ else IrregularOrigin.HAND_MADE
+        root = language.lexicon.get(record.suppletion_root_id) if origin is IrregularOrigin.SUPPLETION else None
+        if root is None:
+            origin = IrregularOrigin.HAND_MADE
+        form = Form(strings[symbol] for symbol in record.form)
+        grammar._restore_irregular_form(IrregularForm(record.id, record.entry_id, record.value_ids, form, origin, root.id if root is not None else None))
 
 def _side_to_record(side: ContextSide) -> pb.ContextSide:
     if side is WORD_BOUNDARY:
