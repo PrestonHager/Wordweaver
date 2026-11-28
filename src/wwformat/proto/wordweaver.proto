@@ -198,6 +198,8 @@ message SyllableStructure {
   uint64 id = 1;
   uint64 language_id = 2;
   uint32 notation = 3;
+  // Which positions can hold a long Phoneme, as indexes into the notation's positions.
+  repeated uint32 long_positions = 4;
 }
 
 // Chunk SYLLABLE_STRUCTURES.
