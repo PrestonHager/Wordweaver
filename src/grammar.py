@@ -16,6 +16,7 @@ from leipzig import leipzig_abbreviation
 from lexicon import AffixType, Entry, Form, Lexicon
 from phoneme_classes import PhonemeClasses
 from phonology import PhonemeInventory
+from phonotactics import Violation
 from sound_context import ANYWHERE, Context, check_context, context_exists
 
 # The name a Part of Speech's default Inflection Class gets.
@@ -214,6 +215,8 @@ class ParadigmCell:
     form: Form
     # The Inflection rules that built the Form, in the order they ran.
     rules: tuple[InflectionRule, ...] = ()
+    # What the Form breaks in the Language's Phonotactics. Only Language.paradigm checks for these, and they're never saved.
+    violations: tuple[Violation, ...] = ()
 
     @property
     def value_ids(self) -> tuple[int, ...]:
