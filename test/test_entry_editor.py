@@ -136,6 +136,36 @@ class TestEntryEditorFormCheck(unittest.TestCase):
         editor.accept()
         self.assertIsNone(entry.part_of_speech_id)
 
+    def test_pick_an_inflection_class(self):
+        grammar = self.language.grammar
+        noun = grammar.add_part_of_speech("noun")
+        verb = grammar.add_part_of_speech("verb")
+        strong = grammar.add_inflection_class(verb, "strong")
+        # First, with no Part of Speech there's nothing to pick.
+        editor = self.editor("tati")
+        classes = editor.inflection_class_picker
+        self.assertFalse(classes.isEnabled())
+        # Nouns only have their default Class, so it's still not worth picking.
+        editor.part_of_speech_picker.setCurrentIndex(editor.part_of_speech_picker.findData(noun.id))
+        self.assertEqual(classes.currentData(), grammar.default_inflection_class(noun).id)
+        self.assertFalse(classes.isEnabled())
+        # Verbs have two, default first, and picking strong saves it.
+        editor.part_of_speech_picker.setCurrentIndex(editor.part_of_speech_picker.findData(verb.id))
+        self.assertEqual([classes.itemText(i) for i in range(classes.count())], ["Default", "strong"])
+        self.assertTrue(classes.isEnabled())
+        classes.setCurrentIndex(classes.findData(strong.id))
+        editor.accept()
+        entry = editor.entry
+        assert entry is not None
+        self.assertIs(grammar.inflection_class_of(entry), strong)
+        # Then editing it again shows its Class, and changing the Part of Speech puts it on that one's default.
+        editor = EntryEditor(self.language, entry)
+        self.assertEqual(editor.inflection_class_picker.currentText(), "strong")
+        editor.part_of_speech_picker.setCurrentIndex(editor.part_of_speech_picker.findData(noun.id))
+        editor.accept()
+        self.assertIs(grammar.inflection_class_of(entry), grammar.default_inflection_class(noun))
+        self.assertIsNone(entry.inflection_class_id)
+
 class TestEntryEditorMorphemes(unittest.TestCase):
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()

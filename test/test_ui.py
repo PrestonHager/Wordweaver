@@ -503,6 +503,48 @@ class TestApp(unittest.TestCase):
         self.assertEqual(grammar.default_inflection_class(noun).rules, ())
         self.assertEqual(table.item(0, 0).text(), "/pa/")  # pyright: ignore[reportOptionalMemberAccess]
 
+    def test_grammar_page_manages_inflection_classes(self):
+        grammar = self.language.grammar
+        verb = grammar.add_part_of_speech("verb")
+        sing = self.language.lexicon.add("pa", ["sing"])
+        grammar.set_part_of_speech(sing, verb)
+        self.window.nav_buttons["grammar"].click()
+        page = self.window.grammar_page
+        card = page.classes_card
+        rules_card = page.rules_card
+        # The window isn't shown, so the page's showEvent doesn't refresh it for us.
+        card.refresh()
+        rules_card.refresh()
+        self.assertEqual(card.list.count(), 1)
+        # First, add a strong Class, which shows up in the rules card's Class picker too.
+        card.name_input.setText("strong")
+        card.add_class()
+        strong = grammar.find_inflection_class(verb, "strong")
+        assert strong is not None
+        self.assertEqual(card.count.text(), "2")
+        self.assertEqual(rules_card.class_picker.count(), 2)
+        # Picking it shows its rules on the rules card.
+        card.list.setCurrentRow(1)
+        self.assertIs(rules_card.inflection_class(), strong)
+        # Then rename it, and say a name can't be used twice.
+        card.name_input.setText("irregular")
+        card.rename_class()
+        self.assertEqual(strong.name, "irregular")
+        card.name_input.setText("default")
+        card.rename_class()
+        self.assertTrue(card.error.isVisibleTo(card))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug.
+        # The default can't be removed.
+        card.list.setCurrentRow(0)
+        self.assertFalse(card.remove_button.isEnabled())
+        # Finally, removing the other one asks first, and moves its Entry back to the default.
+        grammar.set_inflection_class(sing, strong)
+        card.list.setCurrentRow(1)
+        with mock.patch("grammar_page.QMessageBox.question", return_value=QMessageBox.StandardButton.Yes):
+            card.remove_class()
+        self.assertEqual(grammar.inflection_classes_for(verb), [grammar.default_inflection_class(verb)])
+        self.assertIs(grammar.inflection_class_of(sing), grammar.default_inflection_class(verb))
+        self.assertEqual(rules_card.class_picker.count(), 1)
+
     def temp_dir(self) -> str:
         # Save somewhere that goes away after the test, so we can check the Project gets marked dirty.
         folder = tempfile.TemporaryDirectory()
