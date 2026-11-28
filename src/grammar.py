@@ -577,12 +577,81 @@ class Grammar:
         return self._inflection_classes.get(id)
 
     def inflection_class_of(self, entry: Entry) -> InflectionClass | None:
-        """Get the Inflection Class an Entry inflects by, or None if it has no Part of Speech."""
-        # TODO: Entries can't pick their own Class yet, so they all use their Part of Speech's default.
+        """Get the Inflection Class an Entry inflects by, or None if it has no Part of Speech.
+
+        An Entry that didn't pick a Class gets its Part of Speech's default.
+        """
         part_of_speech = self.part_of_speech_of(entry)
         if part_of_speech is None:
             return None
+        picked = self._inflection_classes.get(entry.inflection_class_id) if entry.inflection_class_id is not None else None
+        if picked is not None and picked.part_of_speech_id == part_of_speech.id:
+            return picked
         return self.default_inflection_class(part_of_speech)
+
+    def add_inflection_class(self, part_of_speech: PartOfSpeech, name: str) -> InflectionClass:
+        """Add a new Inflection Class called `name` to a Part of Speech, like strong verbs. It starts with no rules.
+
+        :raises KeyError: If the Part of Speech isn't in this Grammar.
+        :raises ValueError: If the name is blank or another of the Part of Speech's Classes already has it.
+        """
+        self._check(part_of_speech)
+        inflection_class = InflectionClass(self._new_id(), part_of_speech.id, self._check_class_name(part_of_speech, name))
+        self._inflection_classes[inflection_class.id] = inflection_class
+        return inflection_class
+
+    def rename_inflection_class(self, inflection_class: InflectionClass, name: str):
+        """Rename an Inflection Class. The default one can be renamed too, and stays the default.
+
+        :raises KeyError: If the Class isn't in this Grammar.
+        :raises ValueError: If the name is blank or another of the Part of Speech's Classes already has it.
+        """
+        self._check_inflection_class(inflection_class)
+        part_of_speech = self._parts_of_speech[inflection_class.part_of_speech_id]
+        inflection_class._name = self._check_class_name(part_of_speech, name, inflection_class)
+
+    def remove_inflection_class(self, inflection_class: InflectionClass):
+        """Remove an Inflection Class and its rules. Its Entries go back to the default Class. Its ID is never handed out again.
+
+        :raises KeyError: If the Class isn't in this Grammar.
+        :raises ValueError: If it's the default Class, which every Part of Speech needs.
+        """
+        self._check_inflection_class(inflection_class)
+        if inflection_class.is_default:
+            raise ValueError(f"{inflection_class.name} is the default Inflection Class, so it can't be removed")
+        for entry in self._lexicon.with_inflection_class(inflection_class):
+            self._lexicon._set_inflection_class(entry, None)
+        del self._inflection_classes[inflection_class.id]
+
+    def find_inflection_class(self, part_of_speech: PartOfSpeech, name: str) -> InflectionClass | None:
+        """Find one of a Part of Speech's Inflection Classes by name, ignoring case and spaces around it.
+
+        :raises KeyError: If the Part of Speech isn't in this Grammar.
+        """
+        return _find(self.inflection_classes_for(part_of_speech), name)
+
+    def set_inflection_class(self, entry: Entry, inflection_class: InflectionClass | None):
+        """Put an Entry in an Inflection Class of its Part of Speech, or back on the default with None.
+
+        Changing an Entry's Part of Speech puts it back on the new one's default.
+
+        :raises KeyError: If the Entry isn't in the Lexicon, or the Class isn't in this Grammar.
+        :raises ValueError: If the Class isn't for the Entry's Part of Speech, or the Entry doesn't have one.
+        """
+        self._lexicon._check(entry)
+        if inflection_class is None:
+            self._lexicon._set_inflection_class(entry, None)
+            return
+        self._check_inflection_class(inflection_class)
+        if entry.part_of_speech_id != inflection_class.part_of_speech_id:
+            part_of_speech = self._parts_of_speech[inflection_class.part_of_speech_id]
+            raise ValueError(f"{inflection_class.name} is an Inflection Class for {part_of_speech.name}, and /{entry.form}/ isn't one")
+        # Picking the default is the same as not picking, so we store it as None. That way the Entry follows the default.
+        self._lexicon._set_inflection_class(entry, None if inflection_class.is_default else inflection_class.id)
+
+    def _check_class_name(self, part_of_speech: PartOfSpeech, name: str, inflection_class: InflectionClass | None=None) -> str:
+        # Class names only have to be unique in their own Part of Speech, so nouns and verbs can both have "irregular".
+        return _unique_name(name, "Inflection Class", self.inflection_classes_for(part_of_speech), inflection_class, f" for {part_of_speech.name}")
 
     @property
     def inflection_rules(self) -> list[InflectionRule]:

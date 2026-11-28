@@ -312,6 +312,12 @@ class EntryEditor(QDialog):
             self.part_of_speech_picker.setCurrentIndex(max(self.part_of_speech_picker.findData(entry.part_of_speech_id), 0))
         self.part_of_speech_picker.setToolTip("Add Parts of Speech on the Grammar page")
         form_layout.addRow("Part of Speech:", self.part_of_speech_picker)
+        # The Inflection Class picks from the chosen Part of Speech's Classes, so it fills in again when that changes.
+        self.inflection_class_picker = QComboBox(self)
+        self.inflection_class_picker.setToolTip("Add Inflection Classes on the Grammar page")
+        self.part_of_speech_picker.currentIndexChanged.connect(self._refresh_inflection_classes)
+        self._refresh_inflection_classes()
+        form_layout.addRow("Inflection Class:", self.inflection_class_picker)
         # Tags go with the whole Entry, not one Definition, so they sit up here by the Form.
         # They're kept in their own widget, since they belong to the Project and not the Entry.
         self.tag_picker = None
@@ -402,6 +408,25 @@ class EntryEditor(QDialog):
         self.definition_list.setCurrentRow(row)
         self.definition_list.blockSignals(False)
         self._on_definition_picked(row)
+
+    def _refresh_inflection_classes(self):
+        # First, work out which Class to pick: the one picked already, then the Entry's own, then the default.
+        grammar = self.language.grammar
+        part_of_speech_id = self.part_of_speech_picker.currentData()
+        part_of_speech = grammar.get_part_of_speech(part_of_speech_id) if part_of_speech_id is not None else None
+        picked_id = self.inflection_class_picker.currentData()
+        if picked_id is None and self.entry is not None:
+            picked_id = self.entry.inflection_class_id
+        # Then fill in the Part of Speech's Classes, default first.
+        self.inflection_class_picker.clear()
+        classes = grammar.inflection_classes_for(part_of_speech) if part_of_speech is not None else []
+        for inflection_class in classes:
+            self.inflection_class_picker.addItem(inflection_class.name, inflection_class.id)
+        if not classes:
+            self.inflection_class_picker.addItem("(none)", None)
+        self.inflection_class_picker.setCurrentIndex(max(self.inflection_class_picker.findData(picked_id), 0))
+        # There's only something to pick when the Part of Speech has more than its default.
+        self.inflection_class_picker.setEnabled(len(classes) > 1)
 
     def _store_fields(self):
         # Copy what's in the fields back into the draft they were showing.
@@ -565,6 +590,11 @@ class EntryEditor(QDialog):
         part_of_speech_id = self.part_of_speech_picker.currentData()
         grammar = self.language.grammar
         grammar.set_part_of_speech(self.entry, grammar.get_part_of_speech(part_of_speech_id) if part_of_speech_id is not None else None)
+        # The Class goes after the Part of Speech, since a new Part of Speech puts it back on the default.
+        inflection_class_id = self.inflection_class_picker.currentData()
+        inflection_class = grammar.get_inflection_class(inflection_class_id) if inflection_class_id is not None else None
+        if self.entry.part_of_speech_id is not None:
+            grammar.set_inflection_class(self.entry, inflection_class)
         if self.tag_picker is not None:
             self.tag_picker.apply(lexicon, self.entry)
         super().accept()

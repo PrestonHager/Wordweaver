@@ -403,7 +403,7 @@ class Project:
                     part_of_speech_id=entry.part_of_speech_id or 0,
                     morpheme_role=int(entry.morpheme_role),  # pyright: ignore[reportArgumentType]  MorphemeRole has the proto enum's values.
                     affix_type=int(entry.affix_type or 0),  # pyright: ignore[reportArgumentType]  AffixType has the proto enum's values.
-                    morpheme_ids=entry.morpheme_ids))
+                    morpheme_ids=entry.morpheme_ids, inflection_class_id=entry.inflection_class_id or 0))
                 for position, definition in enumerate(entry.definitions):
                     record = pb.Definition(
                         id=definition.id,
@@ -577,7 +577,8 @@ class Project:
                 # Likewise an attachment type we don't know about falls back to a suffix.
                 affix_type = AffixType(record.affix_type) if record.affix_type in AffixType._value2member_map_ else AffixType.SUFFIX
             entry = Entry(record.id, form, definitions[record.id], record.tag_ids, part_of_speech_id,
-                          morpheme_role=role, affix_type=affix_type, morpheme_ids=record.morpheme_ids)
+                          morpheme_role=role, affix_type=affix_type, morpheme_ids=record.morpheme_ids,
+                          inflection_class_id=_load_inflection_class_id(record, language.grammar, part_of_speech_id))
             language.lexicon._restore(entry)
             entry_ids.add(record.id)
         if not definitions.keys() <= entry_ids:
@@ -691,5 +692,15 @@ def _side_from_record(record: pb.ContextSide, phonemes: dict[int, Phoneme], clas
         return classes[record.id]
     # Anything else, including a kind from a newer version, means nothing in particular.
     return None
+
+def _load_inflection_class_id(record, grammar: Grammar, part_of_speech_id: int | None) -> int | None:
+    # 0 means the Entry uses the default, and so do files from before Entries could pick a Class.
+    if not record.inflection_class_id:
+        return None
+    inflection_class = grammar.get_inflection_class(record.inflection_class_id)
+    if inflection_class is None or inflection_class.part_of_speech_id != part_of_speech_id:
+        raise CorruptFileError(f"Entry {record.id} has an Inflection Class that isn't for its Part of Speech")
+    # The default is kept as None in memory, so the Entry follows it.
+    return None if inflection_class.is_default else inflection_class.id
 
 __all__ = ["DEFAULT_GLOSS_LANGUAGE", "Language", "LanguageKind", "Project", "ProjectFileError", "CorruptFileError", "NewerVersionError", "UnknownChunkError", "Tag", "normalize_language_code", "WORD_BOUNDARY", "AllophoneRule", "SyllableStructure", "Grammar", "GrammaticalCategory", "PartOfSpeech", "Value"]
