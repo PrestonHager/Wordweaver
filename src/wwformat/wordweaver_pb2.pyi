@@ -22,6 +22,23 @@ class StressRule(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     STRESS_RULE_ANTEPENULTIMATE: _ClassVar[StressRule]
     STRESS_RULE_FREE: _ClassVar[StressRule]
 
+class WordOrder(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    WORD_ORDER_SOV: _ClassVar[WordOrder]
+    WORD_ORDER_SVO: _ClassVar[WordOrder]
+    WORD_ORDER_VSO: _ClassVar[WordOrder]
+    WORD_ORDER_VOS: _ClassVar[WordOrder]
+    WORD_ORDER_OVS: _ClassVar[WordOrder]
+    WORD_ORDER_OSV: _ClassVar[WordOrder]
+    WORD_ORDER_FREE: _ClassVar[WordOrder]
+
+class MorphologicalType(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    MORPHOLOGICAL_TYPE_AGGLUTINATIVE: _ClassVar[MorphologicalType]
+    MORPHOLOGICAL_TYPE_ISOLATING: _ClassVar[MorphologicalType]
+    MORPHOLOGICAL_TYPE_FUSIONAL: _ClassVar[MorphologicalType]
+    MORPHOLOGICAL_TYPE_POLYSYNTHETIC: _ClassVar[MorphologicalType]
+
 class MorphemeRole(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
     MORPHEME_ROLE_WORD: _ClassVar[MorphemeRole]
@@ -58,6 +75,17 @@ STRESS_RULE_FINAL: StressRule
 STRESS_RULE_PENULTIMATE: StressRule
 STRESS_RULE_ANTEPENULTIMATE: StressRule
 STRESS_RULE_FREE: StressRule
+WORD_ORDER_SOV: WordOrder
+WORD_ORDER_SVO: WordOrder
+WORD_ORDER_VSO: WordOrder
+WORD_ORDER_VOS: WordOrder
+WORD_ORDER_OVS: WordOrder
+WORD_ORDER_OSV: WordOrder
+WORD_ORDER_FREE: WordOrder
+MORPHOLOGICAL_TYPE_AGGLUTINATIVE: MorphologicalType
+MORPHOLOGICAL_TYPE_ISOLATING: MorphologicalType
+MORPHOLOGICAL_TYPE_FUSIONAL: MorphologicalType
+MORPHOLOGICAL_TYPE_POLYSYNTHETIC: MorphologicalType
 MORPHEME_ROLE_WORD: MorphemeRole
 MORPHEME_ROLE_ROOT: MorphemeRole
 MORPHEME_ROLE_AFFIX: MorphemeRole
@@ -92,7 +120,7 @@ class ProjectInfo(_message.Message):
     def __init__(self, name: _Optional[int] = ..., next_id: _Optional[int] = ..., gloss_language: _Optional[int] = ...) -> None: ...
 
 class Language(_message.Message):
-    __slots__ = ("id", "name", "kind", "default_class_ids_start", "stress", "tones", "length", "stress_rule")
+    __slots__ = ("id", "name", "kind", "default_class_ids_start", "stress", "tones", "length", "stress_rule", "word_order", "morphological_type")
     ID_FIELD_NUMBER: _ClassVar[int]
     NAME_FIELD_NUMBER: _ClassVar[int]
     KIND_FIELD_NUMBER: _ClassVar[int]
@@ -101,6 +129,8 @@ class Language(_message.Message):
     TONES_FIELD_NUMBER: _ClassVar[int]
     LENGTH_FIELD_NUMBER: _ClassVar[int]
     STRESS_RULE_FIELD_NUMBER: _ClassVar[int]
+    WORD_ORDER_FIELD_NUMBER: _ClassVar[int]
+    MORPHOLOGICAL_TYPE_FIELD_NUMBER: _ClassVar[int]
     id: int
     name: int
     kind: LanguageKind
@@ -109,7 +139,9 @@ class Language(_message.Message):
     tones: _containers.RepeatedScalarFieldContainer[int]
     length: bool
     stress_rule: StressRule
-    def __init__(self, id: _Optional[int] = ..., name: _Optional[int] = ..., kind: _Optional[_Union[LanguageKind, str]] = ..., default_class_ids_start: _Optional[int] = ..., stress: _Optional[bool] = ..., tones: _Optional[_Iterable[int]] = ..., length: _Optional[bool] = ..., stress_rule: _Optional[_Union[StressRule, str]] = ...) -> None: ...
+    word_order: WordOrder
+    morphological_type: MorphologicalType
+    def __init__(self, id: _Optional[int] = ..., name: _Optional[int] = ..., kind: _Optional[_Union[LanguageKind, str]] = ..., default_class_ids_start: _Optional[int] = ..., stress: _Optional[bool] = ..., tones: _Optional[_Iterable[int]] = ..., length: _Optional[bool] = ..., stress_rule: _Optional[_Union[StressRule, str]] = ..., word_order: _Optional[_Union[WordOrder, str]] = ..., morphological_type: _Optional[_Union[MorphologicalType, str]] = ...) -> None: ...
 
 class LanguageTable(_message.Message):
     __slots__ = ("records",)
