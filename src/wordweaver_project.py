@@ -7,7 +7,7 @@ from enum import IntEnum
 from pathlib import Path
 
 from allophones import AllophoneRule, AllophoneRules
-from grammar import Grammar, GrammaticalCategory, InflectionClass, InflectionRule, PartOfSpeech, Value
+from grammar import Grammar, GrammaticalCategory, InflectionAction, InflectionClass, InflectionRule, PartOfSpeech, Value
 from lexicon import AffixType, ConceptReference, ConceptSource, Definition, Entry, Form, Lexicon, MorphemeRole
 from lexicon_csv import export_csv
 from phoneme_classes import DEFAULT_CLASS_ID_BLOCK, PhonemeClass, PhonemeClasses
@@ -380,13 +380,16 @@ class Project:
                     id=inflection_class.id, part_of_speech_id=inflection_class.part_of_speech_id,
                     name=strings.index(inflection_class.name), is_default=inflection_class.is_default))
                 for rule_position, rule in enumerate(inflection_class.rules):
-                    # A rule whose condition names a Phoneme or Class that's gone isn't saved, like an Allophone Rule.
-                    if not language.grammar.condition_is_live(rule):
+                    # A rule that names a Phoneme or Class that's gone isn't saved, like an Allophone Rule.
+                    if not language.grammar.rule_is_live(rule):
                         continue
                     contents.add_record(ChunkType.INFLECTION_RULES, pb.InflectionRule(
                         id=rule.id, inflection_class_id=inflection_class.id, value_ids=rule.value_ids,
                         affix_id=rule.affix_id, position=rule_position,
-                        condition_before=_side_to_record(rule.condition.before), condition_after=_side_to_record(rule.condition.after)))
+                        condition_before=_side_to_record(rule.condition.before), condition_after=_side_to_record(rule.condition.after),
+                        action=int(rule.action),  # pyright: ignore[reportArgumentType]  InflectionAction has the proto enum's values.
+                        change_from=rule.change_from.id if rule.change_from is not None else 0,
+                        change_to=rule.change_to.id if rule.change_to is not None else 0))
             for entry in language.lexicon:
                 form = [strings.index(symbol) for symbol in entry.form.phonemes]
                 contents.add_record(ChunkType.ENTRIES, pb.Entry(
@@ -584,16 +587,29 @@ class Project:
             grammar = class_grammars[record.inflection_class_id]
             if not record.value_ids or any(grammar.get_value(id) is None for id in record.value_ids):
                 raise CorruptFileError(f"Inflection rule {record.id} marks a Value that isn't in its Language")
+            # Files from before Root changes leave the action out, which reads as attaching the Affix.
+            # NOTE: an action from a newer version can't be guessed at, so the file counts as corrupt.
+            if record.action not in InflectionAction._value2member_map_:
+                raise CorruptFileError(f"Inflection rule {record.id} has an action we don't know about")
+            action = InflectionAction(record.action)
+            phonemes = {p.id: p for p in grammar._inventory}
+            change_from = change_to = None
+            if action is InflectionAction.ROOT_CHANGE:
+                # A Root change needs the Phoneme it changes, and the one it turns into unless it deletes.
+                if record.change_from not in phonemes or (record.change_to and record.change_to not in phonemes):
+                    raise CorruptFileError(f"Inflection rule {record.id} changes a Phoneme that isn't in its Language")
+                change_from = phonemes[record.change_from]
+                change_to = phonemes[record.change_to] if record.change_to else None
             # The Affix only has to be there. It may have been made a Root since, which the Paradigm just skips.
-            if grammar._lexicon.get(record.affix_id) is None:
+            elif grammar._lexicon.get(record.affix_id) is None:
                 raise CorruptFileError(f"Inflection rule {record.id} attaches an Entry that isn't in its Language")
             # Files from before conditions leave them out, which reads as no condition.
-            phonemes = {p.id: p for p in grammar._inventory}
             classes = {c.id: c for c in grammar._classes}
             owner = f"Inflection rule {record.id}"
             condition = Context(_side_from_record(record.condition_before, phonemes, classes, owner),
                                 _side_from_record(record.condition_after, phonemes, classes, owner))
-            grammar._restore_inflection_rule(InflectionRule(record.id, record.inflection_class_id, record.value_ids, record.affix_id, condition))
+            grammar._restore_inflection_rule(InflectionRule(record.id, record.inflection_class_id, record.value_ids, record.affix_id, condition,
+                                                            action, change_from, change_to))
         # Then put back the Allophone Rules, now that everything they point at is loaded.
         for record in contents.records(ChunkType.ALLOPHONE_RULES):
             if record.language_id not in languages:

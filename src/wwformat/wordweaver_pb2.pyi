@@ -49,6 +49,11 @@ class ContextKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     CONTEXT_WORD_BOUNDARY: _ClassVar[ContextKind]
     CONTEXT_PHONEME: _ClassVar[ContextKind]
     CONTEXT_PHONEME_CLASS: _ClassVar[ContextKind]
+
+class InflectionAction(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    INFLECTION_ACTION_AFFIX: _ClassVar[InflectionAction]
+    INFLECTION_ACTION_ROOT_CHANGE: _ClassVar[InflectionAction]
 LANGUAGE_KIND_LANGUAGE: LanguageKind
 LANGUAGE_KIND_PROTO_LANGUAGE: LanguageKind
 LANGUAGE_KIND_DIALECT: LanguageKind
@@ -74,6 +79,8 @@ CONTEXT_ANYTHING: ContextKind
 CONTEXT_WORD_BOUNDARY: ContextKind
 CONTEXT_PHONEME: ContextKind
 CONTEXT_PHONEME_CLASS: ContextKind
+INFLECTION_ACTION_AFFIX: InflectionAction
+INFLECTION_ACTION_ROOT_CHANGE: InflectionAction
 
 class StringTable(_message.Message):
     __slots__ = ("strings",)
@@ -384,7 +391,7 @@ class InflectionClassTable(_message.Message):
     def __init__(self, records: _Optional[_Iterable[_Union[InflectionClass, _Mapping]]] = ...) -> None: ...
 
 class InflectionRule(_message.Message):
-    __slots__ = ("id", "inflection_class_id", "value_ids", "affix_id", "position", "condition_before", "condition_after")
+    __slots__ = ("id", "inflection_class_id", "value_ids", "affix_id", "position", "condition_before", "condition_after", "action", "change_from", "change_to")
     ID_FIELD_NUMBER: _ClassVar[int]
     INFLECTION_CLASS_ID_FIELD_NUMBER: _ClassVar[int]
     VALUE_IDS_FIELD_NUMBER: _ClassVar[int]
@@ -392,6 +399,9 @@ class InflectionRule(_message.Message):
     POSITION_FIELD_NUMBER: _ClassVar[int]
     CONDITION_BEFORE_FIELD_NUMBER: _ClassVar[int]
     CONDITION_AFTER_FIELD_NUMBER: _ClassVar[int]
+    ACTION_FIELD_NUMBER: _ClassVar[int]
+    CHANGE_FROM_FIELD_NUMBER: _ClassVar[int]
+    CHANGE_TO_FIELD_NUMBER: _ClassVar[int]
     id: int
     inflection_class_id: int
     value_ids: _containers.RepeatedScalarFieldContainer[int]
@@ -399,7 +409,10 @@ class InflectionRule(_message.Message):
     position: int
     condition_before: ContextSide
     condition_after: ContextSide
-    def __init__(self, id: _Optional[int] = ..., inflection_class_id: _Optional[int] = ..., value_ids: _Optional[_Iterable[int]] = ..., affix_id: _Optional[int] = ..., position: _Optional[int] = ..., condition_before: _Optional[_Union[ContextSide, _Mapping]] = ..., condition_after: _Optional[_Union[ContextSide, _Mapping]] = ...) -> None: ...
+    action: InflectionAction
+    change_from: int
+    change_to: int
+    def __init__(self, id: _Optional[int] = ..., inflection_class_id: _Optional[int] = ..., value_ids: _Optional[_Iterable[int]] = ..., affix_id: _Optional[int] = ..., position: _Optional[int] = ..., condition_before: _Optional[_Union[ContextSide, _Mapping]] = ..., condition_after: _Optional[_Union[ContextSide, _Mapping]] = ..., action: _Optional[_Union[InflectionAction, str]] = ..., change_from: _Optional[int] = ..., change_to: _Optional[int] = ...) -> None: ...
 
 class InflectionRuleTable(_message.Message):
     __slots__ = ("records",)
