@@ -293,6 +293,15 @@ class EntryEditor(QDialog):
         self.form_warnings.phoneme_added.connect(self.added_phonemes.append)
         self.form_input.textChanged.connect(self.form_warnings.update_form)
         form_layout.addRow("", self.form_warnings)
+        # The Part of Speech comes from the Language's Grammar, and the first choice leaves it empty.
+        self.part_of_speech_picker = QComboBox(self)
+        self.part_of_speech_picker.addItem("(none)", None)
+        for part_of_speech in language.grammar.parts_of_speech:
+            self.part_of_speech_picker.addItem(part_of_speech.name, part_of_speech.id)
+        if entry is not None and entry.part_of_speech_id is not None:
+            self.part_of_speech_picker.setCurrentIndex(max(self.part_of_speech_picker.findData(entry.part_of_speech_id), 0))
+        self.part_of_speech_picker.setToolTip("Add Parts of Speech on the Grammar page")
+        form_layout.addRow("Part of Speech:", self.part_of_speech_picker)
         # Tags go with the whole Entry, not one Definition, so they sit up here by the Form.
         # They're kept in their own widget, since they belong to the Project and not the Entry.
         self.tag_picker = None
@@ -526,7 +535,10 @@ class EntryEditor(QDialog):
             if self.entry.is_word:
                 lexicon.set_morphemes(self.entry, [])
             lexicon.set_morpheme_role(self.entry, role, self.morpheme_fields.affix_type())
-        # Finally, put on just the checked Tags.
+        # Then set the Part of Speech, and finally put on just the checked Tags.
+        part_of_speech_id = self.part_of_speech_picker.currentData()
+        grammar = self.language.grammar
+        grammar.set_part_of_speech(self.entry, grammar.get_part_of_speech(part_of_speech_id) if part_of_speech_id is not None else None)
         if self.tag_picker is not None:
             self.tag_picker.apply(lexicon, self.entry)
         super().accept()

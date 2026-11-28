@@ -14,6 +14,7 @@ import pyperclip
 
 from about import About
 from concepticon import concept_lists
+from grammar_page import GrammarPage
 from icons import bind_icon, icon as make_icon
 from lexicon_page import LexiconPage
 from pages import OverviewPage, WelcomePage
@@ -30,6 +31,7 @@ NAV = [
     ("phonology", "Phonology", "audio-lines"),
     ("phonotactics", "Phonotactics", "parentheses"),
     ("lexicon", "Lexicon", "book-open"),
+    ("grammar", "Grammar", "book-type"),
 ]
 
 class App(QMainWindow):
@@ -82,7 +84,10 @@ class App(QMainWindow):
         self.phonotactics_page.rules_changed.connect(self._refresh_lexicon)
         self.lexicon_page = LexiconPage(self.pages)
         self.lexicon_page.inventory_changed.connect(self._on_lexicon_inventory_changed)
-        self.page_widgets = {"overview": self.overview_page, "phonology": self.phonology_page, "phonotactics": self.phonotactics_page, "lexicon": self.lexicon_page}
+        self.grammar_page = GrammarPage(self.pages)
+        self.grammar_page.changed.connect(self._refresh_lexicon)
+        self.page_widgets = {"overview": self.overview_page, "phonology": self.phonology_page, "phonotactics": self.phonotactics_page, "lexicon": self.lexicon_page,
+                             "grammar": self.grammar_page}
         for page in self.page_widgets.values():
             self.pages.addWidget(page)
 
@@ -211,7 +216,7 @@ class App(QMainWindow):
     def _update_main_view(self):
         # First, turn the menu actions on or off for whether a Project is open.
         has_project = self.project is not None
-        for key in ("close", "save", "save_as", "compact", "export_csv", "seed", "settings", "copy", "overview", "phonology", "phonotactics", "lexicon"):
+        for key in ("close", "save", "save_as", "compact", "export_csv", "seed", "settings", "copy", "overview", "phonology", "phonotactics", "lexicon", "grammar"):
             self.menu_actions[key].setEnabled(has_project)
         self.menu_actions["paste"].setEnabled(has_project and pyperclip.paste() != '')
         # Then show the welcome page or the workspace.
@@ -246,6 +251,7 @@ class App(QMainWindow):
         self.phonology_page.set_language(self.language)
         self.phonotactics_page.set_language(self.language)
         self.lexicon_page.refresh(self.project, self.language)
+        self.grammar_page.set_language(self.language)
 
     def _open_page(self, key: str, language: Language | None = None):
         # Switch Language first if a card asked for a different one.
