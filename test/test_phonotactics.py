@@ -10,7 +10,7 @@ from os import path
 sys.path.append(path.abspath(path.join(path.dirname(__file__), '../src')))
 
 from lexicon import Form
-from phonotactics import CantSyllabify, ConstraintAtom, ConstraintMode, SyllablePart, SyllablePosition, write_syllables
+from phonotactics import STRESS_MARK, CantSyllabify, ConstraintAtom, ConstraintMode, StressRule, SyllablePart, SyllablePosition, write_syllables
 from wordweaver_project import Project
 
 class TestPhonotactics(unittest.TestCase):
@@ -281,6 +281,134 @@ class TestPhonotactics(unittest.TestCase):
         self.assertEqual(len(loaded.constraints), 1)
         self.assertEqual(loaded.constraints[0].mode, ConstraintMode.ALLOW)
         self.assertEqual(loaded.constraints[0].position, SyllablePosition.FIRST)
+
+class TestStress(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.file = path.join(self.temp_dir.name, "test.wwproj")
+        self.project = Project("Test Project")
+        self.language = self.project.add_language("Test")
+        self.language.inventory.set_symbols(["p", "t", "k", "a", "i", "u"])
+        self.language.suprasegmentals.stress = True
+        self.phonotactics = self.language.phonotactics
+        self.phonotactics.add_syllable_structure("CV")
+
+    def tearDown(self):
+        self.temp_dir.cleanup()
+
+    def stressed(self, rule: StressRule, form: str) -> int | None:
+        # Get the index of the stressed syllable in a Form under a rule.
+        self.phonotactics.stress_rule = rule
+        syllables = self.phonotactics.apply_suprasegmentals(self.phonotactics.syllabify(form))
+        marked = [i for i, syllable in enumerate(syllables) if syllable.stressed]
+        self.assertLessEqual(len(marked), 1)
+        return marked[0] if marked else None
+
+    def generate(self, rule: StressRule, syllables: tuple[int, int] = (1, 5), seed: int = 7, count: int = 40):
+        self.phonotactics.stress_rule = rule
+        return self.project.generate_syllables(self.language, count, syllables, seed=seed)
+
+    def test_stress_placement_for_each_rule(self):
+        cases = {
+            StressRule.INITIAL: 0,
+            StressRule.FINAL: 3,
+            StressRule.PENULTIMATE: 2,
+            StressRule.ANTEPENULTIMATE: 1,
+        }
+        for rule, index in cases.items():
+            with self.subTest(rule=rule):
+                self.assertEqual(self.stressed(rule, "patikupa"), index)
+
+    def test_generated_forms_follow_each_rule(self):
+        for rule in (StressRule.INITIAL, StressRule.FINAL, StressRule.PENULTIMATE, StressRule.ANTEPENULTIMATE):
+            with self.subTest(rule=rule):
+                for syllables in self.generate(rule):
+                    count = len(syllables)
+                    expected = max(0, min({StressRule.INITIAL: 0, StressRule.FINAL: count - 1,
+                                           StressRule.PENULTIMATE: count - 2, StressRule.ANTEPENULTIMATE: count - 3}[rule], count - 1))
+                    self.assertEqual([i for i, s in enumerate(syllables) if s.stressed], [expected])
+
+    def test_short_forms_get_the_nearest_syllable(self):
+        self.assertEqual(self.stressed(StressRule.ANTEPENULTIMATE, "pati"), 0)
+        self.assertEqual(self.stressed(StressRule.PENULTIMATE, "pati"), 0)
+        self.assertEqual(self.stressed(StressRule.FINAL, "pati"), 1)
+
+    def test_one_syllable_forms_are_stressed_under_every_rule(self):
+        for rule in StressRule:
+            with self.subTest(rule=rule):
+                # CV with three consonants and three vowels only makes nine one-syllable Forms.
+                for syllables in self.generate(rule, (1, 1), count=9):
+                    self.assertEqual(len(syllables), 1)
+                    self.assertTrue(syllables[0].stressed)
+                    self.assertTrue(write_syllables(syllables).startswith(STRESS_MARK))
+
+    def test_free_stress_puts_one_stressed_syllable_anywhere(self):
+        batch = self.generate(StressRule.FREE, (3, 3))
+        places = set()
+        for syllables in batch:
+            marked = [i for i, s in enumerate(syllables) if s.stressed]
+            self.assertEqual(len(marked), 1)
+            places.add(marked[0])
+        # Over a big batch, every syllable should get stressed sometimes.
+        self.assertEqual(places, {0, 1, 2})
+
+    def test_free_stress_is_repeatable_with_a_seed(self):
+        first = [write_syllables(s) for s in self.generate(StressRule.FREE, seed=3)]
+        second = [write_syllables(s) for s in self.generate(StressRule.FREE, seed=3)]
+        self.assertEqual(first, second)
+
+    def test_stress_marks_are_written(self):
+        self.phonotactics.stress_rule = StressRule.PENULTIMATE
+        syllables = self.phonotactics.apply_suprasegmentals(self.phonotactics.syllabify("patiku"))
+        self.assertEqual(write_syllables(syllables), "paˈti.ku")
+        self.phonotactics.stress_rule = StressRule.INITIAL
+        syllables = self.phonotactics.apply_suprasegmentals(self.phonotactics.syllabify("patiku"))
+        self.assertEqual(write_syllables(syllables), "ˈpa.ti.ku")
+        # Syllables straight from syllabify don't carry Stress yet.
+        self.assertEqual(write_syllables(self.phonotactics.syllabify("patiku")), "pa.ti.ku")
+
+    def test_no_marks_without_stress(self):
+        self.language.suprasegmentals.stress = False
+        for rule in StressRule:
+            with self.subTest(rule=rule):
+                for syllables in self.generate(rule):
+                    self.assertFalse(any(s.stressed for s in syllables))
+                    self.assertNotIn(STRESS_MARK, write_syllables(syllables))
+
+    def test_stress_doesnt_change_the_forms(self):
+        # The same seed gives the same Forms with or without Stress, and they still pass the check.
+        self.language.suprasegmentals.stress = False
+        plain = self.project.generate_forms(self.language, 20, (1, 3), seed=5)
+        self.language.suprasegmentals.stress = True
+        self.phonotactics.stress_rule = StressRule.FINAL
+        stressed = self.project.generate_forms(self.language, 20, (1, 3), seed=5)
+        self.assertEqual(plain, stressed)
+        self.assertTrue(all(not self.phonotactics.check(form) for form in stressed))
+
+    def test_stress_rule_round_trips(self):
+        for rule in StressRule:
+            with self.subTest(rule=rule):
+                self.phonotactics.stress_rule = rule
+                self.project.save(self.file)
+                loaded = Project.load(self.file).languages[0]
+                self.assertEqual(loaded.phonotactics.stress_rule, rule)
+                self.assertTrue(loaded.phonotactics.uses_stress)
+        # A change to the rule alone is a change to save.
+        self.phonotactics.stress_rule = StressRule.INITIAL
+        self.assertTrue(self.project.is_dirty)
+
+    def test_suprasegmentals_stay_linked_to_the_phonotactics(self):
+        # Loading swaps in new Suprasegmentals, so the Phonotactics have to see them.
+        self.project.save(self.file)
+        loaded = Project.load(self.file).languages[0]
+        self.assertIs(loaded.phonotactics.suprasegmentals, loaded.suprasegmentals)
+        loaded.suprasegmentals.stress = False
+        self.assertFalse(loaded.phonotactics.uses_stress)
+
+    def test_new_languages_default_to_initial_stress(self):
+        other = self.project.add_language("Other")
+        self.assertEqual(other.phonotactics.stress_rule, StressRule.INITIAL)
+        self.assertFalse(other.phonotactics.uses_stress)
 
 if __name__ == "__main__":
     unittest.main()
