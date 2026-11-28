@@ -1,13 +1,13 @@
 # grammar.py
 #
 # A Language's Grammar. It holds the Parts of Speech, the Grammatical Categories with their Values,
-# the Inflection Classes with their rules, and the Derivation rules.
+# the Inflection Classes with their rules, the Derivation rules, and the Word Order and Morphological Type.
 # It works out each Entry's Paradigm from them, and derives new Entries.
-# NOTE: Word Order and Morphological Type go here too as they're added.
 
 import itertools
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
+from enum import IntEnum
 from typing import Protocol
 
 from leipzig import leipzig_abbreviation
@@ -314,6 +314,9 @@ class Grammar:
         # Derivation rules in the order they were added. Removing an Entry also clears the links that point at it.
         self._derivation_rules: list[DerivationRule] = []
         lexicon._removed_listeners.append(self._on_derivation_entry_removed)
+        # These only describe the Language for now, so they can be set to anything.
+        self.word_order = WordOrder.SOV
+        self.morphological_type = MorphologicalType.AGGLUTINATIVE
 
     @property
     def parts_of_speech(self) -> list[PartOfSpeech]:
@@ -990,4 +993,21 @@ def _move[T](items: list[T], item: T, index: int):
     items.remove(item)
     items.insert(max(0, min(index, len(items))), item)
 
-__all__ = ["DEFAULT_CLASS_NAME", "DerivationRule", "Grammar", "GrammaticalCategory", "InflectionClass", "InflectionRule", "Paradigm", "ParadigmCell", "PartOfSpeech", "Value"]
+class WordOrder(IntEnum):
+    """The basic order of subject, verb, and object. The values match the WordOrder enum in the .proto."""
+    SOV = 0
+    SVO = 1
+    VSO = 2
+    VOS = 3
+    OVS = 4
+    OSV = 5
+    FREE = 6
+
+class MorphologicalType(IntEnum):
+    """How a Language builds words. The values match the MorphologicalType enum in the .proto."""
+    AGGLUTINATIVE = 0
+    ISOLATING = 1
+    FUSIONAL = 2
+    POLYSYNTHETIC = 3
+
+__all__ = ["DEFAULT_CLASS_NAME", "DerivationRule", "Grammar", "GrammaticalCategory", "InflectionClass", "InflectionRule", "MorphologicalType", "Paradigm", "ParadigmCell", "PartOfSpeech", "Value", "WordOrder"]
