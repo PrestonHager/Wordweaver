@@ -116,5 +116,25 @@ class TestEntryEditorFormCheck(unittest.TestCase):
         self.assertEqual(editor.entry.tag_ids, (self.tag.id,))
         self.assertEqual(len(self.language.lexicon.homophones_of("tata")), 2)
 
+    def test_pick_and_clear_a_part_of_speech(self):
+        noun = self.language.grammar.add_part_of_speech("noun")
+        self.language.grammar.add_part_of_speech("verb")
+        # First, a new Entry starts with none, and picking one saves it.
+        editor = self.editor("tati")
+        picker = editor.part_of_speech_picker
+        self.assertEqual([picker.itemText(i) for i in range(picker.count())], ["(none)", "noun", "verb"])
+        self.assertIsNone(picker.currentData())
+        picker.setCurrentIndex(picker.findData(noun.id))
+        editor.accept()
+        entry = editor.entry
+        assert entry is not None
+        self.assertEqual(entry.part_of_speech_id, noun.id)
+        # Then editing it again shows the one it has, and picking none clears it.
+        editor = EntryEditor(self.language, entry)
+        self.assertEqual(editor.part_of_speech_picker.currentText(), "noun")
+        editor.part_of_speech_picker.setCurrentIndex(0)
+        editor.accept()
+        self.assertIsNone(entry.part_of_speech_id)
+
 if __name__ == "__main__":
     unittest.main()

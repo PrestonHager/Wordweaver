@@ -4,10 +4,14 @@ import unicodedata
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from enum import Enum, IntEnum
-from typing import Protocol, TypeVar
+from typing import TYPE_CHECKING, Protocol, TypeVar
 
 from phonology import is_valid_phoneme
 from tags import Tag, Tags
+
+# The Grammar module imports this one, so we only import it back for type checking.
+if TYPE_CHECKING:
+    from grammar import PartOfSpeech
 
 # The IPA length mark. A long Phoneme is a Phoneme followed by it, like aː.
 LENGTH_MARK = "ː"
@@ -241,13 +245,15 @@ class Definition:
 class Entry:
     """One item in a Lexicon, with one Form and one or more Definitions in order."""
 
-    def __init__(self, id: int, form: Form, definitions: Iterable[Definition], tag_ids: Iterable[int]=()):
+    def __init__(self, id: int, form: Form, definitions: Iterable[Definition], tag_ids: Iterable[int]=(), part_of_speech_id: int | None=None):
         # Entries are made and changed by the Lexicon, which hands out the ID.
         self._id = id
         self._form = form
         # Tags belong to the Project, so an Entry only keeps their IDs, in the order they were added.
         self._tag_ids = list(dict.fromkeys(tag_ids))
         self._definitions = list(definitions)
+        # The Part of Speech belongs to the Language's Grammar, so the Entry only keeps its ID too.
+        self._part_of_speech_id = part_of_speech_id
 
     @property
     def id(self) -> int:
@@ -270,6 +276,11 @@ class Entry:
     def tag_ids(self) -> tuple[int, ...]:
         """The IDs of this Entry's Tags. Look them up in the Project's Tags to get their names."""
         return tuple(self._tag_ids)
+
+    @property
+    def part_of_speech_id(self) -> int | None:
+        """The ID of this Entry's Part of Speech, or None. Look it up in the Language's Grammar to get its name."""
+        return self._part_of_speech_id
 
     @property
     def etymons(self) -> tuple:
@@ -466,8 +477,18 @@ class Lexicon:
         """Find every Entry with a Tag, in Lexicon order."""
         return [entry for entry in self._entries.values() if tag.id in entry._tag_ids]
 
-    def search(self, text: str="", field: SearchField=SearchField.GLOSS, tag: Tag | None=None, sort: SortOrder=SortOrder.BEST_MATCH) -> list[Entry]:
-        """Find the Entries whose Form, Gloss, or Definition description matches `text`, optionally only those with `tag`.
+    def with_part_of_speech(self, part_of_speech: "PartOfSpeech") -> list[Entry]:
+        """Find every Entry with a Part of Speech, in Lexicon order."""
+        return [entry for entry in self._entries.values() if entry._part_of_speech_id == part_of_speech.id]
+
+    def _set_part_of_speech(self, entry: Entry, part_of_speech_id: int | None):
+        # The Grammar calls this, since it's the one that knows which Parts of Speech exist.
+        self._check(entry)
+        entry._part_of_speech_id = part_of_speech_id
+
+    def search(self, text: str="", field: SearchField=SearchField.GLOSS, tag: Tag | None=None, sort: SortOrder=SortOrder.BEST_MATCH,
+               part_of_speech: "PartOfSpeech | None"=None) -> list[Entry]:
+        """Find the Entries whose Form, Gloss, or Definition description matches `text`, optionally only those with `tag` or `part_of_speech`.
 
         Forms match the IPA text as typed, ignoring spaces. Glosses and descriptions ignore case.
         An Entry matches a Gloss or description search if any of its Definitions does.
@@ -479,6 +500,8 @@ class Lexicon:
         """
         query = _search_key(text, field)
         entries = self._entries.values() if tag is None else self.tagged(tag)
+        if part_of_speech is not None:
+            entries = [entry for entry in entries if entry._part_of_speech_id == part_of_speech.id]
         # First, rank every Entry against the query, and drop the ones that don't match at all.
         ranked = []
         for entry in entries:

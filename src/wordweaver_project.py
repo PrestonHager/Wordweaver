@@ -7,6 +7,7 @@ from enum import IntEnum
 from pathlib import Path
 
 from allophones import WORD_BOUNDARY, AllophoneRule, AllophoneRules, ContextSide
+from grammar import Grammar, PartOfSpeech
 from lexicon import ConceptReference, ConceptSource, Definition, Entry, Form, Lexicon
 from lexicon_csv import export_csv
 from phoneme_classes import DEFAULT_CLASS_ID_BLOCK, PhonemeClass, PhonemeClasses
@@ -60,10 +61,16 @@ class Language:
         self.lexicon = Lexicon(new_id, tags=tags)
         self._allophone_rules = AllophoneRules(self.inventory, self._classes, new_id)
         self._phonotactics = Phonotactics(self.inventory, self._classes, new_id, Suprasegmentals())
+        self._grammar = Grammar(self.lexicon, new_id)
 
     @property
     def id(self) -> int:
         return self._id
+
+    @property
+    def grammar(self) -> Grammar:
+        """The Language's Grammar, with its Parts of Speech, and the Entries' place in it."""
+        return self._grammar
 
     @property
     def suprasegmentals(self) -> Suprasegmentals:
@@ -355,9 +362,12 @@ class Project:
                     record.hand_edited = True
                     record.phoneme_ids.extend(p.id for p in phoneme_class.phonemes)
                 contents.add_record(ChunkType.PHONEME_CLASSES, record)
+            for part_of_speech in language.grammar.parts_of_speech:
+                contents.add_record(ChunkType.PARTS_OF_SPEECH, pb.PartOfSpeech(id=part_of_speech.id, language_id=language.id, name=strings.index(part_of_speech.name)))
             for entry in language.lexicon:
                 form = [strings.index(symbol) for symbol in entry.form.phonemes]
-                contents.add_record(ChunkType.ENTRIES, pb.Entry(id=entry.id, language_id=language.id, form=form, tag_ids=entry.tag_ids))
+                contents.add_record(ChunkType.ENTRIES, pb.Entry(id=entry.id, language_id=language.id, form=form, tag_ids=entry.tag_ids,
+                                                                part_of_speech_id=entry.part_of_speech_id or 0))
                 for position, definition in enumerate(entry.definitions):
                     record = pb.Definition(
                         id=definition.id,
@@ -459,6 +469,11 @@ class Project:
         # Then put back the Tags, so the Entries can point at them.
         for record in contents.records(ChunkType.TAGS):
             project.tags._restore(Tag(record.id, strings[record.name]))
+        # And the Parts of Speech, which the Entries point at too.
+        for record in contents.records(ChunkType.PARTS_OF_SPEECH):
+            if record.language_id not in languages:
+                raise CorruptFileError(f"Part of Speech {record.id} belongs to a Language that isn't in the file")
+            languages[record.language_id].grammar._restore_part_of_speech(PartOfSpeech(record.id, strings[record.name]))
         # Then gather each Entry's Definitions, and put the Entries back into their Lexicons.
         # The records come in ID order, so sorting by position keeps ID order for ties, like in files saved before positions.
         definitions: dict[int, list[Definition]] = {}
@@ -479,8 +494,13 @@ class Project:
                 raise CorruptFileError(f"Entry {record.id} doesn't have a Definition")
             if any(project.tags.get(tag_id) is None for tag_id in record.tag_ids):
                 raise CorruptFileError(f"Entry {record.id} has a Tag that isn't in the file")
+            language = languages[record.language_id]
+            # Files from before Parts of Speech leave it out, so those Entries load without one.
+            part_of_speech_id = record.part_of_speech_id or None
+            if part_of_speech_id is not None and language.grammar.get_part_of_speech(part_of_speech_id) is None:
+                raise CorruptFileError(f"Entry {record.id} has a Part of Speech that isn't in its Language")
             form = Form(strings[symbol] for symbol in record.form)
-            languages[record.language_id].lexicon._restore(Entry(record.id, form, definitions[record.id], record.tag_ids))
+            language.lexicon._restore(Entry(record.id, form, definitions[record.id], record.tag_ids, part_of_speech_id))
             entry_ids.add(record.id)
         if not definitions.keys() <= entry_ids:
             raise CorruptFileError("A Definition belongs to an Entry that isn't in the file")
@@ -574,4 +594,4 @@ def _side_from_record(record: pb.ContextSide, phonemes: dict[int, Phoneme], clas
     # Anything else, including a kind from a newer version, means nothing in particular.
     return None
 
-__all__ = ["DEFAULT_GLOSS_LANGUAGE", "Language", "LanguageKind", "Project", "ProjectFileError", "CorruptFileError", "NewerVersionError", "UnknownChunkError", "Tag", "normalize_language_code", "WORD_BOUNDARY", "AllophoneRule", "SyllableStructure"]
+__all__ = ["DEFAULT_GLOSS_LANGUAGE", "Language", "LanguageKind", "Project", "ProjectFileError", "CorruptFileError", "NewerVersionError", "UnknownChunkError", "Tag", "normalize_language_code", "WORD_BOUNDARY", "AllophoneRule", "SyllableStructure", "Grammar", "PartOfSpeech"]
