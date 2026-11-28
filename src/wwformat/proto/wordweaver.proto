@@ -159,6 +159,8 @@ message Entry {
   AffixType affix_type = 7;
   // For a word, the Root and Affix Entries it's built from, in order. They're in the same Language.
   repeated uint64 morpheme_ids = 8;
+  // The ID of the Inflection Class the Entry picked, from its Part of Speech's Classes. 0 means it uses the default.
+  uint64 inflection_class_id = 9;
 }
 
 // Chunk ENTRIES.

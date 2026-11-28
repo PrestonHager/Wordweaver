@@ -575,6 +575,80 @@ class TestApp(unittest.TestCase):
         table.clear_cell(0, 1)
         self.assertEqual(table.item(0, 1).text(), "/paa/")  # pyright: ignore[reportOptionalMemberAccess]
 
+    def test_grammar_page_manages_inflection_classes(self):
+        grammar = self.language.grammar
+        verb = grammar.add_part_of_speech("verb")
+        sing = self.language.lexicon.add("pa", ["sing"])
+        grammar.set_part_of_speech(sing, verb)
+        self.window.nav_buttons["grammar"].click()
+        page = self.window.grammar_page
+        card = page.classes_card
+        rules_card = page.rules_card
+        # The window isn't shown, so the page's showEvent doesn't refresh it for us.
+        card.refresh()
+        rules_card.refresh()
+        self.assertEqual(card.list.count(), 1)
+        # First, add a strong Class, which shows up in the rules card's Class picker too.
+        card.name_input.setText("strong")
+        card.add_class()
+        strong = grammar.find_inflection_class(verb, "strong")
+        assert strong is not None
+        self.assertEqual(card.count.text(), "2")
+        self.assertEqual(rules_card.class_picker.count(), 2)
+        # Picking it shows its rules on the rules card.
+        card.list.setCurrentRow(1)
+        self.assertIs(rules_card.inflection_class(), strong)
+        # Then rename it, and say a name can't be used twice.
+        card.name_input.setText("irregular")
+        card.rename_class()
+        self.assertEqual(strong.name, "irregular")
+        card.name_input.setText("default")
+        card.rename_class()
+        self.assertTrue(card.error.isVisibleTo(card))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug.
+        # The default can't be removed.
+        card.list.setCurrentRow(0)
+        self.assertFalse(card.remove_button.isEnabled())
+        # Finally, removing the other one asks first, and moves its Entry back to the default.
+        grammar.set_inflection_class(sing, strong)
+        card.list.setCurrentRow(1)
+        with mock.patch("grammar_page.QMessageBox.question", return_value=QMessageBox.StandardButton.Yes):
+            card.remove_class()
+        self.assertEqual(grammar.inflection_classes_for(verb), [grammar.default_inflection_class(verb)])
+        self.assertIs(grammar.inflection_class_of(sing), grammar.default_inflection_class(verb))
+        self.assertEqual(rules_card.class_picker.count(), 1)
+
+    def test_lexicon_filters_by_inflection_class(self):
+        grammar = self.language.grammar
+        lexicon = self.language.lexicon
+        verb = grammar.add_part_of_speech("verb")
+        strong = grammar.add_inflection_class(verb, "strong")
+        walk = lexicon.add("pa", ["walk"])
+        sing = lexicon.add("apa", ["sing"])
+        lexicon.add("papa", ["house"])
+        grammar.set_part_of_speech(walk, verb)
+        grammar.set_part_of_speech(sing, verb)
+        grammar.set_inflection_class(sing, strong)
+        page = self.window.lexicon_page
+        page.refresh(self.project, self.language)
+        class_filter = page.inflection_class_filter
+        # First, the Class filter stays hidden until a Part of Speech is picked.
+        self.assertFalse(class_filter.isVisibleTo(page))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug.
+        page.part_of_speech_filter.setCurrentIndex(page.part_of_speech_filter.findData(verb.id))
+        self.assertTrue(class_filter.isVisibleTo(page))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug.
+        self.assertEqual([class_filter.itemText(i) for i in range(class_filter.count())], ["Any Class", "Default", "strong"])
+        self.assertEqual(page.lexicon_list.count(), 2)
+        # Then each Class shows just its Entries, and the default has the ones that didn't pick one.
+        class_filter.setCurrentIndex(class_filter.findData(strong.id))
+        self.assertEqual(page.lexicon_list.count(), 1)
+        self.assertIn("sing", page.lexicon_list.item(0).text())  # pyright: ignore[reportOptionalMemberAccess]
+        class_filter.setCurrentIndex(class_filter.findData(grammar.default_inflection_class(verb).id))
+        self.assertEqual(page.lexicon_list.count(), 1)
+        self.assertIn("walk", page.lexicon_list.item(0).text())  # pyright: ignore[reportOptionalMemberAccess]
+        # Finally, going back to any Part of Speech hides it and clears it.
+        page.part_of_speech_filter.setCurrentIndex(0)
+        self.assertFalse(class_filter.isVisibleTo(page))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug.
+        self.assertEqual(page.lexicon_list.count(), 3)
+
     def test_paradigm_table_warns_on_cells_that_break_phonotactics(self):
         # First, make plurals end in /kt/, which (C)V(C) syllables can't hold.
         self.language.inventory.set_symbols(["p", "t", "k", "a"])

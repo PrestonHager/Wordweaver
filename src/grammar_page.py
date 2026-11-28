@@ -517,7 +517,7 @@ class CategoriesCard(Card):
         self._changed()
 
 class InflectionRulesCard(Card):
-    """Lists the Inflection rules of a Part of Speech's default Inflection Class in order, with a box to add and edit them.
+    """Lists the Inflection rules of one of a Part of Speech's Inflection Classes in order, with a box to add and edit them.
 
     Each rule marks one or more Values and attaches a prefix or suffix Affix Entry.
     """
@@ -546,6 +546,11 @@ class InflectionRulesCard(Card):
         self.part_of_speech_picker.setMinimumWidth(160)
         self.part_of_speech_picker.currentIndexChanged.connect(self._on_part_of_speech_picked)
         picker_row.addWidget(self.part_of_speech_picker)
+        picker_row.addWidget(label("Class", "muted", self))
+        self.class_picker = QComboBox(self)
+        self.class_picker.setMinimumWidth(140)
+        self.class_picker.currentIndexChanged.connect(self._on_class_picked)
+        picker_row.addWidget(self.class_picker)
         picker_row.addStretch()
         self.content.addLayout(picker_row)
         self.no_parts = label("Add a Part of Speech above to give it Inflection rules.", "muted", self)
@@ -623,8 +628,36 @@ class InflectionRulesCard(Card):
         part_of_speech = self.picked_part_of_speech()
         if part_of_speech is None or self.language is None:
             return None
-        # TODO: pick between a Part of Speech's Classes once it can have more than the default one.
+        picked = self.language.grammar.get_inflection_class(self.class_picker.currentData())
+        if picked is not None and picked.part_of_speech_id == part_of_speech.id:
+            return picked
         return self.language.grammar.default_inflection_class(part_of_speech)
+
+    def show_class(self, inflection_class: InflectionClass):
+        """Show the rules of an Inflection Class, picking its Part of Speech too."""
+        self.part_of_speech_picker.setCurrentIndex(max(self.part_of_speech_picker.findData(inflection_class.part_of_speech_id), 0))
+        self._refresh_class_picker()
+        self.class_picker.setCurrentIndex(max(self.class_picker.findData(inflection_class.id), 0))
+
+    def _refresh_class_picker(self):
+        # Fill in the picked Part of Speech's Classes, default first, keeping the pick if it's still there.
+        part_of_speech = self.picked_part_of_speech()
+        classes = self.language.grammar.inflection_classes_for(part_of_speech) if self.language is not None and part_of_speech is not None else []
+        picked_id = self.class_picker.currentData()
+        self.class_picker.blockSignals(True)
+        self.class_picker.clear()
+        for inflection_class in classes:
+            self.class_picker.addItem(inflection_class.name, inflection_class.id)
+        self.class_picker.setCurrentIndex(max(self.class_picker.findData(picked_id), 0))
+        self.class_picker.blockSignals(False)
+        self.class_picker.setVisible(bool(classes))
+
+    def _on_class_picked(self):
+        self.list.setCurrentItem(None)
+        self._show_error(None)
+        self._refresh_rules()
+        self._refresh_choices()
+        self._update_buttons()
 
     def picked(self) -> InflectionRule | None:
         item = self.list.currentItem()
@@ -646,6 +679,7 @@ class InflectionRulesCard(Card):
         self.part_of_speech_picker.setVisible(bool(parts))
         self.no_parts.setVisible(not parts)
         self.body.setVisible(bool(parts))
+        self._refresh_class_picker()
         # Then the rules, the Values they can mark, and the Affixes.
         self._refresh_rules()
         self._refresh_choices()
@@ -726,6 +760,7 @@ class InflectionRulesCard(Card):
         return self.language.lexicon.get(id) if self.language is not None and id is not None else None
 
     def _on_part_of_speech_picked(self):
+        self._refresh_class_picker()
         self.list.setCurrentItem(None)
         self._show_error(None)
         self.values_list.clear()
@@ -797,6 +832,196 @@ class InflectionRulesCard(Card):
         if rule is None or self.language is None:
             return
         self.language.grammar.remove_inflection_rule(rule)
+        self.list.setCurrentItem(None)
+        self._changed()
+
+class InflectionClassesCard(Card):
+    """Lists a Part of Speech's Inflection Classes, default first, with a box to add, rename, and remove them."""
+
+    # Sent whenever a Class changes, so the rules card and the Lexicon can show it.
+    changed = pyqtSignal()  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
+    # Sent with the Class you pick, so the rules card can show its rules.
+    class_picked = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.language: Language | None = None
+
+        # First, the title, a short how-to, and the Part of Speech picker.
+        title_row = QHBoxLayout()
+        title_row.addWidget(label("INFLECTION CLASSES", "section"))
+        self.count = label("0", "badge")
+        title_row.addWidget(self.count)
+        title_row.addStretch()
+        self.content.addLayout(title_row)
+        how_to = label("Split a Part of Speech into groups that inflect differently, like strong and weak verbs. "
+                       "Entries use the default Class unless you pick another in the Entry editor.", "muted", self)
+        how_to.setWordWrap(True)
+        self.content.addWidget(how_to)
+        picker_row = QHBoxLayout()
+        picker_row.addWidget(label("Part of Speech", "muted", self))
+        self.part_of_speech_picker = QComboBox(self)
+        self.part_of_speech_picker.setMinimumWidth(160)
+        self.part_of_speech_picker.currentIndexChanged.connect(self._on_part_of_speech_picked)
+        picker_row.addWidget(self.part_of_speech_picker)
+        picker_row.addStretch()
+        self.content.addLayout(picker_row)
+        self.no_parts = label("Add a Part of Speech above to give it Inflection Classes.", "muted", self)
+        self.content.addWidget(self.no_parts)
+
+        # Then the Classes, with how many Entries are in each, and the name box and buttons.
+        self.body = QWidget(self)
+        body = QVBoxLayout(self.body)
+        body.setContentsMargins(0, 0, 0, 0)
+        self.list = QListWidget(self.body)
+        self.list.setObjectName("EntryList")
+        self.list.setMinimumHeight(80)
+        self.list.setMaximumHeight(180)
+        self.list.currentItemChanged.connect(self._on_picked)
+        body.addWidget(self.list)
+        row = QHBoxLayout()
+        self.name_input = QLineEdit(self.body)
+        self.name_input.setPlaceholderText("Name, like strong")
+        self.name_input.returnPressed.connect(self.add_class)
+        row.addWidget(self.name_input, 1)
+        self.add_button = Button("Add", "plus", "primary", parent=self.body)
+        self.add_button.clicked.connect(self.add_class)
+        row.addWidget(self.add_button)
+        self.rename_button = Button("Rename", "pencil", parent=self.body)
+        self.rename_button.clicked.connect(self.rename_class)
+        row.addWidget(self.rename_button)
+        self.remove_button = Button("Remove", "trash-2", "danger", tooltip="Remove this Class and its rules. Its Entries go back to the default.",
+                                    parent=self.body)
+        self.remove_button.clicked.connect(self.remove_class)
+        row.addWidget(self.remove_button)
+        body.addLayout(row)
+        self.error = label("", "error", self.body)
+        self.error.setWordWrap(True)
+        self.error.hide()
+        body.addWidget(self.error)
+        self.content.addWidget(self.body)
+
+    def set_language(self, language: Language | None):
+        self.language = language
+        self.name_input.clear()
+        self.list.setCurrentItem(None)
+        self._show_error(None)
+        self.refresh()
+
+    def picked_part_of_speech(self) -> PartOfSpeech | None:
+        if self.language is None:
+            return None
+        id = self.part_of_speech_picker.currentData()
+        return self.language.grammar.get_part_of_speech(id) if id is not None else None
+
+    def picked(self) -> InflectionClass | None:
+        item = self.list.currentItem()
+        if item is None or self.language is None:
+            return None
+        return self.language.grammar.get_inflection_class(item.data(Qt.ItemDataRole.UserRole))
+
+    def refresh(self):
+        # First, refill the Part of Speech picker, keeping the pick.
+        parts = self.language.grammar.parts_of_speech if self.language is not None else []
+        picked_id = self.part_of_speech_picker.currentData()
+        self.part_of_speech_picker.blockSignals(True)
+        self.part_of_speech_picker.clear()
+        for part_of_speech in parts:
+            self.part_of_speech_picker.addItem(part_of_speech.name, part_of_speech.id)
+        self.part_of_speech_picker.setCurrentIndex(max(self.part_of_speech_picker.findData(picked_id), 0))
+        self.part_of_speech_picker.blockSignals(False)
+        self.part_of_speech_picker.setVisible(bool(parts))
+        self.no_parts.setVisible(not parts)
+        self.body.setVisible(bool(parts))
+        # Then the Classes.
+        self._refresh_classes()
+
+    def _refresh_classes(self):
+        part_of_speech = self.picked_part_of_speech()
+        classes = self.language.grammar.inflection_classes_for(part_of_speech) if self.language is not None and part_of_speech is not None else []
+        picked = self.picked()
+        self.list.blockSignals(True)
+        self.list.clear()
+        for inflection_class in classes:
+            assert self.language is not None
+            count = len(self.language.lexicon.with_inflection_class(inflection_class))
+            default = "  (default)" if inflection_class.is_default else ""
+            item = QListWidgetItem(f"{inflection_class.name}{default}    {count} Entr{'y' if count == 1 else 'ies'}", self.list)
+            item.setData(Qt.ItemDataRole.UserRole, inflection_class.id)
+            if inflection_class is picked:
+                self.list.setCurrentItem(item)
+        self.list.blockSignals(False)
+        self.count.setText(str(len(classes)))
+        self._update_buttons()
+
+    def _on_part_of_speech_picked(self):
+        self.list.setCurrentItem(None)
+        self.name_input.clear()
+        self._show_error(None)
+        self._refresh_classes()
+
+    def _on_picked(self):
+        # Put the picked name in the box, so it's ready to rename, and show its rules.
+        picked = self.picked()
+        if picked is not None:
+            self.name_input.setText(picked.name)
+            self.class_picked.emit(picked)
+        self._update_buttons()
+
+    def _update_buttons(self):
+        picked = self.picked()
+        self.rename_button.setEnabled(picked is not None)
+        # Every Part of Speech needs its default Class, so only the others can go.
+        self.remove_button.setEnabled(picked is not None and not picked.is_default)
+
+    def _show_error(self, message: str | None):
+        self.error.setText(message or "")
+        self.error.setVisible(message is not None)
+
+    def _changed(self):
+        self._show_error(None)
+        self._refresh_classes()
+        self.changed.emit()
+
+    def add_class(self):
+        part_of_speech = self.picked_part_of_speech()
+        if part_of_speech is None or self.language is None:
+            return
+        try:
+            self.language.grammar.add_inflection_class(part_of_speech, self.name_input.text())
+        except ValueError as e:
+            self._show_error(str(e))
+            return
+        self.name_input.clear()
+        self.list.setCurrentItem(None)
+        self._changed()
+
+    def rename_class(self):
+        picked = self.picked()
+        if picked is None or self.language is None:
+            return
+        try:
+            self.language.grammar.rename_inflection_class(picked, self.name_input.text())
+        except ValueError as e:
+            self._show_error(str(e))
+            return
+        self._changed()
+
+    def remove_class(self):
+        picked = self.picked()
+        if picked is None or self.language is None or picked.is_default:
+            return
+        # Its rules go with it and its Entries go back to the default, so ask first if it has either.
+        count = len(self.language.lexicon.with_inflection_class(picked))
+        if count or picked.rules:
+            entries = f"{count} Entr{'y' if count == 1 else 'ies'}"
+            rules = f"{len(picked.rules)} Inflection rule{'' if len(picked.rules) == 1 else 's'}"
+            answer = QMessageBox.question(self, "Remove Inflection Class",
+                                          f"\"{picked.name}\" has {entries} and {rules}. Remove it, drop its rules, and move its Entries to the default Class?")
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+        self.language.grammar.remove_inflection_class(picked)
+        self.name_input.clear()
         self.list.setCurrentItem(None)
         self._changed()
 
@@ -894,11 +1119,18 @@ class GrammarPage(QWidget):
         # Categories link to Parts of Speech, so show the new ones there too.
         self.parts_of_speech_card.changed.connect(self.categories_card.refresh)
         layout.addWidget(self.categories_card)
+        self.classes_card = InflectionClassesCard(body)
+        self.classes_card.changed.connect(self.changed)
+        self.parts_of_speech_card.changed.connect(self.classes_card.refresh)
+        layout.addWidget(self.classes_card)
         self.rules_card = InflectionRulesCard(body)
         self.rules_card.changed.connect(self.changed)
         # Rules pick from the Parts of Speech and Values, so show those changes there too.
         self.parts_of_speech_card.changed.connect(self.rules_card.refresh)
         self.categories_card.changed.connect(self.rules_card.refresh)
+        # Rules belong to a Class, so the rules card follows the Classes card.
+        self.classes_card.changed.connect(self.rules_card.refresh)
+        self.classes_card.class_picked.connect(self.rules_card.show_class)
         layout.addWidget(self.rules_card)
         self.word_order_card = WordOrderCard(body)
         layout.addWidget(self.word_order_card)
@@ -909,6 +1141,7 @@ class GrammarPage(QWidget):
         self.header.subtitle.setText(f"How the words of {language.name} work." if language is not None else "")
         self.parts_of_speech_card.set_language(language)
         self.categories_card.set_language(language)
+        self.classes_card.set_language(language)
         self.rules_card.set_language(language)
         self.word_order_card.set_language(language)
 
@@ -916,6 +1149,7 @@ class GrammarPage(QWidget):
         # Entries get their Part of Speech and Affixes in the Lexicon, so look at them again whenever this page comes up.
         super().showEvent(event)
         self.parts_of_speech_card.refresh()
+        self.classes_card.refresh()
         self.rules_card.refresh()
 
 def _count(count: int, noun: str) -> str:
@@ -924,4 +1158,4 @@ def _count(count: int, noun: str) -> str:
         return ""
     return f"{count} {noun}{'' if count == 1 else 's'}"
 
-__all__ = ["CategoriesCard", "GrammarPage", "InflectionRulesCard", "PartsOfSpeechCard", "WordOrderCard"]
+__all__ = ["CategoriesCard", "GrammarPage", "InflectionClassesCard", "InflectionRulesCard", "PartsOfSpeechCard", "WordOrderCard"]
