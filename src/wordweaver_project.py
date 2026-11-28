@@ -365,6 +365,7 @@ class Project:
                     position=int(constraint.position),
                     across_boundaries=constraint.across_boundaries,
                     mode=int(constraint.mode),
+                    disabled=not constraint.enabled,
                 ))
         contents.unknown_chunks = list(self._unknown_chunks)
         return contents
@@ -485,8 +486,9 @@ class Project:
                 raise CorruptFileError(f"Phonotactic Constraint {record.id} has an invalid scope") from e
             atoms = tuple(ConstraintAtom(strings[value], is_class)
                           for value, is_class in zip(record.atoms, record.atom_classes))
+            # Files from before the switch leave disabled out, so their constraints come back on.
             languages[record.language_id].phonotactics._restore_constraint(
-                record.id, atoms, part, position, record.across_boundaries, mode)
+                record.id, atoms, part, position, record.across_boundaries, mode, not record.disabled)
         project._unknown_chunks = list(contents.unknown_chunks)
         return project
 
