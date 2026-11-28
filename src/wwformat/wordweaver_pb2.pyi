@@ -365,6 +365,44 @@ class CategoryValueTable(_message.Message):
     records: _containers.RepeatedCompositeFieldContainer[CategoryValue]
     def __init__(self, records: _Optional[_Iterable[_Union[CategoryValue, _Mapping]]] = ...) -> None: ...
 
+class InflectionClass(_message.Message):
+    __slots__ = ("id", "part_of_speech_id", "name", "is_default")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    PART_OF_SPEECH_ID_FIELD_NUMBER: _ClassVar[int]
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    IS_DEFAULT_FIELD_NUMBER: _ClassVar[int]
+    id: int
+    part_of_speech_id: int
+    name: int
+    is_default: bool
+    def __init__(self, id: _Optional[int] = ..., part_of_speech_id: _Optional[int] = ..., name: _Optional[int] = ..., is_default: _Optional[bool] = ...) -> None: ...
+
+class InflectionClassTable(_message.Message):
+    __slots__ = ("records",)
+    RECORDS_FIELD_NUMBER: _ClassVar[int]
+    records: _containers.RepeatedCompositeFieldContainer[InflectionClass]
+    def __init__(self, records: _Optional[_Iterable[_Union[InflectionClass, _Mapping]]] = ...) -> None: ...
+
+class InflectionRule(_message.Message):
+    __slots__ = ("id", "inflection_class_id", "value_ids", "affix_id", "position")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    INFLECTION_CLASS_ID_FIELD_NUMBER: _ClassVar[int]
+    VALUE_IDS_FIELD_NUMBER: _ClassVar[int]
+    AFFIX_ID_FIELD_NUMBER: _ClassVar[int]
+    POSITION_FIELD_NUMBER: _ClassVar[int]
+    id: int
+    inflection_class_id: int
+    value_ids: _containers.RepeatedScalarFieldContainer[int]
+    affix_id: int
+    position: int
+    def __init__(self, id: _Optional[int] = ..., inflection_class_id: _Optional[int] = ..., value_ids: _Optional[_Iterable[int]] = ..., affix_id: _Optional[int] = ..., position: _Optional[int] = ...) -> None: ...
+
+class InflectionRuleTable(_message.Message):
+    __slots__ = ("records",)
+    RECORDS_FIELD_NUMBER: _ClassVar[int]
+    records: _containers.RepeatedCompositeFieldContainer[InflectionRule]
+    def __init__(self, records: _Optional[_Iterable[_Union[InflectionRule, _Mapping]]] = ...) -> None: ...
+
 class Patch(_message.Message):
     __slots__ = ("strings", "singles", "upserts", "deletes")
     STRINGS_FIELD_NUMBER: _ClassVar[int]

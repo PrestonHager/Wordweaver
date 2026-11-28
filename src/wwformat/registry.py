@@ -28,6 +28,8 @@ class ChunkType(IntEnum):
     PARTS_OF_SPEECH = 25
     GRAMMATICAL_CATEGORIES = 27
     CATEGORY_VALUES = 29
+    INFLECTION_CLASSES = 31
+    INFLECTION_RULES = 33
     # Patches sit at the top of the one-byte range so record tables can keep counting up from the bottom.
     # The container needs to know it too, to drop a cut-off patch.
     PATCH = PATCH_TYPE_ID
@@ -57,6 +59,8 @@ RECORD_TABLES = {
     ChunkType.PARTS_OF_SPEECH: pb.PartOfSpeechTable,
     ChunkType.GRAMMATICAL_CATEGORIES: pb.GrammaticalCategoryTable,
     ChunkType.CATEGORY_VALUES: pb.CategoryValueTable,
+    ChunkType.INFLECTION_CLASSES: pb.InflectionClassTable,
+    ChunkType.INFLECTION_RULES: pb.InflectionRuleTable,
 }
 
 def record_class(table: ChunkType) -> type[Message]:
