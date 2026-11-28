@@ -127,6 +127,23 @@ message PhonemeClassTable {
   repeated PhonemeClass records = 1;
 }
 
+// Whether an Entry is a word, a Root, or an Affix. The values match MorphemeRole in lexicon.py.
+// WORD is 0, so Entries saved before Morphemes load as words.
+enum MorphemeRole {
+  MORPHEME_ROLE_WORD = 0;
+  MORPHEME_ROLE_ROOT = 1;
+  MORPHEME_ROLE_AFFIX = 2;
+}
+
+// How an Affix attaches to a Root. The values match AffixType in lexicon.py.
+enum AffixType {
+  AFFIX_TYPE_NONE = 0;
+  AFFIX_TYPE_PREFIX = 1;
+  AFFIX_TYPE_SUFFIX = 2;
+  AFFIX_TYPE_INFIX = 3;
+  AFFIX_TYPE_CIRCUMFIX = 4;
+}
+
 message Entry {
   uint64 id = 1;
   uint64 language_id = 2;
@@ -137,6 +154,11 @@ message Entry {
   repeated uint64 tag_ids = 4;
   // The ID of the Entry's Part of Speech, from its Language's Grammar. 0 means it doesn't have one.
   uint64 part_of_speech_id = 5;
+  MorphemeRole morpheme_role = 6;
+  // Only set on Affixes.
+  AffixType affix_type = 7;
+  // For a word, the Root and Affix Entries it's built from, in order. They're in the same Language.
+  repeated uint64 morpheme_ids = 8;
 }
 
 // Chunk ENTRIES.

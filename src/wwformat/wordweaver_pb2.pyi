@@ -39,6 +39,20 @@ class MorphologicalType(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     MORPHOLOGICAL_TYPE_FUSIONAL: _ClassVar[MorphologicalType]
     MORPHOLOGICAL_TYPE_POLYSYNTHETIC: _ClassVar[MorphologicalType]
 
+class MorphemeRole(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    MORPHEME_ROLE_WORD: _ClassVar[MorphemeRole]
+    MORPHEME_ROLE_ROOT: _ClassVar[MorphemeRole]
+    MORPHEME_ROLE_AFFIX: _ClassVar[MorphemeRole]
+
+class AffixType(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    AFFIX_TYPE_NONE: _ClassVar[AffixType]
+    AFFIX_TYPE_PREFIX: _ClassVar[AffixType]
+    AFFIX_TYPE_SUFFIX: _ClassVar[AffixType]
+    AFFIX_TYPE_INFIX: _ClassVar[AffixType]
+    AFFIX_TYPE_CIRCUMFIX: _ClassVar[AffixType]
+
 class ConceptSource(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
     CONCEPT_SOURCE_NONE: _ClassVar[ConceptSource]
@@ -72,6 +86,14 @@ MORPHOLOGICAL_TYPE_AGGLUTINATIVE: MorphologicalType
 MORPHOLOGICAL_TYPE_ISOLATING: MorphologicalType
 MORPHOLOGICAL_TYPE_FUSIONAL: MorphologicalType
 MORPHOLOGICAL_TYPE_POLYSYNTHETIC: MorphologicalType
+MORPHEME_ROLE_WORD: MorphemeRole
+MORPHEME_ROLE_ROOT: MorphemeRole
+MORPHEME_ROLE_AFFIX: MorphemeRole
+AFFIX_TYPE_NONE: AffixType
+AFFIX_TYPE_PREFIX: AffixType
+AFFIX_TYPE_SUFFIX: AffixType
+AFFIX_TYPE_INFIX: AffixType
+AFFIX_TYPE_CIRCUMFIX: AffixType
 CONCEPT_SOURCE_NONE: ConceptSource
 CONCEPT_SOURCE_OPEN_ENGLISH_WORDNET: ConceptSource
 CONCEPT_SOURCE_OPEN_MULTILINGUAL_WORDNET: ConceptSource
@@ -170,18 +192,24 @@ class PhonemeClassTable(_message.Message):
     def __init__(self, records: _Optional[_Iterable[_Union[PhonemeClass, _Mapping]]] = ...) -> None: ...
 
 class Entry(_message.Message):
-    __slots__ = ("id", "language_id", "form", "tag_ids", "part_of_speech_id")
+    __slots__ = ("id", "language_id", "form", "tag_ids", "part_of_speech_id", "morpheme_role", "affix_type", "morpheme_ids")
     ID_FIELD_NUMBER: _ClassVar[int]
     LANGUAGE_ID_FIELD_NUMBER: _ClassVar[int]
     FORM_FIELD_NUMBER: _ClassVar[int]
     TAG_IDS_FIELD_NUMBER: _ClassVar[int]
     PART_OF_SPEECH_ID_FIELD_NUMBER: _ClassVar[int]
+    MORPHEME_ROLE_FIELD_NUMBER: _ClassVar[int]
+    AFFIX_TYPE_FIELD_NUMBER: _ClassVar[int]
+    MORPHEME_IDS_FIELD_NUMBER: _ClassVar[int]
     id: int
     language_id: int
     form: _containers.RepeatedScalarFieldContainer[int]
     tag_ids: _containers.RepeatedScalarFieldContainer[int]
     part_of_speech_id: int
-    def __init__(self, id: _Optional[int] = ..., language_id: _Optional[int] = ..., form: _Optional[_Iterable[int]] = ..., tag_ids: _Optional[_Iterable[int]] = ..., part_of_speech_id: _Optional[int] = ...) -> None: ...
+    morpheme_role: MorphemeRole
+    affix_type: AffixType
+    morpheme_ids: _containers.RepeatedScalarFieldContainer[int]
+    def __init__(self, id: _Optional[int] = ..., language_id: _Optional[int] = ..., form: _Optional[_Iterable[int]] = ..., tag_ids: _Optional[_Iterable[int]] = ..., part_of_speech_id: _Optional[int] = ..., morpheme_role: _Optional[_Union[MorphemeRole, str]] = ..., affix_type: _Optional[_Union[AffixType, str]] = ..., morpheme_ids: _Optional[_Iterable[int]] = ...) -> None: ...
 
 class EntryTable(_message.Message):
     __slots__ = ("records",)
