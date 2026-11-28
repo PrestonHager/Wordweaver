@@ -390,6 +390,8 @@ class Lexicon:
         self._new_id = new_id
         self._entries: dict[int, Entry] = {}
         self._tags = tags
+        # Called with each removed Entry, so things that point at Entries, like Inflection rules, can let go of it.
+        self._removed_listeners: list[Callable[[Entry], None]] = []
 
     def add(self, form: Form | str, glosses: Iterable[str], terms: Iterable[str]=(), description: str="") -> Entry:
         """Add an Entry with a Form and one Definition. Use add_definition to give it more.
@@ -446,6 +448,7 @@ class Lexicon:
         """Remove an Entry and its Definitions. Their IDs are never handed out again.
 
         If words are built from the Entry, it's only removed with `unlink`, which also takes it out of their Morphemes.
+        Removing an Affix also removes the Inflection rules that attach it.
 
         :raises KeyError: If the Entry isn't in this Lexicon.
         :raises MorphemeInUseError: If words are built from the Entry and `unlink` is off. Nothing is removed then.
@@ -458,6 +461,8 @@ class Lexicon:
         for word in words:
             word._morpheme_ids = [id for id in word._morpheme_ids if id != entry.id]
         del self._entries[entry.id]
+        for listener in self._removed_listeners:
+            listener(entry)
 
     def set_morpheme_role(self, entry: Entry, role: MorphemeRole, affix_type: AffixType | None=None):
         """Make an Entry a Root, an Affix, or a word. An Affix needs an `affix_type`, and nothing else takes one.

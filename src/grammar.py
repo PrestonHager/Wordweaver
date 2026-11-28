@@ -1,16 +1,26 @@
 # grammar.py
 #
-# A Language's Grammar. For now it holds the Parts of Speech, the Grammatical Categories with their Values,
-# and the Word Order and Morphological Type.
-# NOTE: Inflection Classes and Derivation go here too as they're added,
+# A Language's Grammar. It holds the Parts of Speech, the Grammatical Categories with their Values,
+# the Inflection Classes with their rules, and the Word Order and Morphological Type,
+# and works out each Entry's Paradigm from them.
+# NOTE: Derivation goes here too as it's added,
 # so Paradigms and Derivation can be worked out in one place.
 
-from collections.abc import Callable, Iterable
+import itertools
+from collections.abc import Callable, Iterable, Iterator
+from dataclasses import dataclass
 from enum import IntEnum
 from typing import Protocol
 
 from leipzig import leipzig_abbreviation
-from lexicon import Entry, Lexicon
+from lexicon import AffixType, Entry, Form, Lexicon
+
+# The name a Part of Speech's default Inflection Class gets.
+DEFAULT_CLASS_NAME = "Default"
+
+# The Affix types an Inflection rule can attach for now.
+# TODO: infixes and circumfixes need a split point in the Form, which Affixes don't have yet.
+_ATTACHABLE = (AffixType.PREFIX, AffixType.SUFFIX)
 
 class PartOfSpeech:
     """The grammatical role of an Entry, like noun or verb. Each Language has its own."""
@@ -103,6 +113,150 @@ class GrammaticalCategory:
     def __repr__(self) -> str:
         return f"<GrammaticalCategory {self.id} {self.name!r}>"
 
+class InflectionRule:
+    """Marks one or more Values by attaching an Affix Entry, like -ta for past plural.
+
+    A rule with several Values is a fusional ending: it only applies to cells that have all of them.
+    """
+
+    def __init__(self, id: int, inflection_class_id: int, value_ids: Iterable[int], affix_id: int):
+        # Rules are made and changed by the Grammar, which hands out the ID.
+        self._id = id
+        self._inflection_class_id = inflection_class_id
+        self._value_ids = tuple(dict.fromkeys(value_ids))
+        self._affix_id = affix_id
+
+    @property
+    def id(self) -> int:
+        return self._id
+
+    @property
+    def inflection_class_id(self) -> int:
+        """The ID of the Inflection Class this rule belongs to."""
+        return self._inflection_class_id
+
+    @property
+    def value_ids(self) -> tuple[int, ...]:
+        """The IDs of the Values this rule marks. Grammar.values_of_rule gives the Values."""
+        return self._value_ids
+
+    @property
+    def affix_id(self) -> int:
+        """The ID of the Affix Entry this rule attaches. Grammar.affix_of gives the Entry."""
+        return self._affix_id
+
+    def __repr__(self) -> str:
+        return f"<InflectionRule {self.id} {list(self.value_ids)} +{self.affix_id}>"
+
+class InflectionClass:
+    """A group of Entries of one Part of Speech that inflect the same way, with its Inflection rules in order.
+
+    Each Part of Speech has a default Class, which its Entries use unless they say otherwise.
+    """
+
+    def __init__(self, id: int, part_of_speech_id: int, name: str, is_default: bool=False):
+        # Classes are made and changed by the Grammar, which hands out the ID.
+        self._id = id
+        self._part_of_speech_id = part_of_speech_id
+        self._name = name
+        self._is_default = is_default
+        self._rules: list[InflectionRule] = []
+
+    @property
+    def id(self) -> int:
+        return self._id
+
+    @property
+    def part_of_speech_id(self) -> int:
+        return self._part_of_speech_id
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    @property
+    def is_default(self) -> bool:
+        """Whether this is its Part of Speech's default Class."""
+        return self._is_default
+
+    @property
+    def rules(self) -> tuple[InflectionRule, ...]:
+        """The Class's Inflection rules, in the order they run."""
+        return tuple(self._rules)
+
+    def __str__(self) -> str:
+        return self._name
+
+    def __repr__(self) -> str:
+        return f"<InflectionClass {self.id} {self.name!r}>"
+
+@dataclass(frozen=True)
+class ParadigmCell:
+    """One cell of a Paradigm: a combination of Values and the Form the Entry takes for them.
+
+    Regular cells are worked out from the rules every time and never saved.
+    """
+    # The cell's Values, one per Category, in the Paradigm's Category order. Empty for a one-cell Paradigm.
+    values: tuple["Value", ...]
+    form: Form
+    # The Inflection rules that built the Form, in the order they ran.
+    rules: tuple[InflectionRule, ...] = ()
+
+    @property
+    def value_ids(self) -> tuple[int, ...]:
+        """The IDs of the cell's Values, in Category order. This is the cell's key in its Paradigm."""
+        return tuple(value.id for value in self.values)
+
+class Paradigm:
+    """Every inflected Form of an Entry, one cell per combination of the Values that apply to it.
+
+    The cells are in cross-product order: the first Category changes slowest, and each Category's Values go in the user's order.
+    Look a cell up by its Values, or their IDs, in any order.
+    """
+
+    def __init__(self, entry: Entry, categories: Iterable[GrammaticalCategory], cells: Iterable[ParadigmCell]):
+        self._entry = entry
+        self._categories = tuple(categories)
+        self._cells = tuple(cells)
+        self._by_key = {frozenset(cell.value_ids): cell for cell in self._cells}
+
+    @property
+    def entry(self) -> Entry:
+        return self._entry
+
+    @property
+    def categories(self) -> tuple[GrammaticalCategory, ...]:
+        """The Categories the Paradigm is built from, in order. Categories with no Values yet are left out."""
+        return self._categories
+
+    @property
+    def cells(self) -> tuple[ParadigmCell, ...]:
+        return self._cells
+
+    def cell(self, values: Iterable["Value | int"]) -> ParadigmCell:
+        """Get the cell for a set of Values, given as Values or their IDs, in any order. No Values gets a one-cell Paradigm's cell.
+
+        :raises KeyError: If no cell has exactly those Values.
+        """
+        key = frozenset(v if isinstance(v, int) else v.id for v in values)
+        return self._by_key[key]
+
+    def forms(self) -> dict[tuple[int, ...], Form]:
+        """Each cell's Form, keyed by its Value IDs, in cell order."""
+        return {cell.value_ids: cell.form for cell in self._cells}
+
+    def __getitem__(self, values: Iterable["Value | int"]) -> ParadigmCell:
+        return self.cell(values)
+
+    def __iter__(self) -> Iterator[ParadigmCell]:
+        return iter(self._cells)
+
+    def __len__(self) -> int:
+        return len(self._cells)
+
+    def __repr__(self) -> str:
+        return f"<Paradigm of Entry {self.entry.id}: {len(self)} cells>"
+
 class Grammar:
     """A Language's Grammar, which works on the Entries in its Lexicon.
 
@@ -120,6 +274,10 @@ class Grammar:
         # Categories are kept in the user's order. Values live in their Category, and are indexed here by ID too.
         self._categories: list[GrammaticalCategory] = []
         self._values: dict[int, Value] = {}
+        # Inflection Classes in the order they were added, each holding its rules in order.
+        self._inflection_classes: dict[int, InflectionClass] = {}
+        # When an Affix Entry is removed from the Lexicon, the rules that attach it go too.
+        lexicon._removed_listeners.append(self._on_entry_removed)
         # These only describe the Language for now, so they can be set to anything.
         self.word_order = WordOrder.SOV
         self.morphological_type = MorphologicalType.AGGLUTINATIVE
@@ -136,6 +294,8 @@ class Grammar:
         """
         part_of_speech = PartOfSpeech(self._new_id(), self._check_name(name))
         self._parts_of_speech[part_of_speech.id] = part_of_speech
+        # Every Part of Speech starts with a default Inflection Class, so its Entries just work.
+        self._add_default_class(part_of_speech.id)
         return part_of_speech
 
     def rename_part_of_speech(self, part_of_speech: PartOfSpeech, name: str):
@@ -150,6 +310,8 @@ class Grammar:
     def remove_part_of_speech(self, part_of_speech: PartOfSpeech):
         """Remove a Part of Speech and clear it from every Entry and Grammatical Category that had it. Its ID is never handed out again.
 
+        Its Inflection Classes and their rules go with it.
+
         :raises KeyError: If the Part of Speech isn't in this Grammar.
         """
         self._check(part_of_speech)
@@ -158,6 +320,8 @@ class Grammar:
         for category in self._categories:
             if part_of_speech.id in category._part_of_speech_ids:
                 category._part_of_speech_ids.remove(part_of_speech.id)
+        for inflection_class in self.inflection_classes_for(part_of_speech):
+            del self._inflection_classes[inflection_class.id]
         del self._parts_of_speech[part_of_speech.id]
 
     def get_part_of_speech(self, id: int) -> PartOfSpeech | None:
@@ -224,11 +388,13 @@ class Grammar:
     def remove_category(self, category: GrammaticalCategory):
         """Remove a Grammatical Category and all its Values. Their IDs are never handed out again.
 
+        The Inflection rules that mark any of its Values are removed too, like with remove_value.
+
         :raises KeyError: If the Category isn't in this Grammar.
         """
-        # TODO: once Inflection rules mark Values, removing them has to deal with the rules that use them.
         self._check_category(category)
         for value in category._values:
+            self._remove_rules_marking(value)
             del self._values[value.id]
         self._categories.remove(category)
 
@@ -328,9 +494,13 @@ class Grammar:
     def remove_value(self, value: Value):
         """Remove a Value from its Grammatical Category. Its ID is never handed out again.
 
+        The Inflection rules that mark it are removed too.
+        Dropping just the Value from a fusional rule would make it mark more cells than before, so the whole rule goes.
+
         :raises KeyError: If the Value isn't in this Grammar.
         """
         self.category_of(value)._values.remove(value)
+        self._remove_rules_marking(value)
         del self._values[value.id]
 
     def move_value(self, value: Value, index: int):
@@ -379,6 +549,213 @@ class Grammar:
         category._values.append(value)
         self._values[value.id] = value
 
+    @property
+    def inflection_classes(self) -> list[InflectionClass]:
+        """Every Inflection Class, in the order they were added."""
+        return list(self._inflection_classes.values())
+
+    def inflection_classes_for(self, part_of_speech: PartOfSpeech) -> list[InflectionClass]:
+        """Get a Part of Speech's Inflection Classes, default first.
+
+        :raises KeyError: If the Part of Speech isn't in this Grammar.
+        """
+        self._check(part_of_speech)
+        classes = [c for c in self._inflection_classes.values() if c.part_of_speech_id == part_of_speech.id]
+        return sorted(classes, key=lambda c: not c.is_default)
+
+    def default_inflection_class(self, part_of_speech: PartOfSpeech) -> InflectionClass:
+        """Get the Inflection Class a Part of Speech's Entries use unless they say otherwise.
+
+        :raises KeyError: If the Part of Speech isn't in this Grammar.
+        """
+        return self.inflection_classes_for(part_of_speech)[0]
+
+    def get_inflection_class(self, id: int) -> InflectionClass | None:
+        return self._inflection_classes.get(id)
+
+    def inflection_class_of(self, entry: Entry) -> InflectionClass | None:
+        """Get the Inflection Class an Entry inflects by, or None if it has no Part of Speech."""
+        # TODO: Entries can't pick their own Class yet, so they all use their Part of Speech's default.
+        part_of_speech = self.part_of_speech_of(entry)
+        if part_of_speech is None:
+            return None
+        return self.default_inflection_class(part_of_speech)
+
+    @property
+    def inflection_rules(self) -> list[InflectionRule]:
+        """Every Inflection rule, Class by Class, each Class's in order."""
+        return [rule for c in self._inflection_classes.values() for rule in c._rules]
+
+    def add_inflection_rule(self, inflection_class: InflectionClass, values: Iterable[Value], affix: Entry, index: int | None=None) -> InflectionRule:
+        """Add a rule to an Inflection Class that attaches `affix` to cells with all of `values`, at the end or at `index`.
+
+        Rules run in order, so with one suffix rule per Category the suffixes stack up in that order.
+
+        :raises KeyError: If the Class or a Value isn't in this Grammar, or the Affix isn't in the Lexicon.
+        :raises ValueError: If there are no Values, two from the same Category, or one whose Category doesn't apply to the Class's Part of Speech,
+            or if `affix` isn't a prefix or suffix Affix.
+        """
+        self._check_inflection_class(inflection_class)
+        value_ids = self._check_rule_values(inflection_class, values)
+        self._check_affix(affix)
+        rule = InflectionRule(self._new_id(), inflection_class.id, value_ids, affix.id)
+        rules = inflection_class._rules
+        rules.insert(len(rules) if index is None else max(0, min(index, len(rules))), rule)
+        return rule
+
+    def edit_inflection_rule(self, rule: InflectionRule, values: Iterable[Value] | None=None, affix: Entry | None=None):
+        """Change which Values a rule marks, which Affix it attaches, or both. Its ID and place stay the same.
+
+        :raises KeyError: If the rule, a Value, or the Affix isn't there.
+        :raises ValueError: Like add_inflection_rule. The rule isn't changed then.
+        """
+        inflection_class = self.class_of_rule(rule)
+        # First, check everything, so a bad Affix doesn't leave the Values changed.
+        value_ids = self._check_rule_values(inflection_class, values) if values is not None else None
+        if affix is not None:
+            self._check_affix(affix)
+        if value_ids is not None:
+            rule._value_ids = value_ids
+        if affix is not None:
+            rule._affix_id = affix.id
+
+    def remove_inflection_rule(self, rule: InflectionRule):
+        """Remove an Inflection rule. Its ID is never handed out again.
+
+        :raises KeyError: If the rule isn't in this Grammar.
+        """
+        self.class_of_rule(rule)._rules.remove(rule)
+
+    def move_inflection_rule(self, rule: InflectionRule, index: int):
+        """Move a rule to `index` in its Class's order, which is the order rules run in.
+
+        :raises KeyError: If the rule isn't in this Grammar.
+        """
+        _move(self.class_of_rule(rule)._rules, rule, index)
+
+    def get_inflection_rule(self, id: int) -> InflectionRule | None:
+        return next((r for r in self.inflection_rules if r.id == id), None)
+
+    def class_of_rule(self, rule: InflectionRule) -> InflectionClass:
+        """Get the Inflection Class a rule belongs to.
+
+        :raises KeyError: If the rule isn't in this Grammar.
+        """
+        inflection_class = self._inflection_classes.get(rule.inflection_class_id)
+        if inflection_class is None or all(r is not rule for r in inflection_class._rules):
+            raise KeyError(f"Inflection rule {rule.id} isn't in this Grammar")
+        return inflection_class
+
+    def values_of_rule(self, rule: InflectionRule) -> list[Value]:
+        """Get the Values a rule marks, in Category order."""
+        values = [v for id in rule.value_ids if (v := self._values.get(id)) is not None]
+        order = {c.id: i for i, c in enumerate(self._categories)}
+        return sorted(values, key=lambda v: order[v.category_id])
+
+    def affix_of(self, rule: InflectionRule) -> Entry | None:
+        """Get the Affix Entry a rule attaches, or None if it isn't in the Lexicon."""
+        return self._lexicon.get(rule.affix_id)
+
+    def rules_marking(self, value: Value) -> list[InflectionRule]:
+        """Every Inflection rule that marks a Value, in order."""
+        return [r for r in self.inflection_rules if value.id in r.value_ids]
+
+    def rules_attaching(self, affix: Entry) -> list[InflectionRule]:
+        """Every Inflection rule that attaches an Affix Entry, in order."""
+        return [r for r in self.inflection_rules if r.affix_id == affix.id]
+
+    def paradigm(self, entry: Entry) -> Paradigm:
+        """Work out an Entry's Paradigm from the Categories that apply to its Part of Speech and its Inflection Class's rules.
+
+        There's one cell for every combination of Values, in the cross-product order of categories_for.
+        An Entry with no Part of Speech, or no Categories that apply, gets one cell with just its Form.
+        Each cell runs every rule whose Values it has, in order, so each rule's Affix goes on outside the ones before it.
+
+        :raises KeyError: If the Entry isn't in this Grammar's Lexicon.
+        """
+        self._lexicon._check(entry)
+        # A Category with no Values yet would make the cross-product empty, so it's left out until it has some.
+        categories = [c for c in self.categories_for(self.part_of_speech_of(entry)) if c._values]
+        inflection_class = self.inflection_class_of(entry)
+        rules = inflection_class._rules if inflection_class is not None else []
+        cells = []
+        for values in itertools.product(*(c._values for c in categories)):
+            value_ids = {value.id for value in values}
+            form = entry.form
+            applied = []
+            for rule in rules:
+                if not value_ids.issuperset(rule.value_ids):
+                    continue
+                # NOTE: the Affix can be made a Root or an infix in the Entry editor after the rule was made, so we skip it then.
+                affix = self._lexicon.get(rule.affix_id)
+                if affix is None or not affix.is_affix or affix.affix_type not in _ATTACHABLE:
+                    continue
+                form = _attach(form, affix)
+                applied.append(rule)
+            cells.append(ParadigmCell(tuple(values), form, tuple(applied)))
+        return Paradigm(entry, categories, cells)
+
+    def _add_default_class(self, part_of_speech_id: int) -> InflectionClass:
+        inflection_class = InflectionClass(self._new_id(), part_of_speech_id, DEFAULT_CLASS_NAME, is_default=True)
+        self._inflection_classes[inflection_class.id] = inflection_class
+        return inflection_class
+
+    def _check_inflection_class(self, inflection_class: InflectionClass):
+        if self._inflection_classes.get(inflection_class.id) is not inflection_class:
+            raise KeyError(f"Inflection Class {inflection_class.id} isn't in this Grammar")
+
+    def _check_rule_values(self, inflection_class: InflectionClass, values: Iterable[Value]) -> tuple[int, ...]:
+        # A rule needs at least one Value, and a cell has only one Value per Category, so a rule can't mark two from one.
+        values = list(dict.fromkeys(values))
+        if not values:
+            raise ValueError("An Inflection rule needs at least one Value to mark")
+        part_of_speech = self._parts_of_speech[inflection_class.part_of_speech_id]
+        seen: set[int] = set()
+        for value in values:
+            category = self.category_of(value)
+            if category.id in seen:
+                raise ValueError(f"An Inflection rule can only mark one Value of {category.name}")
+            if part_of_speech.id not in category._part_of_speech_ids:
+                raise ValueError(f"{category.name} doesn't apply to {part_of_speech.name}")
+            seen.add(category.id)
+        return tuple(value.id for value in values)
+
+    def _check_affix(self, affix: Entry):
+        self._lexicon._check(affix)
+        if not affix.is_affix:
+            raise ValueError(f"/{affix.form}/ isn't an Affix, so an Inflection rule can't attach it")
+        # Infixes and circumfixes are refused, since we don't know where in the Form they'd go yet.
+        if affix.affix_type not in _ATTACHABLE:
+            raise ValueError(f"Inflection rules can only attach prefixes and suffixes for now, and /{affix.form}/ is a {str(affix.affix_type).lower()}")
+
+    def _remove_rules_marking(self, value: Value):
+        for inflection_class in self._inflection_classes.values():
+            inflection_class._rules = [r for r in inflection_class._rules if value.id not in r.value_ids]
+
+    def _on_entry_removed(self, entry: Entry):
+        for inflection_class in self._inflection_classes.values():
+            inflection_class._rules = [r for r in inflection_class._rules if r.affix_id != entry.id]
+
+    def _restore_inflection_class(self, inflection_class: InflectionClass):
+        # Put back a Class loaded from a file, keeping its ID.
+        self._inflection_classes[inflection_class.id] = inflection_class
+
+    def _restore_inflection_rule(self, rule: InflectionRule):
+        # Put back a rule loaded from a file, after its Class, in order.
+        self._inflection_classes[rule.inflection_class_id]._rules.append(rule)
+
+    def _fill_default_classes(self):
+        # Files from before Inflection Classes don't have default ones, so we make them now.
+        for part_of_speech in self._parts_of_speech.values():
+            if not any(c.part_of_speech_id == part_of_speech.id and c.is_default for c in self._inflection_classes.values()):
+                self._add_default_class(part_of_speech.id)
+
+def _attach(form: Form, affix: Entry) -> Form:
+    # A prefix goes on the front and a suffix on the back.
+    if affix.affix_type is AffixType.PREFIX:
+        return Form(affix.form.phonemes + form.phonemes)
+    return Form(form.phonemes + affix.form.phonemes)
+
 class _Named(Protocol):
     @property
     def name(self) -> str: ...
@@ -419,4 +796,4 @@ class MorphologicalType(IntEnum):
     FUSIONAL = 2
     POLYSYNTHETIC = 3
 
-__all__ = ["Grammar", "GrammaticalCategory", "MorphologicalType", "PartOfSpeech", "Value", "WordOrder"]
+__all__ = ["DEFAULT_CLASS_NAME", "Grammar", "GrammaticalCategory", "InflectionClass", "InflectionRule", "MorphologicalType", "Paradigm", "ParadigmCell", "PartOfSpeech", "Value", "WordOrder"]

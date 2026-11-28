@@ -8,6 +8,7 @@ import logging
 from entry_editor import EntryEditor, morpheme_notation
 from grammar import PartOfSpeech
 from lexicon import Entry, SearchField, SortOrder
+from paradigm_table import ParadigmTable
 from tag_widgets import TagFilter, TagManager
 from widgets import Button, Card, EmptyState, PageHeader, label
 from wordweaver_project import Language, Project
@@ -106,6 +107,16 @@ class LexiconPage(QWidget):
         self.list_card.content.addLayout(buttons)
         layout.addWidget(self.list_card, 1)
 
+        # Under that, the picked Entry's Paradigm, worked out from the Grammar's Inflection rules.
+        self.paradigm_card = Card(self)
+        self.paradigm_title = label("PARADIGM", "section", self.paradigm_card)
+        self.paradigm_card.content.addWidget(self.paradigm_title)
+        self.paradigm_table = ParadigmTable(self.paradigm_card)
+        self.paradigm_table.setMinimumHeight(90)
+        self.paradigm_table.setMaximumHeight(240)
+        self.paradigm_card.content.addWidget(self.paradigm_table)
+        layout.addWidget(self.paradigm_card)
+
         # Finally, what to show when the Lexicon is empty.
         self.empty = EmptyState("book-open", "No Entries yet",
                                 "Add an Entry with its Form and Glosses to start the Lexicon.", self)
@@ -139,6 +150,9 @@ class LexiconPage(QWidget):
             entries = [entry for entry in entries if entry.id in breaking]
         # Then show each Entry as its Form, Part of Speech, Glosses, and Tags, and keep its ID on the item to find it again.
         # With Polysemy, number each Definition so you can tell them apart.
+        # Keep the picked Entry picked, so its Paradigm stays up when the Grammar changes.
+        picked = self._picked_entry()
+        self.lexicon_list.blockSignals(True)
         self.lexicon_list.clear()
         for entry in entries:
             meanings = ["; ".join(d.glosses) for d in entry.definitions]
@@ -167,11 +181,24 @@ class LexiconPage(QWidget):
             if violations:
                 item.setToolTip("\n".join(violations))
             self.lexicon_list.addItem(item)
+            if entry is picked:
+                self.lexicon_list.setCurrentItem(item)
+        self.lexicon_list.blockSignals(False)
         # Finally, swap in the empty state if the Lexicon has nothing in it at all.
         has_entries = len(self.language.lexicon) > 0
         self.list_card.setVisible(has_entries)
         self.empty.setVisible(not has_entries)
         self._update_buttons()
+
+    def _update_paradigm(self):
+        # Rules can change on the Grammar page, so the Paradigm is worked out fresh each time.
+        entry = self._picked_entry()
+        self.paradigm_card.setVisible(entry is not None)
+        if entry is None or self.language is None:
+            self.paradigm_table.show_paradigm(None)
+            return
+        self.paradigm_title.setText(f"PARADIGM OF /{entry.form}/")
+        self.paradigm_table.show_paradigm(self.language.grammar.paradigm(entry), self.language.grammar)
 
     def _refresh_part_of_speech_filter(self) -> PartOfSpeech | None:
         # Refill the filter, keeping the picked one if it's still there, and return it.
@@ -192,6 +219,7 @@ class LexiconPage(QWidget):
         picked = self.lexicon_list.currentItem() is not None
         self.edit_button.setEnabled(picked)
         self.remove_button.setEnabled(picked)
+        self._update_paradigm()
 
     def _picked_entry(self) -> Entry | None:
         item = self.lexicon_list.currentItem()
@@ -235,6 +263,10 @@ class LexiconPage(QWidget):
         if words:
             names = "\n".join(f"/{w.form}/  {'; '.join(w.glosses)}" for w in words)
             question += f"\n\nThese words are built from it, and it'll be taken out of their Morphemes:\n{names}"
+        # Inflection rules that attach it go with it too.
+        rules = self.language.grammar.rules_attaching(entry)
+        if rules:
+            question += f"\n\n{len(rules)} Inflection rule{' attaches' if len(rules) == 1 else 's attach'} it, and will be removed."
         answer = QMessageBox.question(self, "Remove Entry", question)
         if answer == QMessageBox.StandardButton.Yes:
             self.language.lexicon.remove(entry, unlink=True)

@@ -3,8 +3,10 @@
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QComboBox, QFrame, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QScrollArea, QVBoxLayout, QWidget
 
-from grammar import GrammaticalCategory, MorphologicalType, PartOfSpeech, Value, WordOrder
+from entry_editor import morpheme_notation
+from grammar import GrammaticalCategory, InflectionClass, InflectionRule, MorphologicalType, PartOfSpeech, Value, WordOrder
 from leipzig import leipzig_abbreviation
+from lexicon import AffixType, Entry, MorphemeRole
 from widgets import Button, Card, PageHeader, label
 from wordweaver_project import Language
 
@@ -419,10 +421,12 @@ class CategoriesCard(Card):
         picked = self.picked()
         if picked is None or self.language is None:
             return
-        # Its Values go with it, so ask first if it has any.
+        # Its Values go with it, and the Inflection rules that mark them, so ask first if it has any.
         if picked.values:
+            rules = {rule.id for value in picked.values for rule in self.language.grammar.rules_marking(value)}
+            also = f", and {len(rules)} Inflection rule{'' if len(rules) == 1 else 's'} that mark{'s' if len(rules) == 1 else ''} them" if rules else ""
             answer = QMessageBox.question(self, "Remove Grammatical Category",
-                                          f"Remove \"{picked.name}\" and its {len(picked.values)} Value{'' if len(picked.values) == 1 else 's'}?")
+                                          f"Remove \"{picked.name}\" and its {len(picked.values)} Value{'' if len(picked.values) == 1 else 's'}{also}?")
             if answer != QMessageBox.StandardButton.Yes:
                 return
         self.language.grammar.remove_category(picked)
@@ -491,11 +495,302 @@ class CategoriesCard(Card):
         value = self.picked_value()
         if value is None or self.language is None:
             return
+        # The Inflection rules that mark it go with it, so ask first if there are any.
+        rules = self.language.grammar.rules_marking(value)
+        if rules:
+            answer = QMessageBox.question(self, "Remove Value",
+                                          f"{len(rules)} Inflection rule{' marks' if len(rules) == 1 else 's mark'} \"{value.name}\". Remove it and {'that rule' if len(rules) == 1 else 'those rules'}?")
+            if answer != QMessageBox.StandardButton.Yes:
+                return
         self.language.grammar.remove_value(value)
         self.values_list.setCurrentItem(None)
         self.value_input.clear()
         self.abbreviation_input.clear()
         self._show_value_error(None)
+        self._changed()
+
+class InflectionRulesCard(Card):
+    """Lists the Inflection rules of a Part of Speech's default Inflection Class in order, with a box to add and edit them.
+
+    Each rule marks one or more Values and attaches a prefix or suffix Affix Entry.
+    """
+
+    # Sent whenever a rule changes, so the Paradigms can be shown again.
+    changed = pyqtSignal()  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.language: Language | None = None
+
+        # First, the title, a short how-to, and the Part of Speech picker.
+        title_row = QHBoxLayout()
+        title_row.addWidget(label("INFLECTION RULES", "section"))
+        self.count = label("0", "badge")
+        title_row.addWidget(self.count)
+        title_row.addStretch()
+        self.content.addLayout(title_row)
+        how_to = label("Pick the Values a rule marks and the prefix or suffix Affix it attaches. "
+                       "Rules run from the top down, so suffixes stack in this order. Tick two Values for a fusional ending.", "muted", self)
+        how_to.setWordWrap(True)
+        self.content.addWidget(how_to)
+        picker_row = QHBoxLayout()
+        picker_row.addWidget(label("Part of Speech", "muted", self))
+        self.part_of_speech_picker = QComboBox(self)
+        self.part_of_speech_picker.setMinimumWidth(160)
+        self.part_of_speech_picker.currentIndexChanged.connect(self._on_part_of_speech_picked)
+        picker_row.addWidget(self.part_of_speech_picker)
+        picker_row.addStretch()
+        self.content.addLayout(picker_row)
+        self.no_parts = label("Add a Part of Speech above to give it Inflection rules.", "muted", self)
+        self.content.addWidget(self.no_parts)
+
+        # Then the rules on the left, and the Values and Affix for a rule on the right.
+        self.body = QWidget(self)
+        body = QHBoxLayout(self.body)
+        body.setContentsMargins(0, 0, 0, 0)
+        left = QVBoxLayout()
+        self.list = QListWidget(self.body)
+        self.list.setObjectName("EntryList")
+        self.list.setMinimumWidth(200)
+        self.list.setMinimumHeight(120)
+        self.list.setMaximumHeight(260)
+        self.list.currentItemChanged.connect(self._on_picked)
+        left.addWidget(self.list)
+        row = QHBoxLayout()
+        self.add_button = Button("Add", "plus", "primary", parent=self.body)
+        self.add_button.clicked.connect(self.add_rule)
+        row.addWidget(self.add_button)
+        self.save_button = Button("Save", "pencil", tooltip="Save the picked rule's Values and Affix", parent=self.body)
+        self.save_button.clicked.connect(self.save_rule)
+        row.addWidget(self.save_button)
+        self.up_button = Button(icon="arrow-up", tooltip="Run this rule earlier", parent=self.body)
+        self.up_button.clicked.connect(lambda: self.move_rule(-1))
+        row.addWidget(self.up_button)
+        self.down_button = Button(icon="arrow-down", tooltip="Run this rule later", parent=self.body)
+        self.down_button.clicked.connect(lambda: self.move_rule(1))
+        row.addWidget(self.down_button)
+        self.remove_button = Button(icon="trash-2", variant="danger", tooltip="Remove this rule", parent=self.body)
+        self.remove_button.clicked.connect(self.remove_rule)
+        row.addWidget(self.remove_button)
+        row.addStretch()
+        left.addLayout(row)
+        self.error = label("", "error", self.body)
+        self.error.setWordWrap(True)
+        self.error.hide()
+        left.addWidget(self.error)
+        left.addStretch()
+        body.addLayout(left, 1)
+
+        right = QVBoxLayout()
+        right.addWidget(label("MARKS", "section", self.body))
+        self.values_list = QListWidget(self.body)
+        self.values_list.setObjectName("EntryList")
+        self.values_list.setMaximumHeight(180)
+        right.addWidget(self.values_list)
+        self.no_values = label("Link Grammatical Categories with Values to this Part of Speech first.", "muted", self.body)
+        self.no_values.setWordWrap(True)
+        right.addWidget(self.no_values)
+        right.addWidget(label("ATTACHES", "section", self.body))
+        self.affix_picker = QComboBox(self.body)
+        right.addWidget(self.affix_picker)
+        self.no_affixes = label("Make a prefix or suffix Affix Entry in the Lexicon first.", "muted", self.body)
+        self.no_affixes.setWordWrap(True)
+        right.addWidget(self.no_affixes)
+        right.addStretch()
+        body.addLayout(right, 1)
+        self.content.addWidget(self.body)
+
+    def set_language(self, language: Language | None):
+        self.language = language
+        self.list.setCurrentItem(None)
+        self._show_error(None)
+        self.refresh()
+
+    def picked_part_of_speech(self) -> PartOfSpeech | None:
+        if self.language is None:
+            return None
+        id = self.part_of_speech_picker.currentData()
+        return self.language.grammar.get_part_of_speech(id) if id is not None else None
+
+    def inflection_class(self) -> InflectionClass | None:
+        part_of_speech = self.picked_part_of_speech()
+        if part_of_speech is None or self.language is None:
+            return None
+        # TODO: pick between a Part of Speech's Classes once it can have more than the default one.
+        return self.language.grammar.default_inflection_class(part_of_speech)
+
+    def picked(self) -> InflectionRule | None:
+        item = self.list.currentItem()
+        if item is None or self.language is None:
+            return None
+        return self.language.grammar.get_inflection_rule(item.data(Qt.ItemDataRole.UserRole))
+
+    def refresh(self):
+        # First, refill the Part of Speech picker, keeping the pick.
+        grammar = self.language.grammar if self.language is not None else None
+        parts = grammar.parts_of_speech if grammar is not None else []
+        picked_id = self.part_of_speech_picker.currentData()
+        self.part_of_speech_picker.blockSignals(True)
+        self.part_of_speech_picker.clear()
+        for part_of_speech in parts:
+            self.part_of_speech_picker.addItem(part_of_speech.name, part_of_speech.id)
+        self.part_of_speech_picker.setCurrentIndex(max(self.part_of_speech_picker.findData(picked_id), 0))
+        self.part_of_speech_picker.blockSignals(False)
+        self.part_of_speech_picker.setVisible(bool(parts))
+        self.no_parts.setVisible(not parts)
+        self.body.setVisible(bool(parts))
+        # Then the rules, the Values they can mark, and the Affixes.
+        self._refresh_rules()
+        self._refresh_choices()
+        self._update_buttons()
+
+    def _refresh_rules(self):
+        inflection_class = self.inflection_class()
+        rules = inflection_class.rules if inflection_class is not None else ()
+        picked = self.picked()
+        self.list.blockSignals(True)
+        self.list.clear()
+        for rule in rules:
+            item = QListWidgetItem(self._describe(rule), self.list)
+            item.setData(Qt.ItemDataRole.UserRole, rule.id)
+            if rule is picked:
+                self.list.setCurrentItem(item)
+        self.list.blockSignals(False)
+        self.count.setText(str(len(rules)))
+
+    def _describe(self, rule: InflectionRule) -> str:
+        # Show the Values the way a gloss would, like PST.PL, then the Affix, like -tum.
+        assert self.language is not None
+        grammar = self.language.grammar
+        values = ".".join(v.abbreviation or v.name for v in grammar.values_of_rule(rule))
+        affix = grammar.affix_of(rule)
+        text = f"{values}    {morpheme_notation(affix) if affix is not None else '?'}"
+        if affix is not None and affix.glosses:
+            text += f"  ‘{affix.glosses[0]}’"
+        # A rule whose Category was unlinked, or whose Affix isn't a prefix or suffix anymore, doesn't do anything.
+        part_of_speech = self.picked_part_of_speech()
+        applies = part_of_speech is not None and all(
+            part_of_speech.id in grammar.category_of(v).part_of_speech_ids for v in grammar.values_of_rule(rule))
+        if not applies or affix is None or affix.affix_type not in (AffixType.PREFIX, AffixType.SUFFIX):
+            text += "  (not used)"
+        return text
+
+    def _refresh_choices(self):
+        # Tick the picked rule's Values, or keep what was ticked when nothing's picked.
+        rule = self.picked()
+        grammar = self.language.grammar if self.language is not None else None
+        part_of_speech = self.picked_part_of_speech()
+        ticked = set(rule.value_ids) if rule is not None else set(self._ticked_value_ids())
+        self.values_list.clear()
+        categories = grammar.categories_for(part_of_speech) if grammar is not None and part_of_speech is not None else []
+        for category in categories:
+            for value in category.values:
+                item = QListWidgetItem(f"{category.name}: {value.name}", self.values_list)
+                item.setData(Qt.ItemDataRole.UserRole, value.id)
+                item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+                item.setCheckState(Qt.CheckState.Checked if value.id in ticked else Qt.CheckState.Unchecked)
+        has_values = self.values_list.count() > 0
+        self.values_list.setVisible(has_values)
+        self.no_values.setVisible(not has_values)
+        # Then the prefix and suffix Affixes, picking the rule's one.
+        picked_affix = rule.affix_id if rule is not None else self.affix_picker.currentData()
+        self.affix_picker.clear()
+        affixes = self.language.lexicon.with_role(MorphemeRole.AFFIX) if self.language is not None else []
+        for affix in affixes:
+            if affix.affix_type in (AffixType.PREFIX, AffixType.SUFFIX):
+                gloss = f"  ‘{affix.glosses[0]}’" if affix.glosses else ""
+                self.affix_picker.addItem(f"{morpheme_notation(affix)}{gloss}", affix.id)
+        self.affix_picker.setCurrentIndex(max(self.affix_picker.findData(picked_affix), 0))
+        has_affixes = self.affix_picker.count() > 0
+        self.affix_picker.setVisible(has_affixes)
+        self.no_affixes.setVisible(not has_affixes)
+
+    def _ticked_value_ids(self) -> list[int]:
+        items = (self.values_list.item(i) for i in range(self.values_list.count()))
+        return [item.data(Qt.ItemDataRole.UserRole) for item in items if item is not None and item.checkState() == Qt.CheckState.Checked]
+
+    def _ticked_values(self) -> list[Value]:
+        assert self.language is not None
+        grammar = self.language.grammar
+        return [v for id in self._ticked_value_ids() if (v := grammar.get_value(id)) is not None]
+
+    def _picked_affix(self) -> Entry | None:
+        id = self.affix_picker.currentData()
+        return self.language.lexicon.get(id) if self.language is not None and id is not None else None
+
+    def _on_part_of_speech_picked(self):
+        self.list.setCurrentItem(None)
+        self._show_error(None)
+        self.values_list.clear()
+        self._refresh_rules()
+        self._refresh_choices()
+        self._update_buttons()
+
+    def _on_picked(self):
+        self._show_error(None)
+        self._refresh_choices()
+        self._update_buttons()
+
+    def _update_buttons(self):
+        rule = self.picked()
+        row = self.list.currentRow()
+        self.save_button.setEnabled(rule is not None)
+        self.remove_button.setEnabled(rule is not None)
+        self.up_button.setEnabled(rule is not None and row > 0)
+        self.down_button.setEnabled(rule is not None and row < self.list.count() - 1)
+
+    def _show_error(self, message: str | None):
+        self.error.setText(message or "")
+        self.error.setVisible(message is not None)
+
+    def _changed(self):
+        self._show_error(None)
+        self._refresh_rules()
+        self._update_buttons()
+        self.changed.emit()
+
+    def add_rule(self):
+        inflection_class = self.inflection_class()
+        if inflection_class is None or self.language is None:
+            return
+        affix = self._picked_affix()
+        if affix is None:
+            self._show_error("Pick a prefix or suffix Affix to attach.")
+            return
+        try:
+            rule = self.language.grammar.add_inflection_rule(inflection_class, self._ticked_values(), affix)
+        except ValueError as e:
+            self._show_error(str(e))
+            return
+        self._changed()
+        # Pick the new rule, so you can see what it marks.
+        self.list.setCurrentRow(inflection_class.rules.index(rule))
+
+    def save_rule(self):
+        rule = self.picked()
+        if rule is None or self.language is None:
+            return
+        affix = self._picked_affix()
+        try:
+            self.language.grammar.edit_inflection_rule(rule, self._ticked_values(), affix)
+        except ValueError as e:
+            self._show_error(str(e))
+            return
+        self._changed()
+
+    def move_rule(self, step: int):
+        rule = self.picked()
+        if rule is None or self.language is None:
+            return
+        self.language.grammar.move_inflection_rule(rule, self.list.currentRow() + step)
+        self._changed()
+
+    def remove_rule(self):
+        rule = self.picked()
+        if rule is None or self.language is None:
+            return
+        self.language.grammar.remove_inflection_rule(rule)
+        self.list.setCurrentItem(None)
         self._changed()
 
 class WordOrderCard(Card):
@@ -592,6 +887,12 @@ class GrammarPage(QWidget):
         # Categories link to Parts of Speech, so show the new ones there too.
         self.parts_of_speech_card.changed.connect(self.categories_card.refresh)
         layout.addWidget(self.categories_card)
+        self.rules_card = InflectionRulesCard(body)
+        self.rules_card.changed.connect(self.changed)
+        # Rules pick from the Parts of Speech and Values, so show those changes there too.
+        self.parts_of_speech_card.changed.connect(self.rules_card.refresh)
+        self.categories_card.changed.connect(self.rules_card.refresh)
+        layout.addWidget(self.rules_card)
         self.word_order_card = WordOrderCard(body)
         layout.addWidget(self.word_order_card)
         layout.addStretch()
@@ -601,11 +902,13 @@ class GrammarPage(QWidget):
         self.header.subtitle.setText(f"How the words of {language.name} work." if language is not None else "")
         self.parts_of_speech_card.set_language(language)
         self.categories_card.set_language(language)
+        self.rules_card.set_language(language)
         self.word_order_card.set_language(language)
 
     def showEvent(self, event):
-        # Entries get their Part of Speech in the Lexicon, so recount them whenever this page comes up.
+        # Entries get their Part of Speech and Affixes in the Lexicon, so look at them again whenever this page comes up.
         super().showEvent(event)
         self.parts_of_speech_card.refresh()
+        self.rules_card.refresh()
 
-__all__ = ["CategoriesCard", "GrammarPage", "PartsOfSpeechCard", "WordOrderCard"]
+__all__ = ["CategoriesCard", "GrammarPage", "InflectionRulesCard", "PartsOfSpeechCard", "WordOrderCard"]

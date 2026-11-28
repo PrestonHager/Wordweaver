@@ -453,6 +453,56 @@ class TestApp(unittest.TestCase):
             card.remove_category()
         self.assertEqual([c.name for c in grammar.categories], ["number"])
 
+    def test_inflection_rules_card_and_paradigm_table(self):
+        # First, set up nouns with number, an Entry, and a plural suffix.
+        grammar = self.language.grammar
+        lexicon = self.language.lexicon
+        noun = grammar.add_part_of_speech("noun")
+        number = grammar.add_category("number", [noun])
+        singular = grammar.add_value(number, "singular")
+        plural = grammar.add_value(number, "plural")
+        house = lexicon.add("pa", ["house"])
+        grammar.set_part_of_speech(house, noun)
+        suffix = lexicon.add("a", ["PL"])
+        lexicon.set_morpheme_role(suffix, MorphemeRole.AFFIX, AffixType.SUFFIX)
+        # Now pick the Entry on the Lexicon page, so its Paradigm shows with the bare Form in both cells.
+        self.window.nav_buttons["lexicon"].click()
+        lexicon_page = self.window.lexicon_page
+        lexicon_page.refresh(self.project, self.language)
+        lexicon_page.lexicon_list.setCurrentRow(0)
+        table = lexicon_page.paradigm_table
+        self.assertTrue(lexicon_page.paradigm_card.isVisibleTo(lexicon_page))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug.
+        self.assertEqual([table.horizontalHeaderItem(c).text() for c in range(table.columnCount())], ["singular", "plural"])  # pyright: ignore[reportOptionalMemberAccess]
+        self.assertEqual(table.item(0, 1).text(), "/pa/")  # pyright: ignore[reportOptionalMemberAccess]
+        # Then add a rule on the Grammar page that marks plural with the suffix.
+        self.window.nav_buttons["grammar"].click()
+        card = self.window.grammar_page.rules_card
+        # The window isn't shown, so the page's showEvent doesn't refresh it for us.
+        card.refresh()
+        self.assertEqual(card.part_of_speech_picker.currentData(), noun.id)
+        self.assertEqual(card.affix_picker.currentData(), suffix.id)
+        card.add_rule()
+        self.assertTrue(card.error.isVisibleTo(card))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug.
+        card.values_list.item(1).setCheckState(Qt.CheckState.Checked)  # pyright: ignore[reportOptionalMemberAccess]
+        card.add_rule()
+        rules = grammar.default_inflection_class(noun).rules
+        self.assertEqual([(r.value_ids, r.affix_id) for r in rules], [((plural.id,), suffix.id)])
+        self.assertEqual(card.count.text(), "1")
+        # The Lexicon page's table shows the new Form straight away, with the same Entry still picked.
+        self.assertIs(lexicon_page._picked_entry(), house)
+        self.assertEqual(table.item(0, 0).text(), "/pa/")  # pyright: ignore[reportOptionalMemberAccess]
+        self.assertEqual(table.item(0, 1).text(), "/paa/")  # pyright: ignore[reportOptionalMemberAccess]
+        # Editing the rule to mark singular instead moves the suffix over.
+        card.values_list.item(0).setCheckState(Qt.CheckState.Checked)  # pyright: ignore[reportOptionalMemberAccess]
+        card.values_list.item(1).setCheckState(Qt.CheckState.Unchecked)  # pyright: ignore[reportOptionalMemberAccess]
+        card.save_rule()
+        self.assertEqual(rules[0].value_ids, (singular.id,))
+        self.assertEqual(table.item(0, 0).text(), "/paa/")  # pyright: ignore[reportOptionalMemberAccess]
+        # Finally, removing it puts the bare Form back.
+        card.remove_rule()
+        self.assertEqual(grammar.default_inflection_class(noun).rules, ())
+        self.assertEqual(table.item(0, 0).text(), "/pa/")  # pyright: ignore[reportOptionalMemberAccess]
+
     def temp_dir(self) -> str:
         # Save somewhere that goes away after the test, so we can check the Project gets marked dirty.
         folder = tempfile.TemporaryDirectory()

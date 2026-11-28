@@ -7,7 +7,7 @@ from enum import IntEnum
 from pathlib import Path
 
 from allophones import WORD_BOUNDARY, AllophoneRule, AllophoneRules, ContextSide
-from grammar import Grammar, GrammaticalCategory, MorphologicalType, PartOfSpeech, Value, WordOrder
+from grammar import Grammar, GrammaticalCategory, InflectionClass, InflectionRule, MorphologicalType, PartOfSpeech, Value, WordOrder
 from lexicon import AffixType, ConceptReference, ConceptSource, Definition, Entry, Form, Lexicon, MorphemeRole
 from lexicon_csv import export_csv
 from phoneme_classes import DEFAULT_CLASS_ID_BLOCK, PhonemeClass, PhonemeClasses
@@ -374,6 +374,15 @@ class Project:
                     contents.add_record(ChunkType.CATEGORY_VALUES, pb.CategoryValue(
                         id=value.id, category_id=category.id, name=strings.index(value.name),
                         abbreviation=strings.index(value.abbreviation), position=value_position))
+            # Inflection Classes and their rules are saved, but the Paradigm cells they make aren't (ADR 0003).
+            for inflection_class in language.grammar.inflection_classes:
+                contents.add_record(ChunkType.INFLECTION_CLASSES, pb.InflectionClass(
+                    id=inflection_class.id, part_of_speech_id=inflection_class.part_of_speech_id,
+                    name=strings.index(inflection_class.name), is_default=inflection_class.is_default))
+                for rule_position, rule in enumerate(inflection_class.rules):
+                    contents.add_record(ChunkType.INFLECTION_RULES, pb.InflectionRule(
+                        id=rule.id, inflection_class_id=inflection_class.id, value_ids=rule.value_ids,
+                        affix_id=rule.affix_id, position=rule_position))
             for entry in language.lexicon:
                 form = [strings.index(symbol) for symbol in entry.form.phonemes]
                 contents.add_record(ChunkType.ENTRIES, pb.Entry(
@@ -508,6 +517,20 @@ class Project:
             if record.category_id not in grammars:
                 raise CorruptFileError(f"Value {record.id} belongs to a Grammatical Category that isn't in the file")
             grammars[record.category_id]._restore_value(Value(record.id, record.category_id, strings[record.name], strings[record.abbreviation]))
+        # And the Inflection Classes, which belong to a Part of Speech.
+        part_of_speech_grammars = {p.id: language.grammar for language in project._languages for p in language.grammar.parts_of_speech}
+        class_grammars = {}
+        for record in contents.records(ChunkType.INFLECTION_CLASSES):
+            if record.part_of_speech_id not in part_of_speech_grammars:
+                raise CorruptFileError(f"Inflection Class {record.id} belongs to a Part of Speech that isn't in the file")
+            grammar = part_of_speech_grammars[record.part_of_speech_id]
+            if record.is_default and any(c.is_default and c.part_of_speech_id == record.part_of_speech_id for c in grammar.inflection_classes):
+                raise CorruptFileError(f"Inflection Class {record.id} is a second default Class for its Part of Speech")
+            grammar._restore_inflection_class(InflectionClass(record.id, record.part_of_speech_id, strings[record.name], record.is_default))
+            class_grammars[record.id] = grammar
+        # Files from before Inflection Classes don't have the default ones, so make them.
+        for language in project._languages:
+            language.grammar._fill_default_classes()
         # Then gather each Entry's Definitions, and put the Entries back into their Lexicons.
         # The records come in ID order, so sorting by position keeps ID order for ties, like in files saved before positions.
         definitions: dict[int, list[Definition]] = {}
@@ -555,6 +578,17 @@ class Project:
                     morpheme = language.lexicon.get(morpheme_id)
                     if morpheme is None or not morpheme.is_morpheme:
                         raise CorruptFileError(f"Entry {entry.id} is built from a Morpheme that isn't a Root or Affix in its Language")
+        # Now the Inflection rules, which point at Values and Affix Entries. They go back in their Class's order.
+        for record in sorted(contents.records(ChunkType.INFLECTION_RULES), key=lambda record: record.position):
+            if record.inflection_class_id not in class_grammars:
+                raise CorruptFileError(f"Inflection rule {record.id} belongs to an Inflection Class that isn't in the file")
+            grammar = class_grammars[record.inflection_class_id]
+            if not record.value_ids or any(grammar.get_value(id) is None for id in record.value_ids):
+                raise CorruptFileError(f"Inflection rule {record.id} marks a Value that isn't in its Language")
+            # The Affix only has to be there. It may have been made a Root since, which the Paradigm just skips.
+            if grammar._lexicon.get(record.affix_id) is None:
+                raise CorruptFileError(f"Inflection rule {record.id} attaches an Entry that isn't in its Language")
+            grammar._restore_inflection_rule(InflectionRule(record.id, record.inflection_class_id, record.value_ids, record.affix_id))
         # Then put back the Allophone Rules, now that everything they point at is loaded.
         for record in contents.records(ChunkType.ALLOPHONE_RULES):
             if record.language_id not in languages:

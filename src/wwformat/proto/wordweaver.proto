@@ -325,6 +325,38 @@ message CategoryValueTable {
   repeated CategoryValue records = 1;
 }
 
+// A group of Entries of one Part of Speech that inflect the same way. Each Part of Speech has one default Class.
+message InflectionClass {
+  uint64 id = 1;
+  uint64 part_of_speech_id = 2;
+  uint32 name = 3;
+  bool is_default = 4;
+}
+
+// Chunk INFLECTION_CLASSES.
+message InflectionClassTable {
+  repeated InflectionClass records = 1;
+}
+
+// Attaches an Affix Entry to the Paradigm cells that have all of its Values.
+// A Class's rules run in `position` order, then ID order for any ties.
+// Fields 1-19 are for Affix rules, 20-29 are held for a sound condition, and 30-39 for a sound-change action.
+message InflectionRule {
+  uint64 id = 1;
+  uint64 inflection_class_id = 2;
+  // The Values it marks. More than one makes it a fusional ending.
+  repeated uint64 value_ids = 3;
+  // The prefix or suffix Affix Entry it attaches, in the same Language.
+  uint64 affix_id = 4;
+  // Where the rule goes among its Class's rules, starting at 0.
+  uint32 position = 5;
+}
+
+// Chunk INFLECTION_RULES.
+message InflectionRuleTable {
+  repeated InflectionRule records = 1;
+}
+
 // Chunk PATCH. One save's worth of changes, applied on top of everything before it.
 // Patches are generic: they replace whole messages and point at records by table and ID.
 message Patch {
