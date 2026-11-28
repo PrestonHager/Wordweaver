@@ -1,26 +1,12 @@
 # allophones.py
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 
 from ipapy import UNICODE_TO_IPA, is_valid_ipa
 
-from phoneme_classes import PhonemeClass, PhonemeClasses
+from phoneme_classes import PhonemeClasses
 from phonology import Phoneme, PhonemeInventory
-
-class WordBoundary:
-    """The edge of a word, written # in rules. There's only one, WORD_BOUNDARY."""
-
-    def __repr__(self) -> str:
-        return "WORD_BOUNDARY"
-
-    def __str__(self) -> str:
-        return "#"
-
-WORD_BOUNDARY = WordBoundary()
-
-# One side of a rule's context: a Phoneme, a Phoneme Class, a word boundary, or None for nothing in particular.
-# Sound Changes will use the same shape later.
-ContextSide = Phoneme | PhonemeClass | WordBoundary | None
+from sound_context import WORD_BOUNDARY, Context, ContextSide, check_phoneme, check_side, context_exists
 
 def is_valid_allophone(allophone: str) -> bool:
     """Check that an Allophone is IPA with at least one sound in it, like [ɾ] or [tʰ].
@@ -30,11 +16,6 @@ def is_valid_allophone(allophone: str) -> bool:
     if not allophone or any(c.isspace() for c in allophone) or not is_valid_ipa(allophone):
         return False
     return any(UNICODE_TO_IPA.get(c) is not None and (UNICODE_TO_IPA[c].is_consonant or UNICODE_TO_IPA[c].is_vowel) for c in allophone)
-
-def describe_side(side: ContextSide) -> str:
-    if isinstance(side, PhonemeClass):
-        return side.name
-    return "" if side is None else str(side)
 
 class AllophoneRule:
     """Says a Phoneme is pronounced as an Allophone when it comes between the `before` and `after` contexts."""
@@ -83,6 +64,15 @@ class AllophoneRule:
     def after(self, side: ContextSide | str):
         self._after = self._rules._check_side(side)
 
+    @property
+    def context(self) -> Context:
+        """The rule's before _ after context, the same notation Inflection conditions use."""
+        return Context(self._before, self._after)
+
+    def applies_at(self, sounds: Sequence[str], index: int) -> bool:
+        """Check whether this rule changes the sound at `index` of a Form, given as its Phoneme symbols."""
+        return 0 <= index < len(sounds) and sounds[index] == self._phoneme.symbol and self.context.matches(sounds, index, index + 1)
+
     def edit(self, phoneme: Phoneme | str, allophone: str, before: ContextSide | str, after: ContextSide | str):
         """Change the whole rule at once. Everything is checked first, so a bad value leaves the rule as it was.
 
@@ -95,8 +85,8 @@ class AllophoneRule:
     def __str__(self) -> str:
         # Write it the usual way, like /t/ → [ɾ] / Vowel _ Vowel.
         text = f"/{self.phoneme}/ → [{self.allophone}]"
-        if self.before is not None or self.after is not None:
-            text += " / " + " ".join(s for s in (describe_side(self.before), "_", describe_side(self.after)) if s)
+        if not self.context.is_empty:
+            text += f" / {self.context}"
         return text
 
     def __repr__(self) -> str:
@@ -145,21 +135,10 @@ class AllophoneRules:
     def _is_live(self, rule: AllophoneRule) -> bool:
         # A rule stops counting once its Phoneme, or anything in its context, is taken out of the Language.
         # It isn't saved after that, and putting a Phoneme back makes a new one, so the rule doesn't come back.
-        return all(self._exists(part) for part in (rule.phoneme, rule.before, rule.after))
-
-    def _exists(self, part) -> bool:
-        if isinstance(part, Phoneme):
-            return self._inventory.get(part.symbol) == part
-        if isinstance(part, PhonemeClass):
-            return any(c is part for c in self._classes)
-        return True
+        return self._inventory.get(rule.phoneme.symbol) == rule.phoneme and context_exists(rule.context, self._inventory, self._classes)
 
     def _check_phoneme(self, phoneme: Phoneme | str) -> Phoneme:
-        symbol = phoneme.symbol if isinstance(phoneme, Phoneme) else phoneme
-        found = self._inventory.get(symbol)
-        if found is None or (isinstance(phoneme, Phoneme) and found != phoneme):
-            raise ValueError(f"/{symbol}/ isn't in this Language's Phoneme Inventory")
-        return found
+        return check_phoneme(phoneme, self._inventory)
 
     def _check_allophone(self, allophone: str) -> str:
         if not is_valid_allophone(allophone):
@@ -167,13 +146,7 @@ class AllophoneRules:
         return allophone
 
     def _check_side(self, side: ContextSide | str) -> ContextSide:
-        if side is None or isinstance(side, WordBoundary):
-            return side
-        if isinstance(side, PhonemeClass):
-            if not any(c is side for c in self._classes):
-                raise ValueError(f"The Phoneme Class {side.name} isn't in this Language")
-            return side
-        return self._check_phoneme(side)
+        return check_side(side, self._inventory, self._classes)
 
     def __iter__(self) -> Iterator[AllophoneRule]:
         return iter([rule for rule in self._rules if self._is_live(rule)])

@@ -3,10 +3,12 @@
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QComboBox, QFrame, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QScrollArea, QVBoxLayout, QWidget
 
+from context_picker import ContextSidePicker
 from entry_editor import morpheme_notation
 from grammar import GrammaticalCategory, InflectionClass, InflectionRule, PartOfSpeech, Value
 from leipzig import leipzig_abbreviation
 from lexicon import AffixType, Entry, MorphemeRole
+from sound_context import Context, check_context
 from widgets import Button, Card, PageHeader, label
 from wordweaver_project import Language
 
@@ -530,7 +532,8 @@ class InflectionRulesCard(Card):
         title_row.addStretch()
         self.content.addLayout(title_row)
         how_to = label("Pick the Values a rule marks and the prefix or suffix Affix it attaches. "
-                       "Rules run from the top down, so suffixes stack in this order. Tick two Values for a fusional ending.", "muted", self)
+                       "Rules run from the top down, so suffixes stack in this order. Tick two Values for a fusional ending. "
+                       "Rules that mark the same Values are alternatives, and the first whose condition fits is used.", "muted", self)
         how_to.setWordWrap(True)
         self.content.addWidget(how_to)
         picker_row = QHBoxLayout()
@@ -560,7 +563,7 @@ class InflectionRulesCard(Card):
         self.add_button = Button("Add", "plus", "primary", parent=self.body)
         self.add_button.clicked.connect(self.add_rule)
         row.addWidget(self.add_button)
-        self.save_button = Button("Save", "pencil", tooltip="Save the picked rule's Values and Affix", parent=self.body)
+        self.save_button = Button("Save", "pencil", tooltip="Save the picked rule's Values, Affix, and condition", parent=self.body)
         self.save_button.clicked.connect(self.save_rule)
         row.addWidget(self.save_button)
         self.up_button = Button(icon="arrow-up", tooltip="Run this rule earlier", parent=self.body)
@@ -596,9 +599,35 @@ class InflectionRulesCard(Card):
         self.no_affixes = label("Make a prefix or suffix Affix Entry in the Lexicon first.", "muted", self.body)
         self.no_affixes.setWordWrap(True)
         right.addWidget(self.no_affixes)
+        self._add_condition_fields(right)
         right.addStretch()
         body.addLayout(right, 1)
         self.content.addWidget(self.body)
+
+    def _add_condition_fields(self, layout: QVBoxLayout):
+        # The condition reads before _ after, where the _ is the Affix, like Vowel _ for after a vowel.
+        layout.addWidget(label("WHEN", "section", self.body))
+        row = QHBoxLayout()
+        self.before_picker = ContextSidePicker("What comes before the Affix", self.body)
+        row.addWidget(self.before_picker, 1)
+        row.addWidget(label("_", parent=self.body))
+        self.after_picker = ContextSidePicker("What comes after the Affix", self.body)
+        row.addWidget(self.after_picker, 1)
+        layout.addLayout(row)
+        hint = label("The _ is where the Affix goes. Leave both on anything to always use it.", "muted", self.body)
+        hint.setWordWrap(True)
+        layout.addWidget(hint)
+
+    def _picked_condition(self) -> Context:
+        return Context(self.before_picker.side(), self.after_picker.side())
+
+    def _refresh_condition(self, rule: InflectionRule | None):
+        # Show the picked rule's condition, or keep what was picked when nothing's picked.
+        self.before_picker.set_language(self.language)
+        self.after_picker.set_language(self.language)
+        if rule is not None:
+            self.before_picker.set_side(rule.condition.before)
+            self.after_picker.set_side(rule.condition.after)
 
     def set_language(self, language: Language | None):
         self.language = language
@@ -650,8 +679,9 @@ class InflectionRulesCard(Card):
         picked = self.picked()
         self.list.blockSignals(True)
         self.list.clear()
-        for rule in rules:
-            item = QListWidgetItem(self._describe(rule), self.list)
+        # Number the rules, since their order decides which one wins.
+        for number, rule in enumerate(rules, 1):
+            item = QListWidgetItem(f"{number}. {self._describe(rule)}", self.list)
             item.setData(Qt.ItemDataRole.UserRole, rule.id)
             if rule is picked:
                 self.list.setCurrentItem(item)
@@ -667,11 +697,13 @@ class InflectionRulesCard(Card):
         text = f"{values}    {morpheme_notation(affix) if affix is not None else '?'}"
         if affix is not None and affix.glosses:
             text += f"  ‘{affix.glosses[0]}’"
+        if not rule.condition.is_empty:
+            text += f"  / {rule.condition}"
         # A rule whose Category was unlinked, or whose Affix isn't a prefix or suffix anymore, doesn't do anything.
         part_of_speech = self.picked_part_of_speech()
         applies = part_of_speech is not None and all(
             part_of_speech.id in grammar.category_of(v).part_of_speech_ids for v in grammar.values_of_rule(rule))
-        if not applies or affix is None or affix.affix_type not in (AffixType.PREFIX, AffixType.SUFFIX):
+        if not applies or affix is None or affix.affix_type not in (AffixType.PREFIX, AffixType.SUFFIX) or not grammar.condition_is_live(rule):
             text += "  (not used)"
         return text
 
@@ -704,6 +736,7 @@ class InflectionRulesCard(Card):
         has_affixes = self.affix_picker.count() > 0
         self.affix_picker.setVisible(has_affixes)
         self.no_affixes.setVisible(not has_affixes)
+        self._refresh_condition(rule)
 
     def _ticked_value_ids(self) -> list[int]:
         items = (self.values_list.item(i) for i in range(self.values_list.count()))
@@ -758,7 +791,7 @@ class InflectionRulesCard(Card):
             self._show_error("Pick a prefix or suffix Affix to attach.")
             return
         try:
-            rule = self.language.grammar.add_inflection_rule(inflection_class, self._ticked_values(), affix)
+            rule = self.language.grammar.add_inflection_rule(inflection_class, self._ticked_values(), affix, condition=self._picked_condition())
         except ValueError as e:
             self._show_error(str(e))
             return
@@ -771,8 +804,12 @@ class InflectionRulesCard(Card):
         if rule is None or self.language is None:
             return
         affix = self._picked_affix()
+        grammar = self.language.grammar
         try:
-            self.language.grammar.edit_inflection_rule(rule, self._ticked_values(), affix)
+            # First, check the condition, so a bad one doesn't leave the Values changed.
+            condition = check_context(self._picked_condition(), self.language.inventory, self.language.classes)
+            grammar.edit_inflection_rule(rule, self._ticked_values(), affix)
+            grammar.set_inflection_condition(rule, condition)
         except ValueError as e:
             self._show_error(str(e))
             return

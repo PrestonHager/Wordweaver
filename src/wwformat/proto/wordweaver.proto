@@ -328,6 +328,10 @@ message InflectionRule {
   uint64 affix_id = 4;
   // Where the rule goes among its Class's rules, starting at 0.
   uint32 position = 5;
+  // The condition on the sounds next to the Affix, written before _ after, where the _ is the Affix.
+  // Both left out means the rule always applies.
+  ContextSide condition_before = 20;
+  ContextSide condition_after = 21;
 }
 
 // Chunk INFLECTION_RULES.

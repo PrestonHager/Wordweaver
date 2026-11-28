@@ -384,18 +384,22 @@ class InflectionClassTable(_message.Message):
     def __init__(self, records: _Optional[_Iterable[_Union[InflectionClass, _Mapping]]] = ...) -> None: ...
 
 class InflectionRule(_message.Message):
-    __slots__ = ("id", "inflection_class_id", "value_ids", "affix_id", "position")
+    __slots__ = ("id", "inflection_class_id", "value_ids", "affix_id", "position", "condition_before", "condition_after")
     ID_FIELD_NUMBER: _ClassVar[int]
     INFLECTION_CLASS_ID_FIELD_NUMBER: _ClassVar[int]
     VALUE_IDS_FIELD_NUMBER: _ClassVar[int]
     AFFIX_ID_FIELD_NUMBER: _ClassVar[int]
     POSITION_FIELD_NUMBER: _ClassVar[int]
+    CONDITION_BEFORE_FIELD_NUMBER: _ClassVar[int]
+    CONDITION_AFTER_FIELD_NUMBER: _ClassVar[int]
     id: int
     inflection_class_id: int
     value_ids: _containers.RepeatedScalarFieldContainer[int]
     affix_id: int
     position: int
-    def __init__(self, id: _Optional[int] = ..., inflection_class_id: _Optional[int] = ..., value_ids: _Optional[_Iterable[int]] = ..., affix_id: _Optional[int] = ..., position: _Optional[int] = ...) -> None: ...
+    condition_before: ContextSide
+    condition_after: ContextSide
+    def __init__(self, id: _Optional[int] = ..., inflection_class_id: _Optional[int] = ..., value_ids: _Optional[_Iterable[int]] = ..., affix_id: _Optional[int] = ..., position: _Optional[int] = ..., condition_before: _Optional[_Union[ContextSide, _Mapping]] = ..., condition_after: _Optional[_Union[ContextSide, _Mapping]] = ...) -> None: ...
 
 class InflectionRuleTable(_message.Message):
     __slots__ = ("records",)

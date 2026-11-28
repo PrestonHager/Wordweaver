@@ -12,6 +12,9 @@ from typing import Protocol
 
 from leipzig import leipzig_abbreviation
 from lexicon import AffixType, Entry, Form, Lexicon
+from phoneme_classes import PhonemeClasses
+from phonology import PhonemeInventory
+from sound_context import ANYWHERE, Context, check_context, context_exists
 
 # The name a Part of Speech's default Inflection Class gets.
 DEFAULT_CLASS_NAME = "Default"
@@ -115,14 +118,16 @@ class InflectionRule:
     """Marks one or more Values by attaching an Affix Entry, like -ta for past plural.
 
     A rule with several Values is a fusional ending: it only applies to cells that have all of them.
+    A rule can have a condition on the sounds next to where its Affix goes, so an Affix can have different shapes after a vowel or a consonant.
     """
 
-    def __init__(self, id: int, inflection_class_id: int, value_ids: Iterable[int], affix_id: int):
+    def __init__(self, id: int, inflection_class_id: int, value_ids: Iterable[int], affix_id: int, condition: Context=ANYWHERE):
         # Rules are made and changed by the Grammar, which hands out the ID.
         self._id = id
         self._inflection_class_id = inflection_class_id
         self._value_ids = tuple(dict.fromkeys(value_ids))
         self._affix_id = affix_id
+        self._condition = condition
 
     @property
     def id(self) -> int:
@@ -142,6 +147,14 @@ class InflectionRule:
     def affix_id(self) -> int:
         """The ID of the Affix Entry this rule attaches. Grammar.affix_of gives the Entry."""
         return self._affix_id
+
+    @property
+    def condition(self) -> Context:
+        """What has to be next to the Affix, like Vowel _ for a suffix that only goes after a vowel. The _ is where the Affix goes.
+
+        It's checked against the Form the Affix attaches to. An empty Context means the rule always applies.
+        """
+        return self._condition
 
     def __repr__(self) -> str:
         return f"<InflectionRule {self.id} {list(self.value_ids)} +{self.affix_id}>"
@@ -261,13 +274,17 @@ class Grammar:
     Entries only keep the IDs of what the Grammar gives them, like their Part of Speech.
     """
 
-    def __init__(self, lexicon: Lexicon, new_id: Callable[[], int]):
+    def __init__(self, lexicon: Lexicon, new_id: Callable[[], int], inventory: PhonemeInventory, classes: PhonemeClasses):
         """
         :param lexicon: Lexicon: The Language's Lexicon, whose Entries this Grammar applies to.
         :param new_id: Callable[[], int]: Gives out a new record ID each time it's called, so IDs are unique in the Project.
+        :param inventory: PhonemeInventory: The Language's Phonemes, which Inflection conditions can name.
+        :param classes: PhonemeClasses: The Language's Phoneme Classes, which Inflection conditions can name too.
         """
         self._lexicon = lexicon
         self._new_id = new_id
+        self._inventory = inventory
+        self._classes = classes
         self._parts_of_speech: dict[int, PartOfSpeech] = {}
         # Categories are kept in the user's order. Values live in their Category, and are indexed here by ID too.
         self._categories: list[GrammaticalCategory] = []
@@ -581,19 +598,22 @@ class Grammar:
         """Every Inflection rule, Class by Class, each Class's in order."""
         return [rule for c in self._inflection_classes.values() for rule in c._rules]
 
-    def add_inflection_rule(self, inflection_class: InflectionClass, values: Iterable[Value], affix: Entry, index: int | None=None) -> InflectionRule:
+    def add_inflection_rule(self, inflection_class: InflectionClass, values: Iterable[Value], affix: Entry, index: int | None=None,
+                            condition: Context | None=None) -> InflectionRule:
         """Add a rule to an Inflection Class that attaches `affix` to cells with all of `values`, at the end or at `index`.
 
         Rules run in order, so with one suffix rule per Category the suffixes stack up in that order.
+        Rules that mark the same Values are alternatives, and the first one whose `condition` matches is used. See paradigm.
 
         :raises KeyError: If the Class or a Value isn't in this Grammar, or the Affix isn't in the Lexicon.
         :raises ValueError: If there are no Values, two from the same Category, or one whose Category doesn't apply to the Class's Part of Speech,
-            or if `affix` isn't a prefix or suffix Affix.
+            if `affix` isn't a prefix or suffix Affix, or if the condition names a Phoneme or Class that isn't in this Language.
         """
         self._check_inflection_class(inflection_class)
         value_ids = self._check_rule_values(inflection_class, values)
         self._check_affix(affix)
-        rule = InflectionRule(self._new_id(), inflection_class.id, value_ids, affix.id)
+        condition = check_context(condition, self._inventory, self._classes)
+        rule = InflectionRule(self._new_id(), inflection_class.id, value_ids, affix.id, condition)
         rules = inflection_class._rules
         rules.insert(len(rules) if index is None else max(0, min(index, len(rules))), rule)
         return rule
@@ -613,6 +633,24 @@ class Grammar:
             rule._value_ids = value_ids
         if affix is not None:
             rule._affix_id = affix.id
+
+    def set_inflection_condition(self, rule: InflectionRule, condition: Context | None):
+        """Set the condition on the sounds next to a rule's Affix, like Context(vowel_class, None) for after a vowel. None takes it off.
+
+        Each side can be a Phoneme, a Phoneme Class, WORD_BOUNDARY, or None for anything.
+
+        :raises KeyError: If the rule isn't in this Grammar.
+        :raises ValueError: If a Phoneme or Class isn't in this Language. The rule isn't changed then.
+        """
+        self.class_of_rule(rule)
+        rule._condition = check_context(condition, self._inventory, self._classes)
+
+    def condition_is_live(self, rule: InflectionRule) -> bool:
+        """Check the Phonemes and Classes a rule's condition names are still in the Language.
+
+        A rule whose condition lost one never applies, and isn't saved, the same as an Allophone Rule.
+        """
+        return context_exists(rule.condition, self._inventory, self._classes)
 
     def remove_inflection_rule(self, rule: InflectionRule):
         """Remove an Inflection rule. Its ID is never handed out again.
@@ -664,7 +702,9 @@ class Grammar:
 
         There's one cell for every combination of Values, in the cross-product order of categories_for.
         An Entry with no Part of Speech, or no Categories that apply, gets one cell with just its Form.
-        Each cell runs every rule whose Values it has, in order, so each rule's Affix goes on outside the ones before it.
+        Each cell runs the rules whose Values it has, in order, so each rule's Affix goes on outside the ones before it.
+        Rules that mark the same set of Values fill the same slot, so only the first of them whose condition matches applies.
+        Rules marking different Values, like a plural rule and a case rule, or a fused past plural rule and a plural rule, still stack.
 
         :raises KeyError: If the Entry isn't in this Grammar's Lexicon.
         """
@@ -678,17 +718,30 @@ class Grammar:
             value_ids = {value.id for value in values}
             form = entry.form
             applied = []
+            filled: set[frozenset[int]] = set()
             for rule in rules:
-                if not value_ids.issuperset(rule.value_ids):
+                slot = frozenset(rule.value_ids)
+                if slot in filled or not value_ids.issuperset(slot):
                     continue
                 # NOTE: the Affix can be made a Root or an infix in the Entry editor after the rule was made, so we skip it then.
                 affix = self._lexicon.get(rule.affix_id)
                 if affix is None or not affix.is_affix or affix.affix_type not in _ATTACHABLE:
                     continue
+                if not self._condition_matches(rule, form, affix):
+                    continue
                 form = _attach(form, affix)
                 applied.append(rule)
+                filled.add(slot)
             cells.append(ParadigmCell(tuple(values), form, tuple(applied)))
         return Paradigm(entry, categories, cells)
+
+    def _condition_matches(self, rule: InflectionRule, form: Form, affix: Entry) -> bool:
+        # The _ is where the Affix goes: the front of the Form for a prefix, and the end for a suffix.
+        # We check the Form built so far, since that's what the Affix ends up next to.
+        if not self.condition_is_live(rule):
+            return False
+        sounds = form.phonemes
+        return rule.condition.matches(sounds, 0 if affix.affix_type is AffixType.PREFIX else len(sounds))
 
     def _add_default_class(self, part_of_speech_id: int) -> InflectionClass:
         inflection_class = InflectionClass(self._new_id(), part_of_speech_id, DEFAULT_CLASS_NAME, is_default=True)
