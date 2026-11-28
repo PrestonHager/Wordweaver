@@ -110,6 +110,9 @@ QCheckBox::indicator:disabled {{ border-color: {border}; background: {bg}; }}
 QListWidget#EntryList {{ background: transparent; border: none; outline: none; font-size: 14px; }}
 QListWidget#EntryList::item {{ padding: 8px 10px; border-radius: 8px; }}
 QListWidget#EntryList::item:hover {{ background: {hover}; }}
+QListWidget#EntryList::indicator {{ width: 16px; height: 16px; border: 1px solid {muted}; border-radius: 4px; background: {surface}; }}
+QListWidget#EntryList::indicator:hover {{ border-color: {accent}; }}
+QListWidget#EntryList::indicator:checked {{ background: {accent}; border-color: {accent}; image: url("{check}"); }}
 QListWidget#EntryList::item:selected {{ background: {accent_soft}; color: {text}; }}
 
 QMenuBar {{ background: {bg}; border-bottom: 1px solid {border}; }}

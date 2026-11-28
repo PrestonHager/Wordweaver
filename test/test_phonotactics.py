@@ -12,6 +12,7 @@ sys.path.append(path.abspath(path.join(path.dirname(__file__), '../src')))
 from lexicon import Form
 from phonotactics import CantSyllabify, ConstraintAtom, ConstraintMode, ConstraintViolation, SyllablePart, SyllablePosition, write_syllables
 from wordweaver_project import Project
+from wwformat import ChunkType, FileContents, pb
 
 class TestPhonotactics(unittest.TestCase):
     def setUp(self):
@@ -322,6 +323,77 @@ class TestPhonotactics(unittest.TestCase):
         self.assertEqual(len(loaded.constraints), 1)
         self.assertEqual(loaded.constraints[0].mode, ConstraintMode.ALLOW)
         self.assertEqual(loaded.constraints[0].position, SyllablePosition.FIRST)
+
+    def test_switched_off_constraint_lets_a_form_pass(self):
+        self.phonotactics.add_syllable_structure("CVC")
+        constraint = self.phonotactics.add_constraint([ConstraintAtom("S", True)], SyllablePart.CODA)
+        # New constraints start on.
+        self.assertTrue(constraint.enabled)
+        self.assertFalse(self.passes("pat"))
+        # Switching it off keeps it in the list, but the check ignores it.
+        constraint.enabled = False
+        self.assertEqual(self.phonotactics.constraints, [constraint])
+        self.assertTrue(self.passes("pat"))
+        constraint.enabled = True
+        self.assertFalse(self.passes("pat"))
+
+    def test_generator_ignores_switched_off_constraints(self):
+        self.phonotactics.add_syllable_structure("CV")
+        self.language.inventory.set_symbols(["p", "a"])
+        constraint = self.phonotactics.add_constraint([ConstraintAtom("p", False)], SyllablePart.ONSET)
+        with self.assertRaisesRegex(ValueError, "Couldn't generate"):
+            self.project.generate_forms(self.language, 1, (1, 1), seed=1, attempt_limit=3)
+        # With the ban off, it makes the Form the ban would have stopped.
+        constraint.enabled = False
+        self.assertEqual(self.project.generate_forms(self.language, 1, (1, 1), seed=1), [Form(["p", "a"])])
+
+    def test_switch_round_trips(self):
+        self.phonotactics.add_syllable_structure("CVC")
+        on = self.phonotactics.add_constraint([ConstraintAtom("p", False)], SyllablePart.ONSET)
+        off = self.phonotactics.add_constraint([ConstraintAtom("S", True)], SyllablePart.CODA)
+        off.enabled = False
+        self.assertTrue(self.project.is_dirty)
+        loaded = self.round_trip().phonotactics
+        self.assertEqual([(c.id, c.enabled) for c in loaded.constraints], [(on.id, True), (off.id, False)])
+        self.assertTrue(Project.load(self.file).languages[0].phonotactics.check("tat") == [])
+
+    def test_switch_round_trips_through_patches(self):
+        self.phonotactics.add_syllable_structure("CVC")
+        first = self.phonotactics.add_constraint([ConstraintAtom("p", False)], SyllablePart.ONSET)
+        second = self.phonotactics.add_constraint([ConstraintAtom("S", True)], SyllablePart.CODA)
+        second.enabled = False
+        # Pad the file out, so the patch stays under the size where saving compacts by itself.
+        for _ in range(60):
+            self.project.tags.add(os.urandom(16).hex())
+        self.project.save(self.file)
+        with open(self.file, "rb") as f_in:
+            base = f_in.read()
+        # Now flip both switches, which marks the Project dirty, then save again as a patch.
+        first.enabled = False
+        second.enabled = True
+        self.assertTrue(self.project.is_dirty)
+        self.project.save()
+        self.assertFalse(self.project.is_dirty)
+        with open(self.file, "rb") as f_in:
+            self.assertTrue(f_in.read().startswith(base))
+        loaded = Project.load(self.file).languages[0].phonotactics
+        self.assertEqual([(c.id, c.enabled) for c in loaded.constraints], [(first.id, False), (second.id, True)])
+
+    def test_older_files_load_with_constraints_on(self):
+        self.phonotactics.add_syllable_structure("CVC")
+        constraint = self.phonotactics.add_constraint([ConstraintAtom("S", True)], SyllablePart.CODA)
+        constraint.enabled = False
+        self.project.save(self.file)
+        # Write the record again the way versions before the switch did, with no disabled field.
+        contents = FileContents.read(self.file)
+        record = contents.records(ChunkType.PHONOTACTIC_CONSTRAINTS)[0]
+        contents.add_record(ChunkType.PHONOTACTIC_CONSTRAINTS, pb.PhonotacticConstraint(
+            id=record.id, language_id=record.language_id, atoms=record.atoms, atom_classes=record.atom_classes,
+            part=record.part, position=record.position, across_boundaries=record.across_boundaries, mode=record.mode))
+        contents.write(self.file)
+        loaded = Project.load(self.file).languages[0].phonotactics
+        self.assertTrue(loaded.constraints[0].enabled)
+        self.assertFalse(loaded.check("pat") == [])
     def breaking(self) -> dict[str, list]:
         # Map each listed Entry's Form to its violations, so the tests read easily.
         return {str(entry.form): violations for entry, violations in self.project.entries_breaking_phonotactics(self.language)}
@@ -373,6 +445,11 @@ class TestPhonotactics(unittest.TestCase):
         constraint.atoms = (ConstraintAtom("t", False),)
         self.assertEqual(list(self.breaking()), ["pat", "tapmat"])
         self.assertEqual(self.breaking()["tapmat"][0].syllable, 1)
+        # Switching it off clears the list, and switching it on brings it back.
+        constraint.enabled = False
+        self.assertEqual(self.breaking(), {})
+        constraint.enabled = True
+        self.assertEqual(list(self.breaking()), ["pat", "tapmat"])
         # Then removing it clears the list.
         self.phonotactics.remove_constraint(constraint)
         self.assertEqual(self.breaking(), {})

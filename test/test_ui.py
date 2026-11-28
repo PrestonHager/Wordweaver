@@ -1,5 +1,6 @@
 import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -9,6 +10,7 @@ sys.path.append(str(Path(__file__).resolve().parent.parent / "src"))
 
 from unittest import mock
 
+from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QApplication
 
 from main import App
@@ -170,6 +172,54 @@ class TestApp(unittest.TestCase):
         constraints.list.setCurrentRow(0)
         constraints.remove_constraint()
         self.assertEqual(page.lexicon_list.count(), 0)
+
+    def test_switch_a_constraint_off_from_the_card(self):
+        self.language.inventory.set_symbols(["p", "t", "a"])
+        self.language.phonotactics.add_syllable_structure("CV(C)")
+        self.language.lexicon.add(Form.parse("pat"), ["bird"])
+        self.project.save(os.path.join(self.temp_dir(), "test.wwproj"))
+        self.window.nav_buttons["lexicon"].click()
+        lexicon = self.window.lexicon_page
+        lexicon.breaking_filter.setChecked(True)
+        phonotactics_page = self.window.phonotactics_page
+        changes = []
+        phonotactics_page.rules_changed.connect(lambda: changes.append(True))
+        # First, ban stops in the Coda, which starts on.
+        constraints = phonotactics_page.constraints_card
+        constraints.add_atom("S", True)
+        constraints.part.setCurrentIndex(constraints.part.findData(SyllablePart.CODA))
+        constraints.add_constraint()
+        constraint = self.language.phonotactics.constraints[0]
+        item = constraints.list.item(0)
+        assert item is not None
+        self.assertEqual(item.checkState(), Qt.CheckState.Checked)
+        self.assertNotIn("(off)", item.text())
+        self.assertEqual(lexicon.lexicon_list.count(), 1)
+        check = phonotactics_page.check_card
+        check.form_input.setText("pat")
+        check.check()
+        self.assertIn("breaks", check.result.text())
+        # Now untick it. It stays listed, greyed out, and the Form passes.
+        changes.clear()
+        item.setCheckState(Qt.CheckState.Unchecked)
+        self.assertFalse(constraint.enabled)
+        self.assertEqual(constraints.list.count(), 1)
+        self.assertIn("(off)", constraints.list.item(0).text())  # pyright: ignore[reportOptionalMemberAccess]
+        self.assertEqual(changes, [True])
+        self.assertTrue(self.project.is_dirty)
+        self.assertEqual(self.language.phonotactics.check("pat"), [])
+        self.assertEqual(check.result.text(), "Fits the Phonotactics.")
+        self.assertEqual(lexicon.lexicon_list.count(), 0)
+        # Then tick it again, and it's back on.
+        constraints.list.item(0).setCheckState(Qt.CheckState.Checked)  # pyright: ignore[reportOptionalMemberAccess]
+        self.assertTrue(constraint.enabled)
+        self.assertEqual(lexicon.lexicon_list.count(), 1)
+
+    def temp_dir(self) -> str:
+        # Save somewhere that goes away after the test, so we can check the Project gets marked dirty.
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        return folder.name
 
 if __name__ == "__main__":
     unittest.main()

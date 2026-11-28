@@ -50,11 +50,14 @@ class ConstraintAtom:
         return self.value
 
 class PhonotacticConstraint:
-    """A rule banning a sequence in a part and/or position of a Form."""
+    """A rule banning a sequence in a part and/or position of a Form.
+
+    A switched-off constraint stays in the list, but the check and the Word Generator ignore it.
+    """
 
     def __init__(self, id: int, phonotactics: "Phonotactics", atoms: tuple[ConstraintAtom, ...],
                  part: SyllablePart | None, position: SyllablePosition, across_boundaries: bool,
-                 mode: ConstraintMode):
+                 mode: ConstraintMode, enabled: bool = True):
         self._id = id
         self._phonotactics = phonotactics
         self.atoms = atoms
@@ -62,6 +65,7 @@ class PhonotacticConstraint:
         self.position = position
         self.across_boundaries = across_boundaries
         self.mode = mode
+        self.enabled = enabled
 
     @property
     def id(self) -> int:
@@ -419,6 +423,8 @@ class Phonotactics:
             return [CantSyllabify(f"/{text}/ can't be split into syllables that fit the Syllable Structures")]
         violations = []
         for constraint in self._constraints:
+            if not constraint.enabled:
+                continue
             index = constraint.where(syllables)
             if index is not None:
                 # Say which syllable it happened in too, counting from 1 like people do.
@@ -525,7 +531,8 @@ class Phonotactics:
                     syllable = Syllable(tuple(chosen), structure, tuple(position_indexes),
                                         tuple(part for part in parts if part is not None))
                     if any(
-                        constraint.mode is ConstraintMode.BAN and constraint.matches(syllables + [syllable])
+                        constraint.enabled and constraint.mode is ConstraintMode.BAN
+                        and constraint.matches(syllables + [syllable])
                         for constraint in self._constraints
                     ):
                         return None
@@ -589,8 +596,8 @@ class Phonotactics:
 
     def _restore_constraint(self, id: int, atoms: tuple[ConstraintAtom, ...], part: SyllablePart | None,
                             position: SyllablePosition, across_boundaries: bool,
-                            mode: ConstraintMode) -> PhonotacticConstraint:
-        constraint = PhonotacticConstraint(id, self, atoms, part, position, across_boundaries, mode)
+                            mode: ConstraintMode, enabled: bool = True) -> PhonotacticConstraint:
+        constraint = PhonotacticConstraint(id, self, atoms, part, position, across_boundaries, mode, enabled)
         self._constraints.append(constraint)
         return constraint
 
