@@ -11,7 +11,7 @@ sys.path.append(str(Path(__file__).resolve().parent.parent / "src"))
 from unittest import mock
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QApplication
+from PyQt6.QtWidgets import QApplication, QMessageBox
 
 from main import App
 from lexicon import Form
@@ -340,6 +340,47 @@ class TestApp(unittest.TestCase):
         constraints.remove_constraint()
         self.assertEqual(len(self.language.phonotactics.constraints), 1)
         self.assertEqual(self.language.phonotactics.check("anpa"), [])
+
+    def test_grammar_page_manages_parts_of_speech(self):
+        self.window.nav_buttons["grammar"].click()
+        self.assertIs(self.window.pages.currentWidget(), self.window.grammar_page)
+        card = self.window.grammar_page.parts_of_speech_card
+        grammar = self.language.grammar
+        # First, add two Parts of Speech, and a blank one shows an error.
+        card.add_part_of_speech()
+        self.assertTrue(card.error.isVisibleTo(card))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug.
+        for name in ("noun", "verb"):
+            card.name_input.setText(name)
+            card.add_part_of_speech()
+        self.assertFalse(card.error.isVisibleTo(card))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug.
+        self.assertEqual([p.name for p in grammar.parts_of_speech], ["noun", "verb"])
+        self.assertEqual(card.count.text(), "2")
+        # Now rename the picked one.
+        card.list.setCurrentRow(1)
+        self.assertEqual(card.name_input.text(), "verb")
+        card.name_input.setText("action")
+        card.rename_part_of_speech()
+        self.assertEqual(grammar.parts_of_speech[1].name, "action")
+        # The Lexicon can filter by them, and shows each Entry's.
+        noun = grammar.parts_of_speech[0]
+        dog = self.language.lexicon.add("pa", ["dog"])
+        self.language.lexicon.add("apa", ["run"])
+        grammar.set_part_of_speech(dog, noun)
+        lexicon = self.window.lexicon_page
+        lexicon.refresh(self.project, self.language)
+        lexicon.part_of_speech_filter.setCurrentIndex(lexicon.part_of_speech_filter.findData(noun.id))
+        self.assertEqual(lexicon.lexicon_list.count(), 1)
+        self.assertIn("(noun)", lexicon.lexicon_list.item(0).text())  # pyright: ignore[reportOptionalMemberAccess]
+        # Finally, removing one that an Entry has asks first, then clears it.
+        card.refresh()
+        card.list.setCurrentRow(0)
+        with mock.patch("grammar_page.QMessageBox.question", return_value=QMessageBox.StandardButton.Yes):
+            card.remove_part_of_speech()
+        self.assertEqual([p.name for p in grammar.parts_of_speech], ["action"])
+        self.assertIsNone(dog.part_of_speech_id)
+        # The Lexicon filter falls back to any, so both Entries show again.
+        self.assertEqual(lexicon.part_of_speech_filter.currentData(), None)
+        self.assertEqual(lexicon.lexicon_list.count(), 2)
 
     def temp_dir(self) -> str:
         # Save somewhere that goes away after the test, so we can check the Project gets marked dirty.

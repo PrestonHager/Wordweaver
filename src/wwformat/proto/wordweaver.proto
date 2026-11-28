@@ -113,6 +113,8 @@ message Entry {
   // The IDs of the Entry's Tags, in the order they were added.
   // They live on the Entry, so tagging one Entry only changes that Entry's record.
   repeated uint64 tag_ids = 4;
+  // The ID of the Entry's Part of Speech, from its Language's Grammar. 0 means it doesn't have one.
+  uint64 part_of_speech_id = 5;
 }
 
 // Chunk ENTRIES.
@@ -231,6 +233,18 @@ message PhonotacticConstraint {
 // Chunk PHONOTACTIC_CONSTRAINTS.
 message PhonotacticConstraintTable {
   repeated PhonotacticConstraint records = 1;
+}
+
+// A Part of Speech in a Language's Grammar, like noun or verb.
+message PartOfSpeech {
+  uint64 id = 1;
+  uint64 language_id = 2;
+  uint32 name = 3;
+}
+
+// Chunk PARTS_OF_SPEECH.
+message PartOfSpeechTable {
+  repeated PartOfSpeech records = 1;
 }
 
 // Chunk PATCH. One save's worth of changes, applied on top of everything before it.

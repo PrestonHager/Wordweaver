@@ -138,16 +138,18 @@ class PhonemeClassTable(_message.Message):
     def __init__(self, records: _Optional[_Iterable[_Union[PhonemeClass, _Mapping]]] = ...) -> None: ...
 
 class Entry(_message.Message):
-    __slots__ = ("id", "language_id", "form", "tag_ids")
+    __slots__ = ("id", "language_id", "form", "tag_ids", "part_of_speech_id")
     ID_FIELD_NUMBER: _ClassVar[int]
     LANGUAGE_ID_FIELD_NUMBER: _ClassVar[int]
     FORM_FIELD_NUMBER: _ClassVar[int]
     TAG_IDS_FIELD_NUMBER: _ClassVar[int]
+    PART_OF_SPEECH_ID_FIELD_NUMBER: _ClassVar[int]
     id: int
     language_id: int
     form: _containers.RepeatedScalarFieldContainer[int]
     tag_ids: _containers.RepeatedScalarFieldContainer[int]
-    def __init__(self, id: _Optional[int] = ..., language_id: _Optional[int] = ..., form: _Optional[_Iterable[int]] = ..., tag_ids: _Optional[_Iterable[int]] = ...) -> None: ...
+    part_of_speech_id: int
+    def __init__(self, id: _Optional[int] = ..., language_id: _Optional[int] = ..., form: _Optional[_Iterable[int]] = ..., tag_ids: _Optional[_Iterable[int]] = ..., part_of_speech_id: _Optional[int] = ...) -> None: ...
 
 class EntryTable(_message.Message):
     __slots__ = ("records",)
@@ -278,6 +280,22 @@ class PhonotacticConstraintTable(_message.Message):
     RECORDS_FIELD_NUMBER: _ClassVar[int]
     records: _containers.RepeatedCompositeFieldContainer[PhonotacticConstraint]
     def __init__(self, records: _Optional[_Iterable[_Union[PhonotacticConstraint, _Mapping]]] = ...) -> None: ...
+
+class PartOfSpeech(_message.Message):
+    __slots__ = ("id", "language_id", "name")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    LANGUAGE_ID_FIELD_NUMBER: _ClassVar[int]
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    id: int
+    language_id: int
+    name: int
+    def __init__(self, id: _Optional[int] = ..., language_id: _Optional[int] = ..., name: _Optional[int] = ...) -> None: ...
+
+class PartOfSpeechTable(_message.Message):
+    __slots__ = ("records",)
+    RECORDS_FIELD_NUMBER: _ClassVar[int]
+    records: _containers.RepeatedCompositeFieldContainer[PartOfSpeech]
+    def __init__(self, records: _Optional[_Iterable[_Union[PartOfSpeech, _Mapping]]] = ...) -> None: ...
 
 class Patch(_message.Message):
     __slots__ = ("strings", "singles", "upserts", "deletes")

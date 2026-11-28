@@ -6,6 +6,7 @@ from PyQt6.QtWidgets import QCheckBox, QComboBox, QDialog, QHBoxLayout, QLineEdi
 import logging
 
 from entry_editor import EntryEditor
+from grammar import PartOfSpeech
 from lexicon import Entry, SearchField, SortOrder
 from tag_widgets import TagFilter, TagManager
 from widgets import Button, Card, EmptyState, PageHeader, label
@@ -80,6 +81,13 @@ class LexiconPage(QWidget):
         self.breaking_filter.setToolTip("Only show Entries whose Form breaks the Phonotactics, with what they break")
         self.breaking_filter.toggled.connect(self._update_lexicon_list)
         filters.addWidget(self.breaking_filter)
+        filters.addSpacing(8)
+        # This one lets you work on all the verbs at once, say.
+        filters.addWidget(label("Part of Speech", "muted", self.list_card))
+        self.part_of_speech_filter = QComboBox(self.list_card)
+        self.part_of_speech_filter.setMinimumWidth(140)
+        self.part_of_speech_filter.currentIndexChanged.connect(self._update_lexicon_list)
+        filters.addWidget(self.part_of_speech_filter)
         filters.addStretch()
         self.list_card.content.addLayout(filters)
         self.lexicon_list = QListWidget(self.list_card)
@@ -116,8 +124,12 @@ class LexiconPage(QWidget):
         # First, refill the Tag filter, since Tags can change from the editor or the Tag manager.
         self.tag_filter.refresh(self.project.tags)
         tag = self.tag_filter.picked_tag(self.project.tags)
-        # Now search inside that Tag, and let the Lexicon decide the order.
-        entries = self.language.lexicon.search(self.search_box.text(), self.search_field_picker.currentData(), tag=tag, sort=self.sort_picker.currentData())
+        # The Parts of Speech can change on the Grammar page or with the Language, so refill that filter too.
+        grammar = self.language.grammar
+        part_of_speech = self._refresh_part_of_speech_filter()
+        # Now search inside that Tag and Part of Speech, and let the Lexicon decide the order.
+        entries = self.language.lexicon.search(self.search_box.text(), self.search_field_picker.currentData(), tag=tag, sort=self.sort_picker.currentData(),
+                                               part_of_speech=part_of_speech)
         # Next, keep only the unfinished Entries, if that's ticked.
         if self.unfinished_filter.isChecked():
             entries = [entry for entry in entries if entry.is_unfinished]
@@ -125,7 +137,7 @@ class LexiconPage(QWidget):
         breaking = {entry.id: violations for entry, violations in self.project.entries_breaking_phonotactics(self.language)}
         if self.breaking_filter.isChecked():
             entries = [entry for entry in entries if entry.id in breaking]
-        # Then show each Entry as its Form, Glosses, and Tags, and keep its ID on the item to find it again.
+        # Then show each Entry as its Form, Part of Speech, Glosses, and Tags, and keep its ID on the item to find it again.
         # With Polysemy, number each Definition so you can tell them apart.
         self.lexicon_list.clear()
         for entry in entries:
@@ -133,7 +145,9 @@ class LexiconPage(QWidget):
             if len(meanings) > 1:
                 meanings = [f"{number}. {meaning}" for number, meaning in enumerate(meanings, start=1)]
             form = "(no Form yet)" if entry.is_unfinished else f"/{entry.form}/"
-            text = f"{form}  {'  '.join(meanings)}"
+            entry_part_of_speech = grammar.part_of_speech_of(entry)
+            part = f"  ({entry_part_of_speech.name})" if entry_part_of_speech is not None else ""
+            text = f"{form}{part}  {'  '.join(meanings)}"
             tag_names = [tag.name for tag_id in entry.tag_ids if (tag := self.project.tags.get(tag_id)) is not None]
             if tag_names:
                 text += f"  [{', '.join(tag_names)}]"
@@ -151,6 +165,21 @@ class LexiconPage(QWidget):
         self.list_card.setVisible(has_entries)
         self.empty.setVisible(not has_entries)
         self._update_buttons()
+
+    def _refresh_part_of_speech_filter(self) -> PartOfSpeech | None:
+        # Refill the filter, keeping the picked one if it's still there, and return it.
+        assert self.language is not None
+        grammar = self.language.grammar
+        picked_id = self.part_of_speech_filter.currentData()
+        self.part_of_speech_filter.blockSignals(True)
+        self.part_of_speech_filter.clear()
+        self.part_of_speech_filter.addItem("Any", None)
+        for part_of_speech in grammar.parts_of_speech:
+            self.part_of_speech_filter.addItem(part_of_speech.name, part_of_speech.id)
+        self.part_of_speech_filter.setCurrentIndex(max(self.part_of_speech_filter.findData(picked_id), 0) if picked_id is not None else 0)
+        self.part_of_speech_filter.blockSignals(False)
+        picked_id = self.part_of_speech_filter.currentData()
+        return grammar.get_part_of_speech(picked_id) if picked_id is not None else None
 
     def _update_buttons(self):
         picked = self.lexicon_list.currentItem() is not None
