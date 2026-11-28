@@ -3,8 +3,8 @@
 import itertools
 from collections.abc import Iterable
 
-from PyQt6.QtCore import QPoint, Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QFont, QGuiApplication
+from PyQt6.QtCore import QPoint, QSize, Qt, pyqtSignal
+from PyQt6.QtGui import QColor, QFont
 from PyQt6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHeaderView, QLineEdit, QMenu,
                              QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
@@ -12,7 +12,7 @@ from entry_editor import morpheme_notation
 from grammar import Grammar, Paradigm, ParadigmCell
 from lexicon import Entry, Form
 from theme import theme
-from widgets import Button, label
+from widgets import Button, DialogBody, fit_to_screen, label
 
 class ParadigmTable(QTableWidget):
     """Shows an Entry's Paradigm as a table.
@@ -155,7 +155,8 @@ def irregular_description(cell: ParadigmCell, grammar: Grammar | None) -> str:
 class IrregularFormDialog(QDialog):
     """Sets or clears the Irregular Form of one Paradigm cell, optionally as Suppletion from another Root."""
 
-    def __init__(self, grammar: Grammar, entry: Entry, cell: ParadigmCell, symbols: Iterable[str]=(), parent: QWidget | None = None):
+    def __init__(self, grammar: Grammar, entry: Entry, cell: ParadigmCell, symbols: Iterable[str]=(), parent: QWidget | None = None,
+                 available: QSize | None=None):
         super().__init__(parent)
         self.grammar = grammar
         self.entry = entry
@@ -163,7 +164,10 @@ class IrregularFormDialog(QDialog):
         self.symbols = list(symbols)
         names = " · ".join(v.name for v in cell.values) or "the only cell"
         self.setWindowTitle(f"Irregular Form of /{entry.form}/")
-        layout = QVBoxLayout(self)
+        # The fields go in a body that scrolls on a short screen, so the buttons below it always show.
+        body = QWidget(self)
+        layout = QVBoxLayout(body)
+        layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(label(f"Irregular Form for {names}", "cardTitle", self))
         regular = cell.regular_form if cell.is_irregular else cell.form
         layout.addWidget(label(f"The rules make /{regular}/." if regular else "The rules don't make a Form here yet.", "muted", self))
@@ -199,9 +203,12 @@ class IrregularFormDialog(QDialog):
         self.error.setWordWrap(True)
         self.error.hide()
         layout.addWidget(self.error)
+        outer = QVBoxLayout(self)
+        self.body = DialogBody(body, self)
+        outer.addWidget(self.body)
 
         # Then the buttons. Clear only shows on a cell that's already irregular.
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel, self)
+        self.buttons = buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel, self)
         buttons.accepted.connect(self.save)
         buttons.rejected.connect(self.reject)
         self.clear_button = Button("Clear", "x", "danger", "Go back to the regular form", parent=self)
@@ -209,13 +216,11 @@ class IrregularFormDialog(QDialog):
         buttons.addButton(self.clear_button, QDialogButtonBox.ButtonRole.DestructiveRole)
         # NOTE: adding it to the box shows it, so it's hidden after.
         self.clear_button.setVisible(cell.is_irregular)
-        layout.addWidget(buttons)
+        outer.addWidget(buttons)
 
-        # Finally, keep it on the screen. It's only a few rows, so a cap on the height is all it needs.
-        screen = self.screen() or QGuiApplication.primaryScreen()
-        if screen is not None:
-            self.setMaximumHeight(screen.availableGeometry().height())
+        # Finally, keep it on the screen, scrolling the body if it has to.
         self.setMinimumWidth(380)
+        fit_to_screen(self, self.body, available=available)
 
     def save(self):
         """Set the cell's Irregular Form from the fields, or show what's wrong and stay open."""
