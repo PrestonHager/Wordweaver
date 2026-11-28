@@ -217,6 +217,8 @@ message PhonotacticConstraint {
   uint32 position = 6;
   bool across_boundaries = 7;
   uint32 mode = 8;
+  // Off when set. Older files leave it out, so their constraints load switched on.
+  bool disabled = 9;
 }
 
 // Chunk PHONOTACTIC_CONSTRAINTS.
