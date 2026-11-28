@@ -5,7 +5,7 @@ import itertools
 from PyQt6.QtWidgets import QAbstractItemView, QHeaderView, QTableWidget, QTableWidgetItem, QWidget
 
 from entry_editor import morpheme_notation
-from grammar import Grammar, Paradigm, ParadigmCell
+from grammar import Grammar, Paradigm, ParadigmCell, root_change_notation
 
 class ParadigmTable(QTableWidget):
     """Shows an Entry's Paradigm as a table, read-only.
@@ -57,7 +57,14 @@ class ParadigmTable(QTableWidget):
     def _tooltip(self, cell: ParadigmCell, grammar: Grammar | None) -> str:
         if grammar is None or not cell.rules:
             return ""
-        affixes = [morpheme_notation(affix) for rule in cell.rules if (affix := grammar.affix_of(rule)) is not None]
-        return "Built with " + " + ".join(affixes)
+        # A Root change shows as i → a, and an Affix as -d.
+        steps = []
+        for rule in cell.rules:
+            affix = grammar.affix_of(rule)
+            if rule.is_root_change:
+                steps.append(root_change_notation(rule))
+            elif affix is not None:
+                steps.append(morpheme_notation(affix))
+        return "Built with " + " + ".join(steps)
 
 __all__ = ["ParadigmTable"]

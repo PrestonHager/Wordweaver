@@ -354,6 +354,16 @@ message InflectionRule {
   // Both left out means the rule always applies.
   ContextSide condition_before = 20;
   ContextSide condition_after = 21;
+  // What the rule does. Files from before Root changes leave it out, which reads as attaching the Affix.
+  InflectionAction action = 30;
+  // For a Root change, X → Y as Phoneme IDs. A change_to of 0 deletes X. The condition above is the A_B.
+  uint64 change_from = 31;
+  uint64 change_to = 32;
+}
+
+enum InflectionAction {
+  INFLECTION_ACTION_AFFIX = 0;
+  INFLECTION_ACTION_ROOT_CHANGE = 1;
 }
 
 // Chunk INFLECTION_RULES.
