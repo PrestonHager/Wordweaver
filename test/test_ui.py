@@ -545,6 +545,38 @@ class TestApp(unittest.TestCase):
         self.assertIs(grammar.inflection_class_of(sing), grammar.default_inflection_class(verb))
         self.assertEqual(rules_card.class_picker.count(), 1)
 
+    def test_lexicon_filters_by_inflection_class(self):
+        grammar = self.language.grammar
+        lexicon = self.language.lexicon
+        verb = grammar.add_part_of_speech("verb")
+        strong = grammar.add_inflection_class(verb, "strong")
+        walk = lexicon.add("pa", ["walk"])
+        sing = lexicon.add("apa", ["sing"])
+        lexicon.add("papa", ["house"])
+        grammar.set_part_of_speech(walk, verb)
+        grammar.set_part_of_speech(sing, verb)
+        grammar.set_inflection_class(sing, strong)
+        page = self.window.lexicon_page
+        page.refresh(self.project, self.language)
+        class_filter = page.inflection_class_filter
+        # First, the Class filter stays hidden until a Part of Speech is picked.
+        self.assertFalse(class_filter.isVisibleTo(page))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug.
+        page.part_of_speech_filter.setCurrentIndex(page.part_of_speech_filter.findData(verb.id))
+        self.assertTrue(class_filter.isVisibleTo(page))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug.
+        self.assertEqual([class_filter.itemText(i) for i in range(class_filter.count())], ["Any Class", "Default", "strong"])
+        self.assertEqual(page.lexicon_list.count(), 2)
+        # Then each Class shows just its Entries, and the default has the ones that didn't pick one.
+        class_filter.setCurrentIndex(class_filter.findData(strong.id))
+        self.assertEqual(page.lexicon_list.count(), 1)
+        self.assertIn("sing", page.lexicon_list.item(0).text())  # pyright: ignore[reportOptionalMemberAccess]
+        class_filter.setCurrentIndex(class_filter.findData(grammar.default_inflection_class(verb).id))
+        self.assertEqual(page.lexicon_list.count(), 1)
+        self.assertIn("walk", page.lexicon_list.item(0).text())  # pyright: ignore[reportOptionalMemberAccess]
+        # Finally, going back to any Part of Speech hides it and clears it.
+        page.part_of_speech_filter.setCurrentIndex(0)
+        self.assertFalse(class_filter.isVisibleTo(page))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug.
+        self.assertEqual(page.lexicon_list.count(), 3)
+
     def temp_dir(self) -> str:
         # Save somewhere that goes away after the test, so we can check the Project gets marked dirty.
         folder = tempfile.TemporaryDirectory()
