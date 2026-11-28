@@ -4,12 +4,15 @@ from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QAbstractItemView, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLayout, QLineEdit, QListWidget, QListWidgetItem, QScrollArea, QSpinBox, QVBoxLayout, QWidget
 
 from lexicon import Form
-from phonotactics import ConstraintAtom, ConstraintMode, Position, StressRule, SyllablePart, SyllablePosition, SyllableStructure, parse_notation, write_notation, write_syllables
+from phonotactics import LENGTH_MARK, ConstraintAtom, ConstraintMode, Position, StressRule, SyllablePart, SyllablePosition, SyllableStructure, parse_notation, write_notation, write_syllables
 from widgets import Button, Card, FlowLayout, PageHeader, label
 from wordweaver_project import Language
 
 class StructureView(QWidget):
-    """Draws a Syllable Structure's positions, grouped under Onset, Nucleus, and Coda. Optional positions are dashed."""
+    """Draws a Syllable Structure's positions, grouped under Onset, Nucleus, and Coda.
+
+    Optional positions are dashed, and positions that allow Length get a ː.
+    """
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)  # pyright: ignore[reportArgumentType]  PyQt6 stub bug, see pyproject.
@@ -58,10 +61,11 @@ class StructureView(QWidget):
             boxes = QHBoxLayout()
             boxes.setSpacing(4)
             for position in in_part:
-                box = label(position.label, "position", self)
+                box = label(position.label + (LENGTH_MARK if position.allows_length else ""), "position", self)
                 box.setProperty("optional", position.optional)
                 name = position.phoneme_class.name if position.phoneme_class is not None else "no Class"
-                box.setToolTip(f"{name}, optional" if position.optional else name)
+                name += ", optional" if position.optional else ""
+                box.setToolTip(name + (", allows Length" if position.allows_length else ""))
                 boxes.addWidget(box)
             group.addLayout(boxes)
             group.addWidget(label(str(part).upper(), "section", self))
@@ -78,6 +82,9 @@ class StructuresCard(Card):
         super().__init__(parent)
         self.language: Language | None = None
         self.selected: SyllableStructure | None = None
+        # The positions the builder allows Length on, and the labels they were picked for.
+        self.long_positions: set[int] = set()
+        self._long_labels: list[str] = []
 
         # First, the title and a short how-to.
         title_row = QHBoxLayout()
@@ -120,6 +127,15 @@ class StructuresCard(Card):
         self.preview = StructureView(self)
         self.content.addWidget(self.preview)
 
+        # Then a box for each position, to pick where long Phonemes can go.
+        self.content.addWidget(label("LENGTH", "section", self))
+        self.length_note = label("", "muted", self)
+        self.length_note.setWordWrap(True)
+        self.content.addWidget(self.length_note)
+        self.length_box = QWidget(self)
+        self.length_checks = FlowLayout(self.length_box)
+        self.content.addWidget(self.length_box)
+
         # Finally, the buttons and a place for errors.
         buttons = QHBoxLayout()
         self.add_button = Button("Add Structure", "plus", "primary", parent=self)
@@ -141,6 +157,7 @@ class StructuresCard(Card):
     def set_language(self, language: Language | None):
         self.language = language
         self.selected = None
+        self.long_positions = set()
         self.notation_input.clear()
         self.refresh()
 
@@ -157,6 +174,9 @@ class StructuresCard(Card):
             if problem is None:
                 text += "    " + "  ·  ".join(f"{part}: {''.join(f'({p.label})' if p.optional else p.label for p in structure.part(part))}"
                                               for part in SyllablePart if structure.part(part))
+                long = [f"({p.label})" if p.optional else p.label for p in structure.positions if p.allows_length]
+                if long:
+                    text += f"  ·  Length: {' '.join(long)}"
             else:
                 text += f"    ⚠ {problem}"
             item = QListWidgetItem(text, self.list)
@@ -191,6 +211,9 @@ class StructuresCard(Card):
         self.remove_button.setEnabled(self.selected is not None)
         self.add_button.setEnabled(self.language is not None)
         if self.selected is not None:
+            # Load its Length first, so the preview keeps it for the same labels.
+            self.long_positions = set(self.selected.long_positions)
+            self._long_labels = [name for name, _optional in parse_notation(self.selected.notation)]
             self.notation_input.setText(self.selected.notation)
         self._preview()
 
@@ -198,14 +221,59 @@ class StructuresCard(Card):
         # Show the parts of whatever's typed, using a throwaway structure so nothing is saved.
         if self.language is None:
             self.preview.show_positions([])
+            self._show_length([])
             return
         try:
-            parse_notation(self.notation_input.text())
+            parsed = parse_notation(self.notation_input.text())
         except ValueError:
             self.preview.show_positions([])
+            self._show_length([])
             return
-        probe = SyllableStructure(0, self.language.phonotactics, self.notation_input.text())
-        self.preview.show_positions(probe.positions)
+        # Keep Length on positions that still have the same label, like editing a structure does.
+        labels = [name for name, _optional in parsed]
+        self.long_positions = {i for i in self.long_positions
+                               if i < len(labels) and i < len(self._long_labels) and labels[i] == self._long_labels[i]}
+        self._long_labels = labels
+        positions = self._probe().positions
+        self.preview.show_positions(positions)
+        self._show_length(positions)
+
+    def _probe(self) -> SyllableStructure:
+        # A throwaway structure for what's in the builder, so nothing is saved.
+        assert self.language is not None
+        return SyllableStructure(0, self.language.phonotactics, self.notation_input.text(), self.long_positions)
+
+    def _show_length(self, positions: list[Position]):
+        # Make a box for each position, ticked when it allows Length.
+        self.length_checks.clear()
+        for index, position in enumerate(positions):
+            text = f"({position.label})" if position.optional else position.label
+            if position.part is not None:
+                text += f" {position.part}"
+            box = QCheckBox(text, self.length_box)
+            box.setChecked(index in self.long_positions)
+            box.setToolTip("Allow long Phonemes, like aː, in this position")
+            box.toggled.connect(lambda on, index=index: self.set_length(index, on))
+            self.length_checks.addWidget(box)
+        self.refresh_length_note()
+
+    def refresh_length_note(self):
+        # Length is turned on and off on the Phonology page, so the page calls this when it comes up.
+        uses_length = self.language is not None and self.language.phonotactics.uses_length
+        self.length_box.setEnabled(uses_length)
+        if self.language is not None and not uses_length:
+            self.length_note.setText("This Language doesn't use Length. Turn on Length on the Phonology page to allow long Phonemes.")
+        else:
+            self.length_note.setText("Tick the positions that can hold a long Phoneme, like aː, then add or save the structure.")
+
+    def set_length(self, index: int, on: bool):
+        # This only changes the builder. Adding or saving the structure keeps it.
+        if on:
+            self.long_positions.add(index)
+        else:
+            self.long_positions.discard(index)
+        if self.language is not None:
+            self.preview.show_positions(self._probe().positions)
 
     def add_position(self, position_label: str):
         # The builder only ever writes notation, so it goes through the same checks as typing it.
@@ -224,10 +292,12 @@ class StructuresCard(Card):
         if self.language is None:
             return
         try:
-            self.selected = self.language.phonotactics.add_syllable_structure(self.notation_input.text())
+            structure = self.language.phonotactics.add_syllable_structure(self.notation_input.text())
         except ValueError as e:
             self._show_error(str(e))
             return
+        structure.long_positions = self.long_positions
+        self.selected = structure
         self._done()
 
     def save_structure(self):
@@ -239,6 +309,7 @@ class StructuresCard(Card):
         except ValueError as e:
             self._show_error(str(e))
             return
+        self.selected.long_positions = self.long_positions
         self._done()
 
     def remove_structure(self):
@@ -246,6 +317,7 @@ class StructuresCard(Card):
             return
         self.language.phonotactics.remove_syllable_structure(self.selected)
         self.selected = None
+        self.long_positions = set()
         self.notation_input.clear()
         self._done()
 
@@ -292,7 +364,8 @@ class FormCheckCard(Card):
             phonotactics = self.language.phonotactics
             violations = phonotactics.check(text)
             syllables = phonotactics.syllabify(text)
-            # Show Stress too, when the rule says where it goes. Free stress can't be known from the Form, so it's left off.
+            # Show Stress too, when the rule says where it goes, and Length, which is part of the Form.
+            # Free stress and Tone can't be known from the Form, so they're left off.
             if syllables:
                 syllables = phonotactics.apply_suprasegmentals(syllables)
             self.syllables.setText(f"/{write_syllables(syllables)}/" if syllables else "")
@@ -301,6 +374,8 @@ class FormCheckCard(Card):
                 self.result.setText("\n".join(v.message for v in violations))
             else:
                 self.result.setText("Fits the Phonotactics.")
+            if phonotactics.uses_tone:
+                self.result.setText(self.result.text() + "\nTone isn't part of a Form, so it only shows on generated Forms.")
         # The role changed, so the stylesheet has to look at the label again.
         style = self.result.style()
         if style is not None:
@@ -431,9 +506,10 @@ class WordGeneratorCard(Card):
             return
         self._show_error(None)
         self.forms.clear()
-        # Show each Form with its syllable breaks and stress marks, but keep the plain Form to add to the Lexicon.
+        # Show each Form with its syllable breaks and Stress, Tone, and Length marks, but keep the plain Form to add to the Lexicon.
+        # Length is part of the Form, so its ː stays in.
         for syllables in batch:
-            form = Form(symbol for syllable in syllables for symbol in syllable.phonemes)
+            form = Form(symbol for syllable in syllables for symbol in syllable.symbols)
             item = QListWidgetItem(write_syllables(syllables), self.forms)
             item.setData(Qt.ItemDataRole.UserRole, form)
 
@@ -666,9 +742,10 @@ class PhonotacticsPage(QWidget):
         self.generator_card.set_language(language)
 
     def showEvent(self, event):
-        # Stress is turned on and off on the Phonology page, so check it again whenever this page comes up.
+        # Stress and Length are turned on and off on the Phonology page, so check them again whenever this page comes up.
         super().showEvent(event)
         self.stress_card.refresh()
+        self.structures_card.refresh_length_note()
         self.check_card.check()
 
     def refresh(self):
