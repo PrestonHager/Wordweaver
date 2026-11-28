@@ -150,6 +150,47 @@ class TestPhonotactics(unittest.TestCase):
         self.assertEqual(len(first), 20)
         self.assertTrue(all(not self.phonotactics.check(form) for form in first))
 
+    def consonant_shares(self, seed: int) -> dict[str, float]:
+        # Generate 600 four-syllable CV Forms, so we get 2400 consonant picks.
+        # There are 21^4 possible Forms, so keeping them distinct barely skews the counts.
+        self.phonotactics.add_syllable_structure("CV")
+        forms = self.project.generate_forms(self.language, 600, (4, 4), seed=seed)
+        consonants = ["p", "t", "k", "s", "m", "n", "l"]
+        counts = dict.fromkeys(consonants, 0)
+        for form in forms:
+            for symbol in form.phonemes:
+                if symbol in counts:
+                    counts[symbol] += 1
+        total = sum(counts.values())
+        self.assertEqual(total, 2400)
+        return {symbol: count / total for symbol, count in counts.items()}
+
+    def test_frequency_skews_generated_forms(self):
+        # NOTE: p should get 10/16 of the picks and the rest 1/16 each, so these bounds are loose.
+        self.language.inventory.set_frequency("p", 10)
+        shares = self.consonant_shares(seed=163)
+        self.assertGreater(shares["p"], 0.5)
+        for symbol in ["t", "k", "s", "m", "n", "l"]:
+            self.assertLess(shares[symbol], 0.12, symbol)
+
+    def test_phonemes_without_frequency_are_weighted_equally(self):
+        # Each consonant should get about 1/7 of the picks, which is around 0.143.
+        shares = self.consonant_shares(seed=163)
+        for symbol, share in shares.items():
+            self.assertGreater(share, 0.10, symbol)
+            self.assertLess(share, 0.19, symbol)
+
+    def test_blank_frequency_counts_as_one(self):
+        # A Phoneme with a Frequency of 1 and one with none should come out about the same.
+        self.language.inventory.set_frequency("p", 1)
+        self.language.inventory.set_frequency("t", 3)
+        shares = self.consonant_shares(seed=163)
+        # NOTE: t should get 3/9 and every other consonant 1/9, which is around 0.111.
+        self.assertGreater(shares["t"], 0.25)
+        for symbol in ["p", "k", "s", "m", "n", "l"]:
+            self.assertGreater(shares[symbol], 0.07, symbol)
+            self.assertLess(shares[symbol], 0.16, symbol)
+
     def test_generation_reports_impossible_rules(self):
         self.phonotactics.add_syllable_structure("V")
         self.phonotactics.add_constraint([ConstraintAtom("V", True)])
