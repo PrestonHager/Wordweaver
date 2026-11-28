@@ -1,6 +1,7 @@
 # test/test_phonotactics.py
 
 import os
+from dataclasses import replace
 import tempfile
 import unittest
 
@@ -10,7 +11,7 @@ from os import path
 sys.path.append(path.abspath(path.join(path.dirname(__file__), '../src')))
 
 from lexicon import Form
-from phonotactics import STRESS_MARK, CantSyllabify, ConstraintAtom, ConstraintMode, ConstraintViolation, StressRule, SyllablePart, SyllablePosition, write_syllables
+from phonotactics import LENGTH_MARK, STRESS_MARK, CantSyllabify, ConstraintAtom, ConstraintMode, ConstraintViolation, LengthNotAllowed, StressRule, SyllablePart, SyllablePosition, tone_mark, write_syllables
 from wordweaver_project import Project
 from wwformat import ChunkType, FileContents, pb
 
@@ -590,6 +591,157 @@ class TestStress(unittest.TestCase):
         other = self.project.add_language("Other")
         self.assertEqual(other.phonotactics.stress_rule, StressRule.INITIAL)
         self.assertFalse(other.phonotactics.uses_stress)
+
+class TestToneAndLength(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.file = path.join(self.temp_dir.name, "test.wwproj")
+        self.project = Project("Test Project")
+        self.language = self.project.add_language("Test")
+        self.language.inventory.set_symbols(["p", "t", "k", "a", "i", "u"])
+        self.phonotactics = self.language.phonotactics
+        self.structure = self.phonotactics.add_syllable_structure("(C)V(C)")
+
+    def tearDown(self):
+        self.temp_dir.cleanup()
+
+    def generate(self, seed: int = 7, count: int = 40):
+        return self.project.generate_syllables(self.language, count, (1, 3), seed=seed)
+
+    def test_every_generated_syllable_gets_a_tone(self):
+        tones = ["high", "mid", "low"]
+        self.language.suprasegmentals.tones = tones
+        used = set()
+        for syllables in self.generate():
+            for syllable in syllables:
+                self.assertIn(syllable.tone, tones)
+                used.add(syllable.tone)
+        # Over a big batch, every tone should show up.
+        self.assertEqual(used, set(tones))
+
+    def test_tones_repeat_with_a_seed(self):
+        self.language.suprasegmentals.tones = ["˥", "˩", "˧˥"]
+        first = [write_syllables(s) for s in self.generate(seed=3)]
+        second = [write_syllables(s) for s in self.generate(seed=3)]
+        self.assertEqual(first, second)
+
+    def test_tone_marks_are_written(self):
+        syllables = self.phonotactics.syllabify("patik")
+        # IPA tone letters go after the syllable as they are.
+        marked = [replace(s, tone=tone) for s, tone in zip(syllables, ["˥", "˧˥"])]
+        self.assertEqual(write_syllables(marked), "pa˥.tik˧˥")
+        # Tone numbers are raised, and other names are a raised tag.
+        self.assertEqual(tone_mark("55"), "⁵⁵")
+        self.assertEqual(tone_mark("high"), "⁽ʰⁱᵍʰ⁾")
+        # A tone diacritic goes on the vowel, not after the Coda.
+        acute = chr(0x301)
+        self.assertEqual(str(replace(syllables[1], tone=acute)), "ti" + acute + "k")
+        # Stress still comes first.
+        self.assertEqual(str(replace(syllables[0], tone="˥", stressed=True)), "ˈpa˥")
+
+    def test_length_only_in_allowed_positions(self):
+        self.language.suprasegmentals.length = True
+        # Only the Nucleus V allows Length.
+        self.structure.long_positions = {1}
+        long_seen = 0
+        for syllables in self.generate(count=60):
+            for syllable in syllables:
+                for i in syllable.long:
+                    long_seen += 1
+                    self.assertEqual(syllable.parts[i], SyllablePart.NUCLEUS)
+            form = Form(symbol for syllable in syllables for symbol in syllable.symbols)
+            self.assertEqual(self.phonotactics.check(form), [])
+        self.assertGreater(long_seen, 0)
+        # The Forms carry the ː, so the Lexicon gets long Phonemes too.
+        forms = self.project.generate_forms(self.language, 60, (1, 3), seed=7)
+        self.assertTrue(any(LENGTH_MARK in str(form) for form in forms))
+
+    def test_no_length_without_allowed_positions(self):
+        self.language.suprasegmentals.length = True
+        for syllables in self.generate():
+            self.assertFalse(any(syllable.long for syllable in syllables))
+            self.assertNotIn(LENGTH_MARK, write_syllables(syllables))
+
+    def test_check_flags_a_disallowed_long_phoneme(self):
+        self.language.suprasegmentals.length = True
+        self.structure.long_positions = {1}
+        self.assertEqual(self.phonotactics.check("taːpi"), [])
+        self.assertEqual(write_syllables(self.phonotactics.syllabify("taːpi")), "taː.pi")
+        # The tː starts the second syllable, by maximal Onset, and the Onset doesn't allow Length.
+        violations = self.phonotactics.check("patːi")
+        self.assertEqual(len(violations), 1)
+        self.assertIsInstance(violations[0], LengthNotAllowed)
+        self.assertEqual(violations[0].syllable, 1)
+        self.assertIn("/tː/", violations[0].message)
+        self.assertIn("doesn't allow Length", violations[0].message)
+
+    def test_check_flags_any_length_when_the_language_doesnt_use_it(self):
+        self.structure.long_positions = {1}
+        violations = self.phonotactics.check("taːpi")
+        self.assertEqual(len(violations), 1)
+        self.assertIsInstance(violations[0], LengthNotAllowed)
+        self.assertIn("doesn't use Length", violations[0].message)
+
+    def test_check_prefers_a_structure_that_allows_length(self):
+        self.language.suprasegmentals.length = True
+        long = self.phonotactics.add_syllable_structure("CV")
+        long.long_positions = {1}
+        self.assertEqual(self.phonotactics.check("taː"), [])
+
+    def test_no_marks_without_tone_or_length(self):
+        for syllables in self.generate():
+            for syllable in syllables:
+                self.assertIsNone(syllable.tone)
+                self.assertEqual(syllable.long, ())
+            self.assertNotIn(LENGTH_MARK, write_syllables(syllables))
+            self.assertNotIn("⁽", write_syllables(syllables))
+
+    def test_tone_and_length_settings_dont_change_plain_forms(self):
+        # Allowed positions do nothing while the Language doesn't use Length, so the Forms stay the same.
+        plain = self.project.generate_forms(self.language, 20, (1, 3), seed=5)
+        self.structure.long_positions = {0, 1, 2}
+        self.assertEqual(self.project.generate_forms(self.language, 20, (1, 3), seed=5), plain)
+
+    def test_editing_notation_keeps_length_on_matching_positions(self):
+        self.structure.long_positions = {1, 2}
+        self.structure.notation = "(C)V"
+        self.assertEqual(self.structure.long_positions, {1})
+        with self.assertRaises(ValueError):
+            self.structure.long_positions = {5}
+
+    def test_length_round_trips(self):
+        self.language.suprasegmentals.length = True
+        self.structure.long_positions = {1, 2}
+        plain = self.phonotactics.add_syllable_structure("CV")
+        self.project.save(self.file)
+        self.assertFalse(self.project.is_dirty)
+        loaded = Project.load(self.file).languages[0]
+        self.assertEqual([s.long_positions for s in loaded.phonotactics.syllable_structures], [{1, 2}, frozenset()])
+        self.assertTrue(loaded.phonotactics.uses_length)
+        # A change to Length alone is a change to save.
+        plain.long_positions = {1}
+        self.assertTrue(self.project.is_dirty)
+
+    def test_length_round_trips_through_patches(self):
+        self.language.suprasegmentals.length = True
+        other = self.phonotactics.add_syllable_structure("CV")
+        # Pad the file out, so the patch stays under the size where saving compacts by itself.
+        for _ in range(60):
+            self.project.tags.add(os.urandom(16).hex())
+        self.project.save(self.file)
+        with open(self.file, "rb") as f_in:
+            base = f_in.read()
+        # Now allow Length on one structure and take it off another, then save again as a patch.
+        self.structure.long_positions = {1}
+        other.long_positions = {0, 1}
+        self.project.save()
+        other.long_positions = set()
+        self.project.save()
+        with open(self.file, "rb") as f_in:
+            self.assertTrue(f_in.read().startswith(base))
+        loaded = Project.load(self.file).languages[0]
+        self.assertEqual([s.long_positions for s in loaded.phonotactics.syllable_structures], [{1}, frozenset()])
+        self.assertEqual(loaded.phonotactics.check("taː"), [])
 
 if __name__ == "__main__":
     unittest.main()

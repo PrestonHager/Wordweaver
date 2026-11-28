@@ -14,6 +14,35 @@ from suprasegmentals import Suprasegmentals
 # The IPA primary stress mark, written before the stressed syllable.
 STRESS_MARK = "ˈ"
 
+# The IPA length mark. A long Phoneme is a Phoneme followed by it, like aː.
+LENGTH_MARK = "ː"
+
+# How often the Word Generator makes a Phoneme long, in a position that allows Length.
+LENGTH_CHANCE = 0.25
+
+# IPA tone letters, and the combining diacritics that mark tone on a vowel.
+TONE_LETTERS = frozenset("˥˦˧˨˩꜒꜓꜔꜕꜖ꜛꜜ")
+TONE_DIACRITICS = frozenset("\u0300\u0301\u0302\u0304\u030b\u030c\u030f\u1dc4\u1dc5\u1dc6\u1dc7\u1dc8\u1dc9")
+
+# Superscript forms for writing tone names that aren't IPA, like high or 55.
+# There's no superscript q, so it's left as it is.
+_SUPERSCRIPTS = dict(zip("0123456789abcdefghijklmnoprstuvwxyz+-",
+                         "⁰¹²³⁴⁵⁶⁷⁸⁹ᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖʳˢᵗᵘᵛʷˣʸᶻ⁺⁻"))
+
+def tone_mark(tone: str) -> str:
+    """Get the mark that shows a tone after a syllable.
+
+    Tone letters like ˥ or ˧˥ and tone diacritics are used as they are.
+    Tone numbers like 55 are written in superscript, like ⁵⁵, and any other name is a superscript tag, like ⁽ʰⁱᵍʰ⁾.
+    """
+    if all(c in TONE_LETTERS or c in TONE_DIACRITICS for c in tone):
+        return tone
+    raised = "".join(_SUPERSCRIPTS.get(c, c) for c in tone.lower())
+    return raised if tone.isdigit() else f"⁽{raised}⁾"
+
+def _is_diacritic(tone: str | None) -> bool:
+    return bool(tone) and all(c in TONE_DIACRITICS for c in tone)
+
 class SyllablePart(Enum):
     """The three parts of a syllable."""
     ONSET = "Onset"
@@ -213,22 +242,26 @@ class Position:
     """One position in a Syllable Structure, which holds one Phoneme from its Phoneme Class.
 
     `phoneme_class` is None when no Class has the label anymore, and `part` is None when the structure has no Nucleus.
+    `allows_length` says whether it can hold a long Phoneme.
     """
     label: str
     optional: bool
     phoneme_class: PhonemeClass | None
     part: SyllablePart | None
+    allows_length: bool = False
 
 class SyllableStructure:
     """The allowed shape of a syllable, written like (C)V(C).
 
     It's stored as its notation, so the labels are looked up again each time it's used.
+    It also keeps which positions can hold a long Phoneme, by their index in the notation.
     """
 
-    def __init__(self, id: int, phonotactics: "Phonotactics", notation: str):
+    def __init__(self, id: int, phonotactics: "Phonotactics", notation: str, long_positions: Iterable[int] = ()):
         self._id = id
         self._phonotactics = phonotactics
         self._notation = notation
+        self._long_positions = frozenset(long_positions)
 
     @property
     def id(self) -> int:
@@ -244,7 +277,31 @@ class SyllableStructure:
 
         :raises ValueError: If the notation isn't written right, names a label no Class has, or has no Nucleus.
         """
+        old = parse_notation(self._notation)
         self._notation = self._phonotactics._check_notation(notation, self)
+        # Keep Length on the positions that are still there with the same label, and drop the rest.
+        new = parse_notation(self._notation)
+        self._long_positions = frozenset(i for i in self._long_positions
+                                         if i < len(new) and i < len(old) and new[i][0] == old[i][0])
+
+    @property
+    def long_positions(self) -> frozenset[int]:
+        """The indexes of the positions that can hold a long Phoneme, when the Language uses Length."""
+        return self._long_positions
+
+    @long_positions.setter
+    def long_positions(self, indexes: Iterable[int]):
+        """
+        :raises ValueError: If an index isn't one of the structure's positions.
+        """
+        indexes = frozenset(indexes)
+        count = len(parse_notation(self._notation))
+        if any(i < 0 or i >= count for i in indexes):
+            raise ValueError(f"{self._notation} only has {count} positions")
+        self._long_positions = indexes
+
+    def allows_length(self, index: int) -> bool:
+        return index in self._long_positions
 
     @property
     def positions(self) -> list[Position]:
@@ -255,13 +312,16 @@ class SyllableStructure:
         def is_vowel_class(phoneme_class: PhonemeClass | None) -> bool:
             return phoneme_class is not None and phoneme_class.holds_vowels
         start = next((i for i, c in enumerate(classes) if is_vowel_class(c)), None)
+        parts: list[SyllablePart | None]
         if start is None:
-            return [Position(label, optional, c, None) for (label, optional), c in zip(parsed, classes)]
-        end = start
-        while end < len(classes) and is_vowel_class(classes[end]):
-            end += 1
-        parts = [SyllablePart.ONSET] * start + [SyllablePart.NUCLEUS] * (end - start) + [SyllablePart.CODA] * (len(classes) - end)
-        return [Position(label, optional, c, part) for (label, optional), c, part in zip(parsed, classes, parts)]
+            parts = [None] * len(classes)
+        else:
+            end = start
+            while end < len(classes) and is_vowel_class(classes[end]):
+                end += 1
+            parts = [SyllablePart.ONSET] * start + [SyllablePart.NUCLEUS] * (end - start) + [SyllablePart.CODA] * (len(classes) - end)
+        return [Position(label, optional, c, part, i in self._long_positions)
+                for i, ((label, optional), c, part) in enumerate(zip(parsed, classes, parts))]
 
     def part(self, part: SyllablePart) -> list[Position]:
         """Get the positions in the Onset, Nucleus, or Coda."""
@@ -287,14 +347,22 @@ class Syllable:
     """One syllable of a Form, and how it fits its Syllable Structure.
 
     `positions` says which position of the structure each Phoneme fills, and `parts` which part of the syllable it's in.
-    The Suprasegmentals the syllable carries come after that. They're all unset on a syllable from `syllabify`,
+    The Suprasegmentals the syllable carries come after that. Stress and Tone are unset on a syllable from `syllabify`,
     and `Phonotactics.apply_suprasegmentals` fills them in from the Language's rules.
+    Length is part of the Form, so `long` holds the indexes of the long Phonemes. They're kept without the ː in `phonemes`.
     """
     phonemes: tuple[str, ...]
     structure: SyllableStructure
     positions: tuple[int, ...]
     parts: tuple[SyllablePart, ...]
     stressed: bool = False
+    tone: str | None = None
+    long: tuple[int, ...] = ()
+
+    @property
+    def symbols(self) -> tuple[str, ...]:
+        """The syllable as it goes in a Form, with a ː after each long Phoneme."""
+        return tuple(s for i, p in enumerate(self.phonemes) for s in ((p, LENGTH_MARK) if i in self.long else (p,)))
 
     def _in(self, part: SyllablePart) -> tuple[str, ...]:
         return tuple(p for p, q in zip(self.phonemes, self.parts) if q is part)
@@ -312,8 +380,17 @@ class Syllable:
         return self._in(SyllablePart.CODA)
 
     def __str__(self) -> str:
-        # NOTE: Tone and Length marks go here too, so every place that shows a syllable gets them.
-        return (STRESS_MARK if self.stressed else "") + "".join(self.phonemes)
+        # First, write each Phoneme, with a ː when it's long.
+        pieces = [p + (LENGTH_MARK if i in self.long else "") for i, p in enumerate(self.phonemes)]
+        stress = STRESS_MARK if self.stressed else ""
+        # A tone diacritic goes on the last vowel of the Nucleus, before any ː, since after the syllable it would sit on the Coda.
+        if _is_diacritic(self.tone) and pieces:
+            nucleus = [i for i, part in enumerate(self.parts) if part is SyllablePart.NUCLEUS]
+            i = nucleus[-1] if nucleus else len(pieces) - 1
+            pieces[i] = self.phonemes[i] + str(self.tone) + (LENGTH_MARK if i in self.long else "")
+            return stress + "".join(pieces)
+        # Otherwise the tone goes after the syllable.
+        return stress + "".join(pieces) + (tone_mark(self.tone) if self.tone else "")
 
 def write_syllables(syllables: list[Syllable]) -> str:
     """Write syllables with breaks between them, like ta.sta, or taˈsta when the second one is stressed.
@@ -337,6 +414,10 @@ class CantSyllabify(Violation):
     """The Form can't be split into syllables that fit any of the Syllable Structures."""
 
 @dataclass(frozen=True)
+class LengthNotAllowed(Violation):
+    """The Form has a long Phoneme in a position that doesn't allow Length, or the Language doesn't use Length at all."""
+
+@dataclass(frozen=True)
 class ConstraintViolation(Violation):
     """The Form breaks a Phonotactic Constraint, in the syllable at index `syllable`."""
     constraint: PhonotacticConstraint | None = None
@@ -345,7 +426,7 @@ class Phonotactics:
     """A Language's rules for how its Phonemes combine: its Syllable Structures, Phonotactic Constraints, and stress rule.
 
     You can edit the rules, split a Form into syllables, and check a Form to get back what it breaks.
-    `suprasegmentals` are the Language's settings, which say whether syllables carry Stress at all.
+    `suprasegmentals` are the Language's settings, which say whether syllables carry Stress, Tone, and Length at all.
     """
 
     def __init__(self, inventory: PhonemeInventory, classes: PhonemeClasses, new_id: Callable[[], int],
@@ -363,14 +444,28 @@ class Phonotactics:
     def uses_stress(self) -> bool:
         return self.suprasegmentals.stress
 
+    @property
+    def uses_tone(self) -> bool:
+        return self.suprasegmentals.uses_tone
+
+    @property
+    def uses_length(self) -> bool:
+        return self.suprasegmentals.length
+
     def apply_suprasegmentals(self, syllables: list[Syllable], rng: random.Random | None = None) -> list[Syllable]:
         """Put the Language's Suprasegmentals on a Form's syllables, and get back new syllables that carry them.
 
-        Stress goes where the stress rule puts it, and anything the Language doesn't use is cleared.
-        Free stress needs `rng` to pick a syllable, so without one the syllables are left unstressed.
+        Stress goes where the stress rule puts it, each syllable gets one of the Language's tones,
+        and anything the Language doesn't use is cleared.
+        Free stress and tones are picked with `rng`, so without one they're left off.
+        Length is part of the Form, so it's left as it is.
         """
         stressed = self.stress_rule.place(len(syllables), rng) if self.uses_stress else None
-        return [replace(syllable, stressed=index == stressed) for index, syllable in enumerate(syllables)]
+        # Tones are picked after Stress, so a Language without tones uses the RNG the same as before.
+        tones = self.suprasegmentals.tones
+        return [replace(syllable, stressed=index == stressed,
+                        tone=rng.choice(tones) if tones and rng is not None else None)
+                for index, syllable in enumerate(syllables)]
 
     @property
     def syllable_structures(self) -> list[SyllableStructure]:
@@ -420,8 +515,9 @@ class Phonotactics:
         Each syllable has to fit one of the Syllable Structures. When there's more than one way to split it,
         consonants between two Nuclei go to the Onset of the second syllable whenever the structures allow it.
         An empty Form splits into no syllables.
+        A long Phoneme, written with ː after it, stays one Phoneme and is listed in its syllable's `long`.
         """
-        phonemes = self._phonemes(form)
+        phonemes, long = self._split_length(self._phonemes(form))
         count = len(phonemes)
         # First, gather the structures we can use, with each position's Phonemes as a set so matching is quick.
         usable = []
@@ -444,7 +540,8 @@ class Phonotactics:
         def match(start: int, end: int) -> Syllable | None:
             # Find the first structure that phonemes[start:end] fits, remembering the answer.
             if (start, end) not in matches:
-                matches[start, end] = self._match(phonemes[start:end], usable)
+                long_here = tuple(i - start for i in sorted(long) if start <= i < end)
+                matches[start, end] = self._match(phonemes[start:end], usable, long_here)
             return matches[start, end]
 
         # Now work backwards to find where a split can finish from.
@@ -471,20 +568,33 @@ class Phonotactics:
         """
         phonemes = self._phonemes(form)
         syllables = self.syllabify(phonemes)
+        text = "".join(phonemes)
         if syllables is None:
-            text = "".join(phonemes)
             if not any(s.problem is None for s in self._structures):
                 return [CantSyllabify(f"/{text}/ can't be split into syllables, since there aren't any Syllable Structures that can be used")]
             return [CantSyllabify(f"/{text}/ can't be split into syllables that fit the Syllable Structures")]
-        violations = []
+        violations: list[Violation] = []
+        # First, make sure each long Phoneme sits in a position that allows Length.
+        for index, syllable in enumerate(syllables):
+            for i in syllable.long:
+                long = syllable.phonemes[i] + LENGTH_MARK
+                if not self.uses_length:
+                    violations.append(LengthNotAllowed(f"/{text}/ has a long /{long}/, but this Language doesn't use Length", index))
+                    continue
+                position = syllable.structure.positions[syllable.positions[i]]
+                if not position.allows_length:
+                    label = f"({position.label})" if position.optional else position.label
+                    violations.append(LengthNotAllowed(
+                        f"/{text}/ has a long /{long}/ in the {label} position of {syllable.structure}, which doesn't allow Length", index))
+        # Then the Phonotactic Constraints.
         for constraint in self._constraints:
             if not constraint.enabled:
                 continue
             index = constraint.where(syllables)
             if index is not None:
                 # Say which syllable it happened in too, counting from 1 like people do.
-                where = f"in syllable {index + 1}, /{''.join(syllables[index].phonemes)}/"
-                violations.append(ConstraintViolation(f"/{''.join(phonemes)}/ breaks Phonotactic Constraint: {constraint}, {where}",
+                where = f"in syllable {index + 1}, /{''.join(syllables[index].symbols)}/"
+                violations.append(ConstraintViolation(f"/{text}/ breaks Phonotactic Constraint: {constraint}, {where}",
                                                       index, constraint))
         return violations
 
@@ -495,8 +605,7 @@ class Phonotactics:
 
         This is `generate_syllables` without the syllables, for when you only need the Forms.
         """
-        return [Form(symbol for syllable in syllables for symbol in syllable.phonemes)
-                for syllables in self.generate_syllables(count, syllable_range, seed, attempt_limit, existing)]
+        return [_form_of(syllables) for syllables in self.generate_syllables(count, syllable_range, seed, attempt_limit, existing)]
 
     def generate_syllables(self, count: int, syllable_range: tuple[int, int] = (1, 3),
                            seed: int | None = None, attempt_limit: int | None = None,
@@ -538,7 +647,7 @@ class Phonotactics:
             generated_syllables = self._fill_syllables(chosen, variants, weights, rng, found)
             if generated_syllables is None:
                 continue
-            form = Form(symbol for syllable in generated_syllables for symbol in syllable.phonemes)
+            form = _form_of(generated_syllables)
             if form not in found:
                 found.add(form)
                 # Suprasegmentals go on last, since the Phonotactic Constraints don't look at them.
@@ -578,7 +687,7 @@ class Phonotactics:
 
         def fill_phonemes(index: int, syllables: list[Syllable]) -> list[Syllable] | None:
             if index == len(selected):
-                form = Form(symbol for syllable in syllables for symbol in syllable.phonemes)
+                form = _form_of(syllables)
                 return syllables if form not in (excluded or set()) and not self.check(form) else None
             structure, position_indexes = selected[index]
             positions = structure.positions
@@ -595,8 +704,14 @@ class Phonotactics:
                     parts = [positions[i].part for i in position_indexes]
                     if any(part is None for part in parts):
                         return None
+                    # Make some Phonemes long, but only in positions that allow it.
+                    # This only uses the RNG when Length can happen, so other Languages get the same Forms as before.
+                    long: tuple[int, ...] = ()
+                    if self.uses_length and structure.long_positions:
+                        long = tuple(k for k, i in enumerate(position_indexes)
+                                     if structure.allows_length(i) and rng.random() < LENGTH_CHANCE)
                     syllable = Syllable(tuple(chosen), structure, tuple(position_indexes),
-                                        tuple(part for part in parts if part is not None))
+                                        tuple(part for part in parts if part is not None), long=long)
                     if any(
                         constraint.enabled and constraint.mode is ConstraintMode.BAN
                         and constraint.matches(syllables + [syllable])
@@ -625,12 +740,35 @@ class Phonotactics:
             return Form.parse(form, self._inventory.symbols).phonemes
         return tuple(form)
 
-    def _match(self, phonemes: tuple[str, ...], usable) -> Syllable | None:
+    def _split_length(self, phonemes: tuple[str, ...]) -> tuple[tuple[str, ...], frozenset[int]]:
+        # Take the ː off long Phonemes, and get back which ones were long.
+        # A Phoneme in the inventory that ends in ː, like aː, is its own Phoneme, so we leave it alone.
+        symbols = set(self._inventory.symbols)
+        base: list[str] = []
+        long: set[int] = set()
+        for phoneme in phonemes:
+            if phoneme == LENGTH_MARK and base and len(base) - 1 not in long and phoneme not in symbols:
+                long.add(len(base) - 1)
+            elif len(phoneme) > 1 and phoneme.endswith(LENGTH_MARK) and phoneme not in symbols:
+                base.append(phoneme[:-len(LENGTH_MARK)])
+                long.add(len(base) - 1)
+            else:
+                base.append(phoneme)
+        return tuple(base), frozenset(long)
+
+    def _match(self, phonemes: tuple[str, ...], usable, long: tuple[int, ...] = ()) -> Syllable | None:
+        # Take the first structure that fits, but prefer one that allows Length on the long Phonemes.
+        fallback = None
         for structure, positions, sets in usable:
             filled = _fill(phonemes, positions, sets)
-            if filled is not None:
-                return Syllable(phonemes, structure, filled, tuple(positions[i].part for i in filled))
-        return None
+            if filled is None:
+                continue
+            syllable = Syllable(phonemes, structure, filled, tuple(positions[i].part for i in filled), long=long)
+            if all(positions[filled[i]].allows_length for i in long):
+                return syllable
+            if fallback is None:
+                fallback = syllable
+        return fallback
 
     def _problem(self, parsed: list[tuple[str, bool]], positions: list[Position]) -> str | None:
         unknown = [position[0] for position, parsed_position in zip(parsed, positions) if parsed_position.phoneme_class is None]
@@ -655,9 +793,9 @@ class Phonotactics:
             raise ValueError(f"There's already a Syllable Structure {notation}")
         return notation
 
-    def _restore(self, id: int, notation: str) -> SyllableStructure:
+    def _restore(self, id: int, notation: str, long_positions: Iterable[int] = ()) -> SyllableStructure:
         # Put back a structure, keeping its ID. Loaded ones aren't checked, since a Class might have been relabelled since.
-        structure = SyllableStructure(id, self, notation)
+        structure = SyllableStructure(id, self, notation, long_positions)
         self._structures.append(structure)
         return structure
 
@@ -670,6 +808,10 @@ class Phonotactics:
 
     def __iter__(self) -> Iterator[SyllableStructure]:
         return iter(list(self._structures))
+
+def _form_of(syllables: list[Syllable]) -> Form:
+    # Join syllables back into a Form, with the ː on long Phonemes.
+    return Form(symbol for syllable in syllables for symbol in syllable.symbols)
 
 def _fill(phonemes: tuple[str, ...], positions: list[Position], sets: list[set[str]]) -> tuple[int, ...] | None:
     # Put each Phoneme in a position, left to right, skipping optional positions when we have to.
@@ -688,6 +830,6 @@ def _fill(phonemes: tuple[str, ...], positions: list[Position], sets: list[set[s
         return None
     return walk(0, 0)
 
-__all__ = ["CantSyllabify", "ConstraintAtom", "ConstraintViolation", "PhonotacticConstraint", "Phonotactics", "Position",
-           "STRESS_MARK", "StressRule", "Syllable", "SyllablePart", "SyllablePosition", "SyllableStructure", "ConstraintMode", "Violation",
+__all__ = ["CantSyllabify", "ConstraintAtom", "ConstraintViolation", "LENGTH_MARK", "LengthNotAllowed", "PhonotacticConstraint", "Phonotactics", "Position",
+           "STRESS_MARK", "StressRule", "tone_mark", "Syllable", "SyllablePart", "SyllablePosition", "SyllableStructure", "ConstraintMode", "Violation",
            "parse_notation", "write_notation", "write_syllables"]

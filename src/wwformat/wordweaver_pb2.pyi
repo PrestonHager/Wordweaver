@@ -226,14 +226,16 @@ class AllophoneRuleTable(_message.Message):
     def __init__(self, records: _Optional[_Iterable[_Union[AllophoneRule, _Mapping]]] = ...) -> None: ...
 
 class SyllableStructure(_message.Message):
-    __slots__ = ("id", "language_id", "notation")
+    __slots__ = ("id", "language_id", "notation", "long_positions")
     ID_FIELD_NUMBER: _ClassVar[int]
     LANGUAGE_ID_FIELD_NUMBER: _ClassVar[int]
     NOTATION_FIELD_NUMBER: _ClassVar[int]
+    LONG_POSITIONS_FIELD_NUMBER: _ClassVar[int]
     id: int
     language_id: int
     notation: int
-    def __init__(self, id: _Optional[int] = ..., language_id: _Optional[int] = ..., notation: _Optional[int] = ...) -> None: ...
+    long_positions: _containers.RepeatedScalarFieldContainer[int]
+    def __init__(self, id: _Optional[int] = ..., language_id: _Optional[int] = ..., notation: _Optional[int] = ..., long_positions: _Optional[_Iterable[int]] = ...) -> None: ...
 
 class SyllableStructureTable(_message.Message):
     __slots__ = ("records",)

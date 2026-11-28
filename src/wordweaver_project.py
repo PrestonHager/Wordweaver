@@ -377,7 +377,9 @@ class Project:
                     id=rule.id, language_id=language.id, phoneme_id=rule.phoneme.id, allophone=strings.index(rule.allophone),
                     before=_side_to_record(rule.before), after=_side_to_record(rule.after)))
             for structure in language.phonotactics.syllable_structures:
-                contents.add_record(ChunkType.SYLLABLE_STRUCTURES, pb.SyllableStructure(id=structure.id, language_id=language.id, notation=strings.index(structure.notation)))  # pyright: ignore[reportAttributeAccessIssue]  Generated protobuf message.
+                contents.add_record(ChunkType.SYLLABLE_STRUCTURES, pb.SyllableStructure(  # pyright: ignore[reportAttributeAccessIssue]  Generated protobuf message.
+                    id=structure.id, language_id=language.id, notation=strings.index(structure.notation),
+                    long_positions=sorted(structure.long_positions)))
             for constraint in language.phonotactics.constraints:
                 contents.add_record(ChunkType.PHONOTACTIC_CONSTRAINTS, pb.PhonotacticConstraint(
                     id=constraint.id,
@@ -495,10 +497,12 @@ class Project:
             if record.language_id not in languages:
                 raise CorruptFileError(f"Syllable Structure {record.id} belongs to a Language that isn't in the file")
             try:
-                parse_notation(strings[record.notation])
+                positions = parse_notation(strings[record.notation])
             except ValueError as e:
                 raise CorruptFileError(f"Syllable Structure {record.id} isn't written right") from e
-            languages[record.language_id].phonotactics._restore(record.id, strings[record.notation])
+            if any(i >= len(positions) for i in record.long_positions):
+                raise CorruptFileError(f"Syllable Structure {record.id} allows Length on a position it doesn't have")
+            languages[record.language_id].phonotactics._restore(record.id, strings[record.notation], record.long_positions)
         for record in contents.records(ChunkType.PHONOTACTIC_CONSTRAINTS):
             if record.language_id not in languages:
                 raise CorruptFileError(f"Phonotactic Constraint {record.id} belongs to a Language that isn't in the file")
