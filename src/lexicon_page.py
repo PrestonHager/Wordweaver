@@ -60,12 +60,6 @@ class LexiconPage(QWidget):
         self.tag_filter.currentIndexChanged.connect(self._update_lexicon_list)
         toolbar.addWidget(self.tag_filter)
         toolbar.addSpacing(8)
-        # Unfinished Entries have no Form yet, like the ones seeded from a concept list.
-        self.unfinished_filter = QCheckBox("Unfinished only", self.list_card)
-        self.unfinished_filter.setToolTip("Only show Entries that don't have a Form yet")
-        self.unfinished_filter.toggled.connect(self._update_lexicon_list)
-        toolbar.addWidget(self.unfinished_filter)
-        toolbar.addSpacing(8)
         toolbar.addWidget(label("Sort", "muted", self.list_card))
         self.sort_picker = QComboBox(self.list_card)
         for order in SortOrder:
@@ -73,6 +67,21 @@ class LexiconPage(QWidget):
         self.sort_picker.currentIndexChanged.connect(self._update_lexicon_list)
         toolbar.addWidget(self.sort_picker)
         self.list_card.content.addLayout(toolbar)
+        # The filters go on their own row, so the search box keeps its room.
+        filters = QHBoxLayout()
+        # Unfinished Entries have no Form yet, like the ones seeded from a concept list.
+        self.unfinished_filter = QCheckBox("Unfinished only", self.list_card)
+        self.unfinished_filter.setToolTip("Only show Entries that don't have a Form yet")
+        self.unfinished_filter.toggled.connect(self._update_lexicon_list)
+        filters.addWidget(self.unfinished_filter)
+        filters.addSpacing(8)
+        # This one is handy after changing a rule, to find the older Entries that don't fit anymore.
+        self.breaking_filter = QCheckBox("Breaks the Phonotactics", self.list_card)
+        self.breaking_filter.setToolTip("Only show Entries whose Form breaks the Phonotactics, with what they break")
+        self.breaking_filter.toggled.connect(self._update_lexicon_list)
+        filters.addWidget(self.breaking_filter)
+        filters.addStretch()
+        self.list_card.content.addLayout(filters)
         self.lexicon_list = QListWidget(self.list_card)
         self.lexicon_list.setObjectName("EntryList")
         self.lexicon_list.itemDoubleClicked.connect(self.edit_entry)
@@ -112,6 +121,10 @@ class LexiconPage(QWidget):
         # Next, keep only the unfinished Entries, if that's ticked.
         if self.unfinished_filter.isChecked():
             entries = [entry for entry in entries if entry.is_unfinished]
+        # Then check every Form against the current rules, and keep only the ones that break them if that's ticked.
+        breaking = {entry.id: violations for entry, violations in self.project.entries_breaking_phonotactics(self.language)}
+        if self.breaking_filter.isChecked():
+            entries = [entry for entry in entries if entry.id in breaking]
         # Then show each Entry as its Form, Glosses, and Tags, and keep its ID on the item to find it again.
         # With Polysemy, number each Definition so you can tell them apart.
         self.lexicon_list.clear()
@@ -124,8 +137,14 @@ class LexiconPage(QWidget):
             tag_names = [tag.name for tag_id in entry.tag_ids if (tag := self.project.tags.get(tag_id)) is not None]
             if tag_names:
                 text += f"  [{', '.join(tag_names)}]"
+            # An Entry that breaks the rules gets them as a tooltip, and listed under it when we're filtering for them.
+            violations = [violation.message for violation in breaking.get(entry.id, [])]
+            if violations and self.breaking_filter.isChecked():
+                text += "".join(f"\n    ⚠ {message}" for message in violations)
             item = QListWidgetItem(text)
             item.setData(Qt.ItemDataRole.UserRole, entry.id)
+            if violations:
+                item.setToolTip("\n".join(violations))
             self.lexicon_list.addItem(item)
         # Finally, swap in the empty state if the Lexicon has nothing in it at all.
         has_entries = len(self.language.lexicon) > 0

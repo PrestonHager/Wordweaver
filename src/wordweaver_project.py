@@ -11,7 +11,7 @@ from lexicon import ConceptReference, ConceptSource, Definition, Entry, Form, Le
 from lexicon_csv import export_csv
 from phoneme_classes import DEFAULT_CLASS_ID_BLOCK, PhonemeClass, PhonemeClasses
 from phonology import Phoneme, PhonemeInventory
-from phonotactics import ConstraintAtom, ConstraintMode, Phonotactics, StressRule, Syllable, SyllablePart, SyllablePosition, SyllableStructure, parse_notation
+from phonotactics import ConstraintAtom, ConstraintMode, Phonotactics, StressRule, Syllable, SyllablePart, SyllablePosition, SyllableStructure, Violation, parse_notation
 from suprasegmentals import Suprasegmentals
 from tags import Tag, Tags
 from wwformat import ChunkType, CorruptFileError, FileContents, NewerVersionError, ProjectFileError, StringTable, UnknownChunkError, pb
@@ -123,6 +123,13 @@ class Language:
             count, syllables, seed, attempt_limit, (entry.form for entry in self.lexicon)
         )
 
+    def entries_breaking_phonotactics(self) -> list[tuple[Entry, list[Violation]]]:
+        """Every Entry in the Lexicon whose Form breaks the Phonotactics, with its violations.
+
+        It's worked out fresh each time, so it always matches the current rules. Entries with an empty Form are left out.
+        """
+        return self.lexicon.failing(self._phonotactics.check)
+
     @property
     def allophone_rules(self) -> list[AllophoneRule]:
         return list(self._allophone_rules)
@@ -212,6 +219,12 @@ class Project:
             raise ValueError(f"{language.name} isn't in this Project")
         return (language.lexicon.fill_unfinished(forms) if fill_unfinished
                 else language.lexicon.add_generated_forms(forms))
+
+    def entries_breaking_phonotactics(self, language: Language) -> list[tuple[Entry, list[Violation]]]:
+        """Every Entry in a Language's Lexicon whose Form breaks its Phonotactics, with the violations."""
+        if language not in self._languages:
+            raise ValueError(f"{language.name} isn't in this Project")
+        return language.entries_breaking_phonotactics()
 
     def remove_language(self, language: Language):
         """Remove a Language and everything in it. Its IDs are never handed out again.
@@ -377,6 +390,7 @@ class Project:
                     position=int(constraint.position),
                     across_boundaries=constraint.across_boundaries,
                     mode=int(constraint.mode),
+                    disabled=not constraint.enabled,
                 ))
         contents.unknown_chunks = list(self._unknown_chunks)
         return contents
@@ -502,8 +516,9 @@ class Project:
                 raise CorruptFileError(f"Phonotactic Constraint {record.id} has an invalid scope") from e
             atoms = tuple(ConstraintAtom(strings[value], is_class)
                           for value, is_class in zip(record.atoms, record.atom_classes))
+            # Files from before the switch leave disabled out, so their constraints come back on.
             languages[record.language_id].phonotactics._restore_constraint(
-                record.id, atoms, part, position, record.across_boundaries, mode)
+                record.id, atoms, part, position, record.across_boundaries, mode, not record.disabled)
         project._unknown_chunks = list(contents.unknown_chunks)
         return project
 
