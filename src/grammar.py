@@ -15,6 +15,7 @@ from typing import Protocol
 
 from leipzig import leipzig_abbreviation
 from lexicon import AffixType, Entry, Form, Lexicon, MorphemeRole
+from phonotactics import Violation
 
 # The name a Part of Speech's default Inflection Class gets.
 DEFAULT_CLASS_NAME = "Default"
@@ -261,6 +262,8 @@ class ParadigmCell:
     irregular: IrregularForm | None = None
     # What the rules would make, kept on an irregular cell so you can see what it replaces.
     regular_form: Form | None = None
+    # What the Form breaks in the Language's Phonotactics. Only Language.paradigm checks for these, and they're never saved.
+    violations: tuple[Violation, ...] = ()
 
     @property
     def value_ids(self) -> tuple[int, ...]:

@@ -1,7 +1,7 @@
 # paradigm_table.py
 
 import itertools
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 
 from PyQt6.QtCore import QPoint, QSize, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QFont
@@ -19,7 +19,8 @@ class ParadigmTable(QTableWidget):
 
     The last Category's Values go across the top, and every combination of the others goes down the side.
     With one Category it's a single row, and with none it's a single cell.
-    Double-click a cell, or right-click it, to give it an Irregular Form or clear one. Irregular cells are highlighted.
+    Double-click a cell, or right-click it, to give it an Irregular Form or clear one. Irregular cells are highlighted,
+    and cells that break the Phonotactics get the warning colors.
     """
 
     # Sent when an Irregular Form is set or cleared from the table.
@@ -36,10 +37,13 @@ class ParadigmTable(QTableWidget):
         self.grammar: Grammar | None = None
         # The Language's Phoneme symbols, so a typed Irregular Form splits into the same Phonemes as its Entries.
         self.symbols: Iterable[str] = ()
+        # How to work the Paradigm out again after an Irregular Form changes. The Lexicon page sets it to Language.paradigm,
+        # so the cells get their Phonotactics check too.
+        self.paradigm_of: Callable[[Entry], Paradigm] | None = None
         self.cellDoubleClicked.connect(self.edit_cell)
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.customContextMenuRequested.connect(self._show_menu)
-        theme.changed.connect(self._redraw)
+        theme.changed.connect(self._retheme)
 
     def show_paradigm(self, paradigm: Paradigm | None, grammar: Grammar | None = None):
         self.paradigm = paradigm
@@ -72,6 +76,7 @@ class ParadigmTable(QTableWidget):
                     item.setToolTip(tooltip)
                 item.setData(Qt.ItemDataRole.UserRole, cell.value_ids)
                 self._mark_irregular(item, cell, grammar)
+                self._mark_violations(item, cell)
                 self.setItem(r, c, item)
         self.resizeRowsToContents()
 
@@ -131,16 +136,25 @@ class ParadigmTable(QTableWidget):
         assert viewport is not None
         menu.exec(viewport.mapToGlobal(position))
 
+    def _mark_violations(self, item: QTableWidgetItem, cell: ParadigmCell):
+        # A Form that breaks the Phonotactics is only a warning, so it gets the warning colors and the reasons in its tooltip.
+        if not cell.violations:
+            return
+        item.setForeground(QColor(theme.color("warning")))
+        item.setBackground(QColor(theme.color("warning_soft")))
+        reasons = "\n".join(f"⚠ {violation.message}" for violation in cell.violations)
+        item.setToolTip("\n".join(filter(None, [item.toolTip(), reasons])))
+
     def _changed(self):
         # Work the Paradigm out again, so the cell shows its new Form.
         assert self.paradigm is not None and self.grammar is not None
-        self.show_paradigm(self.grammar.paradigm(self.paradigm.entry), self.grammar)
+        paradigm_of = self.paradigm_of or self.grammar.paradigm
+        self.show_paradigm(paradigm_of(self.paradigm.entry), self.grammar)
         self.irregular_form_changed.emit()
 
-    def _redraw(self):
-        # The highlight comes from the theme, so draw it again when that changes.
-        if self.paradigm is not None and self.grammar is not None:
-            self.show_paradigm(self.grammar.paradigm(self.paradigm.entry), self.grammar)
+    def _retheme(self):
+        # The highlights come from the theme and are set on each item, so we redraw the table when the theme flips.
+        self.show_paradigm(self.paradigm, self.grammar)
 
 def irregular_description(cell: ParadigmCell, grammar: Grammar | None) -> str:
     """Say where an irregular cell's Form came from and what it replaces, like "Suppletion from /wɛn/, instead of /goʊd/"."""
