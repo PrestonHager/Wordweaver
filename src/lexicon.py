@@ -9,6 +9,9 @@ from typing import Protocol
 from phonology import is_valid_phoneme
 from tags import Tag, Tags
 
+# The IPA length mark. A long Phoneme is a Phoneme followed by it, like aː.
+LENGTH_MARK = "ː"
+
 # Tie bars join two letters into one sound, like the affricate /t͡s/.
 _TIE_BARS = "͜͡"
 
@@ -84,20 +87,38 @@ def check_form(form: Form | str, symbols: Iterable[str]) -> FormCheck:
 
     A Form given as a string is split with Form.parse using the same symbols.
     An empty Form always passes, since unfinished Entries have one.
+    A Phoneme followed by ː is that Phoneme made long, so only the base Phoneme has to be in the Inventory.
+    Whether Length is allowed there is up to the Phonotactics check, not this one.
     """
     symbols = set(symbols)
     if not isinstance(form, Form):
         form = Form.parse(form, symbols)
     unknown = {}
     invalid = {}
+    # This is whether the last thing was a Phoneme that a ː can make long.
+    can_lengthen = False
     for phoneme in form.phonemes:
         if phoneme in symbols:
+            can_lengthen = True
             continue
+        # A ː right after a Phoneme makes it long. One with nothing before it, or after another ː, falls through as invalid.
+        if phoneme == LENGTH_MARK and can_lengthen:
+            can_lengthen = False
+            continue
+        # A Phoneme with its ː already on it, like in a Form built by hand, gets checked by its base.
+        long = len(phoneme) > len(LENGTH_MARK) and phoneme.endswith(LENGTH_MARK)
+        if long:
+            phoneme = phoneme[:-len(LENGTH_MARK)]
+            if phoneme in symbols:
+                can_lengthen = False
+                continue
         # Use the same check as the Phoneme Inventory, so anything flagged as unknown can be added to it.
         if is_valid_phoneme(phoneme):
             unknown[phoneme] = None
+            can_lengthen = not long
         else:
-            invalid[phoneme] = None
+            invalid[phoneme + (LENGTH_MARK if long else "")] = None
+            can_lengthen = False
     return FormCheck(tuple(unknown), tuple(invalid))
 
 class SearchField(Enum):
@@ -575,4 +596,4 @@ def _clean_terms(terms: Iterable[str]) -> tuple[str, ...]:
     # Technical terms are optional, so blank ones are just dropped.
     return tuple(t.strip() for t in terms if t.strip())
 
-__all__ = ["ConceptReference", "ConceptSource", "Definition", "Entry", "Form", "FormCheck", "Lexicon", "SearchField", "SeedConcept", "SortOrder", "check_form"]
+__all__ = ["ConceptReference", "ConceptSource", "Definition", "Entry", "Form", "FormCheck", "LENGTH_MARK", "Lexicon", "SearchField", "SeedConcept", "SortOrder", "check_form"]

@@ -375,10 +375,39 @@ class TestFormCheck(unittest.TestCase):
 
     def test_invalid_ipa_is_reported(self):
         # Marks that aren't sounds on their own, and letters that aren't IPA, are invalid.
+        # The ː after a is fine, since it makes the a long.
         result = self.check("tʰaː1")
-        self.assertEqual(result.invalid, ("ʰ", "ː", "1"))
+        self.assertEqual(result.invalid, ("ʰ", "1"))
         self.assertEqual(result.unknown, ())
         self.assertFalse(result.ok)
+
+    def test_long_phoneme_passes_when_its_base_is_in_the_inventory(self):
+        self.assertTrue(self.check("taː").ok)
+        self.assertTrue(self.check("t͡sːaːtiː").ok)
+        # A Form from the Word Generator keeps the ː as its own symbol, and one built by hand might have it on the Phoneme.
+        self.assertTrue(check_form(Form(["t", "a", "ː"]), self.language.inventory.symbols).ok)
+        self.assertTrue(check_form(Form(["t", "aː"]), self.language.inventory.symbols).ok)
+
+    def test_long_phoneme_with_unknown_base_names_the_base(self):
+        result = self.check("kːaoː")
+        self.assertEqual(result.unknown, ("k", "o"))
+        self.assertEqual(result.invalid, ())
+        self.assertEqual(check_form(Form(["kː", "a"]), self.language.inventory.symbols).unknown, ("k",))
+
+    def test_length_mark_without_a_phoneme_is_invalid(self):
+        # A ː at the start has nothing to make long.
+        self.assertEqual(self.check("ːta").invalid, ("ː",))
+        # Neither does a second ː in a row.
+        self.assertEqual(self.check("taːː").invalid, ("ː",))
+        # Or one after something that isn't a Phoneme.
+        self.assertEqual(self.check("tʰː").invalid, ("ʰ", "ː"))
+
+    def test_long_phoneme_in_the_inventory_is_its_own_phoneme(self):
+        # The Inventory won't take aː yet, so we pass the symbols straight in, the same way syllabify reads them.
+        symbols = ["t", "aː"]
+        self.assertTrue(check_form("taː", symbols).ok)
+        # Without a plain a, the a in /ta/ is unknown, even though aː is there.
+        self.assertEqual(check_form("ta", symbols).unknown, ("a",))
 
     def test_checks_a_parsed_form(self):
         form = Form.parse("tak", self.language.inventory.symbols)

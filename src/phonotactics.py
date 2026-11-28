@@ -6,16 +6,13 @@ from enum import Enum, IntEnum
 import math
 import random
 
-from lexicon import Form
+from lexicon import LENGTH_MARK, Form
 from phoneme_classes import PhonemeClass, PhonemeClasses
 from phonology import PhonemeInventory
 from suprasegmentals import Suprasegmentals
 
 # The IPA primary stress mark, written before the stressed syllable.
 STRESS_MARK = "ˈ"
-
-# The IPA length mark. A long Phoneme is a Phoneme followed by it, like aː.
-LENGTH_MARK = "ː"
 
 # How often the Word Generator makes a Phoneme long, in a position that allows Length.
 LENGTH_CHANCE = 0.25
