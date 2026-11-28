@@ -8,7 +8,7 @@ from pathlib import Path
 
 from allophones import WORD_BOUNDARY, AllophoneRule, AllophoneRules, ContextSide
 from grammar import Grammar, GrammaticalCategory, PartOfSpeech, Value
-from lexicon import ConceptReference, ConceptSource, Definition, Entry, Form, Lexicon
+from lexicon import AffixType, ConceptReference, ConceptSource, Definition, Entry, Form, Lexicon, MorphemeRole
 from lexicon_csv import export_csv
 from phoneme_classes import DEFAULT_CLASS_ID_BLOCK, PhonemeClass, PhonemeClasses
 from phonology import Phoneme, PhonemeInventory
@@ -375,8 +375,12 @@ class Project:
                         abbreviation=strings.index(value.abbreviation), position=value_position))
             for entry in language.lexicon:
                 form = [strings.index(symbol) for symbol in entry.form.phonemes]
-                contents.add_record(ChunkType.ENTRIES, pb.Entry(id=entry.id, language_id=language.id, form=form, tag_ids=entry.tag_ids,
-                                                                part_of_speech_id=entry.part_of_speech_id or 0))
+                contents.add_record(ChunkType.ENTRIES, pb.Entry(
+                    id=entry.id, language_id=language.id, form=form, tag_ids=entry.tag_ids,
+                    part_of_speech_id=entry.part_of_speech_id or 0,
+                    morpheme_role=int(entry.morpheme_role),  # pyright: ignore[reportArgumentType]  MorphemeRole has the proto enum's values.
+                    affix_type=int(entry.affix_type or 0),  # pyright: ignore[reportArgumentType]  AffixType has the proto enum's values.
+                    morpheme_ids=entry.morpheme_ids))
                 for position, definition in enumerate(entry.definitions):
                     record = pb.Definition(
                         id=definition.id,
@@ -524,10 +528,27 @@ class Project:
             if part_of_speech_id is not None and language.grammar.get_part_of_speech(part_of_speech_id) is None:
                 raise CorruptFileError(f"Entry {record.id} has a Part of Speech that isn't in its Language")
             form = Form(strings[symbol] for symbol in record.form)
-            language.lexicon._restore(Entry(record.id, form, definitions[record.id], record.tag_ids, part_of_speech_id))
+            # A Morpheme role from a newer version that we don't know about falls back to a word.
+            role = MorphemeRole(record.morpheme_role) if record.morpheme_role in MorphemeRole._value2member_map_ else MorphemeRole.WORD
+            affix_type = None
+            if role is MorphemeRole.AFFIX:
+                # Likewise an attachment type we don't know about falls back to a suffix.
+                affix_type = AffixType(record.affix_type) if record.affix_type in AffixType._value2member_map_ else AffixType.SUFFIX
+            entry = Entry(record.id, form, definitions[record.id], record.tag_ids, part_of_speech_id,
+                          morpheme_role=role, affix_type=affix_type, morpheme_ids=record.morpheme_ids)
+            language.lexicon._restore(entry)
             entry_ids.add(record.id)
         if not definitions.keys() <= entry_ids:
             raise CorruptFileError("A Definition belongs to an Entry that isn't in the file")
+        # Now every Entry is back, check each word's Morphemes are Roots or Affixes in its own Lexicon.
+        for language in project._languages:
+            for entry in language.lexicon:
+                if entry.morpheme_ids and not entry.is_word:
+                    raise CorruptFileError(f"Entry {entry.id} is built from Morphemes but isn't a word")
+                for morpheme_id in entry.morpheme_ids:
+                    morpheme = language.lexicon.get(morpheme_id)
+                    if morpheme is None or not morpheme.is_morpheme:
+                        raise CorruptFileError(f"Entry {entry.id} is built from a Morpheme that isn't a Root or Affix in its Language")
         # Then put back the Allophone Rules, now that everything they point at is loaded.
         for record in contents.records(ChunkType.ALLOPHONE_RULES):
             if record.language_id not in languages:
