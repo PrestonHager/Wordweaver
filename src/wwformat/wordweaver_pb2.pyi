@@ -14,6 +14,14 @@ class LanguageKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     LANGUAGE_KIND_DIALECT: _ClassVar[LanguageKind]
     LANGUAGE_KIND_CREOLE: _ClassVar[LanguageKind]
 
+class StressRule(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    STRESS_RULE_INITIAL: _ClassVar[StressRule]
+    STRESS_RULE_FINAL: _ClassVar[StressRule]
+    STRESS_RULE_PENULTIMATE: _ClassVar[StressRule]
+    STRESS_RULE_ANTEPENULTIMATE: _ClassVar[StressRule]
+    STRESS_RULE_FREE: _ClassVar[StressRule]
+
 class ConceptSource(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
     CONCEPT_SOURCE_NONE: _ClassVar[ConceptSource]
@@ -31,6 +39,11 @@ LANGUAGE_KIND_LANGUAGE: LanguageKind
 LANGUAGE_KIND_PROTO_LANGUAGE: LanguageKind
 LANGUAGE_KIND_DIALECT: LanguageKind
 LANGUAGE_KIND_CREOLE: LanguageKind
+STRESS_RULE_INITIAL: StressRule
+STRESS_RULE_FINAL: StressRule
+STRESS_RULE_PENULTIMATE: StressRule
+STRESS_RULE_ANTEPENULTIMATE: StressRule
+STRESS_RULE_FREE: StressRule
 CONCEPT_SOURCE_NONE: ConceptSource
 CONCEPT_SOURCE_OPEN_ENGLISH_WORDNET: ConceptSource
 CONCEPT_SOURCE_OPEN_MULTILINGUAL_WORDNET: ConceptSource
@@ -57,7 +70,7 @@ class ProjectInfo(_message.Message):
     def __init__(self, name: _Optional[int] = ..., next_id: _Optional[int] = ..., gloss_language: _Optional[int] = ...) -> None: ...
 
 class Language(_message.Message):
-    __slots__ = ("id", "name", "kind", "default_class_ids_start", "stress", "tones", "length")
+    __slots__ = ("id", "name", "kind", "default_class_ids_start", "stress", "tones", "length", "stress_rule")
     ID_FIELD_NUMBER: _ClassVar[int]
     NAME_FIELD_NUMBER: _ClassVar[int]
     KIND_FIELD_NUMBER: _ClassVar[int]
@@ -65,6 +78,7 @@ class Language(_message.Message):
     STRESS_FIELD_NUMBER: _ClassVar[int]
     TONES_FIELD_NUMBER: _ClassVar[int]
     LENGTH_FIELD_NUMBER: _ClassVar[int]
+    STRESS_RULE_FIELD_NUMBER: _ClassVar[int]
     id: int
     name: int
     kind: LanguageKind
@@ -72,7 +86,8 @@ class Language(_message.Message):
     stress: bool
     tones: _containers.RepeatedScalarFieldContainer[int]
     length: bool
-    def __init__(self, id: _Optional[int] = ..., name: _Optional[int] = ..., kind: _Optional[_Union[LanguageKind, str]] = ..., default_class_ids_start: _Optional[int] = ..., stress: _Optional[bool] = ..., tones: _Optional[_Iterable[int]] = ..., length: _Optional[bool] = ...) -> None: ...
+    stress_rule: StressRule
+    def __init__(self, id: _Optional[int] = ..., name: _Optional[int] = ..., kind: _Optional[_Union[LanguageKind, str]] = ..., default_class_ids_start: _Optional[int] = ..., stress: _Optional[bool] = ..., tones: _Optional[_Iterable[int]] = ..., length: _Optional[bool] = ..., stress_rule: _Optional[_Union[StressRule, str]] = ...) -> None: ...
 
 class LanguageTable(_message.Message):
     __slots__ = ("records",)
@@ -211,14 +226,16 @@ class AllophoneRuleTable(_message.Message):
     def __init__(self, records: _Optional[_Iterable[_Union[AllophoneRule, _Mapping]]] = ...) -> None: ...
 
 class SyllableStructure(_message.Message):
-    __slots__ = ("id", "language_id", "notation")
+    __slots__ = ("id", "language_id", "notation", "long_positions")
     ID_FIELD_NUMBER: _ClassVar[int]
     LANGUAGE_ID_FIELD_NUMBER: _ClassVar[int]
     NOTATION_FIELD_NUMBER: _ClassVar[int]
+    LONG_POSITIONS_FIELD_NUMBER: _ClassVar[int]
     id: int
     language_id: int
     notation: int
-    def __init__(self, id: _Optional[int] = ..., language_id: _Optional[int] = ..., notation: _Optional[int] = ...) -> None: ...
+    long_positions: _containers.RepeatedScalarFieldContainer[int]
+    def __init__(self, id: _Optional[int] = ..., language_id: _Optional[int] = ..., notation: _Optional[int] = ..., long_positions: _Optional[_Iterable[int]] = ...) -> None: ...
 
 class SyllableStructureTable(_message.Message):
     __slots__ = ("records",)

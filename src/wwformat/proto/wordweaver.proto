@@ -39,6 +39,15 @@ enum LanguageKind {
   LANGUAGE_KIND_CREOLE = 3;
 }
 
+// Which syllable of a Form gets Stress. The values match StressRule in phonotactics.py.
+enum StressRule {
+  STRESS_RULE_INITIAL = 0;
+  STRESS_RULE_FINAL = 1;
+  STRESS_RULE_PENULTIMATE = 2;
+  STRESS_RULE_ANTEPENULTIMATE = 3;
+  STRESS_RULE_FREE = 4;
+}
+
 message Language {
   uint64 id = 1;
   uint32 name = 2;
@@ -52,6 +61,8 @@ message Language {
   // The tones' names. Empty means the Language doesn't use Tone.
   repeated uint32 tones = 6;
   bool length = 7;
+  // The stress rule from the Phonotactics. Files from before it load as initial stress.
+  StressRule stress_rule = 8;
 }
 
 // Chunk LANGUAGES.
@@ -187,6 +198,8 @@ message SyllableStructure {
   uint64 id = 1;
   uint64 language_id = 2;
   uint32 notation = 3;
+  // Which positions can hold a long Phoneme, as indexes into the notation's positions.
+  repeated uint32 long_positions = 4;
 }
 
 // Chunk SYLLABLE_STRUCTURES.

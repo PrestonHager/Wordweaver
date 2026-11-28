@@ -5,7 +5,7 @@ from collections.abc import Iterable
 class Suprasegmentals:
     """A Language's Suprasegmental settings: whether it uses Stress and Length, and its tones.
 
-    These are Language-wide for now. Putting them on syllables comes with Phonotactics.
+    The Phonotactics read these to put Stress on syllables, along with the stress rule they keep.
     """
 
     def __init__(self, stress: bool=False, tones: Iterable[str]=(), length: bool=False):

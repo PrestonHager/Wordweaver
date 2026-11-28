@@ -15,6 +15,7 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QApplication, QDialog
 
 from entry_editor import EntryEditor, HomophoneWarning
+from lexicon import Form
 from wordweaver_project import Project
 
 app = QApplication.instance() or QApplication([])
@@ -63,10 +64,34 @@ class TestEntryEditorFormCheck(unittest.TestCase):
         self.assertEqual(str(loaded.lexicon.get(editor.entry.id).form), "kati")
 
     def test_invalid_ipa_is_reported_and_cant_be_added(self):
-        editor = self.editor("taː")
+        editor = self.editor("taːː")
         self.assertTrue(editor.form_warnings.isVisibleTo(editor))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug, see pyproject.
         self.assertEqual(editor.form_warnings.check.invalid, ("ː",))
         self.assertEqual(editor.form_warnings.add_buttons, {})
+
+    def test_long_phoneme_shows_no_warning(self):
+        editor = self.editor("taːti")
+        self.assertFalse(editor.form_warnings.isVisibleTo(editor))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug, see pyproject.
+        # A long Phoneme with an unknown base offers to add just the base.
+        editor.form_input.setText("kːa")
+        self.assertEqual(list(editor.form_warnings.add_buttons), ["k"])
+
+    def test_generated_long_form_shows_no_warning(self):
+        # First, set up a Language whose Word Generator makes long vowels.
+        self.language.inventory.set_symbols(["p", "t", "a", "i"])
+        self.language.suprasegmentals.length = True
+        structure = self.language.phonotactics.add_syllable_structure("(C)V(C)")
+        structure.long_positions = {1}
+        # Then save a long Form to the Lexicon the way the Word Generator card does.
+        batch = self.project.generate_syllables(self.language, 40, (1, 3), seed=7)
+        form = next(form for syllables in batch
+                    if "ː" in str(form := Form(s for syllable in syllables for s in syllable.symbols)))
+        entry = self.language.lexicon.add(form, ["thing"])
+        # Now opening it in the Entry editor shows no warning.
+        editor = EntryEditor(self.language, entry)
+        self.assertEqual(editor.form_input.text(), str(form))
+        self.assertFalse(editor.form_warnings.isVisibleTo(editor))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug, see pyproject.
+        self.assertTrue(editor.form_warnings.check.ok)
 
     def test_warnings_never_block_saving(self):
         editor = self.editor("kaː")

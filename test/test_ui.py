@@ -15,7 +15,7 @@ from PyQt6.QtWidgets import QApplication
 
 from main import App
 from lexicon import Form
-from phonotactics import ConstraintAtom, ConstraintMode, SyllablePart
+from phonotactics import STRESS_MARK, ConstraintAtom, ConstraintMode, StressRule, SyllablePart
 from theme import theme
 from wordweaver_project import Project
 
@@ -128,6 +128,90 @@ class TestApp(unittest.TestCase):
         card.add_structure()
         self.assertTrue(card.error.isVisibleTo(card))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug.
         self.assertEqual(len(self.language.phonotactics.syllable_structures), 1)
+
+    def test_stress_rule_and_generated_marks(self):
+        self.language.phonotactics.add_syllable_structure("CV")
+        # The Phonotactics page looks at Stress again when it's shown, so the window has to be up.
+        self.window.show()
+        # First, turn on Stress the way you would on the Phonology page.
+        self.window.phonology_page.suprasegmentals_card.stress.setChecked(True)
+        self.assertTrue(self.language.suprasegmentals.stress)
+        self.window.nav_buttons["phonotactics"].click()
+        page = self.window.phonotactics_page
+        card = page.stress_card
+        self.assertNotIn("doesn't use Stress", card.note.text())
+        # Then pick final stress, and check that a typed Form shows it.
+        card.rule.setCurrentIndex(card.rule.findData(StressRule.FINAL))
+        self.assertEqual(self.language.phonotactics.stress_rule, StressRule.FINAL)
+        page.check_card.form_input.setText("papa")
+        self.assertEqual(page.check_card.syllables.text(), "/paˈpa/")
+        # Now generate a batch, and every Form should be marked on its last syllable.
+        generator = page.generator_card
+        generator.count.setValue(1)
+        generator.minimum.setValue(2)
+        generator.maximum.setValue(2)
+        generator.seed.setText("1")
+        generator.generate_button.click()
+        self.assertFalse(generator.error.isVisibleTo(generator))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug.
+        self.assertEqual(generator.forms.count(), 1)
+        item = generator.forms.item(0)
+        self.assertEqual(item.text(), "paˈpa")
+        # The Lexicon gets the plain Form, without the mark.
+        generator.add_all()
+        self.assertEqual([str(entry.form) for entry in self.language.lexicon], ["papa"])
+        # Finally, with Stress off there are no marks.
+        self.window.phonology_page.suprasegmentals_card.stress.setChecked(False)
+        self.window.nav_buttons["overview"].click()
+        self.window.nav_buttons["phonotactics"].click()
+        self.assertIn("doesn't use Stress", card.note.text())
+        page.check_card.form_input.setText("pa")
+        self.assertNotIn(STRESS_MARK, page.check_card.syllables.text())
+
+    def test_tone_and_length_marks(self):
+        self.window.show()
+        # First, turn on Length and list some tones, the way you would on the Phonology page.
+        settings = self.window.phonology_page.suprasegmentals_card
+        settings.length.setChecked(True)
+        settings.tones.setText("˥, ˩")
+        settings.save_tones()
+        self.assertEqual(self.language.suprasegmentals.tones, ["˥", "˩"])
+        self.window.nav_buttons["phonotactics"].click()
+        page = self.window.phonotactics_page
+        card = page.structures_card
+        self.assertTrue(card.length_box.isEnabled())
+        # Then build CV and allow Length on its V.
+        card.notation_input.setText("CV")
+        boxes = [card.length_checks.itemAt(i).widget() for i in range(card.length_checks.count())]
+        self.assertEqual([box.text() for box in boxes], ["C Onset", "V Nucleus"])
+        boxes[1].setChecked(True)
+        card.add_button.click()
+        structure = self.language.phonotactics.syllable_structures[0]
+        self.assertEqual(structure.long_positions, {1})
+        self.assertIn("Length: V", card.list.item(0).text())
+        # The Form check shows Length and flags it where it isn't allowed.
+        page.check_card.form_input.setText("paː")
+        self.assertEqual(page.check_card.syllables.text(), "/paː/")
+        self.assertNotIn("doesn't allow Length", page.check_card.result.text())
+        page.check_card.form_input.setText("pːa")
+        self.assertIn("doesn't allow Length", page.check_card.result.text())
+        # Now generate a batch, and every syllable should end in a tone letter.
+        generator = page.generator_card
+        generator.count.setValue(3)
+        generator.minimum.setValue(2)
+        generator.maximum.setValue(2)
+        generator.seed.setText("1")
+        generator.generate_button.click()
+        self.assertFalse(generator.error.isVisibleTo(generator))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug.
+        self.assertEqual(generator.forms.count(), 3)
+        for i in range(generator.forms.count()):
+            for syllable in generator.forms.item(i).text().split("."):
+                self.assertIn(syllable[-1], "˥˩")
+        # The Lexicon gets the Forms with their ː, but without tone marks.
+        generator.add_all()
+        for entry in self.language.lexicon:
+            self.assertNotIn("˥", str(entry.form))
+            self.assertNotIn("˩", str(entry.form))
+            self.assertEqual(self.language.phonotactics.check(entry.form), [])
 
     def test_class_label_from_classes_card(self):
         card = self.window.phonology_page.classes_card
