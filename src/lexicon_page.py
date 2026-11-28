@@ -205,7 +205,7 @@ class LexiconPage(QWidget):
             self.paradigm_table.show_paradigm(None)
             return
         self.paradigm_title.setText(f"PARADIGM OF /{entry.form}/")
-        self.paradigm_table.show_paradigm(self.language.grammar.paradigm(entry), self.language.grammar)
+        self.paradigm_table.show_paradigm(self.language.paradigm(entry), self.language.grammar)
 
     def _refresh_part_of_speech_filter(self) -> PartOfSpeech | None:
         # Refill the filter, keeping the picked one if it's still there, and return it.

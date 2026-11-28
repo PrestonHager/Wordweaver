@@ -3,11 +3,12 @@
 import os
 import re
 from collections.abc import Callable, Iterable
+from dataclasses import replace
 from enum import IntEnum
 from pathlib import Path
 
 from allophones import WORD_BOUNDARY, AllophoneRule, AllophoneRules, ContextSide
-from grammar import Grammar, GrammaticalCategory, InflectionClass, InflectionRule, MorphologicalType, PartOfSpeech, Value, WordOrder
+from grammar import Grammar, GrammaticalCategory, InflectionClass, InflectionRule, MorphologicalType, Paradigm, PartOfSpeech, Value, WordOrder
 from lexicon import AffixType, ConceptReference, ConceptSource, Definition, Entry, Form, Lexicon, MorphemeRole
 from lexicon_csv import export_csv
 from phoneme_classes import DEFAULT_CLASS_ID_BLOCK, PhonemeClass, PhonemeClasses
@@ -136,6 +137,18 @@ class Language:
         It's worked out fresh each time, so it always matches the current rules. Entries with an empty Form are left out.
         """
         return self.lexicon.failing(self._phonotactics.check)
+
+    def paradigm(self, entry: Entry) -> Paradigm:
+        """Work out an Entry's Paradigm like Grammar.paradigm, with each cell's Form checked against the Phonotactics.
+
+        A cell whose Form breaks them still gets built, it just carries its violations as a warning.
+
+        :raises KeyError: If the Entry isn't in this Language's Lexicon.
+        """
+        # The Grammar doesn't know about the Phonotactics, so we check its cells here, where the Language has both.
+        paradigm = self._grammar.paradigm(entry)
+        cells = [replace(cell, violations=tuple(self._phonotactics.check(cell.form))) for cell in paradigm]
+        return Paradigm(paradigm.entry, paradigm.categories, cells)
 
     @property
     def allophone_rules(self) -> list[AllophoneRule]:

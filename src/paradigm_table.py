@@ -2,10 +2,12 @@
 
 import itertools
 
+from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import QAbstractItemView, QHeaderView, QTableWidget, QTableWidgetItem, QWidget
 
 from entry_editor import morpheme_notation
 from grammar import Grammar, Paradigm, ParadigmCell
+from theme import theme
 
 class ParadigmTable(QTableWidget):
     """Shows an Entry's Paradigm as a table, read-only.
@@ -22,9 +24,12 @@ class ParadigmTable(QTableWidget):
         assert header is not None
         header.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.paradigm: Paradigm | None = None
+        self._grammar: Grammar | None = None
+        theme.changed.connect(self._retheme)
 
     def show_paradigm(self, paradigm: Paradigm | None, grammar: Grammar | None = None):
         self.paradigm = paradigm
+        self._grammar = grammar
         self.clear()
         if paradigm is None:
             self.setRowCount(0)
@@ -51,6 +56,7 @@ class ParadigmTable(QTableWidget):
                 tooltip = self._tooltip(cell, grammar)
                 if tooltip:
                     item.setToolTip(tooltip)
+                self._mark_violations(item, cell)
                 self.setItem(r, c, item)
         self.resizeRowsToContents()
 
@@ -59,5 +65,18 @@ class ParadigmTable(QTableWidget):
             return ""
         affixes = [morpheme_notation(affix) for rule in cell.rules if (affix := grammar.affix_of(rule)) is not None]
         return "Built with " + " + ".join(affixes)
+
+    def _mark_violations(self, item: QTableWidgetItem, cell: ParadigmCell):
+        # A Form that breaks the Phonotactics is only a warning, so it gets the warning colors and the reasons in its tooltip.
+        if not cell.violations:
+            return
+        item.setForeground(QColor(theme.color("warning")))
+        item.setBackground(QColor(theme.color("warning_soft")))
+        reasons = "\n".join(f"⚠ {violation.message}" for violation in cell.violations)
+        item.setToolTip("\n".join(filter(None, [item.toolTip(), reasons])))
+
+    def _retheme(self):
+        # The warning colors are set on each item, so we redraw the table when the theme flips.
+        self.show_paradigm(self.paradigm, self._grammar)
 
 __all__ = ["ParadigmTable"]
