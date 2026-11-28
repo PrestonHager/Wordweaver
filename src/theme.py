@@ -20,6 +20,8 @@ LIGHT = {
     "hover": "#e6e6ec",
     "danger": "#cf3b3b",
     "danger_soft": "#fbeaea",
+    "warning": "#a15c00",
+    "warning_soft": "#fdf1dc",
 }
 DARK = {
     "bg": "#18181c",
@@ -34,6 +36,8 @@ DARK = {
     "hover": "#2c2c33",
     "danger": "#f06a6a",
     "danger_soft": "#3a2226",
+    "warning": "#e8a948",
+    "warning_soft": "#3a2f1c",
 }
 
 # Segoe UI and Noto Sans both cover the IPA, so phoneme symbols draw from one font.
