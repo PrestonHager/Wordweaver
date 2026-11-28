@@ -206,6 +206,13 @@ message PhonotacticConstraint {
   uint32 mode = 8;
   // Off when set. Older files leave it out, so their constraints load switched on.
   bool disabled = 9;
+  // A match constraint (mode 2) has the first spot in atoms and part, and the second spot here.
+  // An empty target means any Phoneme, and target_part 0 means anywhere, like part.
+  uint32 target = 10;
+  bool target_class = 11;
+  uint32 target_part = 12;
+  // The IPA feature both spots must share. 0 is place.
+  uint32 feature = 13;
 }
 
 // Chunk PHONOTACTIC_CONSTRAINTS.

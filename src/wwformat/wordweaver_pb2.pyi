@@ -227,7 +227,7 @@ class SyllableStructureTable(_message.Message):
     def __init__(self, records: _Optional[_Iterable[_Union[SyllableStructure, _Mapping]]] = ...) -> None: ...
 
 class PhonotacticConstraint(_message.Message):
-    __slots__ = ("id", "language_id", "atoms", "atom_classes", "part", "position", "across_boundaries", "mode", "disabled")
+    __slots__ = ("id", "language_id", "atoms", "atom_classes", "part", "position", "across_boundaries", "mode", "disabled", "target", "target_class", "target_part", "feature")
     ID_FIELD_NUMBER: _ClassVar[int]
     LANGUAGE_ID_FIELD_NUMBER: _ClassVar[int]
     ATOMS_FIELD_NUMBER: _ClassVar[int]
@@ -237,6 +237,10 @@ class PhonotacticConstraint(_message.Message):
     ACROSS_BOUNDARIES_FIELD_NUMBER: _ClassVar[int]
     MODE_FIELD_NUMBER: _ClassVar[int]
     DISABLED_FIELD_NUMBER: _ClassVar[int]
+    TARGET_FIELD_NUMBER: _ClassVar[int]
+    TARGET_CLASS_FIELD_NUMBER: _ClassVar[int]
+    TARGET_PART_FIELD_NUMBER: _ClassVar[int]
+    FEATURE_FIELD_NUMBER: _ClassVar[int]
     id: int
     language_id: int
     atoms: _containers.RepeatedScalarFieldContainer[int]
@@ -246,7 +250,11 @@ class PhonotacticConstraint(_message.Message):
     across_boundaries: bool
     mode: int
     disabled: bool
-    def __init__(self, id: _Optional[int] = ..., language_id: _Optional[int] = ..., atoms: _Optional[_Iterable[int]] = ..., atom_classes: _Optional[_Iterable[bool]] = ..., part: _Optional[int] = ..., position: _Optional[int] = ..., across_boundaries: _Optional[bool] = ..., mode: _Optional[int] = ..., disabled: _Optional[bool] = ...) -> None: ...
+    target: int
+    target_class: bool
+    target_part: int
+    feature: int
+    def __init__(self, id: _Optional[int] = ..., language_id: _Optional[int] = ..., atoms: _Optional[_Iterable[int]] = ..., atom_classes: _Optional[_Iterable[bool]] = ..., part: _Optional[int] = ..., position: _Optional[int] = ..., across_boundaries: _Optional[bool] = ..., mode: _Optional[int] = ..., disabled: _Optional[bool] = ..., target: _Optional[int] = ..., target_class: _Optional[bool] = ..., target_part: _Optional[int] = ..., feature: _Optional[int] = ...) -> None: ...
 
 class PhonotacticConstraintTable(_message.Message):
     __slots__ = ("records",)

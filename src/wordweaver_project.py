@@ -11,7 +11,7 @@ from lexicon import ConceptReference, ConceptSource, Definition, Entry, Form, Le
 from lexicon_csv import export_csv
 from phoneme_classes import DEFAULT_CLASS_ID_BLOCK, PhonemeClass, PhonemeClasses
 from phonology import Phoneme, PhonemeInventory
-from phonotactics import ConstraintAtom, ConstraintMode, Phonotactics, SyllablePart, SyllablePosition, SyllableStructure, Violation, parse_notation
+from phonotactics import ConstraintAtom, ConstraintMode, IPAFeature, Phonotactics, SyllablePart, SyllablePosition, SyllableStructure, Violation, parse_notation
 from suprasegmentals import Suprasegmentals
 from tags import Tag, Tags
 from wwformat import ChunkType, CorruptFileError, FileContents, NewerVersionError, ProjectFileError, StringTable, UnknownChunkError, pb
@@ -366,6 +366,10 @@ class Project:
                     across_boundaries=constraint.across_boundaries,
                     mode=int(constraint.mode),
                     disabled=not constraint.enabled,
+                    target=strings.index(constraint.target.value) if constraint.target is not None else 0,
+                    target_class=constraint.target is not None and constraint.target.is_class,
+                    target_part=0 if constraint.target_part is None else list(SyllablePart).index(constraint.target_part) + 1,
+                    feature=int(constraint.feature),
                 ))
         contents.unknown_chunks = list(self._unknown_chunks)
         return contents
@@ -482,13 +486,19 @@ class Project:
                 part = None if record.part == 0 else list(SyllablePart)[record.part - 1]
                 position = SyllablePosition(record.position)
                 mode = ConstraintMode(record.mode)
+                target_part = None if record.target_part == 0 else list(SyllablePart)[record.target_part - 1]
+                feature = IPAFeature(record.feature)
             except (IndexError, ValueError) as e:
                 raise CorruptFileError(f"Phonotactic Constraint {record.id} has an invalid scope") from e
             atoms = tuple(ConstraintAtom(strings[value], is_class)
                           for value, is_class in zip(record.atoms, record.atom_classes))
+            if mode is ConstraintMode.MATCH and len(atoms) != 1:
+                raise CorruptFileError(f"Phonotactic Constraint {record.id} matches a feature but doesn't have one first spot")
+            target = ConstraintAtom(strings[record.target], record.target_class) if record.target else None
             # Files from before the switch leave disabled out, so their constraints come back on.
             languages[record.language_id].phonotactics._restore_constraint(
-                record.id, atoms, part, position, record.across_boundaries, mode, not record.disabled)
+                record.id, atoms, part, position, record.across_boundaries, mode, not record.disabled,
+                target, target_part, feature)
         project._unknown_chunks = list(contents.unknown_chunks)
         return project
 

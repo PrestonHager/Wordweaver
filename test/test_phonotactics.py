@@ -10,7 +10,7 @@ from os import path
 sys.path.append(path.abspath(path.join(path.dirname(__file__), '../src')))
 
 from lexicon import Form
-from phonotactics import CantSyllabify, ConstraintAtom, ConstraintMode, ConstraintViolation, SyllablePart, SyllablePosition, write_syllables
+from phonotactics import CantSyllabify, ConstraintAtom, ConstraintMode, ConstraintViolation, IPAFeature, SyllablePart, SyllablePosition, write_syllables
 from wordweaver_project import Project
 from wwformat import ChunkType, FileContents, pb
 
@@ -353,6 +353,130 @@ class TestPhonotactics(unittest.TestCase):
         loaded = Project.load(self.file).languages[0].phonotactics
         self.assertTrue(loaded.constraints[0].enabled)
         self.assertFalse(loaded.check("pat") == [])
+
+    def add_nasal_place_match(self):
+        # A Coda nasal has to share its place with the next Onset.
+        self.phonotactics.add_syllable_structure("(C)V(C)")
+        return self.phonotactics.add_match_constraint(ConstraintAtom("N", True), SyllablePart.CODA, target_part=SyllablePart.ONSET)
+
+    def test_coda_nasal_must_match_the_next_onset_place(self):
+        constraint = self.add_nasal_place_match()
+        self.assertEqual(str(constraint), "Coda Nasal matches place of next Onset")
+        violations = self.phonotactics.check("anpa")
+        self.assertEqual(len(violations), 1)
+        self.assertIsInstance(violations[0], ConstraintViolation)
+        self.assertIs(violations[0].constraint, constraint)
+        self.assertEqual(violations[0].syllable, 0)
+        self.assertIn("Coda Nasal matches place of next Onset, in syllable 1, /an/", violations[0].message)
+        self.assertTrue(self.passes("ampa"))
+        self.assertTrue(self.passes("anta"))
+        # Forms with no pair pass, like a nasal at the end or one that starts the next syllable.
+        self.assertTrue(self.passes("pan"))
+        self.assertTrue(self.passes("pana"))
+        # Later syllables count too, and say where.
+        self.assertIn("in syllable 2, /man/", self.phonotactics.check("pamanka")[0].message)
+
+    def test_near_places_dont_match(self):
+        # Places are compared as IPA names them, so dental /θ/ doesn't match alveolar /n/.
+        self.language.inventory.add("θ")
+        self.add_nasal_place_match()
+        self.assertFalse(self.passes("anθa"))
+        self.assertTrue(self.passes("anta"))
+
+    def test_match_with_a_target_in_the_same_syllable(self):
+        self.phonotactics.add_syllable_structure("CVC")
+        constraint = self.phonotactics.add_match_constraint(
+            ConstraintAtom("N", True), SyllablePart.ONSET, ConstraintAtom("S", True), SyllablePart.CODA,
+            across_boundaries=False)
+        self.assertEqual(str(constraint), "Onset Nasal matches place of Stop in Coda of the same syllable")
+        self.assertTrue(self.passes("nat"))
+        self.assertTrue(self.passes("map"))
+        self.assertFalse(self.passes("nap"))
+        # /l/ isn't a Stop, so there's no pair to check.
+        self.assertTrue(self.passes("mal"))
+
+    def test_match_constraints_check_their_phonemes(self):
+        with self.assertRaisesRegex(ValueError, "isn't a Phoneme Class"):
+            self.phonotactics.add_match_constraint(ConstraintAtom("Q", True), SyllablePart.CODA)
+        with self.assertRaisesRegex(ValueError, "isn't a Phoneme in"):
+            self.phonotactics.add_match_constraint(ConstraintAtom("N", True), SyllablePart.CODA, ConstraintAtom("b", False))
+        self.assertEqual(self.phonotactics.constraints, [])
+
+    def test_generator_respects_place_matching(self):
+        self.language.inventory.set_symbols(["p", "m", "n", "a"])
+        self.phonotactics.add_syllable_structure("CVC")
+        without = self.project.generate_forms(self.language, 20, (2, 2), seed=7)
+        constraint = self.phonotactics.add_match_constraint(ConstraintAtom("N", True), SyllablePart.CODA, target_part=SyllablePart.ONSET)
+        # Switched off, the rule changes nothing, so a seed gives the same Forms as without it.
+        constraint.enabled = False
+        self.assertEqual(self.project.generate_forms(self.language, 20, (2, 2), seed=7), without)
+        constraint.enabled = True
+        self.assertTrue(any(self.phonotactics.check(form) for form in without))
+        # Switched on, every Form it makes passes.
+        forms = self.project.generate_forms(self.language, 20, (1, 3), seed=7)
+        self.assertEqual(len(forms), 20)
+        self.assertTrue(all(not self.phonotactics.check(form) for form in forms))
+        self.assertFalse(any("np" in str(form) for form in forms))
+
+    def test_place_matching_round_trips(self):
+        self.phonotactics.add_syllable_structure("(C)V(C)")
+        ban = self.phonotactics.add_constraint([ConstraintAtom("p", False)], SyllablePart.CODA)
+        match = self.phonotactics.add_match_constraint(
+            ConstraintAtom("n", False), SyllablePart.CODA, ConstraintAtom("S", True), SyllablePart.ONSET,
+            position=SyllablePosition.FIRST)
+        loaded = self.round_trip().phonotactics
+        self.assertEqual([c.id for c in loaded.constraints], [ban.id, match.id])
+        self.assertIsNone(loaded.constraints[0].target)
+        self.assertEqual(loaded.constraints[0].mode, ConstraintMode.BAN)
+        restored = loaded.constraints[1]
+        self.assertEqual(restored.mode, ConstraintMode.MATCH)
+        self.assertEqual((restored.atoms[0].value, restored.atoms[0].is_class, restored.part), ("n", False, SyllablePart.CODA))
+        self.assertEqual((restored.target.value, restored.target.is_class, restored.target_part), ("S", True, SyllablePart.ONSET))  # pyright: ignore[reportOptionalMemberAccess]
+        self.assertEqual((restored.feature, restored.position, restored.across_boundaries), (IPAFeature.PLACE, SyllablePosition.FIRST, True))
+        self.assertEqual(str(restored), str(match))
+        self.assertFalse(loaded.check("anpa") == [])
+        self.assertEqual(loaded.check("ampa"), [])
+
+    def test_place_matching_round_trips_through_patches(self):
+        self.phonotactics.add_syllable_structure("(C)V(C)")
+        # Pad the file out, so the patch stays under the size where saving compacts by itself.
+        for _ in range(60):
+            self.project.tags.add(os.urandom(16).hex())
+        self.project.save(self.file)
+        with open(self.file, "rb") as f_in:
+            base = f_in.read()
+        # First, add the rule and save it as a patch.
+        constraint = self.phonotactics.add_match_constraint(ConstraintAtom("N", True), SyllablePart.CODA, target_part=SyllablePart.ONSET)
+        self.assertTrue(self.project.is_dirty)
+        self.project.save()
+        with open(self.file, "rb") as f_in:
+            patched = f_in.read()
+        self.assertTrue(patched.startswith(base))
+        loaded = Project.load(self.file).languages[0].phonotactics
+        self.assertEqual(str(loaded.constraints[0]), "Coda Nasal matches place of next Onset")
+        # Then change the second spot and switch it off, which needs another patch.
+        constraint.target = ConstraintAtom("S", True)
+        constraint.across_boundaries = False
+        constraint.target_part = None
+        constraint.enabled = False
+        self.assertTrue(self.project.is_dirty)
+        self.project.save()
+        self.assertFalse(self.project.is_dirty)
+        with open(self.file, "rb") as f_in:
+            self.assertTrue(f_in.read().startswith(patched))
+        loaded = Project.load(self.file).languages[0].phonotactics
+        self.assertEqual(str(loaded.constraints[0]), "Coda Nasal matches place of Stop in the rest of the syllable")
+        self.assertFalse(loaded.constraints[0].enabled)
+        self.assertEqual(loaded.check("anpa"), [])
+
+    def test_lexicon_lists_entries_that_break_place_matching(self):
+        self.add_nasal_place_match()
+        self.language.lexicon.add(Form.parse("anpa"), ["dog"])
+        self.language.lexicon.add(Form.parse("ampa"), ["cat"])
+        broken = self.breaking()
+        self.assertEqual(list(broken), ["anpa"])
+        self.assertIn("syllable 1, /an/", broken["anpa"][0].message)
+
     def breaking(self) -> dict[str, list]:
         # Map each listed Entry's Form to its violations, so the tests read easily.
         return {str(entry.form): violations for entry, violations in self.project.entries_breaking_phonotactics(self.language)}

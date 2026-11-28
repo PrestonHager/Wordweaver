@@ -6,9 +6,11 @@ from enum import Enum, IntEnum
 import math
 import random
 
+from ipapy.ipachar import IPAConsonant
+
 from lexicon import Form
 from phoneme_classes import PhonemeClass, PhonemeClasses
-from phonology import PhonemeInventory
+from phonology import Phoneme, PhonemeInventory
 
 class SyllablePart(Enum):
     """The three parts of a syllable."""
@@ -29,9 +31,29 @@ class SyllablePosition(IntEnum):
     NON_FIRST = 5
 
 class ConstraintMode(IntEnum):
-    """Whether a Phonotactic Constraint bans or allows its sequence."""
+    """Whether a Phonotactic Constraint bans or allows its sequence, or makes two spots share an IPA feature."""
     BAN = 0
     ALLOW = 1
+    MATCH = 2
+
+class IPAFeature(IntEnum):
+    """An IPA feature two Phonemes can be made to share, like place of articulation."""
+    PLACE = 0
+
+    def __str__(self) -> str:
+        return {IPAFeature.PLACE: "place"}[self]
+
+    def of(self, phoneme: Phoneme | None) -> str | None:
+        """Get this feature's value for a Phoneme, or None if it doesn't have one, like a vowel's place.
+
+        Places are compared exactly as IPA names them, so dental and alveolar are different places.
+        """
+        if phoneme is None:
+            return None
+        ipa = phoneme.ipa
+        if self is IPAFeature.PLACE:
+            return ipa.place if isinstance(ipa, IPAConsonant) else None
+        return None
 
 class ConstraintAtom:
     """One Phoneme or Phoneme Class in a Phonotactic Constraint."""
@@ -52,12 +74,19 @@ class ConstraintAtom:
 class PhonotacticConstraint:
     """A rule banning a sequence in a part and/or position of a Form.
 
+    A match constraint (mode MATCH) says the Phoneme at one spot must share an IPA feature with the Phoneme at a later spot,
+    like a Coda Nasal matching the place of the next Onset.
+    The first spot is the one atom in `part`, and the second is `target` (None for any Phoneme) in `target_part`.
+    With `across_boundaries` the second spot is in the next syllable, and without it, it's later in the same syllable.
+    The second spot's Phoneme is the first one there that fits. A Form with no such pair passes.
+
     A switched-off constraint stays in the list, but the check and the Word Generator ignore it.
     """
 
     def __init__(self, id: int, phonotactics: "Phonotactics", atoms: tuple[ConstraintAtom, ...],
                  part: SyllablePart | None, position: SyllablePosition, across_boundaries: bool,
-                 mode: ConstraintMode, enabled: bool = True):
+                 mode: ConstraintMode, enabled: bool = True, target: ConstraintAtom | None = None,
+                 target_part: SyllablePart | None = None, feature: IPAFeature = IPAFeature.PLACE):
         self._id = id
         self._phonotactics = phonotactics
         self.atoms = atoms
@@ -66,6 +95,9 @@ class PhonotacticConstraint:
         self.across_boundaries = across_boundaries
         self.mode = mode
         self.enabled = enabled
+        self.target = target
+        self.target_part = target_part
+        self.feature = feature
 
     @property
     def id(self) -> int:
@@ -82,8 +114,31 @@ class PhonotacticConstraint:
             SyllablePosition.ONLY: "the only syllable",
             SyllablePosition.NON_FIRST: "a non-first syllable",
         }
+        if self.mode is ConstraintMode.MATCH:
+            return self._describe_match(positions[self.position])
         action = "only allow" if self.mode is ConstraintMode.ALLOW else "ban"
         return f"{action} {sequence} in {location.lower()} of {positions[self.position]}"
+
+    def _describe_match(self, position: str) -> str:
+        # Write it plainly, like "Coda Nasal matches place of next Onset", with Class names instead of labels.
+        first = self._name(self.atoms[0]) if self.part is None else f"{self.part} {self._name(self.atoms[0])}"
+        if self.across_boundaries:
+            where = f"next {self.target_part or 'syllable'}"
+        else:
+            where = f"{self.target_part} of the same syllable" if self.target_part is not None else "the rest of the syllable"
+        second = where if self.target is None else f"{self._name(self.target)} in {where}"
+        text = f"{first} matches {self.feature} of {second}"
+        if self.position is not SyllablePosition.ANY:
+            text += f", in {position}"
+        return text
+
+    def _name(self, atom: ConstraintAtom) -> str:
+        if atom.is_class:
+            classes = self._phonotactics._classes
+            phoneme_class = classes.with_label(atom.value) or classes.get(atom.value)
+            if phoneme_class is not None:
+                return phoneme_class.name
+        return str(atom)
 
     def matches(self, syllables: list["Syllable"]) -> bool:
         return self.where(syllables) is not None
@@ -104,6 +159,8 @@ class PhonotacticConstraint:
             or self.position is SyllablePosition.MIDDLE and 0 < index < len(syllables) - 1
             or self.position is SyllablePosition.NON_FIRST and index > 0
         ]
+        if self.mode is ConstraintMode.MATCH:
+            return self._where_match(syllables, selected)
         if self.mode is ConstraintMode.ALLOW:
             for index in selected:
                 syllable = syllables[index]
@@ -129,6 +186,37 @@ class PhonotacticConstraint:
             sequence = syllable.phonemes if self.part is None else syllable._in(self.part)
             if self._find(sequence) is not None:
                 return index
+        return None
+
+    def _where_match(self, syllables: list["Syllable"], selected: list[int]) -> int | None:
+        # Look at each Phoneme in the first spot, then find its partner and see if they share the feature.
+        inventory = self._phonotactics._inventory
+        for index in selected:
+            syllable = syllables[index]
+            for at, (symbol, part) in enumerate(zip(syllable.phonemes, syllable.parts)):
+                if self.part is not None and part is not self.part or not self.atoms[0].matches(symbol, self._phonotactics):
+                    continue
+                partner = self._partner(syllables, index, at)
+                if partner is None:
+                    continue
+                # A Phoneme with no value for the feature, like a vowel's place, never matches.
+                value = self.feature.of(inventory.get(symbol))
+                if value is None or value != self.feature.of(inventory.get(partner)):
+                    return index
+        return None
+
+    def _partner(self, syllables: list["Syllable"], index: int, at: int) -> str | None:
+        # The partner is the first Phoneme that fits the second spot, in the next syllable or later in this one.
+        if self.across_boundaries:
+            if index + 1 >= len(syllables):
+                return None
+            candidates = zip(syllables[index + 1].phonemes, syllables[index + 1].parts)
+        else:
+            candidates = zip(syllables[index].phonemes[at + 1:], syllables[index].parts[at + 1:])
+        for symbol, part in candidates:
+            if (self.target_part is None or part is self.target_part) and (
+                    self.target is None or self.target.matches(symbol, self._phonotactics)):
+                return symbol
         return None
 
     def _find(self, sequence: tuple[str, ...]) -> int | None:
@@ -330,17 +418,41 @@ class Phonotactics:
                        across_boundaries: bool = True, mode: ConstraintMode = ConstraintMode.BAN) -> PhonotacticConstraint:
         if not atoms:
             raise ValueError("A Phonotactic Constraint needs at least one Phoneme or Phoneme Class")
-        if any(not atom.value for atom in atoms):
-            raise ValueError("A Phonotactic Constraint can't contain an empty Phoneme or Phoneme Class")
+        if mode is ConstraintMode.MATCH:
+            raise ValueError("Use add_match_constraint for a constraint that matches an IPA feature")
         for atom in atoms:
-            if atom.is_class:
-                if self._classes.with_label(atom.value) is None and self._classes.get(atom.value) is None:
-                    raise ValueError(f"{atom.value} isn't a Phoneme Class in this Language")
-            elif self._inventory.get(atom.value) is None:
-                raise ValueError(f"{atom.value} isn't a Phoneme in this Language")
+            self._check_atom(atom)
         constraint = PhonotacticConstraint(self._new_id(), self, tuple(atoms), part, position, across_boundaries, mode)
         self._constraints.append(constraint)
         return constraint
+
+    def add_match_constraint(self, atom: ConstraintAtom, part: SyllablePart | None,
+                             target: ConstraintAtom | None = None, target_part: SyllablePart | None = None,
+                             feature: IPAFeature = IPAFeature.PLACE, position: SyllablePosition = SyllablePosition.ANY,
+                             across_boundaries: bool = True) -> PhonotacticConstraint:
+        """Add a rule that the Phoneme at one spot shares an IPA feature with the one at a later spot.
+
+        A Coda Nasal matching the place of the next Onset is
+        `add_match_constraint(ConstraintAtom("N", True), SyllablePart.CODA, target_part=SyllablePart.ONSET)`.
+
+        :raises ValueError: If a Phoneme or Phoneme Class isn't in this Language.
+        """
+        self._check_atom(atom)
+        if target is not None:
+            self._check_atom(target)
+        constraint = PhonotacticConstraint(self._new_id(), self, (atom,), part, position, across_boundaries,
+                                           ConstraintMode.MATCH, True, target, target_part, feature)
+        self._constraints.append(constraint)
+        return constraint
+
+    def _check_atom(self, atom: ConstraintAtom):
+        if not atom.value:
+            raise ValueError("A Phonotactic Constraint can't contain an empty Phoneme or Phoneme Class")
+        if atom.is_class:
+            if self._classes.with_label(atom.value) is None and self._classes.get(atom.value) is None:
+                raise ValueError(f"{atom.value} isn't a Phoneme Class in this Language")
+        elif self._inventory.get(atom.value) is None:
+            raise ValueError(f"{atom.value} isn't a Phoneme in this Language")
 
     def remove_constraint(self, constraint: PhonotacticConstraint):
         self._constraints.remove(constraint)
@@ -530,8 +642,9 @@ class Phonotactics:
                         return None
                     syllable = Syllable(tuple(chosen), structure, tuple(position_indexes),
                                         tuple(part for part in parts if part is not None))
+                    # Match constraints can be checked early too, since a pair only counts once both its syllables are here.
                     if any(
-                        constraint.enabled and constraint.mode is ConstraintMode.BAN
+                        constraint.enabled and constraint.mode in (ConstraintMode.BAN, ConstraintMode.MATCH)
                         and constraint.matches(syllables + [syllable])
                         for constraint in self._constraints
                     ):
@@ -596,8 +709,11 @@ class Phonotactics:
 
     def _restore_constraint(self, id: int, atoms: tuple[ConstraintAtom, ...], part: SyllablePart | None,
                             position: SyllablePosition, across_boundaries: bool,
-                            mode: ConstraintMode, enabled: bool = True) -> PhonotacticConstraint:
-        constraint = PhonotacticConstraint(id, self, atoms, part, position, across_boundaries, mode, enabled)
+                            mode: ConstraintMode, enabled: bool = True, target: ConstraintAtom | None = None,
+                            target_part: SyllablePart | None = None,
+                            feature: IPAFeature = IPAFeature.PLACE) -> PhonotacticConstraint:
+        constraint = PhonotacticConstraint(id, self, atoms, part, position, across_boundaries, mode, enabled,
+                                           target, target_part, feature)
         self._constraints.append(constraint)
         return constraint
 
@@ -621,6 +737,6 @@ def _fill(phonemes: tuple[str, ...], positions: list[Position], sets: list[set[s
         return None
     return walk(0, 0)
 
-__all__ = ["CantSyllabify", "ConstraintAtom", "ConstraintViolation", "PhonotacticConstraint", "Phonotactics", "Position",
+__all__ = ["CantSyllabify", "ConstraintAtom", "ConstraintViolation", "IPAFeature", "PhonotacticConstraint", "Phonotactics", "Position",
            "Syllable", "SyllablePart", "SyllablePosition", "SyllableStructure", "ConstraintMode", "Violation",
            "parse_notation", "write_notation", "write_syllables"]

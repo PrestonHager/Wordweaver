@@ -82,6 +82,7 @@ The beginning, core, and end of a syllable.
 **Phonotactic Constraint**:
 A rule that bans or limits which Phonemes can appear where, such as "no /ŋ/ in an Onset" or "no stops in a word's last Coda".
 A constraint can depend on where the syllable sits in the word.
+A constraint can also require two spots to share an IPA feature, like "a Coda nasal matches the place of the next Onset".
 _Avoid_: Phonemic constraint, restriction
 
 ## Words
