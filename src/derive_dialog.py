@@ -1,12 +1,12 @@
 # derive_dialog.py
 
-from PyQt6.QtGui import QGuiApplication
+from PyQt6.QtCore import QSize
 from PyQt6.QtWidgets import QComboBox, QDialog, QDialogButtonBox, QLineEdit, QVBoxLayout, QWidget
 
 from entry_editor import breakdown_text, morpheme_notation
 from grammar import DerivationRule
 from lexicon import Entry
-from widgets import label
+from widgets import DialogBody, fit_to_screen, label
 from wordweaver_project import Language
 
 def derivation_text(language: Language, entry: Entry) -> str:
@@ -35,15 +35,19 @@ def rule_text(language: Language, rule: DerivationRule) -> str:
 class DeriveDialog(QDialog):
     """Picks a Derivation rule for an Entry and shows the new Entry it'd make, then makes it."""
 
-    def __init__(self, language: Language, entry: Entry, parent: QWidget | None=None):
+    def __init__(self, language: Language, entry: Entry, parent: QWidget | None=None, available: QSize | None=None):
         super().__init__(parent)
         self.language = language
         self.entry = entry
         self.derived: Entry | None = None
         self.setWindowTitle("Derive")
 
+        # The fields go in a body that scrolls on a short screen, so the buttons below it always show.
+        body = QWidget(self)
+        layout = QVBoxLayout(body)
+        layout.setContentsMargins(0, 0, 0, 0)
+
         # First, the rule picker, with the rules that take this Entry's Part of Speech.
-        layout = QVBoxLayout(self)
         layout.addWidget(label(f"Derive a new Entry from /{entry.form}/.", None, self))
         grammar = language.grammar
         self.rules = grammar.derivation_rules_for(grammar.part_of_speech_of(entry))
@@ -72,6 +76,9 @@ class DeriveDialog(QDialog):
         self.error.setWordWrap(True)
         self.error.hide()
         layout.addWidget(self.error)
+        outer = QVBoxLayout(self)
+        self.body = DialogBody(body, self)
+        outer.addWidget(self.body)
 
         # Finally, the buttons.
         self.buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel, self)
@@ -80,15 +87,12 @@ class DeriveDialog(QDialog):
             ok.setText("Derive")
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
-        layout.addWidget(self.buttons)
+        outer.addWidget(self.buttons)
         # The preview needs the buttons, so we only hook up the picker now.
         self.rule_picker.currentIndexChanged.connect(self._update_preview)
         self._update_preview()
         self.setMinimumWidth(380)
-        # TODO: switch to widgets.fit_to_screen once it's on our base. This dialog is short, so capping it is enough for now.
-        screen = self.screen() or QGuiApplication.primaryScreen()
-        if screen is not None:
-            self.setMaximumSize(screen.availableGeometry().size())
+        fit_to_screen(self, self.body, available=available)
 
     def picked(self) -> DerivationRule | None:
         id = self.rule_picker.currentData()

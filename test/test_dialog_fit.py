@@ -14,7 +14,9 @@ from PyQt6.QtCore import QRect, QSize, Qt
 from PyQt6.QtGui import QScreen
 from PyQt6.QtWidgets import QApplication, QBoxLayout
 
+from derive_dialog import DeriveDialog
 from entry_editor import EntryEditor
+from lexicon import AffixType, MorphemeRole
 from wordweaver_project import Project
 
 app = QApplication.instance() or QApplication([])
@@ -102,6 +104,51 @@ class TestEntryEditorFitsScreen(unittest.TestCase):
         self.assertTrue(editor.form_warnings.isVisibleTo(editor))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug, see pyproject.
         self.assertTrue(editor.body.is_capped())
         self.assertLessEqual(editor.minimumSizeHint().height(), available.height())
+
+class TestDeriveDialogFitsScreen(unittest.TestCase):
+    def setUp(self):
+        # Set up an adjective and a rule that derives a noun from it.
+        self.project = Project("Test Project")
+        self.language = self.project.add_language("Testish")
+        self.language.inventory.set_symbols(["t", "a"])
+        grammar = self.language.grammar
+        lexicon = self.language.lexicon
+        adjective = grammar.add_part_of_speech("adjective")
+        noun = grammar.add_part_of_speech("noun")
+        suffix = lexicon.add("at", ["NMLZ"])
+        lexicon.set_morpheme_role(suffix, MorphemeRole.AFFIX, AffixType.SUFFIX)
+        grammar.add_derivation_rule(adjective, noun, suffix)
+        self.entry = lexicon.add("ta", ["big"])
+        grammar.set_part_of_speech(self.entry, adjective)
+        self.dialogs: list[DeriveDialog] = []
+
+    def tearDown(self):
+        for dialog in self.dialogs:
+            dialog.close()
+            dialog.deleteLater()
+
+    def dialog(self, available: QSize | None) -> DeriveDialog:
+        dialog = DeriveDialog(self.language, self.entry, available=available)
+        self.dialogs.append(dialog)
+        dialog.show()
+        app.processEvents()
+        return dialog
+
+    def test_roomy_screen_looks_the_same(self):
+        dialog = self.dialog(QSize(100000, 100000))
+        self.assertFalse(dialog.body.is_capped())
+        self.assertEqual(dialog.size(), dialog.sizeHint())
+
+    def test_short_screen_scrolls_and_keeps_the_buttons(self):
+        natural = self.dialog(QSize(100000, 100000)).size()
+        available = QSize(natural.width() + 40, natural.height() // 2)
+        dialog = self.dialog(available)
+        self.assertTrue(dialog.body.is_capped())
+        self.assertLessEqual(dialog.height(), available.height())
+        self.assertTrue(dialog.buttons.isVisible())
+        self.assertTrue(dialog.rect().contains(dialog.buttons.geometry()))
+        self.assertLessEqual(dialog.body.geometry().bottom(), dialog.buttons.geometry().top())
+        self.assertTrue(dialog.body.verticalScrollBar().isVisible())
 
 if __name__ == "__main__":
     unittest.main()
