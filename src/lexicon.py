@@ -271,7 +271,8 @@ class Entry:
     """
 
     def __init__(self, id: int, form: Form, definitions: Iterable[Definition], tag_ids: Iterable[int]=(), part_of_speech_id: int | None=None,
-                 morpheme_role: MorphemeRole=MorphemeRole.WORD, affix_type: AffixType | None=None, morpheme_ids: Iterable[int]=()):
+                 morpheme_role: MorphemeRole=MorphemeRole.WORD, affix_type: AffixType | None=None, morpheme_ids: Iterable[int]=(),
+                 derived_from_id: int | None=None, derivation_rule_id: int | None=None):
         # Entries are made and changed by the Lexicon, which hands out the ID.
         self._id = id
         self._form = form
@@ -284,6 +285,9 @@ class Entry:
         self._affix_type = affix_type
         # The same Morpheme can show up twice, like in reduplication, so repeats are kept.
         self._morpheme_ids = list(morpheme_ids)
+        # The Entry and Derivation rule this one was derived from, if any. Only the Grammar sets these.
+        self._derived_from_id = derived_from_id
+        self._derivation_rule_id = derivation_rule_id
 
     @property
     def id(self) -> int:
@@ -325,6 +329,16 @@ class Entry:
     def morpheme_ids(self) -> tuple[int, ...]:
         """The IDs of the Morpheme Entries a word is built from, in order. Use Lexicon.morphemes_of to get the Entries."""
         return tuple(self._morpheme_ids)
+
+    @property
+    def derived_from_id(self) -> int | None:
+        """The ID of the Entry this one was derived from, or None. Grammar.derived_from gives the Entry."""
+        return self._derived_from_id
+
+    @property
+    def derivation_rule_id(self) -> int | None:
+        """The ID of the Derivation rule this Entry was made with, or None. Grammar.derivation_rule_of gives the rule."""
+        return self._derivation_rule_id
 
     @property
     def is_root(self) -> bool:
@@ -633,6 +647,12 @@ class Lexicon:
         # The Grammar calls this, since it's the one that knows which Parts of Speech exist.
         self._check(entry)
         entry._part_of_speech_id = part_of_speech_id
+
+    def _set_derivation(self, entry: Entry, derived_from_id: int | None, derivation_rule_id: int | None):
+        # The Grammar calls this too, since it's the one that knows which Derivation rules exist.
+        self._check(entry)
+        entry._derived_from_id = derived_from_id
+        entry._derivation_rule_id = derivation_rule_id
 
     def search(self, text: str="", field: SearchField=SearchField.GLOSS, tag: Tag | None=None, sort: SortOrder=SortOrder.BEST_MATCH,
                part_of_speech: "PartOfSpeech | None"=None) -> list[Entry]:

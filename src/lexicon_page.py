@@ -5,6 +5,7 @@ from PyQt6.QtWidgets import QCheckBox, QComboBox, QDialog, QHBoxLayout, QLineEdi
 
 import logging
 
+from derive_dialog import DeriveDialog, derivation_text
 from entry_editor import EntryEditor, morpheme_notation
 from grammar import PartOfSpeech
 from lexicon import Entry, SearchField, SortOrder
@@ -103,8 +104,20 @@ class LexiconPage(QWidget):
         self.remove_button = Button("Remove", "trash-2", "danger", parent=self.list_card)
         self.remove_button.clicked.connect(self.remove_entry)
         buttons.addWidget(self.remove_button)
+        self.derive_button = Button("Derive…", tooltip="Make a new Entry from this one with a Derivation rule", parent=self.list_card)
+        self.derive_button.clicked.connect(self.derive_entry)
+        buttons.addWidget(self.derive_button)
         buttons.addStretch()
         self.list_card.content.addLayout(buttons)
+        # A derived Entry says where it came from, with a button to jump to its source.
+        derivation_row = QHBoxLayout()
+        self.derivation_label = label("", "muted", self.list_card)
+        self.derivation_label.setWordWrap(True)
+        derivation_row.addWidget(self.derivation_label, 1)
+        self.source_button = Button("Show Source", tooltip="Pick the Entry this one was derived from", parent=self.list_card)
+        self.source_button.clicked.connect(self.show_source)
+        derivation_row.addWidget(self.source_button)
+        self.list_card.content.addLayout(derivation_row)
         layout.addWidget(self.list_card, 1)
 
         # Under that, the picked Entry's Paradigm, worked out from the Grammar's Inflection rules.
@@ -169,6 +182,10 @@ class LexiconPage(QWidget):
                 text += "  (Root)"
             elif entry.morpheme_ids:
                 text += f"  = {' + '.join(morpheme_notation(m) for m in self.language.lexicon.morphemes_of(entry))}"
+            # A derived Entry points back at its source.
+            source = grammar.derived_from(entry)
+            if source is not None:
+                text += f"  ← /{source.form}/"
             tag_names = [tag.name for tag_id in entry.tag_ids if (tag := self.project.tags.get(tag_id)) is not None]
             if tag_names:
                 text += f"  [{', '.join(tag_names)}]"
@@ -219,7 +236,60 @@ class LexiconPage(QWidget):
         picked = self.lexicon_list.currentItem() is not None
         self.edit_button.setEnabled(picked)
         self.remove_button.setEnabled(picked)
+        self.derive_button.setEnabled(picked)
+        self._update_derivation()
         self._update_paradigm()
+
+    def _update_derivation(self):
+        # Say where the picked Entry came from, and which Entries came from it.
+        entry = self._picked_entry()
+        text = ""
+        if entry is not None and self.language is not None:
+            lines = []
+            derived_from = derivation_text(self.language, entry)
+            if derived_from:
+                lines.append(derived_from)
+            derivatives = self.language.grammar.derivatives_of(entry)
+            if derivatives:
+                lines.append(f"Derived into {', '.join(f'/{d.form}/' for d in derivatives)}")
+            text = "\n".join(lines)
+        self.derivation_label.setText(text)
+        self.derivation_label.setVisible(bool(text))
+        has_source = entry is not None and self.language is not None and self.language.grammar.derived_from(entry) is not None
+        self.source_button.setVisible(has_source)
+
+    def _pick(self, entry: Entry):
+        # Pick an Entry in the list, clearing the filters if they hide it.
+        for _ in range(2):
+            for row in range(self.lexicon_list.count()):
+                item = self.lexicon_list.item(row)
+                if item is not None and item.data(Qt.ItemDataRole.UserRole) == entry.id:
+                    self.lexicon_list.setCurrentItem(item)
+                    return
+            self.search_box.clear()
+            self.tag_filter.setCurrentIndex(0)
+            self.part_of_speech_filter.setCurrentIndex(0)
+            self.unfinished_filter.setChecked(False)
+            self.breaking_filter.setChecked(False)
+
+    def derive_entry(self):
+        entry = self._picked_entry()
+        if entry is None or self.language is None:
+            return
+        dialog = DeriveDialog(self.language, entry, parent=self)
+        if dialog.exec() != QDialog.DialogCode.Accepted or dialog.derived is None:
+            return
+        self._update_lexicon_list()
+        self._pick(dialog.derived)
+        self.logger.info(f"Derived Entry: {dialog.derived}")
+
+    def show_source(self):
+        entry = self._picked_entry()
+        if entry is None or self.language is None:
+            return
+        source = self.language.grammar.derived_from(entry)
+        if source is not None:
+            self._pick(source)
 
     def _picked_entry(self) -> Entry | None:
         item = self.lexicon_list.currentItem()
@@ -267,6 +337,14 @@ class LexiconPage(QWidget):
         rules = self.language.grammar.rules_attaching(entry)
         if rules:
             question += f"\n\n{len(rules)} Inflection rule{' attaches' if len(rules) == 1 else 's attach'} it, and will be removed."
+        # So do the Derivation rules that attach it, and the Entries derived from it stay but lose their link.
+        derivation_rules = self.language.grammar.derivation_rules_attaching(entry)
+        if derivation_rules:
+            question += f"\n\n{len(derivation_rules)} Derivation rule{' attaches' if len(derivation_rules) == 1 else 's attach'} it, and will be removed."
+        derivatives = self.language.grammar.derivatives_of(entry)
+        if derivatives:
+            question += f"\n\nThese Entries were derived from it. They'll stay, but won't link back to it:\n" + \
+                "\n".join(f"/{d.form}/  {'; '.join(d.glosses)}" for d in derivatives)
         answer = QMessageBox.question(self, "Remove Entry", question)
         if answer == QMessageBox.StandardButton.Yes:
             self.language.lexicon.remove(entry, unlink=True)

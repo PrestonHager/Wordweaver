@@ -7,7 +7,7 @@ from enum import IntEnum
 from pathlib import Path
 
 from allophones import WORD_BOUNDARY, AllophoneRule, AllophoneRules, ContextSide
-from grammar import Grammar, GrammaticalCategory, InflectionClass, InflectionRule, PartOfSpeech, Value
+from grammar import DerivationRule, Grammar, GrammaticalCategory, InflectionClass, InflectionRule, PartOfSpeech, Value
 from lexicon import AffixType, ConceptReference, ConceptSource, Definition, Entry, Form, Lexicon, MorphemeRole
 from lexicon_csv import export_csv
 from phoneme_classes import DEFAULT_CLASS_ID_BLOCK, PhonemeClass, PhonemeClasses
@@ -382,6 +382,10 @@ class Project:
                     contents.add_record(ChunkType.INFLECTION_RULES, pb.InflectionRule(
                         id=rule.id, inflection_class_id=inflection_class.id, value_ids=rule.value_ids,
                         affix_id=rule.affix_id, position=rule_position))
+            for derivation_rule in language.grammar.derivation_rules:
+                contents.add_record(ChunkType.DERIVATION_RULES, pb.DerivationRule(
+                    id=derivation_rule.id, source_part_of_speech_id=derivation_rule.source_part_of_speech_id,
+                    target_part_of_speech_id=derivation_rule.target_part_of_speech_id, affix_id=derivation_rule.affix_id))
             for entry in language.lexicon:
                 form = [strings.index(symbol) for symbol in entry.form.phonemes]
                 contents.add_record(ChunkType.ENTRIES, pb.Entry(
@@ -389,7 +393,8 @@ class Project:
                     part_of_speech_id=entry.part_of_speech_id or 0,
                     morpheme_role=int(entry.morpheme_role),  # pyright: ignore[reportArgumentType]  MorphemeRole has the proto enum's values.
                     affix_type=int(entry.affix_type or 0),  # pyright: ignore[reportArgumentType]  AffixType has the proto enum's values.
-                    morpheme_ids=entry.morpheme_ids))
+                    morpheme_ids=entry.morpheme_ids,
+                    derived_from_id=entry.derived_from_id or 0, derivation_rule_id=entry.derivation_rule_id or 0))
                 for position, definition in enumerate(entry.definitions):
                     record = pb.Definition(
                         id=definition.id,
@@ -558,7 +563,8 @@ class Project:
                 # Likewise an attachment type we don't know about falls back to a suffix.
                 affix_type = AffixType(record.affix_type) if record.affix_type in AffixType._value2member_map_ else AffixType.SUFFIX
             entry = Entry(record.id, form, definitions[record.id], record.tag_ids, part_of_speech_id,
-                          morpheme_role=role, affix_type=affix_type, morpheme_ids=record.morpheme_ids)
+                          morpheme_role=role, affix_type=affix_type, morpheme_ids=record.morpheme_ids,
+                          derived_from_id=record.derived_from_id or None, derivation_rule_id=record.derivation_rule_id or None)
             language.lexicon._restore(entry)
             entry_ids.add(record.id)
         if not definitions.keys() <= entry_ids:
@@ -583,6 +589,21 @@ class Project:
             if grammar._lexicon.get(record.affix_id) is None:
                 raise CorruptFileError(f"Inflection rule {record.id} attaches an Entry that isn't in its Language")
             grammar._restore_inflection_rule(InflectionRule(record.id, record.inflection_class_id, record.value_ids, record.affix_id))
+        # Then the Derivation rules, which point at two Parts of Speech and an Affix Entry in one Language.
+        for record in contents.records(ChunkType.DERIVATION_RULES):
+            grammar = part_of_speech_grammars.get(record.source_part_of_speech_id)
+            if grammar is None or part_of_speech_grammars.get(record.target_part_of_speech_id) is not grammar:
+                raise CorruptFileError(f"Derivation rule {record.id} has a Part of Speech that isn't in its Language")
+            if grammar._lexicon.get(record.affix_id) is None:
+                raise CorruptFileError(f"Derivation rule {record.id} attaches an Entry that isn't in its Language")
+            grammar._restore_derivation_rule(DerivationRule(record.id, record.source_part_of_speech_id, record.target_part_of_speech_id, record.affix_id))
+        # Now the rules are back, check each derived Entry's links point inside its own Language.
+        for language in project._languages:
+            for entry in language.lexicon:
+                if entry.derived_from_id is not None and language.lexicon.get(entry.derived_from_id) is None:
+                    raise CorruptFileError(f"Entry {entry.id} is derived from an Entry that isn't in its Language")
+                if entry.derivation_rule_id is not None and language.grammar.get_derivation_rule(entry.derivation_rule_id) is None:
+                    raise CorruptFileError(f"Entry {entry.id} was made with a Derivation rule that isn't in its Language")
         # Then put back the Allophone Rules, now that everything they point at is loaded.
         for record in contents.records(ChunkType.ALLOPHONE_RULES):
             if record.language_id not in languages:

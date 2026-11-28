@@ -13,6 +13,7 @@ from unittest import mock
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QApplication, QMessageBox
 
+from derive_dialog import DeriveDialog
 from main import App
 from lexicon import AffixType, Form, MorphemeRole
 from phonotactics import STRESS_MARK, ConstraintAtom, ConstraintMode, StressRule, SyllablePart
@@ -502,6 +503,63 @@ class TestApp(unittest.TestCase):
         card.remove_rule()
         self.assertEqual(grammar.default_inflection_class(noun).rules, ())
         self.assertEqual(table.item(0, 0).text(), "/pa/")  # pyright: ignore[reportOptionalMemberAccess]
+
+    def test_derivation_rules_card_and_derive(self):
+        # First, set up a Root adjective and a suffix Affix.
+        grammar = self.language.grammar
+        lexicon = self.language.lexicon
+        adjective = grammar.add_part_of_speech("adjective")
+        noun = grammar.add_part_of_speech("noun")
+        big = lexicon.add("pa", ["big"])
+        lexicon.set_morpheme_role(big, MorphemeRole.ROOT)
+        grammar.set_part_of_speech(big, adjective)
+        suffix = lexicon.add("ap", ["NMLZ"])
+        lexicon.set_morpheme_role(suffix, MorphemeRole.AFFIX, AffixType.SUFFIX)
+        # Now add an adjective to noun rule on the Grammar page.
+        self.window.nav_buttons["grammar"].click()
+        card = self.window.grammar_page.derivation_card
+        card.refresh()
+        card.source_picker.setCurrentIndex(card.source_picker.findData(adjective.id))
+        card.target_picker.setCurrentIndex(card.target_picker.findData(noun.id))
+        self.assertEqual(card.affix_picker.currentData(), suffix.id)
+        card.add_rule()
+        self.assertEqual(len(grammar.derivation_rules), 1)
+        rule = grammar.derivation_rules[0]
+        self.assertIs(grammar.target_of(rule), noun)
+        self.assertEqual(card.count.text(), "1")
+        # Then derive from the adjective on the Lexicon page.
+        self.window.nav_buttons["lexicon"].click()
+        page = self.window.lexicon_page
+        page.refresh(self.project, self.language)
+        page.lexicon_list.setCurrentRow(0)
+        self.assertIs(page._picked_entry(), big)
+        self.assertTrue(page.derive_button.isEnabled())
+
+        test = self
+
+        class FakeDeriveDialog(DeriveDialog):
+            def exec(self):
+                # The dialog shows the new Form and its breakdown before it's made.
+                test.assertIn("/paap/", self.preview.text())
+                test.assertIn("pa + -ap", self.preview.text())
+                self.glosses_input.setText("bigness")
+                self.accept()
+                return self.result()
+        with mock.patch("lexicon_page.DeriveDialog", FakeDeriveDialog):
+            page.derive_entry()
+        # The new Entry is picked, and says where it came from.
+        derived = page._picked_entry()
+        assert derived is not None
+        self.assertIsNot(derived, big)
+        self.assertEqual(derived.glosses, ("bigness",))
+        self.assertIs(grammar.derived_from(derived), big)
+        self.assertIn("Derived from /pa/", page.derivation_label.text())
+        self.assertTrue(page.source_button.isVisibleTo(page))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug.
+        # Show Source jumps back, and the source lists what came from it.
+        page.show_source()
+        self.assertIs(page._picked_entry(), big)
+        self.assertIn("Derived into /paap/", page.derivation_label.text())
+        self.assertFalse(page.source_button.isVisibleTo(page))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug.
 
     def temp_dir(self) -> str:
         # Save somewhere that goes away after the test, so we can check the Project gets marked dirty.

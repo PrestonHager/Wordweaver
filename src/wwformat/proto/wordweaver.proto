@@ -137,6 +137,10 @@ message Entry {
   AffixType affix_type = 7;
   // For a word, the Root and Affix Entries it's built from, in order. They're in the same Language.
   repeated uint64 morpheme_ids = 8;
+  // The Entry this one was derived from, in the same Language. 0 means it wasn't, or its source was removed.
+  uint64 derived_from_id = 10;
+  // The Derivation rule this Entry was made with. 0 means it wasn't, or the rule was removed.
+  uint64 derivation_rule_id = 11;
 }
 
 // Chunk ENTRIES.
@@ -333,6 +337,21 @@ message InflectionRule {
 // Chunk INFLECTION_RULES.
 message InflectionRuleTable {
   repeated InflectionRule records = 1;
+}
+
+// Makes a new Entry of the target Part of Speech from one of the source Part of Speech by attaching an Affix.
+// Both Parts of Speech and the Affix are in the same Language.
+message DerivationRule {
+  uint64 id = 1;
+  uint64 source_part_of_speech_id = 2;
+  uint64 target_part_of_speech_id = 3;
+  // The prefix or suffix Affix Entry it attaches.
+  uint64 affix_id = 4;
+}
+
+// Chunk DERIVATION_RULES.
+message DerivationRuleTable {
+  repeated DerivationRule records = 1;
 }
 
 // Chunk PATCH. One save's worth of changes, applied on top of everything before it.

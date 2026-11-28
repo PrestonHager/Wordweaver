@@ -160,7 +160,7 @@ class PhonemeClassTable(_message.Message):
     def __init__(self, records: _Optional[_Iterable[_Union[PhonemeClass, _Mapping]]] = ...) -> None: ...
 
 class Entry(_message.Message):
-    __slots__ = ("id", "language_id", "form", "tag_ids", "part_of_speech_id", "morpheme_role", "affix_type", "morpheme_ids")
+    __slots__ = ("id", "language_id", "form", "tag_ids", "part_of_speech_id", "morpheme_role", "affix_type", "morpheme_ids", "derived_from_id", "derivation_rule_id")
     ID_FIELD_NUMBER: _ClassVar[int]
     LANGUAGE_ID_FIELD_NUMBER: _ClassVar[int]
     FORM_FIELD_NUMBER: _ClassVar[int]
@@ -169,6 +169,8 @@ class Entry(_message.Message):
     MORPHEME_ROLE_FIELD_NUMBER: _ClassVar[int]
     AFFIX_TYPE_FIELD_NUMBER: _ClassVar[int]
     MORPHEME_IDS_FIELD_NUMBER: _ClassVar[int]
+    DERIVED_FROM_ID_FIELD_NUMBER: _ClassVar[int]
+    DERIVATION_RULE_ID_FIELD_NUMBER: _ClassVar[int]
     id: int
     language_id: int
     form: _containers.RepeatedScalarFieldContainer[int]
@@ -177,7 +179,9 @@ class Entry(_message.Message):
     morpheme_role: MorphemeRole
     affix_type: AffixType
     morpheme_ids: _containers.RepeatedScalarFieldContainer[int]
-    def __init__(self, id: _Optional[int] = ..., language_id: _Optional[int] = ..., form: _Optional[_Iterable[int]] = ..., tag_ids: _Optional[_Iterable[int]] = ..., part_of_speech_id: _Optional[int] = ..., morpheme_role: _Optional[_Union[MorphemeRole, str]] = ..., affix_type: _Optional[_Union[AffixType, str]] = ..., morpheme_ids: _Optional[_Iterable[int]] = ...) -> None: ...
+    derived_from_id: int
+    derivation_rule_id: int
+    def __init__(self, id: _Optional[int] = ..., language_id: _Optional[int] = ..., form: _Optional[_Iterable[int]] = ..., tag_ids: _Optional[_Iterable[int]] = ..., part_of_speech_id: _Optional[int] = ..., morpheme_role: _Optional[_Union[MorphemeRole, str]] = ..., affix_type: _Optional[_Union[AffixType, str]] = ..., morpheme_ids: _Optional[_Iterable[int]] = ..., derived_from_id: _Optional[int] = ..., derivation_rule_id: _Optional[int] = ...) -> None: ...
 
 class EntryTable(_message.Message):
     __slots__ = ("records",)
@@ -402,6 +406,24 @@ class InflectionRuleTable(_message.Message):
     RECORDS_FIELD_NUMBER: _ClassVar[int]
     records: _containers.RepeatedCompositeFieldContainer[InflectionRule]
     def __init__(self, records: _Optional[_Iterable[_Union[InflectionRule, _Mapping]]] = ...) -> None: ...
+
+class DerivationRule(_message.Message):
+    __slots__ = ("id", "source_part_of_speech_id", "target_part_of_speech_id", "affix_id")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    SOURCE_PART_OF_SPEECH_ID_FIELD_NUMBER: _ClassVar[int]
+    TARGET_PART_OF_SPEECH_ID_FIELD_NUMBER: _ClassVar[int]
+    AFFIX_ID_FIELD_NUMBER: _ClassVar[int]
+    id: int
+    source_part_of_speech_id: int
+    target_part_of_speech_id: int
+    affix_id: int
+    def __init__(self, id: _Optional[int] = ..., source_part_of_speech_id: _Optional[int] = ..., target_part_of_speech_id: _Optional[int] = ..., affix_id: _Optional[int] = ...) -> None: ...
+
+class DerivationRuleTable(_message.Message):
+    __slots__ = ("records",)
+    RECORDS_FIELD_NUMBER: _ClassVar[int]
+    records: _containers.RepeatedCompositeFieldContainer[DerivationRule]
+    def __init__(self, records: _Optional[_Iterable[_Union[DerivationRule, _Mapping]]] = ...) -> None: ...
 
 class Patch(_message.Message):
     __slots__ = ("strings", "singles", "upserts", "deletes")

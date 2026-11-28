@@ -4,7 +4,7 @@ from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QComboBox, QFrame, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QScrollArea, QVBoxLayout, QWidget
 
 from entry_editor import morpheme_notation
-from grammar import GrammaticalCategory, InflectionClass, InflectionRule, PartOfSpeech, Value
+from grammar import DerivationRule, GrammaticalCategory, InflectionClass, InflectionRule, PartOfSpeech, Value
 from leipzig import leipzig_abbreviation
 from lexicon import AffixType, Entry, MorphemeRole
 from widgets import Button, Card, PageHeader, label
@@ -793,6 +793,227 @@ class InflectionRulesCard(Card):
         self.list.setCurrentItem(None)
         self._changed()
 
+class DerivationRulesCard(Card):
+    """Lists a Language's Derivation rules, with a box to add, edit, and remove them.
+
+    Each rule takes an Entry of one Part of Speech and makes a new one of another by attaching a prefix or suffix Affix.
+    """
+
+    # Sent whenever a rule changes, so the Lexicon's Derive action sees it.
+    changed = pyqtSignal()  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.language: Language | None = None
+
+        # First, the title and a short how-to.
+        title_row = QHBoxLayout()
+        title_row.addWidget(label("DERIVATION RULES", "section"))
+        self.count = label("0", "badge")
+        title_row.addWidget(self.count)
+        title_row.addStretch()
+        self.content.addLayout(title_row)
+        how_to = label("A rule makes a new Entry from an existing one, like -ness turning an adjective into a noun. "
+                       "Use Derive on the Lexicon page to apply one.", "muted", self)
+        how_to.setWordWrap(True)
+        self.content.addWidget(how_to)
+        self.no_parts = label("Add a Part of Speech above to give it Derivation rules.", "muted", self)
+        self.content.addWidget(self.no_parts)
+
+        # Then the rules on the left, and the pickers for a rule on the right.
+        self.body = QWidget(self)
+        body = QHBoxLayout(self.body)
+        body.setContentsMargins(0, 0, 0, 0)
+        left = QVBoxLayout()
+        self.list = QListWidget(self.body)
+        self.list.setObjectName("EntryList")
+        self.list.setMinimumWidth(200)
+        self.list.setMinimumHeight(100)
+        self.list.setMaximumHeight(220)
+        self.list.currentItemChanged.connect(self._on_picked)
+        left.addWidget(self.list)
+        row = QHBoxLayout()
+        self.add_button = Button("Add", "plus", "primary", parent=self.body)
+        self.add_button.clicked.connect(self.add_rule)
+        row.addWidget(self.add_button)
+        self.save_button = Button("Save", "pencil", tooltip="Save the picked rule's Parts of Speech and Affix", parent=self.body)
+        self.save_button.clicked.connect(self.save_rule)
+        row.addWidget(self.save_button)
+        self.remove_button = Button(icon="trash-2", variant="danger", tooltip="Remove this rule", parent=self.body)
+        self.remove_button.clicked.connect(self.remove_rule)
+        row.addWidget(self.remove_button)
+        row.addStretch()
+        left.addLayout(row)
+        self.error = label("", "error", self.body)
+        self.error.setWordWrap(True)
+        self.error.hide()
+        left.addWidget(self.error)
+        left.addStretch()
+        body.addLayout(left, 1)
+
+        right = QVBoxLayout()
+        right.addWidget(label("FROM", "section", self.body))
+        self.source_picker = QComboBox(self.body)
+        right.addWidget(self.source_picker)
+        right.addWidget(label("TO", "section", self.body))
+        self.target_picker = QComboBox(self.body)
+        right.addWidget(self.target_picker)
+        right.addWidget(label("ATTACHES", "section", self.body))
+        self.affix_picker = QComboBox(self.body)
+        right.addWidget(self.affix_picker)
+        self.no_affixes = label("Make a prefix or suffix Affix Entry in the Lexicon first.", "muted", self.body)
+        self.no_affixes.setWordWrap(True)
+        right.addWidget(self.no_affixes)
+        right.addStretch()
+        body.addLayout(right, 1)
+        self.content.addWidget(self.body)
+
+    def set_language(self, language: Language | None):
+        self.language = language
+        self.list.setCurrentItem(None)
+        self._show_error(None)
+        self.refresh()
+
+    def picked(self) -> DerivationRule | None:
+        item = self.list.currentItem()
+        if item is None or self.language is None:
+            return None
+        return self.language.grammar.get_derivation_rule(item.data(Qt.ItemDataRole.UserRole))
+
+    def refresh(self):
+        grammar = self.language.grammar if self.language is not None else None
+        parts = grammar.parts_of_speech if grammar is not None else []
+        self.no_parts.setVisible(not parts)
+        self.body.setVisible(bool(parts))
+        self._refresh_rules()
+        self._refresh_choices()
+        self._update_buttons()
+
+    def _refresh_rules(self):
+        rules = self.language.grammar.derivation_rules if self.language is not None else []
+        picked = self.picked()
+        self.list.blockSignals(True)
+        self.list.clear()
+        for rule in rules:
+            item = QListWidgetItem(self._describe(rule), self.list)
+            item.setData(Qt.ItemDataRole.UserRole, rule.id)
+            if rule is picked:
+                self.list.setCurrentItem(item)
+        self.list.blockSignals(False)
+        self.count.setText(str(len(rules)))
+
+    def _describe(self, rule: DerivationRule) -> str:
+        # Show it like "adjective → noun    -nes  ‘NMLZ’".
+        assert self.language is not None
+        grammar = self.language.grammar
+        affix = grammar.affix_of(rule)
+        text = f"{grammar.source_of(rule).name} → {grammar.target_of(rule).name}    {morpheme_notation(affix) if affix is not None else '?'}"
+        if affix is not None and affix.glosses:
+            text += f"  ‘{affix.glosses[0]}’"
+        # The Affix can be made a Root or an infix after the rule was made, and then the rule can't be used.
+        if affix is None or affix.affix_type not in (AffixType.PREFIX, AffixType.SUFFIX):
+            text += "  (not used)"
+        return text
+
+    def _refresh_choices(self):
+        # Fill the pickers, picking the rule's choices, or keeping what was picked when nothing's picked.
+        rule = self.picked()
+        grammar = self.language.grammar if self.language is not None else None
+        parts = grammar.parts_of_speech if grammar is not None else []
+        for picker, rule_id in ((self.source_picker, rule.source_part_of_speech_id if rule is not None else None),
+                                (self.target_picker, rule.target_part_of_speech_id if rule is not None else None)):
+            picked_id = rule_id if rule_id is not None else picker.currentData()
+            picker.clear()
+            for part_of_speech in parts:
+                picker.addItem(part_of_speech.name, part_of_speech.id)
+            picker.setCurrentIndex(max(picker.findData(picked_id), 0))
+        picked_affix = rule.affix_id if rule is not None else self.affix_picker.currentData()
+        self.affix_picker.clear()
+        affixes = self.language.lexicon.with_role(MorphemeRole.AFFIX) if self.language is not None else []
+        for affix in affixes:
+            if affix.affix_type in (AffixType.PREFIX, AffixType.SUFFIX):
+                gloss = f"  ‘{affix.glosses[0]}’" if affix.glosses else ""
+                self.affix_picker.addItem(f"{morpheme_notation(affix)}{gloss}", affix.id)
+        self.affix_picker.setCurrentIndex(max(self.affix_picker.findData(picked_affix), 0))
+        has_affixes = self.affix_picker.count() > 0
+        self.affix_picker.setVisible(has_affixes)
+        self.no_affixes.setVisible(not has_affixes)
+
+    def _picked_part_of_speech(self, picker: QComboBox) -> PartOfSpeech | None:
+        id = picker.currentData()
+        return self.language.grammar.get_part_of_speech(id) if self.language is not None and id is not None else None
+
+    def _picked_affix(self) -> Entry | None:
+        id = self.affix_picker.currentData()
+        return self.language.lexicon.get(id) if self.language is not None and id is not None else None
+
+    def _on_picked(self):
+        self._show_error(None)
+        self._refresh_choices()
+        self._update_buttons()
+
+    def _update_buttons(self):
+        rule = self.picked()
+        self.save_button.setEnabled(rule is not None)
+        self.remove_button.setEnabled(rule is not None)
+
+    def _show_error(self, message: str | None):
+        self.error.setText(message or "")
+        self.error.setVisible(message is not None)
+
+    def _changed(self):
+        self._show_error(None)
+        self._refresh_rules()
+        self._update_buttons()
+        self.changed.emit()
+
+    def add_rule(self):
+        if self.language is None:
+            return
+        source = self._picked_part_of_speech(self.source_picker)
+        target = self._picked_part_of_speech(self.target_picker)
+        affix = self._picked_affix()
+        if source is None or target is None:
+            return
+        if affix is None:
+            self._show_error("Pick a prefix or suffix Affix to attach.")
+            return
+        try:
+            rule = self.language.grammar.add_derivation_rule(source, target, affix)
+        except ValueError as e:
+            self._show_error(str(e))
+            return
+        self._changed()
+        # Pick the new rule, so you can see it.
+        self.list.setCurrentRow(self.language.grammar.derivation_rules.index(rule))
+
+    def save_rule(self):
+        rule = self.picked()
+        if rule is None or self.language is None:
+            return
+        try:
+            self.language.grammar.edit_derivation_rule(rule, self._picked_part_of_speech(self.source_picker),
+                                                       self._picked_part_of_speech(self.target_picker), self._picked_affix())
+        except ValueError as e:
+            self._show_error(str(e))
+            return
+        self._changed()
+
+    def remove_rule(self):
+        rule = self.picked()
+        if rule is None or self.language is None:
+            return
+        # The Entries it made stay, so we only warn when there are some.
+        made = self.language.grammar.derived_with(rule)
+        if made:
+            question = (f"Remove this Derivation rule? The {len(made)} Entr{'y' if len(made) == 1 else 'ies'} it made will stay, "
+                        "but won't say which rule made them anymore.")
+            if QMessageBox.question(self, "Remove Derivation Rule", question) != QMessageBox.StandardButton.Yes:
+                return
+        self.language.grammar.remove_derivation_rule(rule)
+        self.list.setCurrentItem(None)
+        self._changed()
+
 class GrammarPage(QWidget):
     """Edit one Language's Grammar."""
 
@@ -833,6 +1054,11 @@ class GrammarPage(QWidget):
         self.parts_of_speech_card.changed.connect(self.rules_card.refresh)
         self.categories_card.changed.connect(self.rules_card.refresh)
         layout.addWidget(self.rules_card)
+        self.derivation_card = DerivationRulesCard(body)
+        self.derivation_card.changed.connect(self.changed)
+        # Derivation rules pick from the Parts of Speech too.
+        self.parts_of_speech_card.changed.connect(self.derivation_card.refresh)
+        layout.addWidget(self.derivation_card)
         layout.addStretch()
 
     def set_language(self, language: Language | None):
@@ -841,11 +1067,13 @@ class GrammarPage(QWidget):
         self.parts_of_speech_card.set_language(language)
         self.categories_card.set_language(language)
         self.rules_card.set_language(language)
+        self.derivation_card.set_language(language)
 
     def showEvent(self, event):
         # Entries get their Part of Speech and Affixes in the Lexicon, so look at them again whenever this page comes up.
         super().showEvent(event)
         self.parts_of_speech_card.refresh()
         self.rules_card.refresh()
+        self.derivation_card.refresh()
 
-__all__ = ["CategoriesCard", "GrammarPage", "InflectionRulesCard", "PartsOfSpeechCard"]
+__all__ = ["CategoriesCard", "DerivationRulesCard", "GrammarPage", "InflectionRulesCard", "PartsOfSpeechCard"]
