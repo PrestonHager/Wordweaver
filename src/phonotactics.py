@@ -80,11 +80,14 @@ class ConstraintAtom:
         return self.value
 
 class PhonotacticConstraint:
-    """A rule banning a sequence in a part and/or position of a Form."""
+    """A rule banning a sequence in a part and/or position of a Form.
+
+    A switched-off constraint stays in the list, but the check and the Word Generator ignore it.
+    """
 
     def __init__(self, id: int, phonotactics: "Phonotactics", atoms: tuple[ConstraintAtom, ...],
                  part: SyllablePart | None, position: SyllablePosition, across_boundaries: bool,
-                 mode: ConstraintMode):
+                 mode: ConstraintMode, enabled: bool = True):
         self._id = id
         self._phonotactics = phonotactics
         self.atoms = atoms
@@ -92,6 +95,7 @@ class PhonotacticConstraint:
         self.position = position
         self.across_boundaries = across_boundaries
         self.mode = mode
+        self.enabled = enabled
 
     @property
     def id(self) -> int:
@@ -112,10 +116,17 @@ class PhonotacticConstraint:
         return f"{action} {sequence} in {location.lower()} of {positions[self.position]}"
 
     def matches(self, syllables: list["Syllable"]) -> bool:
+        return self.where(syllables) is not None
+
+    def where(self, syllables: list["Syllable"]) -> int | None:
+        """Find the index of the first syllable that breaks this constraint, or None if it isn't broken.
+
+        For a sequence that crosses syllable boundaries, it's the syllable the sequence starts in.
+        """
         if not syllables or not self.atoms:
-            return False
+            return None
         selected = [
-            syllable for index, syllable in enumerate(syllables)
+            index for index in range(len(syllables))
             if self.position is SyllablePosition.ANY
             or self.position is SyllablePosition.FIRST and index == 0
             or self.position is SyllablePosition.LAST and index == len(syllables) - 1
@@ -123,33 +134,39 @@ class PhonotacticConstraint:
             or self.position is SyllablePosition.MIDDLE and 0 < index < len(syllables) - 1
             or self.position is SyllablePosition.NON_FIRST and index > 0
         ]
-        if not selected:
-            return False
         if self.mode is ConstraintMode.ALLOW:
-            for syllable in selected:
+            for index in selected:
+                syllable = syllables[index]
                 sequence = syllable.phonemes if self.part is None else syllable._in(self.part)
                 if len(sequence) != len(self.atoms) or not all(
                     atom.matches(symbol, self._phonotactics)
                     for atom, symbol in zip(self.atoms, sequence)
                 ):
-                    return True
-            return False
-        if self.part is None:
-            if self.across_boundaries:
-                if self.position is SyllablePosition.ANY:
-                    starts = [0]
-                else:
-                    starts = [index for index, syllable in enumerate(syllables) if syllable in selected]
-                sequences = [tuple(symbol for syllable in syllables[start:] for symbol in syllable.phonemes) for start in starts]
-            else:
-                sequences = [syllable.phonemes for syllable in selected]
-        else:
-            sequences = [tuple(syllable._in(self.part)) for syllable in selected]
-        return any(
-            any(all(atom.matches(symbol, self._phonotactics) for atom, symbol in zip(self.atoms, sequence[start:start + len(self.atoms)]))
-                for start in range(len(sequence) - len(self.atoms) + 1))
-            for sequence in sequences
-        )
+                    return index
+            return None
+        if self.part is None and self.across_boundaries:
+            starts = [0] if self.position is SyllablePosition.ANY else selected
+            for start in starts:
+                # Run the syllables together, but remember which one each Phoneme came from.
+                owners = [index for index in range(start, len(syllables)) for _ in syllables[index].phonemes]
+                sequence = tuple(symbol for syllable in syllables[start:] for symbol in syllable.phonemes)
+                found = self._find(sequence)
+                if found is not None:
+                    return owners[found]
+            return None
+        for index in selected:
+            syllable = syllables[index]
+            sequence = syllable.phonemes if self.part is None else syllable._in(self.part)
+            if self._find(sequence) is not None:
+                return index
+        return None
+
+    def _find(self, sequence: tuple[str, ...]) -> int | None:
+        # Find where the atoms first show up in a row in the sequence.
+        for start in range(len(sequence) - len(self.atoms) + 1):
+            if all(atom.matches(symbol, self._phonotactics) for atom, symbol in zip(self.atoms, sequence[start:start + len(self.atoms)])):
+                return start
+        return None
 
 def parse_notation(notation: str) -> list[tuple[str, bool]]:
     """Read a Syllable Structure like "(C)V(C)" into its positions, as (label, optional) pairs.
@@ -319,6 +336,11 @@ class Violation:
 class CantSyllabify(Violation):
     """The Form can't be split into syllables that fit any of the Syllable Structures."""
 
+@dataclass(frozen=True)
+class ConstraintViolation(Violation):
+    """The Form breaks a Phonotactic Constraint, in the syllable at index `syllable`."""
+    constraint: PhonotacticConstraint | None = None
+
 class Phonotactics:
     """A Language's rules for how its Phonemes combine: its Syllable Structures, Phonotactic Constraints, and stress rule.
 
@@ -456,8 +478,14 @@ class Phonotactics:
             return [CantSyllabify(f"/{text}/ can't be split into syllables that fit the Syllable Structures")]
         violations = []
         for constraint in self._constraints:
-            if constraint.matches(syllables):
-                violations.append(Violation(f"/{''.join(phonemes)}/ breaks Phonotactic Constraint: {constraint}"))
+            if not constraint.enabled:
+                continue
+            index = constraint.where(syllables)
+            if index is not None:
+                # Say which syllable it happened in too, counting from 1 like people do.
+                where = f"in syllable {index + 1}, /{''.join(syllables[index].phonemes)}/"
+                violations.append(ConstraintViolation(f"/{''.join(phonemes)}/ breaks Phonotactic Constraint: {constraint}, {where}",
+                                                      index, constraint))
         return violations
 
     def generate_forms(self, count: int, syllable_range: tuple[int, int] = (1, 3),
@@ -570,7 +598,8 @@ class Phonotactics:
                     syllable = Syllable(tuple(chosen), structure, tuple(position_indexes),
                                         tuple(part for part in parts if part is not None))
                     if any(
-                        constraint.mode is ConstraintMode.BAN and constraint.matches(syllables + [syllable])
+                        constraint.enabled and constraint.mode is ConstraintMode.BAN
+                        and constraint.matches(syllables + [syllable])
                         for constraint in self._constraints
                     ):
                         return None
@@ -634,8 +663,8 @@ class Phonotactics:
 
     def _restore_constraint(self, id: int, atoms: tuple[ConstraintAtom, ...], part: SyllablePart | None,
                             position: SyllablePosition, across_boundaries: bool,
-                            mode: ConstraintMode) -> PhonotacticConstraint:
-        constraint = PhonotacticConstraint(id, self, atoms, part, position, across_boundaries, mode)
+                            mode: ConstraintMode, enabled: bool = True) -> PhonotacticConstraint:
+        constraint = PhonotacticConstraint(id, self, atoms, part, position, across_boundaries, mode, enabled)
         self._constraints.append(constraint)
         return constraint
 
@@ -659,6 +688,6 @@ def _fill(phonemes: tuple[str, ...], positions: list[Position], sets: list[set[s
         return None
     return walk(0, 0)
 
-__all__ = ["CantSyllabify", "ConstraintAtom", "PhonotacticConstraint", "Phonotactics", "Position",
+__all__ = ["CantSyllabify", "ConstraintAtom", "ConstraintViolation", "PhonotacticConstraint", "Phonotactics", "Position",
            "STRESS_MARK", "StressRule", "Syllable", "SyllablePart", "SyllablePosition", "SyllableStructure", "ConstraintMode", "Violation",
            "parse_notation", "write_notation", "write_syllables"]

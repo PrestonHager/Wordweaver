@@ -10,8 +10,9 @@ from os import path
 sys.path.append(path.abspath(path.join(path.dirname(__file__), '../src')))
 
 from lexicon import Form
-from phonotactics import STRESS_MARK, CantSyllabify, ConstraintAtom, ConstraintMode, StressRule, SyllablePart, SyllablePosition, write_syllables
+from phonotactics import STRESS_MARK, CantSyllabify, ConstraintAtom, ConstraintMode, ConstraintViolation, StressRule, SyllablePart, SyllablePosition, write_syllables
 from wordweaver_project import Project
+from wwformat import ChunkType, FileContents, pb
 
 class TestPhonotactics(unittest.TestCase):
     def setUp(self):
@@ -150,6 +151,47 @@ class TestPhonotactics(unittest.TestCase):
         self.assertEqual(len(first), 20)
         self.assertTrue(all(not self.phonotactics.check(form) for form in first))
 
+    def consonant_shares(self, seed: int) -> dict[str, float]:
+        # Generate 600 four-syllable CV Forms, so we get 2400 consonant picks.
+        # There are 21^4 possible Forms, so keeping them distinct barely skews the counts.
+        self.phonotactics.add_syllable_structure("CV")
+        forms = self.project.generate_forms(self.language, 600, (4, 4), seed=seed)
+        consonants = ["p", "t", "k", "s", "m", "n", "l"]
+        counts = dict.fromkeys(consonants, 0)
+        for form in forms:
+            for symbol in form.phonemes:
+                if symbol in counts:
+                    counts[symbol] += 1
+        total = sum(counts.values())
+        self.assertEqual(total, 2400)
+        return {symbol: count / total for symbol, count in counts.items()}
+
+    def test_frequency_skews_generated_forms(self):
+        # NOTE: p should get 10/16 of the picks and the rest 1/16 each, so these bounds are loose.
+        self.language.inventory.set_frequency("p", 10)
+        shares = self.consonant_shares(seed=163)
+        self.assertGreater(shares["p"], 0.5)
+        for symbol in ["t", "k", "s", "m", "n", "l"]:
+            self.assertLess(shares[symbol], 0.12, symbol)
+
+    def test_phonemes_without_frequency_are_weighted_equally(self):
+        # Each consonant should get about 1/7 of the picks, which is around 0.143.
+        shares = self.consonant_shares(seed=163)
+        for symbol, share in shares.items():
+            self.assertGreater(share, 0.10, symbol)
+            self.assertLess(share, 0.19, symbol)
+
+    def test_blank_frequency_counts_as_one(self):
+        # A Phoneme with a Frequency of 1 and one with none should come out about the same.
+        self.language.inventory.set_frequency("p", 1)
+        self.language.inventory.set_frequency("t", 3)
+        shares = self.consonant_shares(seed=163)
+        # NOTE: t should get 3/9 and every other consonant 1/9, which is around 0.111.
+        self.assertGreater(shares["t"], 0.25)
+        for symbol in ["p", "k", "s", "m", "n", "l"]:
+            self.assertGreater(shares[symbol], 0.07, symbol)
+            self.assertLess(shares[symbol], 0.16, symbol)
+
     def test_generation_reports_impossible_rules(self):
         self.phonotactics.add_syllable_structure("V")
         self.phonotactics.add_constraint([ConstraintAtom("V", True)])
@@ -281,6 +323,145 @@ class TestPhonotactics(unittest.TestCase):
         self.assertEqual(len(loaded.constraints), 1)
         self.assertEqual(loaded.constraints[0].mode, ConstraintMode.ALLOW)
         self.assertEqual(loaded.constraints[0].position, SyllablePosition.FIRST)
+
+    def test_switched_off_constraint_lets_a_form_pass(self):
+        self.phonotactics.add_syllable_structure("CVC")
+        constraint = self.phonotactics.add_constraint([ConstraintAtom("S", True)], SyllablePart.CODA)
+        # New constraints start on.
+        self.assertTrue(constraint.enabled)
+        self.assertFalse(self.passes("pat"))
+        # Switching it off keeps it in the list, but the check ignores it.
+        constraint.enabled = False
+        self.assertEqual(self.phonotactics.constraints, [constraint])
+        self.assertTrue(self.passes("pat"))
+        constraint.enabled = True
+        self.assertFalse(self.passes("pat"))
+
+    def test_generator_ignores_switched_off_constraints(self):
+        self.phonotactics.add_syllable_structure("CV")
+        self.language.inventory.set_symbols(["p", "a"])
+        constraint = self.phonotactics.add_constraint([ConstraintAtom("p", False)], SyllablePart.ONSET)
+        with self.assertRaisesRegex(ValueError, "Couldn't generate"):
+            self.project.generate_forms(self.language, 1, (1, 1), seed=1, attempt_limit=3)
+        # With the ban off, it makes the Form the ban would have stopped.
+        constraint.enabled = False
+        self.assertEqual(self.project.generate_forms(self.language, 1, (1, 1), seed=1), [Form(["p", "a"])])
+
+    def test_switch_round_trips(self):
+        self.phonotactics.add_syllable_structure("CVC")
+        on = self.phonotactics.add_constraint([ConstraintAtom("p", False)], SyllablePart.ONSET)
+        off = self.phonotactics.add_constraint([ConstraintAtom("S", True)], SyllablePart.CODA)
+        off.enabled = False
+        self.assertTrue(self.project.is_dirty)
+        loaded = self.round_trip().phonotactics
+        self.assertEqual([(c.id, c.enabled) for c in loaded.constraints], [(on.id, True), (off.id, False)])
+        self.assertTrue(Project.load(self.file).languages[0].phonotactics.check("tat") == [])
+
+    def test_switch_round_trips_through_patches(self):
+        self.phonotactics.add_syllable_structure("CVC")
+        first = self.phonotactics.add_constraint([ConstraintAtom("p", False)], SyllablePart.ONSET)
+        second = self.phonotactics.add_constraint([ConstraintAtom("S", True)], SyllablePart.CODA)
+        second.enabled = False
+        # Pad the file out, so the patch stays under the size where saving compacts by itself.
+        for _ in range(60):
+            self.project.tags.add(os.urandom(16).hex())
+        self.project.save(self.file)
+        with open(self.file, "rb") as f_in:
+            base = f_in.read()
+        # Now flip both switches, which marks the Project dirty, then save again as a patch.
+        first.enabled = False
+        second.enabled = True
+        self.assertTrue(self.project.is_dirty)
+        self.project.save()
+        self.assertFalse(self.project.is_dirty)
+        with open(self.file, "rb") as f_in:
+            self.assertTrue(f_in.read().startswith(base))
+        loaded = Project.load(self.file).languages[0].phonotactics
+        self.assertEqual([(c.id, c.enabled) for c in loaded.constraints], [(first.id, False), (second.id, True)])
+
+    def test_older_files_load_with_constraints_on(self):
+        self.phonotactics.add_syllable_structure("CVC")
+        constraint = self.phonotactics.add_constraint([ConstraintAtom("S", True)], SyllablePart.CODA)
+        constraint.enabled = False
+        self.project.save(self.file)
+        # Write the record again the way versions before the switch did, with no disabled field.
+        contents = FileContents.read(self.file)
+        record = contents.records(ChunkType.PHONOTACTIC_CONSTRAINTS)[0]
+        contents.add_record(ChunkType.PHONOTACTIC_CONSTRAINTS, pb.PhonotacticConstraint(
+            id=record.id, language_id=record.language_id, atoms=record.atoms, atom_classes=record.atom_classes,
+            part=record.part, position=record.position, across_boundaries=record.across_boundaries, mode=record.mode))
+        contents.write(self.file)
+        loaded = Project.load(self.file).languages[0].phonotactics
+        self.assertTrue(loaded.constraints[0].enabled)
+        self.assertFalse(loaded.check("pat") == [])
+    def breaking(self) -> dict[str, list]:
+        # Map each listed Entry's Form to its violations, so the tests read easily.
+        return {str(entry.form): violations for entry, violations in self.project.entries_breaking_phonotactics(self.language)}
+
+    def test_lexicon_entries_that_break_a_constraint(self):
+        self.phonotactics.add_syllable_structure("(C)V(C)")
+        self.phonotactics.add_constraint([ConstraintAtom("S", True), ConstraintAtom("S", True)])
+        lexicon = self.language.lexicon
+        lexicon.add(Form.parse("patka"), ["dog"])
+        lexicon.add(Form.parse("pasta"), ["cat"])
+        broken = self.breaking()
+        self.assertEqual(list(broken), ["patka"])
+        violation = broken["patka"][0]
+        self.assertIsInstance(violation, ConstraintViolation)
+        self.assertIs(violation.constraint, self.phonotactics.constraints[0])
+        # The stops sit across pat.ka, so it happened in the first syllable.
+        self.assertEqual(violation.syllable, 0)
+        self.assertIn("syllable 1, /pat/", violation.message)
+
+    def test_lexicon_entries_that_cant_be_split(self):
+        self.phonotactics.add_syllable_structure("CV")
+        self.language.lexicon.add(Form.parse("pta"), ["bird"])
+        self.language.lexicon.add(Form.parse("pa"), ["fish"])
+        broken = self.breaking()
+        self.assertEqual(list(broken), ["pta"])
+        self.assertIsInstance(broken["pta"][0], CantSyllabify)
+        self.assertIn("can't be split", broken["pta"][0].message)
+
+    def test_passing_and_empty_forms_are_left_out(self):
+        self.phonotactics.add_syllable_structure("CV")
+        self.language.lexicon.add(Form.parse("papa"), ["father"])
+        self.language.lexicon.add(Form(), ["mother"])
+        self.assertEqual(self.breaking(), {})
+        # Even with no Syllable Structures, where every Form breaks the rules, the empty one isn't listed.
+        self.phonotactics.remove_syllable_structure(self.phonotactics.syllable_structures[0])
+        self.assertEqual(list(self.breaking()), ["papa"])
+
+    def test_list_follows_constraint_changes(self):
+        self.phonotactics.add_syllable_structure("CVC")
+        constraint = self.phonotactics.add_constraint([ConstraintAtom("S", True)], SyllablePart.CODA)
+        self.language.lexicon.add(Form.parse("pat"), ["one"])
+        self.language.lexicon.add(Form.parse("tapmat"), ["two"])
+        self.assertEqual(list(self.breaking()), ["pat", "tapmat"])
+        self.assertEqual(self.breaking()["tapmat"][0].syllable, 0)
+        # Only the last syllable's Coda now, so tap.mat breaks it in its second syllable.
+        constraint.position = SyllablePosition.LAST
+        constraint.atoms = (ConstraintAtom("p", False),)
+        self.assertEqual(self.breaking(), {})
+        constraint.atoms = (ConstraintAtom("t", False),)
+        self.assertEqual(list(self.breaking()), ["pat", "tapmat"])
+        self.assertEqual(self.breaking()["tapmat"][0].syllable, 1)
+        # Switching it off clears the list, and switching it on brings it back.
+        constraint.enabled = False
+        self.assertEqual(self.breaking(), {})
+        constraint.enabled = True
+        self.assertEqual(list(self.breaking()), ["pat", "tapmat"])
+        # Then removing it clears the list.
+        self.phonotactics.remove_constraint(constraint)
+        self.assertEqual(self.breaking(), {})
+
+    def test_list_follows_entry_changes(self):
+        self.phonotactics.add_syllable_structure("CV")
+        entry = self.language.lexicon.add(Form.parse("pa"), ["fish"])
+        self.assertEqual(self.breaking(), {})
+        self.language.lexicon.edit(entry, form=Form.parse("pat"))
+        self.assertEqual(list(self.breaking()), ["pat"])
+        self.language.lexicon.remove(entry)
+        self.assertEqual(self.breaking(), {})
 
 class TestStress(unittest.TestCase):
     def setUp(self):

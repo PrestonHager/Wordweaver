@@ -1,10 +1,12 @@
 # phonotactics_page.py
 
 from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import QAbstractItemView, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLayout, QLineEdit, QListWidget, QListWidgetItem, QScrollArea, QSpinBox, QVBoxLayout, QWidget
 
 from lexicon import Form
-from phonotactics import ConstraintAtom, ConstraintMode, Position, StressRule, SyllablePart, SyllablePosition, SyllableStructure, parse_notation, write_notation, write_syllables
+from phonotactics import ConstraintAtom, ConstraintMode, PhonotacticConstraint, Position, StressRule, SyllablePart, SyllablePosition, SyllableStructure, parse_notation, write_notation, write_syllables
+from theme import theme
 from widgets import Button, Card, FlowLayout, PageHeader, label
 from wordweaver_project import Language
 
@@ -501,7 +503,7 @@ class ConstraintsCard(Card):
         title.addStretch()
         self.content.addLayout(title)
         how_to = label("Ban a Phoneme or Class in a Syllable Part, or add several atoms to ban a sequence. "
-                       "Sequences may cross syllable boundaries.", "muted", self)
+                       "Sequences may cross syllable boundaries. Untick a constraint to switch it off without removing it.", "muted", self)
         how_to.setWordWrap(True)
         self.content.addWidget(how_to)
         self.list = QListWidget(self)
@@ -509,7 +511,9 @@ class ConstraintsCard(Card):
         self.list.setMinimumHeight(60)
         self.list.setMaximumHeight(150)
         self.list.currentItemChanged.connect(lambda _current, _previous: self.remove_button.setEnabled(self.list.currentItem() is not None))
+        self.list.itemChanged.connect(self.switch_constraint)
         self.content.addWidget(self.list)
+        theme.changed.connect(self._style_items)
         self.content.addWidget(label("ADD PHONEME OR CLASS", "section", self))
         self.labels_box = QWidget(self)
         self.labels = FlowLayout(self.labels_box)
@@ -559,11 +563,16 @@ class ConstraintsCard(Card):
         self.refresh()
 
     def refresh(self):
+        # Block itemChanged while we fill the list, so setting the boxes doesn't count as switching.
+        self.list.blockSignals(True)
         self.list.clear()
         constraints = self.language.phonotactics.constraints if self.language is not None else []
         for constraint in constraints:
-            item = QListWidgetItem(str(constraint), self.list)
+            item = QListWidgetItem(self.list)
             item.setData(Qt.ItemDataRole.UserRole, constraint.id)
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            self._style_item(item, constraint)
+        self.list.blockSignals(False)
         self.count.setText(str(len(constraints)))
         self.remove_button.setEnabled(self.list.currentItem() is not None)
         self.labels.clear()
@@ -580,6 +589,48 @@ class ConstraintsCard(Card):
             button.setToolTip("Phoneme")
             button.clicked.connect(lambda _checked=False, value=symbol: self.add_atom(value, False))
             self.labels.addWidget(button)
+
+    def switch_constraint(self, item: QListWidgetItem):
+        # The box is the switch, so ticking it turns the constraint on and unticking turns it off.
+        constraint = self._constraint_for(item)
+        if constraint is None:
+            return
+        enabled = item.checkState() == Qt.CheckState.Checked
+        if enabled == constraint.enabled:
+            return
+        constraint.enabled = enabled
+        self.list.blockSignals(True)
+        self._style_item(item, constraint)
+        self.list.blockSignals(False)
+        self.changed.emit()
+
+    def _constraint_for(self, item: QListWidgetItem) -> PhonotacticConstraint | None:
+        if self.language is None:
+            return None
+        constraint_id = item.data(Qt.ItemDataRole.UserRole)
+        return next((c for c in self.language.phonotactics.constraints if c.id == constraint_id), None)
+
+    def _style_item(self, item: QListWidgetItem, constraint: PhonotacticConstraint):
+        # Off constraints are greyed out and say so, so you can spot them at a glance.
+        item.setCheckState(Qt.CheckState.Checked if constraint.enabled else Qt.CheckState.Unchecked)
+        if constraint.enabled:
+            item.setText(str(constraint))
+            item.setForeground(QColor(theme.color("text")))
+            item.setToolTip("On. Untick to switch it off.")
+        else:
+            item.setText(f"{constraint} (off)")
+            item.setForeground(QColor(theme.color("muted")))
+            item.setToolTip("Off, so the Form check, the Word Generator, and the Lexicon ignore it. Tick to switch it back on.")
+
+    def _style_items(self):
+        # The theme changed, so recolor the items to match.
+        self.list.blockSignals(True)
+        for row in range(self.list.count()):
+            item = self.list.item(row)
+            constraint = self._constraint_for(item) if item is not None else None
+            if item is not None and constraint is not None:
+                self._style_item(item, constraint)
+        self.list.blockSignals(False)
 
     def add_atom(self, value: str, is_class: bool):
         self.atoms.append(ConstraintAtom(value, is_class))
@@ -608,8 +659,7 @@ class ConstraintsCard(Card):
         item = self.list.currentItem()
         if item is None or self.language is None:
             return
-        constraint_id = item.data(Qt.ItemDataRole.UserRole)
-        constraint = next((c for c in self.language.phonotactics.constraints if c.id == constraint_id), None)
+        constraint = self._constraint_for(item)
         if constraint is not None:
             self.language.phonotactics.remove_constraint(constraint)
         self.refresh()
@@ -619,6 +669,8 @@ class PhonotacticsPage(QWidget):
     """Edit one Language's Phonotactics and check Forms against them."""
 
     lexicon_changed = pyqtSignal()  # pyright: ignore[reportCallIssue] PyQt6 stub bug, see pyproject.
+    # Sent when a Syllable Structure or Phonotactic Constraint changes, so the Lexicon can check its Entries again.
+    rules_changed = pyqtSignal()  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)  # pyright: ignore[reportArgumentType]  PyQt6 stub bug, see pyproject.
@@ -650,6 +702,8 @@ class PhonotacticsPage(QWidget):
         self.structures_card.changed.connect(self.check_card.check)
         self.constraints_card.changed.connect(self.check_card.check)
         self.stress_card.changed.connect(self.check_card.check)
+        self.structures_card.changed.connect(self.rules_changed)
+        self.constraints_card.changed.connect(self.rules_changed)
         layout.addWidget(self.check_card)
         self.generator_card = WordGeneratorCard(body)
         self.generator_card.lexicon_changed.connect(self.lexicon_changed)

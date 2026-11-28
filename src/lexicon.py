@@ -4,10 +4,13 @@ import unicodedata
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from enum import Enum, IntEnum
-from typing import Protocol
+from typing import Protocol, TypeVar
 
 from phonology import is_valid_phoneme
 from tags import Tag, Tags
+
+# What a check passed to Lexicon.failing finds wrong with a Form.
+V = TypeVar("V")
 
 # Tie bars join two letters into one sound, like the affricate /t͡s/.
 _TIE_BARS = "͜͡"
@@ -477,6 +480,21 @@ class Lexicon:
     def unfinished(self) -> list[Entry]:
         """Every Entry that still needs a Form, in Lexicon order."""
         return [entry for entry in self._entries.values() if entry.is_unfinished]
+
+    def failing(self, check: Callable[[Form], list[V]]) -> list[tuple[Entry, list[V]]]:
+        """Every Entry whose Form fails `check`, with what the check found, in Lexicon order.
+
+        `check` gets each Form and returns a list of problems, where an empty list means it passes.
+        Unfinished Entries are left out, since there's nothing to check yet.
+        """
+        failed = []
+        for entry in self._entries.values():
+            if entry.is_unfinished:
+                continue
+            problems = check(entry.form)
+            if problems:
+                failed.append((entry, problems))
+        return failed
 
     def seed_from_concept_list(self, concepts: Iterable[SeedConcept]) -> list[Entry]:
         """Add one unfinished Entry per concept, in order, so you only need to fill in the Forms.
