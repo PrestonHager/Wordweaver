@@ -31,7 +31,7 @@ Their Forms are the parent's Forms after the Sound Changes on the link run on th
 It only happens when you press Recalculate, so editing a parent never changes a daughter behind your back.
 Recalculating again updates the inherited Entries from their parents, adds new ones, and removes the ones whose parent Entry is gone.
 Words you add to the daughter yourself are left alone.
-For now, hand edits to an inherited Entry are overwritten the next time you Recalculate.
+Hand edits to an inherited Entry are kept as an Exception (see below).
 
 An inherited Entry is a Root, an Affix, or a word, like the parent Entry.
 It gets the Part of Speech and Inflection Class with the same names in the daughter's Grammar, or none if the daughter doesn't have one by that name.
@@ -57,6 +57,21 @@ Recalculating a daughter can make its own daughters out of date in turn.
 
 After you Recalculate, a report lists the Entries that were added, changed, and removed, with each one's Form before and after.
 If nothing changed, the status bar just says the daughter was already up to date.
+
+Exceptions
+~~~~~~~~~~
+
+When you edit an inherited Entry's Form or Definitions in the Entry editor, the edit is kept as an Exception, so Recalculating doesn't undo it.
+Recalculating runs the link's Sound Changes as usual and then puts the Exception back on top, at the end of the link.
+An Exception only keeps what you edited: if you only changed the Form, the Definitions still follow the parent Entry, and the other way round.
+Edit something back to what the Changes make, and the Exception stops keeping it.
+
+- On the Lexicon page, Entries with an Exception are marked **✎ Exception**, and **Exceptions only** lists just those.
+- Under the list, a picked Entry says what its Exception keeps and what the Changes would make instead, like *Exception: keeps the Form /gada/ (the Changes make /kada/)*.
+- **Remove Exception** takes it off. The Entry goes back to what the Changes make the next time you Recalculate.
+
+An Exception goes with its Entry, so it's dropped if you remove the Entry or the parent Entry it came from.
+Only edits made in the Entry editor are kept this way. Other changes to a daughter's Forms, like filling in unfinished Entries, are still overwritten.
 
 Sound Changes
 ~~~~~~~~~~~~~

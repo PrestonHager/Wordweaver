@@ -620,6 +620,42 @@ class LanguageChangeTable(_message.Message):
     records: _containers.RepeatedCompositeFieldContainer[LanguageChange]
     def __init__(self, records: _Optional[_Iterable[_Union[LanguageChange, _Mapping]]] = ...) -> None: ...
 
+class ExceptionDefinition(_message.Message):
+    __slots__ = ("glosses", "terms", "description", "concept_source", "concept_id")
+    GLOSSES_FIELD_NUMBER: _ClassVar[int]
+    TERMS_FIELD_NUMBER: _ClassVar[int]
+    DESCRIPTION_FIELD_NUMBER: _ClassVar[int]
+    CONCEPT_SOURCE_FIELD_NUMBER: _ClassVar[int]
+    CONCEPT_ID_FIELD_NUMBER: _ClassVar[int]
+    glosses: _containers.RepeatedScalarFieldContainer[int]
+    terms: _containers.RepeatedScalarFieldContainer[int]
+    description: int
+    concept_source: ConceptSource
+    concept_id: int
+    def __init__(self, glosses: _Optional[_Iterable[int]] = ..., terms: _Optional[_Iterable[int]] = ..., description: _Optional[int] = ..., concept_source: _Optional[_Union[ConceptSource, str]] = ..., concept_id: _Optional[int] = ...) -> None: ...
+
+class DescentException(_message.Message):
+    __slots__ = ("id", "descent_id", "entry_id", "keeps_form", "form", "definitions")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    DESCENT_ID_FIELD_NUMBER: _ClassVar[int]
+    ENTRY_ID_FIELD_NUMBER: _ClassVar[int]
+    KEEPS_FORM_FIELD_NUMBER: _ClassVar[int]
+    FORM_FIELD_NUMBER: _ClassVar[int]
+    DEFINITIONS_FIELD_NUMBER: _ClassVar[int]
+    id: int
+    descent_id: int
+    entry_id: int
+    keeps_form: bool
+    form: _containers.RepeatedScalarFieldContainer[int]
+    definitions: _containers.RepeatedCompositeFieldContainer[ExceptionDefinition]
+    def __init__(self, id: _Optional[int] = ..., descent_id: _Optional[int] = ..., entry_id: _Optional[int] = ..., keeps_form: _Optional[bool] = ..., form: _Optional[_Iterable[int]] = ..., definitions: _Optional[_Iterable[_Union[ExceptionDefinition, _Mapping]]] = ...) -> None: ...
+
+class DescentExceptionTable(_message.Message):
+    __slots__ = ("records",)
+    RECORDS_FIELD_NUMBER: _ClassVar[int]
+    records: _containers.RepeatedCompositeFieldContainer[DescentException]
+    def __init__(self, records: _Optional[_Iterable[_Union[DescentException, _Mapping]]] = ...) -> None: ...
+
 class Patch(_message.Message):
     __slots__ = ("strings", "singles", "upserts", "deletes")
     STRINGS_FIELD_NUMBER: _ClassVar[int]

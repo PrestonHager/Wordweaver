@@ -525,6 +525,35 @@ message LanguageChangeTable {
   repeated LanguageChange records = 1;
 }
 
+// What one Definition says, kept by an Exception. It has no ID, since the Entry's own Definitions keep theirs.
+message ExceptionDefinition {
+  repeated uint32 glosses = 1;
+  repeated uint32 terms = 2;
+  uint32 description = 3;
+  ConceptSource concept_source = 4;
+  uint32 concept_id = 5;
+}
+
+// An Exception: a hand edit to an inherited Entry, kept at the end of a Descent link so it survives Recalculation.
+// It keeps the Form, the Definitions, or both. One that keeps neither is from a newer version and is skipped.
+message DescentException {
+  uint64 id = 1;
+  uint64 descent_id = 2;
+  // The inherited Entry in the link's daughter that it's for.
+  uint64 entry_id = 3;
+  // Whether it keeps the Form, since a kept Form can be empty.
+  bool keeps_form = 4;
+  repeated uint32 form = 5;
+  // The kept Definitions, in order. Empty means it doesn't keep them.
+  repeated ExceptionDefinition definitions = 6;
+  // 7 to 19 are held for Exceptions, like the Intermediate Stage one is attached at.
+}
+
+// Chunk EXCEPTIONS.
+message DescentExceptionTable {
+  repeated DescentException records = 1;
+}
+
 // Chunk PATCH. One save's worth of changes, applied on top of everything before it.
 // Patches are generic: they replace whole messages and point at records by table and ID.
 message Patch {

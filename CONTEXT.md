@@ -364,6 +364,8 @@ _Avoid_: Refresh, sync, regenerate
 **Exception**:
 A hand edit to an inherited Entry, attached at a point on a Descent link (an Intermediate Stage or the end), that's kept through Recalculation.
 Changes after that point still apply to it.
+It keeps the Form, the Definitions, or both, and the parts it doesn't keep still come from the parent.
+Removing it brings back what the Changes make the next time the daughter is Recalculated.
 _Avoid_: Override, irregular (that's a grammar term)
 
 ## Translation
