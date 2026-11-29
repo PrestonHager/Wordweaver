@@ -126,8 +126,8 @@ Wordweaver asks first, and says what will happen. With more than one parent, pic
   Nothing would put a detached Etymon back, so you can remove it in the Entry editor.
 
 A daughter with other parents keeps those links, and their Entries stay inherited.
-An Entry that came down both links stays inherited from the other one. Its Exception keeps its Definitions, but its Form goes:
-that was a pick between the two parents' Competing Forms, or a Form kept at a Stage on the link that's gone.
+An Entry that came down both links stays inherited from the other one, and its Exception moves there.
+A Form it kept at a Stage moves as the Form it gives at the end of the link that's gone. A Form it kept at the end goes, since that was a pick between the two parents' Competing Forms.
 Detaching can't be undone, but you can add the parent again with **Parent** and Recalculate, which adds new inherited Entries next to the old ones.
 
 Removing a parent Language detaches its daughters from it the same way, except that their Etymons now point at Entries that are gone.

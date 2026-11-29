@@ -48,9 +48,10 @@ def detach_link(descents: "Descents", descent: "Descent") -> DetachReport:
     - Its Exception, if it has one, is folded into it: the Form and Definitions the Exception keeps go onto the Entry.
     - Its Irregular Forms from Recalculation turn hand-made, so they stay.
     - A Form its Exception keeps at an Intermediate Stage goes on there, and the Changes after the Stage run on it, as in Recalculation.
-    An Entry that still comes down another link stays inherited from that one. Its Exception's Definitions move there, at the end,
-    unless that link already has one for it, since Exceptions go on the first inherited Etymon's link. Its kept Form goes:
-    with two links it was a pick between their Competing Forms, which there's no need for now, and a Stage is only on this link.
+    An Entry that still comes down another link stays inherited from that one. Its Exception moves there, at the end,
+    unless that link already has one for it, since Exceptions go on the first inherited Etymon's link.
+    A Form kept at a Stage is folded first, since the Stage is only on this link: it moves as the Form it gives at the end.
+    A Form kept at the end goes, since with two links it was a pick between their Competing Forms, which there's no need for now.
     The link's Changes and Intermediate Stages go with it. The parent isn't touched.
     """
     report = detach_plan(descents, descent)
@@ -61,14 +62,19 @@ def detach_link(descents: "Descents", descent: "Descent") -> DetachReport:
     for entry in lexicon:
         exception = exceptions.get(entry.id)
         other = _other_link(descents, entry, descent)
-        if exception is not None and other is not None and entry.id not in other._exceptions and exception.definitions is not None:
-            other._exceptions[entry.id] = replace(exception, descent_id=other.id, form=None, stage_id=None)
+        if exception is None or other is None or entry.id in other._exceptions:
+            continue
+        # A Stage is only on this link, so a Form kept at one is folded: it moves as the Form it gives at the end of this link.
+        # A Form kept at the end was a pick between the two links' Competing Forms, which there's no need for now, so it goes.
+        form = _stage_form(descents, entry, exception)
+        if form is not None or exception.definitions is not None:
+            other._exceptions[entry.id] = replace(exception, descent_id=other.id, form=form, stage_id=None)
     # Then the ordinary ones get their Exceptions folded in, and keep their Irregular Forms as hand-made ones.
     for entry in report.ordinary:
         exception = exceptions.get(entry.id)
         if exception is not None:
             content = exception.apply(EntryContent.of(entry))
-            stage_form = _stage_form(descents, descent, entry, exception)
+            stage_form = _stage_form(descents, entry, exception)
             if stage_form is not None:
                 content = EntryContent(stage_form, content.definitions)
             # The Lexicon copies from an Entry, so the kept content goes in a stand-in that's never added anywhere, as in Recalculation.
@@ -84,18 +90,14 @@ def detach_link(descents: "Descents", descent: "Descent") -> DetachReport:
     del descents._links[descent.id]
     return report
 
-def _stage_form(descents: "Descents", descent: "Descent", entry: Entry, exception: EntryException) -> Form | None:
-    # The Form a Form Exception at a Stage gives the Entry: the Changes before the Stage, the kept Form, then the ones after it.
-    # Exception.apply leaves it off, since Recalculation already put it on partway along. None for one at the end.
-    stage = descents._stage_by_id(descent, exception.stage_id)
-    if stage is None or exception.form is None:
+def _stage_form(descents: "Descents", entry: Entry, exception: EntryException) -> Form | None:
+    # The Form a Form Exception at a Stage gives the Entry: the Changes before the Stage, the kept Form, then the ones after it,
+    # which is what Recalculation would give it now. Exception.apply leaves it off, since Recalculation puts it on partway along.
+    # None for one at the end, or when the parent Entry's gone, so there's nothing to run the Changes on and the Entry keeps its Form.
+    if not exception.at_stage or exception.form is None:
         return None
-    earlier_id = next((e.earlier_entry_id for e in entry.etymons if e.kind is EtymonKind.INHERITED and e.descent_id == descent.id), None)
-    earlier = descents.parent_of(descent).lexicon.get(earlier_id) if earlier_id is not None else None
-    if earlier is None:
-        # The parent Entry's gone, so there's nothing to run the Changes on. The Entry keeps the Form it has.
-        return None
-    return descents._evolve_keeping(descent, earlier, exception, stage.position).form
+    content = descents.recalculated(entry)
+    return content.form if content is not None else None
 
 def _other_link(descents: "Descents", entry: Entry, descent: "Descent") -> "Descent | None":
     # The first other link an Entry still comes down, which is the one it's inherited from once `descent` is gone.

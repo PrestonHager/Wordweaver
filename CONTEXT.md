@@ -24,7 +24,7 @@ Taking away a Descent link while keeping every Form in the daughter, so the Entr
 The link's Language Changes and Intermediate Stages go with it, its Exceptions are folded into their Entries, and Irregular Forms from Recalculation turn hand-made.
 A Form an Exception keeps at a Stage is folded the way Recalculation uses it: the Changes after the Stage still run on it.
 The Entries keep their inherited Etymons, which are **detached**: they name no link, so Recalculation leaves them alone.
-An Entry that also comes down another link stays inherited from that one. Its Exception's Definitions move there, at the end, and its kept Form goes, since it was a pick between the two links' Competing Forms, or kept at a Stage on the link that's gone.
+An Entry that also comes down another link stays inherited from that one, and its Exception moves there, at the end. A Form kept at a Stage is folded first, so it moves as the Form it gives. A Form kept at the end goes, since it was a pick between the two links' Competing Forms.
 Removing a parent Language detaches its daughters from it the same way.
 _Avoid_: Unlink, fork, freeze
 

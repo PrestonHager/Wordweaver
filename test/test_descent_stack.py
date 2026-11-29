@@ -339,10 +339,13 @@ class TestDetachWithCompetingForms(CompetingFormsTestCase):
         self.descents.add_exception(self.dog_entry, form=self.form("kida"), definitions=[DefinitionContent(("hound",), (), "", None)], stage=stage)
         self.descents.detach(self.west_link)
         moved = self.descents.exception_of(self.dog_entry)
-        assert moved is not None
-        # Only the Definitions go to East, at its end. The Form was kept along West, which is gone.
-        self.assertEqual((moved.descent_id, moved.stage_id, moved.form), (self.east_link.id, None, None))
+        assert moved is not None and moved.definitions is not None
+        # It's folded and goes to East's end: kida at Early Creole, then West's t > d / V_V, gives kida, which East keeps as it is.
+        self.assertEqual((moved.descent_id, moved.stage_id, str(moved.form), moved.definitions[0].glosses),
+                         (self.east_link.id, None, "kida", ("hound",)))
         self.assertEqual(self.descents.exceptions_into(self.creole), [moved])
+        self.project.recalculate(self.creole)
+        self.assertEqual(str(self.dog_entry.form), "kida")
 
     def test_detaching_the_other_link_keeps_the_pick_as_a_form_exception(self):
         self.descents.pick_form(self.dog_entry, self.form("gata"))
