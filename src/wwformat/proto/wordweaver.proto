@@ -610,6 +610,8 @@ enum ChangeKind {
   CHANGE_KIND_REANALYSIS = 15;
   // Two Affixes merge into one (fusion.py).
   CHANGE_KIND_FUSION = 16;
+  // A Grammatical Change that turns a word into an Affix (grammaticalization.py).
+  CHANGE_KIND_GRAMMATICALIZATION = 17;
   // A Syntactic Change: the basic order of subject, verb, and object changes.
   CHANGE_KIND_WORD_ORDER_SHIFT = 18;
 }
@@ -716,6 +718,15 @@ message LanguageChange {
   // The fused Affix's Gloss, as a string index. 0 means its Values' abbreviations, like PST.PL.
   uint32 fusion_gloss = 79;
 
+  // A Grammaticalization (CHANGE_KIND_GRAMMATICALIZATION): the parent's Entry that becomes an Affix, and how the Affix attaches.
+  uint64 grammaticalization_source_id = 85;
+  AffixType affix_type = 86;
+  // The Affix's shape when it's made, one sound per string index. Empty means the word's own Form at that point.
+  repeated uint32 affix_shape = 87;
+  // The Values the Affix marks, in order.
+  repeated GrammaticalizationMark grammaticalization_marks = 88;
+  // The Inflection Classes its rule goes in, in order, by draft key. One that's gone by then is skipped.
+  repeated GrammarTarget grammaticalization_classes = 89;
   // A Word Order Shift: the Word Order it shifts from and to, which are never the same.
   WordOrder old_word_order = 90;
   WordOrder new_word_order = 91;
@@ -723,6 +734,13 @@ message LanguageChange {
   repeated uint64 verb_part_of_speech_ids = 92;
   repeated uint64 noun_part_of_speech_ids = 93;
   // 94 is held for Word Order Shifts.
+}
+
+// A Value a Grammaticalization's Affix marks: one the Grammar has by then (target is the Value),
+// or one it adds (target is its Category, and new_value is set).
+message GrammaticalizationMark {
+  GrammarTarget target = 1;
+  GrammarAdditionValue new_value = 2;
 }
 
 // A Category or Value a Category Change points at, as it is just before the Change: its draft key (see grammar_draft.py).

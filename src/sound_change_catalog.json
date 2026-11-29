@@ -216,6 +216,13 @@
       "note": "A Grammatical Change: pick two of the parent's Affixes that its Inflection rules use together. The fused Affix marks both their Values at once, like PST.PL, so agglutinative grammar becomes fusional."
     },
     {
+      "kind": "grammaticalization",
+      "name": "Grammaticalization",
+      "description": "a full word wears down into a grammar marker, like going to becoming the future gonna",
+      "template": "word > suffix = Category: Value",
+      "note": "A Grammatical Change: pick one of the parent's words, how its Affix attaches, and the Value it marks, or a new one. The word stays, and the daughter also gets the Affix and an Inflection rule that attaches it. Sound Changes after this one wear the Affix down. It can be typed too, like Grammaticalize ɡoɪŋ > suffix = Tense: +future (FUT)."
+    },
+    {
       "name": "Reanalysis",
       "kind": "reanalysis",
       "description": "a word's parts get reinterpreted, like a napron becoming an apron",

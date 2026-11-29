@@ -18,6 +18,8 @@ from grammar import InflectionClass
 from language_change import REGULAR, ChangeKind, LanguageChange, Scope
 from fusion import FusionChange
 from fusion_dialog import FUSION_DESCRIPTION, FUSION_NAME, FusionDialog
+from grammaticalization import GrammaticalizationChange, is_grammaticalization_notation
+from grammaticalization_dialog import GrammaticalizationBuilder, preview_grammaticalization
 from reanalysis import ReanalysisChange
 from reanalysis_dialog import ReanalysisDialog
 from scope_dialog import ScopeDialog, scope_text
@@ -28,27 +30,29 @@ from semantic_change_dialog import SemanticChangeDialog, kind_text
 from sound_change import NotationError, SoundChange
 from sound_change_builder import SoundChangeBuilder
 from theme import theme
-from sound_change_catalog import (ANALOGY, FILLED_IN, FUSION, LEVELING, POLYSEMY_KINDS, REANALYSIS, SEMANTIC, SEMANTIC_SPLIT, WORD_ORDER_SHIFT, CatalogEntry,
-                                  catalog)
+from sound_change_catalog import (ANALOGY, FILLED_IN, FUSION, GRAMMATICALIZATION, LEVELING, POLYSEMY_KINDS, REANALYSIS, SEMANTIC, SEMANTIC_SPLIT,
+                                  WORD_ORDER_SHIFT, CatalogEntry, catalog)
 from sound_change_catalog_dialog import SoundChangeCatalogDialog
 from widgets import Button, DialogBody, fit_to_screen, label
 from word_order_shift import WordOrderShift, add_word_order_shift, set_word_order_shift, word_order_before
 from word_order_shift_dialog import WordOrderShiftDialog
 from wordweaver_project import Language, Project
 
-# The kinds of Change written in the notation box: Sound Changes, and Category Changes like +Value Number: dual (DU).
+# The kinds of Change written in the notation box: Sound Changes, Category Changes like +Value Number: dual (DU),
+# and Grammaticalizations like Grammaticalize ɡoɪŋ > suffix = Tense: +future (FUT).
 # Every other kind shows its notation but can't be retyped. Save keeps only its name and description, and Build becomes Edit,
 # which opens its own editor, one of EDITED_KINDS. A Leveling has nothing to edit but its Scope, so Build is off for it.
-NOTATION_KINDS = (SoundChange, CategoryChange)
+NOTATION_KINDS = (SoundChange, CategoryChange, GrammaticalizationChange)
 # The Semantic Changes, splits, and mergers, which are added from the Semantic Change menu and edited in their own editor.
 SEMANTIC_TYPES = (SemanticChange, SemanticSplit, SemanticMerger)
-# A Category Change is typed, but its builder is its editor too.
-EDITED_KINDS = (CategoryChange, *SEMANTIC_TYPES, Analogy, InflectionClassMerge, ReanalysisChange, FusionChange, WordOrderShift)
+# A Category Change or a Grammaticalization is typed, but its builder is its editor too.
+EDITED_KINDS = (CategoryChange, *SEMANTIC_TYPES, Analogy, InflectionClassMerge, ReanalysisChange, FusionChange, GrammaticalizationChange,
+                WordOrderShift)
 # Kinds that only change the Grammar, so Preview shows the Grammar before and after them. Other kinds preview the Entries they change.
 GRAMMAR_ONLY = (CategoryChange, FusionChange)
 PREVIEWED = (*SEMANTIC_TYPES, ReanalysisChange, *GRAMMAR_ONLY)
 # The catalog's kinds the Add menu lists after Category and Semantic Changes, which it has its own items for.
-MENU_KINDS = (LEVELING, ANALOGY, ChangeKind.INFLECTION_CLASS_MERGE, REANALYSIS, FUSION, WORD_ORDER_SHIFT)
+MENU_KINDS = (LEVELING, ANALOGY, ChangeKind.INFLECTION_CLASS_MERGE, REANALYSIS, FUSION, GRAMMATICALIZATION, WORD_ORDER_SHIFT)
 
 def change_text(change: LanguageChange, parent: Language | None=None) -> str:
     """One Change as a line in a list, like "p > b / V_V   Lenition: a sound softens", with "(off)" when it's turned off.
@@ -251,7 +255,10 @@ class SoundChangesDialog(QDialog):
         if link is None:
             return
         try:
-            if is_category_notation(self.notation_input.text()):
+            if is_grammaticalization_notation(self.notation_input.text()):
+                change = self.project.descents.add_grammaticalization(link, self.notation_input.text(), self.name_input.text(),
+                                                                      self.description_input.text())
+            elif is_category_notation(self.notation_input.text()):
                 change = self.project.descents.add_category_change(link, self.notation_input.text(), self.name_input.text(),
                                                                    self.description_input.text())
             else:
@@ -284,6 +291,9 @@ class SoundChangesDialog(QDialog):
             return
         if entry.kind == WORD_ORDER_SHIFT:
             self.open_word_order(name=entry.name, description=entry.description)
+            return
+        if entry.kind == GRAMMATICALIZATION:
+            self.open_grammaticalization_builder(new=True, name=entry.name, description=entry.description)
             return
         link = self.link
         if link is None:
@@ -412,9 +422,12 @@ class SoundChangesDialog(QDialog):
         text = self.notation_input.text()
         try:
             # A Change keeps its kind, so a Sound Change can't be rewritten as a Category Change, or the other way around.
-            if isinstance(change, CategoryChange) != is_category_notation(text):
+            if (isinstance(change, CategoryChange) != is_category_notation(text)
+                    or isinstance(change, GrammaticalizationChange) != is_grammaticalization_notation(text)):
                 raise NotationError("A Change keeps its kind. Remove it and add the new one instead")
-            if isinstance(change, CategoryChange):
+            if isinstance(change, GrammaticalizationChange):
+                self.project.descents.set_grammaticalization_notation(change, text)
+            elif isinstance(change, CategoryChange):
                 self.project.descents.set_category_notation(change, text)
             else:
                 self.project.descents.set_notation(change, text)
@@ -487,10 +500,35 @@ class SoundChangesDialog(QDialog):
                 self.add_change()
         builder.deleteLater()
 
+    def open_grammaticalization_builder(self, new: bool=False, name: str="", description: str=""):
+        """Build a Grammaticalization by picking the word and what its Affix marks (#119), and save it.
+
+        It edits the picked one, or with `new` adds one on the end with `name` and `description`, like the catalog's.
+        """
+        link = self.link
+        if link is None:
+            return
+        editing = isinstance(self.selected, GrammaticalizationChange) and not new
+        start = self.notation_input.text() if editing or is_grammaticalization_notation(self.notation_input.text()) else ""
+        builder = GrammaticalizationBuilder(self.project, link, self._place() if editing else None, start, self)
+        if builder.exec() == QDialog.DialogCode.Accepted:
+            if editing:
+                self.notation_input.setText(builder.notation())
+                self.save_change()
+            else:
+                try:
+                    change = self.project.descents.add_grammaticalization(link, builder.notation(), name, description)
+                except NotationError as e:
+                    self._show_error(str(e))
+                else:
+                    self._refresh(change)
+        builder.deleteLater()
+
     def _place(self) -> int | None:
-        # Where Category notation is read: at the picked Category Change, or the end for a new one.
+        # Where Category and Grammaticalization notation is read: at the picked Change of that kind, or the end for a new one.
         changes = self.changes()
-        return changes.index(self.selected) if isinstance(self.selected, CategoryChange) and self.selected in changes else None
+        grammatical = isinstance(self.selected, (CategoryChange, GrammaticalizationChange))
+        return changes.index(self.selected) if grammatical and self.selected in changes else None
 
     def remove_change(self):
         if self.selected is None:
@@ -544,6 +582,13 @@ class SoundChangesDialog(QDialog):
         if not text.strip():
             self._show_error("Write a Change to preview, like p > b / V_V")
             return
+        if is_grammaticalization_notation(text):
+            # A Grammaticalization makes an Affix and a rule, so its preview is the Grammar before and after it too.
+            try:
+                preview_grammaticalization(self.project, link, text, self._place(), self).exec()
+            except NotationError as e:
+                self._show_error(str(e))
+            return
         if is_category_notation(text):
             # A Category Change only changes the Grammar, so its preview is the Grammar before and after it.
             try:
@@ -594,6 +639,7 @@ class SoundChangesDialog(QDialog):
                               "V > ə / {unstressed}, or V > {tone ˩} / _b. They run from top to bottom, each on what the ones before it made. "
                               "Add has the kinds that aren't typed: Category Changes, which add or remove a Grammatical Category or Value, "
                               "like +Value Number: dual (DU), and Semantic Changes, which give words new meanings, like Broadening. "
+                              "A Grammaticalization turns a word into an Affix, like Grammaticalize ɡoɪŋ > suffix = Tense: +future (FUT). "
                               "Drag a Change to run it earlier or later, and untick it to turn it off without removing it. "
                               "Leveling, from the catalog, makes the Irregular Forms the Changes before it made regular again. "
                               "Analogy and Inflection Class Merge, from the catalog too, move words between Inflection Classes. "
@@ -665,10 +711,16 @@ class SoundChangesDialog(QDialog):
         self.down_button.setEnabled(0 <= index < len(changes) - 1)
         # A merge takes its whole Class, and a Category Change only changes the Grammar, so neither has Entries to pick.
         # A Syntactic Change, like a Word Order Shift, changes the whole Language, so it has no Scope (see LanguageChange.has_scope).
-        self.scope_button.setEnabled(change is not None and change.has_scope and not isinstance(change, (InflectionClassMerge, CategoryChange)))
+        self.scope_button.setEnabled(change is not None and change.has_scope
+                                     and not isinstance(change, (InflectionClassMerge, CategoryChange, GrammaticalizationChange)))
         link = self.link
         if change is not None and not change.has_scope:
             self.scope_label.setText("Scope: the whole Language. It reorders every carried Sentence it can.")
+        elif isinstance(change, GrammaticalizationChange):
+            carries = link is not None and self.project.descents.grammar_link(self.daughter) is link
+            self.scope_label.setText("Scope: the word it turns into an Affix." if carries else
+                                     f"Scope: the word it turns into an Affix. Only {self.daughter.name}'s first link carries its Grammar, "
+                                     "so no rule attaches the Affix here.")
         elif isinstance(change, CategoryChange):
             carries = link is not None and self.project.descents.grammar_link(self.daughter) is link
             self.scope_label.setText("Scope: the whole Grammar." if carries else
@@ -745,6 +797,8 @@ class SoundChangesDialog(QDialog):
             self.open_category_builder()
         elif isinstance(change, WordOrderShift):
             self.open_word_order(change)
+        elif isinstance(change, GrammaticalizationChange):
+            self.open_grammaticalization_builder()
         else:
             return False
         return True
@@ -764,7 +818,9 @@ class SoundChangesDialog(QDialog):
             self._show_error("")
             return
         try:
-            if is_category_notation(text):
+            if is_grammaticalization_notation(text):
+                self.project.descents.read_grammaticalization_notation(link, text, self._place())
+            elif is_category_notation(text):
                 self.project.descents.read_category_notation(link, text, self._place())
             else:
                 self.project.descents.read_notation(link, text)

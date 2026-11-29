@@ -61,6 +61,11 @@ classDiagram
     SemanticMerger --|> LanguageChange
     SemanticSplit ..> Entry : gives some Definitions new inherited Entries, made_by the split
     SemanticMerger ..> Definition : makes two one
+    Grammaticalization --|> GrammaticalChange
+    Grammaticalization ..> Entry : makes a new Affix Entry from a parent word
+    Grammaticalization ..> Inflection : adds a rule attaching the Affix
+    Grammaticalization ..> Value : marks, or adds
+    SoundChangeCatalog ..> Grammaticalization : lists
     Preview ..> LanguageChange : without and with
     Preview ..> Entry : lists changed
     Trace ..> Entry : follows one

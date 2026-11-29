@@ -482,7 +482,7 @@ _Avoid_: Regularization, Analogy (see Analogy for how they differ)
 The list of common kinds of Sound Change that ships with the app, like Lenition or Metathesis.
 It also has other kinds of Language Change: Leveling, which has nothing to fill in but its Scope, and Analogy and Inflection Class Merge, which ask for the parent's Inflection Classes when they're added.
 Each kind has its technical name, a plain description, and template Changes, and picking one adds those Changes to a link for the user to adjust.
-The added Changes keep the kind's name and description, but nothing else ties them to the catalog. It has Category Changes too, like Value loss.
+The added Changes keep the kind's name and description, but nothing else ties them to the catalog. It has Category Changes too, like Value loss, and Grammaticalization.
 The same catalog lists the six kinds of Semantic Change, whose template is a new Definition the user writes, so picking one opens its editor, and the Semantic split and Semantic merger, which open theirs.
 _Avoid_: Preset, library, rule list
 
@@ -616,6 +616,16 @@ It belongs to its Change: Recalculation remakes its Form, Definitions, and role 
 So it has no Exception: it's edited on its Change. Inflection rules and word breakdowns can name it, and the daughter's copies point at the daughter's Entry.
 Detaching the daughter makes it the daughter's own, and Recalculation leaves it alone from then on.
 _Avoid_: Stand-in Entry (that's only the made Entry's starting point inside a run of the Changes)
+
+**Grammaticalization**:
+A Grammatical Change that turns one of the parent's words into an Affix in the daughter, like English "going to" becoming the future "gonna".
+The daughter gets a new Affix Entry made from the word (the word itself stays too), and, on the link that carries the Grammar, an Inflection rule in each Inflection Class
+whose Part of Speech has the marked Categories, attaching the Affix for the Values it marks. It can mark Values the Grammar has by then, or add a new one.
+The Affix starts with the word's Form as the Changes before it left it, or a shape the Change gives, and the Changes after it shape it, so its place in the order matters.
+The new rule goes just before any rule for the same Values, so it takes their place, and the parent's Paradigm cells for those Values start afresh from it instead of becoming Irregular Forms.
+The Affix is a Made Entry of the Grammaticalization, so it keeps its ID from one Recalculation to the next and is edited on the Change, not by an Exception.
+The new Value and rule keep hand edits as Grammar Exceptions. After a Detach, the Affix becomes the daughter's own.
+_Avoid_: Affixation, word-to-affix
 
 **Syntactic Change**:
 A Language Change that alters sentence structure, like a shift in Word Order. It changes the whole Language, so it has no Scope.

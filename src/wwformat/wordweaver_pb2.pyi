@@ -121,6 +121,7 @@ class ChangeKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     CHANGE_KIND_INFLECTION_CLASS_MERGE: _ClassVar[ChangeKind]
     CHANGE_KIND_REANALYSIS: _ClassVar[ChangeKind]
     CHANGE_KIND_FUSION: _ClassVar[ChangeKind]
+    CHANGE_KIND_GRAMMATICALIZATION: _ClassVar[ChangeKind]
     CHANGE_KIND_WORD_ORDER_SHIFT: _ClassVar[ChangeKind]
 
 class SemanticKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
@@ -267,6 +268,7 @@ CHANGE_KIND_ANALOGY: ChangeKind
 CHANGE_KIND_INFLECTION_CLASS_MERGE: ChangeKind
 CHANGE_KIND_REANALYSIS: ChangeKind
 CHANGE_KIND_FUSION: ChangeKind
+CHANGE_KIND_GRAMMATICALIZATION: ChangeKind
 CHANGE_KIND_WORD_ORDER_SHIFT: ChangeKind
 SEMANTIC_KIND_UNKNOWN: SemanticKind
 SEMANTIC_KIND_BROADENING: SemanticKind
@@ -831,7 +833,7 @@ class EtymonTable(_message.Message):
     def __init__(self, records: _Optional[_Iterable[_Union[Etymon, _Mapping]]] = ...) -> None: ...
 
 class LanguageChange(_message.Message):
-    __slots__ = ("id", "descent_id", "position", "kind", "disabled", "name", "description", "scope", "scope_entry_ids", "scope_part_of_speech_ids", "scope_inflection_class_ids", "scope_tag_ids", "target", "replacement", "before", "after", "target_conditions", "suprasegmentals", "analogy_model_class_id", "merged_class_id", "merged_into_class_id", "semantic_kind", "semantic_definition", "semantic_position", "keeps_concept_reference", "split_entry_id", "split_groups", "merger_first", "merger_second", "removes", "grammar_target", "grammar_addition", "reanalysis_entry_id", "reanalysis_form", "reanalysis_boundaries", "reanalysis_parts", "fusion_first_affix_id", "fusion_second_affix_id", "fusion_keeps_form", "fusion_form", "fusion_gloss", "old_word_order", "new_word_order", "verb_part_of_speech_ids", "noun_part_of_speech_ids")
+    __slots__ = ("id", "descent_id", "position", "kind", "disabled", "name", "description", "scope", "scope_entry_ids", "scope_part_of_speech_ids", "scope_inflection_class_ids", "scope_tag_ids", "target", "replacement", "before", "after", "target_conditions", "suprasegmentals", "analogy_model_class_id", "merged_class_id", "merged_into_class_id", "semantic_kind", "semantic_definition", "semantic_position", "keeps_concept_reference", "split_entry_id", "split_groups", "merger_first", "merger_second", "removes", "grammar_target", "grammar_addition", "reanalysis_entry_id", "reanalysis_form", "reanalysis_boundaries", "reanalysis_parts", "fusion_first_affix_id", "fusion_second_affix_id", "fusion_keeps_form", "fusion_form", "fusion_gloss", "grammaticalization_source_id", "affix_type", "affix_shape", "grammaticalization_marks", "grammaticalization_classes", "old_word_order", "new_word_order", "verb_part_of_speech_ids", "noun_part_of_speech_ids")
     ID_FIELD_NUMBER: _ClassVar[int]
     DESCENT_ID_FIELD_NUMBER: _ClassVar[int]
     POSITION_FIELD_NUMBER: _ClassVar[int]
@@ -873,6 +875,11 @@ class LanguageChange(_message.Message):
     FUSION_KEEPS_FORM_FIELD_NUMBER: _ClassVar[int]
     FUSION_FORM_FIELD_NUMBER: _ClassVar[int]
     FUSION_GLOSS_FIELD_NUMBER: _ClassVar[int]
+    GRAMMATICALIZATION_SOURCE_ID_FIELD_NUMBER: _ClassVar[int]
+    AFFIX_TYPE_FIELD_NUMBER: _ClassVar[int]
+    AFFIX_SHAPE_FIELD_NUMBER: _ClassVar[int]
+    GRAMMATICALIZATION_MARKS_FIELD_NUMBER: _ClassVar[int]
+    GRAMMATICALIZATION_CLASSES_FIELD_NUMBER: _ClassVar[int]
     OLD_WORD_ORDER_FIELD_NUMBER: _ClassVar[int]
     NEW_WORD_ORDER_FIELD_NUMBER: _ClassVar[int]
     VERB_PART_OF_SPEECH_IDS_FIELD_NUMBER: _ClassVar[int]
@@ -918,11 +925,24 @@ class LanguageChange(_message.Message):
     fusion_keeps_form: bool
     fusion_form: _containers.RepeatedScalarFieldContainer[int]
     fusion_gloss: int
+    grammaticalization_source_id: int
+    affix_type: AffixType
+    affix_shape: _containers.RepeatedScalarFieldContainer[int]
+    grammaticalization_marks: _containers.RepeatedCompositeFieldContainer[GrammaticalizationMark]
+    grammaticalization_classes: _containers.RepeatedCompositeFieldContainer[GrammarTarget]
     old_word_order: WordOrder
     new_word_order: WordOrder
     verb_part_of_speech_ids: _containers.RepeatedScalarFieldContainer[int]
     noun_part_of_speech_ids: _containers.RepeatedScalarFieldContainer[int]
-    def __init__(self, id: _Optional[int] = ..., descent_id: _Optional[int] = ..., position: _Optional[int] = ..., kind: _Optional[_Union[ChangeKind, str]] = ..., disabled: _Optional[bool] = ..., name: _Optional[int] = ..., description: _Optional[int] = ..., scope: _Optional[_Union[ScopeKind, str]] = ..., scope_entry_ids: _Optional[_Iterable[int]] = ..., scope_part_of_speech_ids: _Optional[_Iterable[int]] = ..., scope_inflection_class_ids: _Optional[_Iterable[int]] = ..., scope_tag_ids: _Optional[_Iterable[int]] = ..., target: _Optional[_Iterable[_Union[ContextSide, _Mapping]]] = ..., replacement: _Optional[_Iterable[int]] = ..., before: _Optional[_Union[ContextSide, _Mapping]] = ..., after: _Optional[_Union[ContextSide, _Mapping]] = ..., target_conditions: _Optional[_Union[SyllableConditions, _Mapping]] = ..., suprasegmentals: _Optional[_Union[SuprasegmentalEdit, _Mapping]] = ..., analogy_model_class_id: _Optional[int] = ..., merged_class_id: _Optional[int] = ..., merged_into_class_id: _Optional[int] = ..., semantic_kind: _Optional[_Union[SemanticKind, str]] = ..., semantic_definition: _Optional[_Union[ExceptionDefinition, _Mapping]] = ..., semantic_position: _Optional[int] = ..., keeps_concept_reference: _Optional[bool] = ..., split_entry_id: _Optional[int] = ..., split_groups: _Optional[_Iterable[_Union[DefinitionGroup, _Mapping]]] = ..., merger_first: _Optional[int] = ..., merger_second: _Optional[int] = ..., removes: _Optional[bool] = ..., grammar_target: _Optional[_Union[GrammarTarget, _Mapping]] = ..., grammar_addition: _Optional[_Union[GrammarAddition, _Mapping]] = ..., reanalysis_entry_id: _Optional[int] = ..., reanalysis_form: _Optional[_Iterable[int]] = ..., reanalysis_boundaries: _Optional[_Iterable[int]] = ..., reanalysis_parts: _Optional[_Iterable[_Union[ReanalysedPart, _Mapping]]] = ..., fusion_first_affix_id: _Optional[int] = ..., fusion_second_affix_id: _Optional[int] = ..., fusion_keeps_form: _Optional[bool] = ..., fusion_form: _Optional[_Iterable[int]] = ..., fusion_gloss: _Optional[int] = ..., old_word_order: _Optional[_Union[WordOrder, str]] = ..., new_word_order: _Optional[_Union[WordOrder, str]] = ..., verb_part_of_speech_ids: _Optional[_Iterable[int]] = ..., noun_part_of_speech_ids: _Optional[_Iterable[int]] = ...) -> None: ...
+    def __init__(self, id: _Optional[int] = ..., descent_id: _Optional[int] = ..., position: _Optional[int] = ..., kind: _Optional[_Union[ChangeKind, str]] = ..., disabled: _Optional[bool] = ..., name: _Optional[int] = ..., description: _Optional[int] = ..., scope: _Optional[_Union[ScopeKind, str]] = ..., scope_entry_ids: _Optional[_Iterable[int]] = ..., scope_part_of_speech_ids: _Optional[_Iterable[int]] = ..., scope_inflection_class_ids: _Optional[_Iterable[int]] = ..., scope_tag_ids: _Optional[_Iterable[int]] = ..., target: _Optional[_Iterable[_Union[ContextSide, _Mapping]]] = ..., replacement: _Optional[_Iterable[int]] = ..., before: _Optional[_Union[ContextSide, _Mapping]] = ..., after: _Optional[_Union[ContextSide, _Mapping]] = ..., target_conditions: _Optional[_Union[SyllableConditions, _Mapping]] = ..., suprasegmentals: _Optional[_Union[SuprasegmentalEdit, _Mapping]] = ..., analogy_model_class_id: _Optional[int] = ..., merged_class_id: _Optional[int] = ..., merged_into_class_id: _Optional[int] = ..., semantic_kind: _Optional[_Union[SemanticKind, str]] = ..., semantic_definition: _Optional[_Union[ExceptionDefinition, _Mapping]] = ..., semantic_position: _Optional[int] = ..., keeps_concept_reference: _Optional[bool] = ..., split_entry_id: _Optional[int] = ..., split_groups: _Optional[_Iterable[_Union[DefinitionGroup, _Mapping]]] = ..., merger_first: _Optional[int] = ..., merger_second: _Optional[int] = ..., removes: _Optional[bool] = ..., grammar_target: _Optional[_Union[GrammarTarget, _Mapping]] = ..., grammar_addition: _Optional[_Union[GrammarAddition, _Mapping]] = ..., reanalysis_entry_id: _Optional[int] = ..., reanalysis_form: _Optional[_Iterable[int]] = ..., reanalysis_boundaries: _Optional[_Iterable[int]] = ..., reanalysis_parts: _Optional[_Iterable[_Union[ReanalysedPart, _Mapping]]] = ..., fusion_first_affix_id: _Optional[int] = ..., fusion_second_affix_id: _Optional[int] = ..., fusion_keeps_form: _Optional[bool] = ..., fusion_form: _Optional[_Iterable[int]] = ..., fusion_gloss: _Optional[int] = ..., grammaticalization_source_id: _Optional[int] = ..., affix_type: _Optional[_Union[AffixType, str]] = ..., affix_shape: _Optional[_Iterable[int]] = ..., grammaticalization_marks: _Optional[_Iterable[_Union[GrammaticalizationMark, _Mapping]]] = ..., grammaticalization_classes: _Optional[_Iterable[_Union[GrammarTarget, _Mapping]]] = ..., old_word_order: _Optional[_Union[WordOrder, str]] = ..., new_word_order: _Optional[_Union[WordOrder, str]] = ..., verb_part_of_speech_ids: _Optional[_Iterable[int]] = ..., noun_part_of_speech_ids: _Optional[_Iterable[int]] = ...) -> None: ...
+
+class GrammaticalizationMark(_message.Message):
+    __slots__ = ("target", "new_value")
+    TARGET_FIELD_NUMBER: _ClassVar[int]
+    NEW_VALUE_FIELD_NUMBER: _ClassVar[int]
+    target: GrammarTarget
+    new_value: GrammarAdditionValue
+    def __init__(self, target: _Optional[_Union[GrammarTarget, _Mapping]] = ..., new_value: _Optional[_Union[GrammarAdditionValue, _Mapping]] = ...) -> None: ...
 
 class GrammarTarget(_message.Message):
     __slots__ = ("source_id", "part", "from_parent", "name", "category_name")

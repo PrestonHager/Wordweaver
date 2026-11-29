@@ -43,6 +43,8 @@ class ChangeKind(IntEnum):
     REANALYSIS = 15
     # Fusion merges two Affixes into one (fusion.py).
     FUSION = 16
+    # Grammaticalization turns a word into an Affix (grammaticalization.py).
+    GRAMMATICALIZATION = 17
     # A Syntactic Change: the basic order of subject, verb, and object changes (word_order_shift.py).
     WORD_ORDER_SHIFT = 18
 

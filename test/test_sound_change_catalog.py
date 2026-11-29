@@ -23,8 +23,8 @@ KINDS = ["Assimilation", "Dissimilation", "Lenition", "Fortition", "Elision", "A
 # The six named kinds of Semantic Change come next, then the two for Polysemy (#117), then the other kinds of Change (spec #23).
 SEMANTIC_KINDS = ["Broadening", "Narrowing", "Amelioration", "Pejoration", "Metaphor", "Metonymy"]
 POLYSEMY_KINDS = ["Semantic split", "Semantic merger"]
-OTHER_KINDS = ["Leveling", "Category innovation", "Category loss", "Value innovation", "Value loss", "Fusion", "Reanalysis", "Analogy",
-               "Inflection Class Merge", "Word Order Shift"]
+OTHER_KINDS = ["Leveling", "Category innovation", "Category loss", "Value innovation", "Value loss", "Fusion", "Grammaticalization", "Reanalysis",
+               "Analogy", "Inflection Class Merge", "Word Order Shift"]
 
 class CatalogTestCase(unittest.TestCase):
     def setUp(self):

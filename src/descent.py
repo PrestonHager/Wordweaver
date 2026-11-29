@@ -22,6 +22,7 @@ import follow_source
 from fusion import FusedAffix, FusionChange, fusion_candidates, fusion_problem
 from grammar import GrammarOrigin, InflectionClass, IrregularForm
 from grammar_draft import GrammarDraft, RuleDraft
+from grammaticalization import GrammaticalizationChange, GrammaticalizationEdit, read_grammaticalization_notation, renewed_cells
 from grammar_exception import KEPT_PARTS, SETTINGS, GrammarContent, GrammarException, GrammarRecordKind
 from inherited_grammar import (CarriedGrammar, ExceptionKey, GrammarChanges, GrammarRecord, carry_grammar_down, computed_contents, forget_origins,
                                snapshot_key)
@@ -510,6 +511,65 @@ class Descents:
             live = self.changes(descent)
             notation = self.read_category_notation(descent, notation, live.index(change) if change in live else None)
         change.edit = notation
+
+    # Grammaticalization (#119): a word becomes an Affix. See grammaticalization.py for the notation.
+
+    def read_grammaticalization_notation(self, descent: Descent, notation: str, index: int | None=None) -> GrammaticalizationEdit:
+        """Read Grammaticalization notation, like Grammaticalize ɡoɪŋ > suffix = Tense: future, for the place `index` in a link's order, or the end.
+
+        The word is one of the parent's Entries, and names are read against the Grammar just before that place. Nothing's added.
+
+        :raises NotationError: If the notation can't be read, or names something that isn't there by then. The message says what's wrong.
+        :raises ValueError: If the link isn't in this Project.
+        """
+        self._check_descent(descent)
+        return read_grammaticalization_notation(notation, self.evolve_language(descent, until=index).grammar, self.parent_of(descent))
+
+    def add_grammaticalization(self, descent: Descent, notation: str | GrammaticalizationEdit, name: str="", description: str="",
+                               index: int | None=None) -> GrammaticalizationChange:
+        """Add a Change that turns one of the parent's words into an Affix, from its notation or a GrammaticalizationEdit, on the end or at `index`.
+
+        The daughter gets the Affix on any link, but only its first link carries the Grammar (see grammar_link), so only there does a rule attach it.
+        The daughter doesn't change until it's Recalculated.
+
+        :raises NotationError: If the notation can't be read there. Nothing's added then.
+        :raises ValueError: If the link isn't in this Project, or the edit's word isn't the parent's.
+        """
+        edit = self.read_grammaticalization_notation(descent, notation, index) if isinstance(notation, str) else notation
+        if edit.source not in self.parent_of(descent).lexicon:
+            raise ValueError(f"A Grammaticalization can only turn one of {self.parent_of(descent).name}'s words into an Affix")
+        change = GrammaticalizationChange(self._new_id(), edit, name, description)
+        self._insert(descent, change, index)
+        return change
+
+    def set_grammaticalization_notation(self, change: GrammaticalizationChange, notation: str | GrammaticalizationEdit):
+        """Rewrite a Grammaticalization, read at its place in the order. It keeps its ID, place, name, description, and enabled flag.
+
+        :raises NotationError: If the notation can't be read there. The Change stays as it was then.
+        :raises ValueError: If the Change isn't on a link in this Project, or the edit's word isn't the parent's.
+        """
+        descent = self.descent_of(change)
+        if isinstance(notation, str):
+            live = self.changes(descent)
+            notation = self.read_grammaticalization_notation(descent, notation, live.index(change) if change in live else None)
+        if notation.source not in self.parent_of(descent).lexicon:
+            raise ValueError(f"A Grammaticalization can only turn one of {self.parent_of(descent).name}'s words into an Affix")
+        change.edit = notation
+
+    def grammaticalized(self, daughter: "Language") -> "list[tuple[GrammaticalizationChange, Entry | None, Entry]]":
+        """Each Grammaticalization on the links into a daughter that made an Affix there at the last Recalculation, in Lexicon order,
+        with the daughter's Entry inherited from the word (None if it has none) and the Affix Entry made from it.
+
+        :raises ValueError: If the Language isn't in the Project.
+        """
+        self._check(daughter)
+        found: list[tuple[GrammaticalizationChange, Entry | None, Entry]] = []
+        for entry in daughter.lexicon:
+            change = self.made_by(entry)
+            if isinstance(change, GrammaticalizationChange) and entry.made_by == change.made_by:
+                words = self._entries_down(self.descent_of(change))
+                found.append((change, words.get(change.source.id), entry))
+        return found
 
     def preview_grammar(self, descent: Descent, candidate: LanguageChange, index: int | None=None) -> tuple[LanguageDraft, LanguageDraft]:
         """The whole Language just before `index` in a link's order (or at the end), and what `candidate` makes of it, even if it's turned off.
@@ -1369,6 +1429,9 @@ class Descents:
         grammar_link = self.grammar_link(daughter)
         values = carried.parent_values() if carried is not None else None
         moved = self._moved_classes(states) if states is not None else {}
+        # Cells a Grammaticalization gave a new rule start afresh from it, so the parent's cells for them aren't kept as Irregular Forms (#119).
+        renewed = (renewed_cells(states[grammar_link.id].grammar, self.changes(grammar_link), self.parent_of(grammar_link).grammar)
+                   if grammar_link is not None and states is not None and grammar_link.id in states else [])
         for descent, earlier, entry in inherited:
             # An Entry inherited down two links takes its Paradigm from the first one, or from the one whose Form was picked.
             if entry.id in done:
@@ -1396,7 +1459,7 @@ class Descents:
                 removed += clear_hand_made(daughter.grammar, entry)
             result = recalculate_irregular_forms(self.parent_of(descent).grammar, daughter.grammar, earlier, entry, evolve,
                                                  values if descent is grammar_link else None, cell_evolver(self, descent, earlier, leveled),
-                                                 moved.get((descent.id, earlier.id)))
+                                                 moved.get((descent.id, earlier.id)), renewed if descent is grammar_link else ())
             added += result.added
             changed += result.changed
             removed += result.removed
