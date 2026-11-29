@@ -388,7 +388,7 @@ _Avoid_: Matra (that's Devanagari's own word), diacritic
 **Composition Rule**:
 One layout of a **Block**, like Left + Right + Below, as one Component placement per Grapheme.
 Once an Orthography has one, it writes each syllable as one Block: a Grapheme of the Script whose Components are the syllable's Graphemes, in order, with a rule's placements, like ㄱ + ㅏ + ㄴ → 간 in Hangul.
-The first rule whose Block is in the Script wins. Roles don't matter, and the Block needs a code point.
+The first rule whose Block is in the Script wins. Roles don't matter. Every Grapheme has a code point (an automatic Private Use one if it isn't given one), so every Block can be used.
 A syllable written with one Grapheme isn't composed.
 _Avoid_: Ligature (that's two letters joined in an alphabet), conjunct, syllable block (fine in casual talk)
 
