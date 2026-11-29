@@ -137,6 +137,8 @@ _Avoid_: Duplicate
 **Etymon**:
 An earlier Entry that an Entry came from.
 Each Etymon is marked inherited (from a parent Language, down one Descent link) or borrowed (from any other Language), and an Entry can have several.
+A compound or a blend has one for each word it came from, in order.
+Borrowed Etymons can be added and removed by hand, but only Recalculation adds or removes inherited ones.
 An Entry with an inherited Etymon is an **inherited Entry**: Recalculation made it, and rebuilds it from that Etymon each time.
 _Avoid_: Source, origin, ancestor
 
@@ -156,6 +158,7 @@ _Avoid_: Loan, foreign word
 
 **Calque**:
 A Borrowing that takes the source Entry's meaning and structure, but builds it from the borrower's own Morphemes.
+It gets the source Entry's Definitions, and the Morphemes are its Morpheme breakdown. Its Form starts as their Forms joined in order.
 _Avoid_: Loan translation (fine as a plain-language label)
 
 **Word Generator**:
