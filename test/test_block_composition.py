@@ -146,15 +146,15 @@ class TestBlockComposition(unittest.TestCase):
         self.assertEqual([r.placements for r in hangul.composition_rules], [(ABOVE, BELOW), (LEFT, RIGHT)])
         self.assertEqual(self.spell(hangul, "ka").graphemes, (tall,))
 
-    def test_a_block_always_has_a_code_point(self):
-        # Every Grapheme has a code point (#134): clearing a block's gives it an automatic Private Use one,
-        # so the block is still used, and spelled with that code point.
+    def test_a_block_without_its_own_code_point_gets_an_automatic_one(self):
+        # Since #200 every Grapheme has a code point: taking one off gives it an automatic Private Use one,
+        # so the block is still used, and its Glyph or the Script's font draws it.
         hangul = self.hangul()
-        block = self.blocks["가"]
-        self.script.set_code_point(block, None)
-        self.assertTrue(block.is_private_use)
+        self.script.set_code_point(self.blocks["가"], None)
+        self.assertTrue(self.blocks["가"].is_private_use)
         spelling = self.spell(hangul, "kana")
-        self.assertEqual(spelling.text(), chr(block.code_point) + "나")  # pyright: ignore[reportArgumentType]  It has one.
+        self.assertTrue(spelling.is_complete)
+        self.assertEqual(spelling.graphemes, (self.blocks["가"], self.blocks["나"]))
         self.assertEqual(spelling.missing_blocks, ())
 
     def test_composed_blocks_are_drawn_from_their_components_glyphs(self):

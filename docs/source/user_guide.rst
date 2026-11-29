@@ -618,7 +618,7 @@ the block whose Components are the syllable's Graphemes, in order, with a rule's
 The roles of the Components don't matter, but the placements do, so for Hangul you'd add both Left + Right (가) and Above + Below (고).
 If two rules both find a block for the same letters, the higher one in the table wins.
 
-- A syllable with no matching block, or whose block has no code point, is a gap, and **Gaps** says "no block for /sa/ (ㅅ + ㅏ)". Build the block, or add a rule for its layout, to fill it.
+- A syllable with no matching block is a gap, and **Gaps** says "no block for /sa/ (ㅅ + ㅏ)". Build the block, or add a rule for its layout, to fill it.
 - A syllable written with one Grapheme isn't composed, so a Syllable rule can still write a whole block itself, like a syllable with no Onset written ``a`` → ㅇ + ㅏ, which then becomes 아.
 - A Form that doesn't fit the Syllable Structures is composed as one block.
 - Entry Rules still win, and their Graphemes aren't composed.
