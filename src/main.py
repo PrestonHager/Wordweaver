@@ -24,6 +24,7 @@ from phonotactics_page import PhonotacticsPage
 from project_settings import ProjectSettings
 from scripts_page import ScriptsPage
 from sound_changes_dialog import SoundChangesDialog
+from texts_page import TextsPage
 from theme import theme
 from widgets import Button, label
 from wordweaver_project import Language, LanguageKind, Project, ProjectFileError
@@ -37,6 +38,7 @@ NAV = [
     ("grammar", "Grammar", "book-type"),
     ("scripts", "Scripts", "pen-tool"),
     ("orthographies", "Orthographies", "spell-check"),
+    ("texts", "Texts", "scroll-text"),
 ]
 
 class App(QMainWindow):
@@ -102,9 +104,12 @@ class App(QMainWindow):
         self.scripts_page.changed.connect(self._on_scripts_changed)
         self.orthography_page = OrthographyPage(self.pages)
         self.orthography_page.changed.connect(self._refresh_lexicon)
+        # Coining a word in a Text adds an Entry, so the Lexicon follows Text edits.
+        self.texts_page = TextsPage(self.pages)
+        self.texts_page.changed.connect(self._refresh_lexicon)
         self.page_widgets = {"overview": self.overview_page, "phonology": self.phonology_page, "phonotactics": self.phonotactics_page, "lexicon": self.lexicon_page,
                              "grammar": self.grammar_page, "scripts": self.scripts_page,
-                             "orthographies": self.orthography_page}
+                             "orthographies": self.orthography_page, "texts": self.texts_page}
         for page in self.page_widgets.values():
             self.pages.addWidget(page)
 
@@ -117,8 +122,10 @@ class App(QMainWindow):
 
     def _refresh_lexicon(self):
         # The Lexicon page checks Forms against the Phonotactics, so it's redrawn when Entries or rules change.
+        # Texts show inflected and spelled Forms, so they follow the same changes.
         if self.project is not None and self.language is not None:
             self.lexicon_page.refresh(self.project, self.language)
+            self.texts_page.refresh()
 
     def _on_scripts_changed(self):
         self.orthography_page.refresh()
@@ -237,7 +244,7 @@ class App(QMainWindow):
     def _update_main_view(self):
         # First, turn the menu actions on or off for whether a Project is open.
         has_project = self.project is not None
-        for key in ("close", "save", "save_as", "compact", "export_csv", "seed", "settings", "copy", "overview", "phonology", "phonotactics", "lexicon", "grammar", "scripts", "orthographies"):
+        for key in ("close", "save", "save_as", "compact", "export_csv", "seed", "settings", "copy", "overview", "phonology", "phonotactics", "lexicon", "grammar", "scripts", "orthographies", "texts"):
             self.menu_actions[key].setEnabled(has_project)
         self.menu_actions["paste"].setEnabled(has_project and pyperclip.paste() != '')
         # Then show the welcome page or the workspace.
@@ -277,6 +284,7 @@ class App(QMainWindow):
         if self.scripts_page.project is not self.project:
             self.scripts_page.set_project(self.project)
         self.orthography_page.set_language(self.project, self.language)
+        self.texts_page.set_language(self.project, self.language)
 
     def _open_page(self, key: str, language: Language | None = None):
         # Switch Language first if a card asked for a different one.

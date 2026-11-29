@@ -177,17 +177,28 @@ classDiagram
     Orthography "1" *-- "*" SpellingRule : ordered
     SpellingRule ..> Phoneme : reads a sequence of
     SpellingRule ..> Grapheme : writes
+    SpellingRule "1" --> "1" Context : applies in
     Orthography ..> Form : spells
+    Orthography ..> SpellingGap : reports
+    SpellingGap ..> Form : can't fully spell
+    Orthography ..> Reading : reads text into
+    Reading ..> Form : gives candidate
+    Reading ..> Entry : lists first
     Script "1" *-- "1" KeyboardLayout
     KeyboardLayout ..> Grapheme : maps keys to
     KeyboardLayout "1" *-- "*" DeadKey
     DeadKey ..> Grapheme : maps following keys to
     KeyboardLayout ..> Orthography : suggested from
-    Orthography ..> SpellingGap : reports
-    SpellingGap ..> Form : can't fully spell
     Language "1" *-- "*" Text
     Text "1" *-- "*" Sentence
     Sentence "1" o-- "*" Morpheme
+    Sentence ..> Entry : each word points at
+    Sentence ..> Value : each word's Paradigm cell
+    Sentence ..> Orthography : shown in
+    Sentence "1" *-- "*" UnknownWord : flagged until coined
+    UnknownWord ..> Entry : coined as
     InterlinearGloss ..> Sentence : lays out
+    InterlinearGloss ..> Orthography : first line spelled in
+    InterlinearGloss ..> Value : glosses by abbreviation
     GrammarSketch ..> Language : describes
 ```

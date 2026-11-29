@@ -47,6 +47,8 @@ ICONS = [
     "refresh-cw",
     "save",
     "save-all",
+    "scan-text",
+    "scroll-text",
     "spell-check",
     "spline",
     "spline-pointer",
