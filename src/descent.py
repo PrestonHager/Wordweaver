@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from types import EllipsisType
 from typing import TYPE_CHECKING
 
+from carried_texts import carry_texts
 from competing_forms import CompetingForm, SharedAncestors, ancestor_ids, competing_forms, has_competing_forms, is_unpicked
 from descent_exception import DefinitionContent, EntryContent, EntryException
 from descent_fingerprint import fingerprint
@@ -25,6 +26,7 @@ from loanwords import adapt
 
 # The Project module imports this one, so we only import the Language back for type checking.
 if TYPE_CHECKING:
+    from texts import Text
     from wordweaver_project import Language
 
 class Descent:
@@ -96,6 +98,8 @@ class RecalculationReport:
     old_forms: Mapping[int, Form] = field(default_factory=dict, compare=False, repr=False)
     # The inherited Entries whose parents give them different Forms, with none picked yet (see Descents.unpicked_entries).
     competing: tuple[Entry, ...] = ()
+    # The daughter's copies of carried Texts that were made, rebuilt with changes, or made its own (see carried_texts.carry_texts).
+    texts: "tuple[Text, ...]" = ()
 
     def old_form(self, entry: Entry) -> Form | None:
         """The Form an Entry had before Recalculation: a changed Entry's old Form, or a removed Entry's last one. None for an added Entry."""
@@ -110,7 +114,8 @@ class RecalculationReport:
     @property
     def is_empty(self) -> bool:
         """Whether the daughter was already up to date, so nothing changed."""
-        return not (self.added or self.changed or self.removed or self.irregular_added or self.irregular_changed or self.irregular_removed)
+        return not (self.added or self.changed or self.removed or self.irregular_added or self.irregular_changed or self.irregular_removed
+                    or self.texts)
 
 @dataclass(frozen=True)
 class PreviewRow:
@@ -618,8 +623,10 @@ class Descents:
         The daughter's own Coinages are left alone.
         A Change that can't run on a Form, like one that needs syllables when the Form can't be split, skips it and is listed in the report's `problems`.
         Hand edits that aren't kept as an Exception (see keep_edits) are overwritten.
-        Last, each Loanword that follows its source is updated from it, running the adaptation again, and is listed as changed
+        Then each Loanword that follows its source is updated from it, running the adaptation again, and is listed as changed
         (see follow_source.py). That works for a Language with no parents too. Other Borrowings are left alone.
+        Last, each parent Text marked carried is rebuilt in the daughter, its words pointing at the inherited Entries,
+        and listed in the report's `texts` (see carried_texts.carry_texts).
 
         :raises ValueError: If the Language isn't in the Project.
         """
@@ -683,12 +690,15 @@ class Descents:
             descent._exceptions = {e.entry_id: e for e in self.exceptions(descent)}
         irregular = self._recalculate_paradigms(daughter, inherited)
         changed += [entry for entry in follow_source.update_followed_borrowings(self, daughter) if entry not in changed]
+        # Carried Texts go last, once every word they point at has its Form, Grammar, and Irregular Forms.
+        texts = carry_texts(self, daughter)
         # The daughter's up to date with each link now. Nothing above touches the parents, so this is what it read.
         for descent in self.links_into(daughter):
             descent._fingerprint = fingerprint(self, descent)
         competing = tuple(dict.fromkeys(entry for _, _, entry in inherited if entry in lexicon and is_unpicked(self, entry)))
         return RecalculationReport(tuple(added), tuple(changed), tuple(removed), *irregular,
-                                   problems=tuple(problems), old_forms={entry.id: old_forms[entry.id] for entry in changed}, competing=competing)
+                                   problems=tuple(problems), old_forms={entry.id: old_forms[entry.id] for entry in changed}, competing=competing,
+                                   texts=texts)
 
     def _recalculate_paradigms(self, daughter: "Language", inherited: "list[tuple[Descent, Entry, Entry]]"
                                ) -> tuple[tuple[IrregularForm, ...], tuple[IrregularForm, ...], tuple[IrregularForm, ...]]:

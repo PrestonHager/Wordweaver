@@ -813,12 +813,17 @@ message EntrySpellingRuleTable {
 
 // A passage written in one Language, made of Sentences.
 // A Language's Texts are kept in `position` order, then ID order for any ties.
-// Fields 5-9 are held for carrying a Text into daughter Languages (#107).
+// Fields 5-9 are for carrying a Text into daughter Languages (#107). 7-9 are still held.
 message Text {
   uint64 id = 1;
   uint64 language_id = 2;
   uint32 name = 3;
   uint32 position = 4;
+  // Recalculating a daughter of the Language rebuilds this Text in the daughter.
+  bool carried = 5;
+  // For a daughter's copy of a carried Text, the parent's Text it's rebuilt from. 0 for a Text of the Language's own.
+  // One that isn't in a parent any more is made the daughter's own at the next Recalculation.
+  uint64 carried_from = 6;
 }
 
 // Chunk TEXTS.
@@ -845,12 +850,17 @@ message SentenceToken {
 
 // One Sentence of a Text: its tokens and a free translation.
 // A Text's Sentences are kept in `position` order, then ID order for any ties.
+// Fields 10-14 are for carried Texts (#107). 12-14 are still held.
 message Sentence {
   uint64 id = 1;
   uint64 text_id = 2;
   repeated SentenceToken tokens = 3;
   uint32 translation = 4;
   uint32 position = 5;
+  // In a carried Text's copy, the parent's Sentence it's rebuilt from. 0 for a Sentence of the Text's own.
+  uint64 carried_from = 10;
+  // A carried Sentence edited by hand, so Recalculation keeps it as it is. Only written when carried_from is set.
+  bool edited = 11;
 }
 
 // Chunk SENTENCES.

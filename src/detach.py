@@ -7,6 +7,7 @@
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
+from carried_texts import release_link
 from descent_exception import DefinitionContent, EntryContent, EntryException
 from grammar import IrregularOrigin
 from lexicon import Definition, Entry, Etymon, EtymonKind, Form
@@ -53,6 +54,7 @@ def detach_link(descents: "Descents", descent: "Descent") -> DetachReport:
     A Form kept at a Stage is folded first, since the Stage is only on this link: it moves as the Form it gives at the end.
     A Form kept at the end goes, since with two links it was a pick between their Competing Forms, which there's no need for now.
     The link's Changes and Intermediate Stages go with it. The parent isn't touched.
+    The daughter's copies of the parent's carried Texts become Texts of its own (see carried_texts.release_link).
     """
     report = detach_plan(descents, descent)
     daughter = descents.daughter_of(descent)
@@ -87,6 +89,8 @@ def detach_link(descents: "Descents", descent: "Descent") -> DetachReport:
     for entry in lexicon:
         if any(etymon.descent_id == descent.id for etymon in entry.etymons):
             lexicon._set_etymons(entry, [_detached(etymon) if etymon.descent_id == descent.id else etymon for etymon in entry.etymons])
+    # The daughter's copies of the parent's carried Texts become its own, so they keep their Sentences.
+    release_link(descents, descent)
     del descents._links[descent.id]
     return report
 

@@ -944,16 +944,20 @@ class EntrySpellingRuleTable(_message.Message):
     def __init__(self, records: _Optional[_Iterable[_Union[EntrySpellingRule, _Mapping]]] = ...) -> None: ...
 
 class Text(_message.Message):
-    __slots__ = ("id", "language_id", "name", "position")
+    __slots__ = ("id", "language_id", "name", "position", "carried", "carried_from")
     ID_FIELD_NUMBER: _ClassVar[int]
     LANGUAGE_ID_FIELD_NUMBER: _ClassVar[int]
     NAME_FIELD_NUMBER: _ClassVar[int]
     POSITION_FIELD_NUMBER: _ClassVar[int]
+    CARRIED_FIELD_NUMBER: _ClassVar[int]
+    CARRIED_FROM_FIELD_NUMBER: _ClassVar[int]
     id: int
     language_id: int
     name: int
     position: int
-    def __init__(self, id: _Optional[int] = ..., language_id: _Optional[int] = ..., name: _Optional[int] = ..., position: _Optional[int] = ...) -> None: ...
+    carried: bool
+    carried_from: int
+    def __init__(self, id: _Optional[int] = ..., language_id: _Optional[int] = ..., name: _Optional[int] = ..., position: _Optional[int] = ..., carried: _Optional[bool] = ..., carried_from: _Optional[int] = ...) -> None: ...
 
 class TextTable(_message.Message):
     __slots__ = ("records",)
@@ -980,18 +984,22 @@ class SentenceToken(_message.Message):
     def __init__(self, word: _Optional[_Union[WordToken, _Mapping]] = ..., punctuation: _Optional[int] = ..., unknown_word: _Optional[int] = ...) -> None: ...
 
 class Sentence(_message.Message):
-    __slots__ = ("id", "text_id", "tokens", "translation", "position")
+    __slots__ = ("id", "text_id", "tokens", "translation", "position", "carried_from", "edited")
     ID_FIELD_NUMBER: _ClassVar[int]
     TEXT_ID_FIELD_NUMBER: _ClassVar[int]
     TOKENS_FIELD_NUMBER: _ClassVar[int]
     TRANSLATION_FIELD_NUMBER: _ClassVar[int]
     POSITION_FIELD_NUMBER: _ClassVar[int]
+    CARRIED_FROM_FIELD_NUMBER: _ClassVar[int]
+    EDITED_FIELD_NUMBER: _ClassVar[int]
     id: int
     text_id: int
     tokens: _containers.RepeatedCompositeFieldContainer[SentenceToken]
     translation: int
     position: int
-    def __init__(self, id: _Optional[int] = ..., text_id: _Optional[int] = ..., tokens: _Optional[_Iterable[_Union[SentenceToken, _Mapping]]] = ..., translation: _Optional[int] = ..., position: _Optional[int] = ...) -> None: ...
+    carried_from: int
+    edited: bool
+    def __init__(self, id: _Optional[int] = ..., text_id: _Optional[int] = ..., tokens: _Optional[_Iterable[_Union[SentenceToken, _Mapping]]] = ..., translation: _Optional[int] = ..., position: _Optional[int] = ..., carried_from: _Optional[int] = ..., edited: _Optional[bool] = ...) -> None: ...
 
 class SentenceTable(_message.Message):
     __slots__ = ("records",)

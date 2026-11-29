@@ -13,8 +13,8 @@ from wordweaver_project import Language
 def report_summary(daughter: Language, report: RecalculationReport) -> str:
     """One line for the status bar and the top of the report, like "Recalculated Test: 1 added, 2 changed, 0 removed.".
 
-    When Recalculation touched any Irregular Forms (ADR 0002), it adds a count of those too, and likewise of Forms a Change had to skip,
-    and when Entries have Competing Forms with none picked yet, it says how many.
+    When Recalculation touched any Irregular Forms (ADR 0002), it adds a count of those too, and likewise of carried Texts
+    it rebuilt and of Forms a Change had to skip, and when Entries have Competing Forms with none picked yet, it says how many.
     """
     if report.is_empty:
         message = f"{daughter.name} was already up to date."
@@ -23,6 +23,9 @@ def report_summary(daughter: Language, report: RecalculationReport) -> str:
     irregular = (len(report.irregular_added), len(report.irregular_changed), len(report.irregular_removed))
     if any(irregular):
         message += " Irregular Forms: {} new, {} changed, {} removed.".format(*irregular)
+    if report.texts:
+        count = len(report.texts)
+        message += f" {count} carried {'Text' if count == 1 else 'Texts'} rebuilt."
     if report.problems:
         message += f" Some Changes skipped {len(report.problems)} {'Form' if len(report.problems) == 1 else 'Forms'}."
     # Entries whose parents disagree wait for you to pick a Form, so say how many, even when nothing changed.

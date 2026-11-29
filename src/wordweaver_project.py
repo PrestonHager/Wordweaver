@@ -505,11 +505,13 @@ class Project:
                         id=rule.id, orthography_id=orthography.id, entry_id=rule.entry_id,
                         grapheme_ids=rule.grapheme_ids, position=rule_position))
             for position, text in enumerate(language.texts):
-                contents.add_record(ChunkType.TEXTS, pb.Text(id=text.id, language_id=language.id, name=strings.index(text.name), position=position))
+                contents.add_record(ChunkType.TEXTS, pb.Text(id=text.id, language_id=language.id, name=strings.index(text.name), position=position,
+                                                             carried=text.carried, carried_from=text.carried_from or 0))
                 for sentence_position, sentence in enumerate(text.sentences):
                     contents.add_record(ChunkType.SENTENCES, pb.Sentence(
                         id=sentence.id, text_id=text.id, tokens=[_token_to_record(token, strings) for token in sentence.tokens],
-                        translation=strings.index(sentence.translation), position=sentence_position))
+                        translation=strings.index(sentence.translation), position=sentence_position,
+                        carried_from=sentence.carried_from or 0, edited=sentence.is_hand_edited))
             for phoneme in language.inventory:
                 # The Frequency is left out when there isn't one, so it loads back as None.
                 contents.add_record(ChunkType.PHONEMES, pb.Phoneme(id=phoneme.id, language_id=language.id, symbol=strings.index(phoneme.symbol), frequency=language.inventory.frequency(phoneme.symbol)))
@@ -1350,7 +1352,10 @@ def _load_texts(contents: FileContents, languages: dict[int, Language]):
         name = strings[record.name].strip()
         if not name or language.texts.find(name) is not None:
             raise CorruptFileError(f"Text {record.id} doesn't have a name of its own")
-        text = language.texts._make(record.id, name)
+        # A copy whose parent Text isn't in the file any more loads as is, and the next Recalculation makes it the daughter's own.
+        if record.carried_from and language.texts.copy_of(record.carried_from) is not None:
+            raise CorruptFileError(f"Text {record.id} is a second copy of the same carried Text")
+        text = language.texts._make(record.id, name, record.carried, record.carried_from or None)
         language.texts._restore(text)
         texts[record.id] = (text, language)
     for record in sorted(contents.records(ChunkType.SENTENCES), key=lambda record: record.position):
@@ -1373,7 +1378,12 @@ def _load_texts(contents: FileContents, languages: dict[int, Language]):
                 tokens.append(PunctuationToken(value) if kind == "punctuation" else UnknownWordToken(value))
             else:
                 raise CorruptFileError(f"Sentence {record.id} has a token of no kind")
-        text._restore_sentence(Sentence(record.id, tuple(tokens), strings[record.translation]))
+        carried_from = record.carried_from or None
+        if carried_from is not None and text.carried_from is None:
+            raise CorruptFileError(f"Sentence {record.id} is carried, but its Text isn't")
+        if carried_from is not None and any(s.carried_from == carried_from for s in text.sentences):
+            raise CorruptFileError(f"Sentence {record.id} is a second copy of the same carried Sentence")
+        text._restore_sentence(Sentence(record.id, tuple(tokens), strings[record.translation], carried_from, record.edited))
 
 def _load_irregular_forms(project: "Project", contents: FileContents):
     # Put back each Entry's Irregular Forms, once the Entries and Values they point at are loaded.
