@@ -1040,7 +1040,7 @@ class Descents:
         for entry in carry_breakdowns(self, daughter, states, inherited, made_morphemes.by_key):
             if entry not in changed and entry not in added:
                 changed.append(entry)
-        irregular = self._recalculate_paradigms(daughter, inherited, carried, states, moved)
+        irregular = self._recalculate_paradigms(daughter, inherited, carried, states)
         changed += [entry for entry in follow_source.update_followed_borrowings(self, daughter) if entry not in changed]
         # The words whose breakdown changed, from before to now, like one a Reanalysis redrew.
         breakdowns = tuple(entry for entry in lexicon if entry.id in old_breakdowns and entry.morpheme_ids != old_breakdowns[entry.id])
@@ -1165,17 +1165,19 @@ class Descents:
         return changed
 
     def _recalculate_paradigms(self, daughter: "Language", inherited: "list[tuple[Descent, Entry, Entry]]", carried: CarriedGrammar | None=None,
-                               states: "Mapping[int, LanguageDraft] | None"=None, moved: Mapping[tuple[int, int], InflectionClass] | None=None
+                               states: "Mapping[int, LanguageDraft] | None"=None
                                ) -> tuple[tuple[IrregularForm, ...], tuple[IrregularForm, ...], tuple[IrregularForm, ...]]:
         # The daughter's Inflection rules attach its own inherited Affixes, so this waits until every Entry has its new Form.
         # Down the Grammar link, cells are matched up by where their Values came from (`carried`), and down any other by name.
-        # A Leveling in `states` (each link's evolved Language) starts the cells it leveled from what it made of them (see leveling.py).
+        # A Leveling in `states` (each link's evolved Language) starts the cells it leveled from what it made of them (see leveling.py),
+        # and an Entry an Analogy or merge moved into another Class has its parent cells made by that Class's rules (see analogy.py).
         added: list[IrregularForm] = []
         changed: list[IrregularForm] = []
         removed: list[IrregularForm] = []
         done: set[int] = set()
         grammar_link = self.grammar_link(daughter)
         values = carried.parent_values() if carried is not None else None
+        moved = self._moved_classes(states) if states is not None else {}
         for descent, earlier, entry in inherited:
             # An Entry inherited down two links takes its Paradigm from the first one, or from the one whose Form was picked.
             if entry.id in done:
@@ -1203,7 +1205,7 @@ class Descents:
                 removed += clear_hand_made(daughter.grammar, entry)
             result = recalculate_irregular_forms(self.parent_of(descent).grammar, daughter.grammar, earlier, entry, evolve,
                                                  values if descent is grammar_link else None, cell_evolver(self, descent, earlier, leveled),
-                                                 (moved or {}).get((descent.id, earlier.id)))
+                                                 moved.get((descent.id, earlier.id)))
             added += result.added
             changed += result.changed
             removed += result.removed

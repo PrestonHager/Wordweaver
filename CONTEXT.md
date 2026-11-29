@@ -404,11 +404,11 @@ At its place in the link's order, every Paradigm cell of the Entries in its Scop
 So it takes away what the Changes before it made irregular, and a Change after it can make a new Irregular Form.
 Recalculation then keeps no Irregular Form for a leveled cell unless a later Change made one. The Entry's own Form doesn't change, so Preview and Trace show nothing for it.
 Hand-made Irregular Forms and Suppletion stay, unless the Scope is Sporadic and picks the Entry, which takes those off too. An Entry whose Exception keeps its Form is left alone.
-_Avoid_: Regularization, Analogy (that spreads a pattern from a model Inflection Class)
+_Avoid_: Regularization, Analogy (see Analogy for how they differ)
 
 **Sound Change Catalog**:
 The list of common kinds of Sound Change that ships with the app, like Lenition or Metathesis.
-It also has other kinds of Language Change, like Leveling, which have nothing to fill in but their Scope.
+It also has other kinds of Language Change: Leveling, which has nothing to fill in but its Scope, and Analogy and Inflection Class Merge, which ask for the parent's Inflection Classes when they're added.
 Each kind has its technical name, a plain description, and template Changes, and picking one adds those Changes to a link for the user to adjust.
 The added Changes keep the kind's name and description, but nothing else ties them to the catalog. It has Category Changes too, like Value loss.
 _Avoid_: Preset, library, rule list
@@ -475,7 +475,8 @@ A Language Change that alters Morphemes or Grammar, like a full word turning int
 **Analogy**:
 A Grammatical Change that moves the Entries in its Scope into a model Inflection Class, so they inflect by its rules, like *dive, dived* becoming *dive, dove* after *drive, drove*.
 Only Entries of the model Class's Part of Speech move. A moved Entry's Paradigm is worked out as if the parent Entry had been in the model Class all along, so its Recalculation Irregular Forms only stay where the Changes make the new pattern irregular. The parent Entry's own Irregular Forms still evolve.
-It's the opposite of Leveling: Leveling keeps an Entry in its own Class and takes off its Recalculation Irregular Forms, while Analogy changes which Class's pattern it follows, and can spread an irregular pattern as well as a regular one.
+Leveling and Analogy both make words inflect more alike, but Leveling keeps an Entry in its own Inflection Class and makes its Paradigm regular by that Class's rules, while Analogy moves it into another Class, so it follows that Class's pattern, regular or irregular.
+A Leveling after an Analogy levels to the Class the Entry moved into.
 _Avoid_: Regularization (that's Leveling), reclassification
 
 **Inflection Class Merge**:

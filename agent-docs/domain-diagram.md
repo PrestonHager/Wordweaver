@@ -49,6 +49,9 @@ classDiagram
     CategoryChange ..> GrammaticalCategory : adds or removes
     CategoryChange ..> Value : adds or removes
     SoundChangeCatalog ..> CategoryChange : templates for
+    SoundChangeCatalog ..> Analogy : lists
+    SoundChangeCatalog ..> InflectionClassMerge : lists
+    Leveling ..> Analogy : levels to the Class it moved into
     Preview ..> LanguageChange : without and with
     Preview ..> Entry : lists changed
     Trace ..> Entry : follows one

@@ -19,7 +19,8 @@ KINDS = ["Assimilation", "Dissimilation", "Lenition", "Fortition", "Elision", "A
          "Metathesis", "Palatalization", "Merger", "Split", "Chain shift", "Monophthongization", "Diphthongization",
          "Compensatory lengthening", "Tonogenesis"]
 # The other kinds of Change in the catalog (spec #23), after the Sound Changes.
-OTHER_KINDS = ["Leveling", "Category innovation", "Category loss", "Value innovation", "Value loss", "Fusion", "Reanalysis"]
+OTHER_KINDS = ["Leveling", "Category innovation", "Category loss", "Value innovation", "Value loss", "Fusion", "Reanalysis", "Analogy",
+               "Inflection Class Merge"]
 
 def sound_entries() -> list[CatalogEntry]:
     # The other kinds, like Leveling, have no Sound Change template.

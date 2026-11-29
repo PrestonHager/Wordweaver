@@ -89,7 +89,9 @@ def stage_paradigm(draft: LanguageDraft, earlier: Entry) -> dict[frozenset[Draft
     part_of_speech = parent_key(earlier.part_of_speech_id)
     # NOTE: this follows Grammar.paradigm. A rule fills its slot (its set of Values) the first time it applies, and Root changes take part.
     categories = [c for c in grammar.categories if part_of_speech in c.part_of_speech_keys and c.values]
-    inflection_class = _class_of(grammar, earlier, part_of_speech)
+    # An Analogy or merge before it may have moved the Entry into another Class (analogy.py), whose rules it then levels to.
+    moved = grammar.inflection_class(entry.inflection_class_key) if entry.inflection_class_key is not None else None
+    inflection_class = moved if moved is not None else _class_of(grammar, earlier, part_of_speech)
     rules = inflection_class.rules if inflection_class is not None else ()
     cells: dict[frozenset[DraftKey], Form] = {}
     for values in itertools.product(*(c.values for c in categories)):

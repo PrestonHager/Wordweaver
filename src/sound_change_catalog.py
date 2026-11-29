@@ -16,20 +16,22 @@ from sound_change import NotationError, SoundRule
 
 if TYPE_CHECKING:
     from descent import Descent, Descents
+    from grammar import InflectionClass
 
 CATALOG_PATH = Path(__file__).parent / "sound_change_catalog.json"
 # The kinds of Change an entry can be. An entry without one is a Sound Change.
 SOUND = "sound"
 LEVELING = "leveling"
 CATEGORY = "category"
+# Analogy and Inflection Class Merge (analogy.py, #121) need the parent's Inflection Classes picked before they're added.
+ANALOGY = "analogy"
+INFLECTION_CLASS_MERGE = "inflection class merge"
+CLASS_KINDS = (ANALOGY, INFLECTION_CLASS_MERGE)
 FUSION = "fusion"
 REANALYSIS = "reanalysis"
-KINDS = (SOUND, LEVELING, CATEGORY, FUSION, REANALYSIS)
+KINDS = (SOUND, LEVELING, CATEGORY, *CLASS_KINDS, FUSION, REANALYSIS)
 # The kinds whose Changes are filled in by their own dialog, so their entry has template text to show instead of Changes.
-FILLED_IN = (FUSION, REANALYSIS)
-
-# The kind of most catalog entries. Others name a Language Change kind, like "fusion".
-SOUND = "sound"
+FILLED_IN = (*CLASS_KINDS, FUSION, REANALYSIS)
 
 @dataclass(frozen=True)
 class CatalogEntry:
@@ -78,15 +80,30 @@ class CatalogEntry:
             return []
         return [descents.read_notation(descent, notation) for notation in self.changes]
 
-    def add_to(self, descents: "Descents", descent: "Descent", index: int | None=None) -> list[LanguageChange]:
+    @property
+    def needs_classes(self) -> bool:
+        """Whether Inflection Classes have to be picked to add it: one model Class for an Analogy, or the merged and surviving ones for a merge."""
+        return self.kind in CLASS_KINDS
+
+    def add_to(self, descents: "Descents", descent: "Descent", index: int | None=None, classes: "Sequence[InflectionClass]"=()
+               ) -> list[LanguageChange]:
         """Add the template's Changes to a link, in order, on the end or from `index`: Sound Changes, or the entry's other kind.
 
         Each one keeps the catalog's technical name and plain description, and is ready to edit like any other Change.
         Either every Change is added or none are.
 
         :raises NotationError: If a template Change can't be read for that link's parent. Nothing's added then.
-        :raises ValueError: If the link isn't in that Project.
+        :raises ValueError: If the link isn't in that Project, or `classes` isn't what the kind needs (see needs_classes),
+            or the Classes aren't the parent's or can't merge.
         """
+        if self.kind == ANALOGY:
+            if len(classes) != 1:
+                raise ValueError("An Analogy needs one model Inflection Class")
+            return [descents.add_analogy(descent, classes[0], self.name, self.description, index)]
+        if self.kind == INFLECTION_CLASS_MERGE:
+            if len(classes) != 2:
+                raise ValueError("An Inflection Class Merge needs the Class that goes and the one it merges into")
+            return [descents.add_class_merge(descent, classes[0], classes[1], self.name, self.description, index)]
         if self.kind in FILLED_IN:
             raise ValueError(f"{self.name} is filled in by its own dialog, so it has no template to add as it is")
         # Leveling (#120) has nothing to fill in but its Scope, which is picked after it's added.
@@ -139,7 +156,7 @@ def _entry(item: Any, path: str | Path) -> CatalogEntry:
     kind = item.get("kind", SOUND)
     if kind not in KINDS:
         raise ValueError(f"An entry in {path} is a kind of Change this version doesn't know: {kind!r}")
-    # A Leveling has no template to write, so its notation stands in for it.
+    # A Leveling has nothing to fill in, so its notation stands in for its template.
     if kind == LEVELING and changes is None:
         changes = [LEVELING_NOTATION]
     if not isinstance(name, str) or not name.strip():
@@ -168,4 +185,5 @@ def _entry(item: Any, path: str | Path) -> CatalogEntry:
 def _is_pair(value: Any) -> bool:
     return isinstance(value, Sequence) and not isinstance(value, str) and len(value) == 2 and all(isinstance(v, str) for v in value)
 
-__all__ = ["CATALOG_PATH", "CATEGORY", "FILLED_IN", "FUSION", "KINDS", "LEVELING", "REANALYSIS", "SOUND", "CatalogEntry", "catalog", "read_catalog"]
+__all__ = ["ANALOGY", "CATALOG_PATH", "CATEGORY", "CLASS_KINDS", "FILLED_IN", "FUSION", "INFLECTION_CLASS_MERGE", "KINDS", "LEVELING", "REANALYSIS", "SOUND",
+           "CatalogEntry", "catalog", "read_catalog"]

@@ -15,14 +15,19 @@ sys.path.append(str(Path(__file__).resolve().parent.parent / "src"))
 from PyQt6.QtCore import QSize
 from PyQt6.QtWidgets import QApplication, QDialog, QDialogButtonBox
 
-from analogy import ANALOGY_ENTRY, CLASS_MERGE_ENTRY, Analogy, InflectionClassMerge
+from analogy import Analogy, InflectionClassMerge
 from class_change_dialog import ClassChangeDialog
 from language_change import ChangeKind, Scope
+from sound_change_catalog import ANALOGY, INFLECTION_CLASS_MERGE, catalog
+from sound_change_catalog_dialog import SoundChangeCatalogDialog
 from sound_changes_dialog import SoundChangesDialog
 from theme import theme
 from wordweaver_project import Project
 
 app = QApplication.instance() or QApplication([])
+
+ANALOGY_ENTRY = next(e for e in catalog(None) if e.kind == ANALOGY)
+CLASS_MERGE_ENTRY = next(e for e in catalog(None) if e.kind == INFLECTION_CLASS_MERGE)
 
 class TestClassChangesUI(unittest.TestCase):
     def setUp(self):
@@ -57,17 +62,20 @@ class TestClassChangesUI(unittest.TestCase):
         self.widgets.append(dialog)
         return dialog
 
-    def test_the_classes_menu_shows_each_kinds_name_and_description(self):
-        dialog = self.dialog()
-        menu = dialog.class_button.menu()
-        assert menu is not None
-        self.assertEqual([a.text() for a in menu.actions()], [f"{ANALOGY_ENTRY.title}…", f"{CLASS_MERGE_ENTRY.title}…"])
+    def test_the_catalog_lists_both_kinds_with_their_names_and_descriptions(self):
+        dialog = SoundChangeCatalogDialog()
+        self.widgets.append(dialog)
+        rows = [dialog.list.topLevelItem(i) for i in range(dialog.list.topLevelItemCount())]
+        names = [(row.text(0), row.text(1)) for row in rows if row is not None]
+        self.assertIn((ANALOGY_ENTRY.name, ANALOGY_ENTRY.description), names)
+        self.assertIn((CLASS_MERGE_ENTRY.name, CLASS_MERGE_ENTRY.description), names)
+        self.assertIn(("Leveling", next(e for e in catalog(None) if e.kind == "leveling").description), names)
 
-    def test_add_an_analogy_and_pick_its_scope(self):
+    def test_add_an_analogy_from_the_catalog_and_pick_its_scope(self):
         dialog = self.dialog()
         with mock.patch.object(ClassChangeDialog, "exec", return_value=QDialog.DialogCode.Accepted), \
              mock.patch.object(ClassChangeDialog, "model", return_value=self.strong):
-            dialog.analogy_action.trigger()
+            dialog.add_from_catalog(ANALOGY_ENTRY)
         [change] = self.project.descents.changes(self.link)
         assert isinstance(change, Analogy)
         self.assertEqual((change.model, change.name, change.description), (self.strong, ANALOGY_ENTRY.name, ANALOGY_ENTRY.description))
@@ -85,25 +93,31 @@ class TestClassChangesUI(unittest.TestCase):
         inherited = next(iter(self.daughter.lexicon))
         self.assertEqual(self.daughter.grammar.inflection_class_of(inherited).name, "Strong")
 
+    def test_cancelling_the_classes_adds_nothing(self):
+        dialog = self.dialog()
+        with mock.patch.object(ClassChangeDialog, "exec", return_value=QDialog.DialogCode.Rejected):
+            dialog.add_from_catalog(CLASS_MERGE_ENTRY)
+        self.assertEqual(self.project.descents.changes(self.link), [])
+
     def test_add_a_merge(self):
         dialog = self.dialog()
-        merge = dialog.add_class_merge(self.mixed, self.strong)
+        merge = dialog.add_class_change(CLASS_MERGE_ENTRY, [self.mixed, self.strong])
         self.assertIsInstance(merge, InflectionClassMerge)
         self.assertEqual(dialog.list.item(0).text(), f"Mixed → Strong   {CLASS_MERGE_ENTRY.title}")  # pyright: ignore[reportOptionalMemberAccess]
         # A merge takes its whole Class, so it has no Scope to pick.
         self.assertFalse(dialog.scope_button.isEnabled())
         # Classes that can't merge say why.
-        self.assertIsNone(dialog.add_class_merge(self.weak, self.strong))
+        self.assertIsNone(dialog.add_class_change(CLASS_MERGE_ENTRY, [self.weak, self.strong]))
         self.assertFalse(dialog.error.isHidden())
         self.assertEqual(len(self.project.descents.changes(self.link)), 1)
 
     def test_double_clicking_edits_the_classes(self):
         dialog = self.dialog()
-        change = dialog.add_analogy(self.strong)
+        change = dialog.add_class_change(ANALOGY_ENTRY, [self.strong])
         with mock.patch.object(ClassChangeDialog, "exec", return_value=QDialog.DialogCode.Accepted), \
              mock.patch.object(ClassChangeDialog, "model", return_value=self.mixed):
             dialog.list.itemDoubleClicked.emit(dialog.list.item(0))
-        assert change is not None
+        assert isinstance(change, Analogy)
         self.assertIs(change.model, self.mixed)
         self.assertEqual(dialog.list.item(0).text(), f"Analogy → Mixed   {ANALOGY_ENTRY.title}")  # pyright: ignore[reportOptionalMemberAccess]
 
