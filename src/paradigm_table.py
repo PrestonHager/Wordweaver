@@ -10,7 +10,10 @@ from PyQt6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, Q
 
 from entry_editor import morpheme_notation
 from grammar import Grammar, Paradigm, ParadigmCell, root_change_notation
+from glyphs import Glyphs
 from lexicon import Entry, Form
+from orthography import Orthography
+from script_text import ScriptWriter, WrittenTextDelegate, set_written
 from theme import theme
 from widgets import Button, DialogBody, fit_to_screen, label
 
@@ -21,6 +24,7 @@ class ParadigmTable(QTableWidget):
     With one Category it's a single row, and with none it's a single cell.
     Double-click a cell, or right-click it, to give it an Irregular Form or clear one. Irregular cells are highlighted,
     and cells that break the Phonotactics get the warning colors.
+    With an Orthography, each Form is spelled next to it, drawn with the Script's Glyphs.
     """
 
     # Sent when an Irregular Form is set or cleared from the table.
@@ -40,6 +44,10 @@ class ParadigmTable(QTableWidget):
         # How to work the Paradigm out again after an Irregular Form changes. The Lexicon page sets it to Language.paradigm,
         # so the cells get their Phonotactics check too.
         self.paradigm_of: Callable[[Entry], Paradigm] | None = None
+        # The Orthography to spell the cells in, which the Lexicon page sets to the Language's primary one, and the Glyphs to draw them with.
+        self.orthography: Orthography | None = None
+        self.glyphs: Glyphs | None = None
+        self.setItemDelegate(WrittenTextDelegate(self))
         self.cellDoubleClicked.connect(self.edit_cell)
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.customContextMenuRequested.connect(self._show_menu)
@@ -66,11 +74,17 @@ class ParadigmTable(QTableWidget):
         self.setHorizontalHeaderLabels([v.name for v in columns] if columns else ["Form"])
         self.setVerticalHeaderLabels([" · ".join(v.name for v in row) or str(paradigm.entry.form) for row in rows])
         # Then fill in each cell's Form, with the rules that built it as a tooltip.
+        writer = ScriptWriter(self.glyphs)
         for r, row in enumerate(rows):
             for c, column in enumerate(columns or [None]):
                 values = list(row) + ([column] if column is not None else [])
                 cell = paradigm.cell(values)
                 item = QTableWidgetItem(f"/{cell.form}/" if cell.form else "(no Form yet)")
+                if cell.form and self.orthography is not None:
+                    # The Entry's own Form is spelled as the Entry, so its Entry Rule is used.
+                    entry = paradigm.entry
+                    spelling = self.orthography.spell(entry if cell.form == entry.form else cell.form)
+                    set_written(item, (f"/{cell.form}/  ⟨", writer.write(spelling.text(), self.orthography.script), "⟩"))
                 tooltip = self._tooltip(cell, grammar)
                 if tooltip:
                     item.setToolTip(tooltip)
