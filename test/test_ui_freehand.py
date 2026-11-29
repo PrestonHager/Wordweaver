@@ -27,7 +27,11 @@ from main import App
 from theme import theme
 from wordweaver_project import Project
 
+from pen_stroke import PenStroke, fit_strokes, strokes_from
 from test_freehand import shaky_circle, shaky_square
+
+def line(start: tuple[int, int] = (100, 300), end: tuple[int, int] = (700, 300), count: int = 60) -> list[tuple[int, int]]:
+    return [(round(start[0] + (end[0] - start[0]) * i / (count - 1)), round(start[1] + (end[1] - start[1]) * i / (count - 1))) for i in range(count)]
 
 app = QApplication.instance() or QApplication([])
 
@@ -102,6 +106,88 @@ class TestFreehandGlyphDrawing(unittest.TestCase):
         self.assertEqual(drawing.fitted_count, 1)
         self.assertEqual(drawing.smoothness, 70)
         self.assertEqual(drawing.outline(), glyph.outline)
+
+class TestPenStrokeDrawing(unittest.TestCase):
+    def test_strokes_go_between_the_shapes_and_the_pens_contours(self):
+        drawing = FreehandGlyphDrawing()
+        drawing.add_point(0, 0)
+        drawing.add_point(50, 0)
+        drawing.add_point(50, 50)
+        drawing.close()
+        pen = drawing.contours[0]
+        self.assertTrue(drawing.add_stroke(line((100, 100), (700, 100))))
+        self.assertTrue(drawing.add_stroke(line((100, 500), (700, 500))))
+        self.assertEqual(drawing.fitted_count, 2)
+        # A shape drawn after the strokes still goes before their contours.
+        self.assertTrue(drawing.add_shape(shaky_circle()))
+        self.assertEqual(drawing.fitted_count, 3)
+        self.assertEqual(drawing.stroke_start, 1)
+        self.assertEqual(drawing.contours[0], fit_shape(shaky_circle(), drawing.smoothness))
+        strokes = drawing.freehand.strokes
+        self.assertEqual(drawing.contours[1:3], [f.contour for f in fit_strokes(strokes, drawing.smoothness)])
+        self.assertIs(drawing.contours[3], pen)
+        # A tap is a dot, but nothing at all isn't a stroke.
+        self.assertTrue(drawing.add_stroke([(900, 900)]))
+        self.assertFalse(drawing.add_stroke([]))
+        self.assertEqual(len(drawing.freehand.strokes), 3)
+
+    def test_overlapping_strokes_join(self):
+        drawing = FreehandGlyphDrawing()
+        drawing.add_stroke(line((100, 100), (700, 700)))
+        drawing.add_stroke(line((100, 700), (700, 100)))
+        self.assertEqual(drawing.fitted_count, 1)
+
+    def test_width_refits_every_stroke(self):
+        drawing = FreehandGlyphDrawing()
+        drawing.add_shape(shaky_square())
+        square = drawing.contours[0]
+        drawing.add_stroke(line())
+        thin = drawing.contours[1]
+        drawing.set_stroke_width(200)
+        self.assertEqual(drawing.stroke_width, 200)
+        self.assertEqual({stroke.width for stroke in drawing.freehand.strokes}, {200})
+        self.assertNotEqual(drawing.contours[1], thin)
+        self.assertIs(drawing.contours[0], square)
+        # The next stroke is as wide too.
+        drawing.add_stroke(line((100, 600), (700, 600)))
+        self.assertEqual(drawing.freehand.strokes[-1].width, 200)
+        with self.assertRaises(ValueError):
+            drawing.set_stroke_width(0)
+        # Smoothness refits strokes as well as shapes.
+        before = drawing.contours[1:]
+        drawing.set_smoothness(0)
+        self.assertEqual(drawing.contours[1:], [f.contour for f in fit_strokes(drawing.freehand.strokes, 0)])
+        self.assertEqual(len(before), drawing.fitted_count - 1)
+
+    def test_removing_a_stroke_contour_removes_its_strokes(self):
+        drawing = FreehandGlyphDrawing()
+        drawing.add_stroke(line((100, 100), (700, 100)))
+        drawing.add_stroke(line((100, 500), (700, 500)))
+        top = drawing.contours[1]
+        # Remove every point of the bottom stroke's contour.
+        while drawing.fitted_count == 2:
+            drawing.remove_point((0, 0))
+        self.assertEqual(drawing.fitted_count, 1)
+        self.assertEqual(len(drawing.freehand.strokes), 1)
+        self.assertEqual(drawing.freehand.strokes[0].points, tuple(line((100, 500), (700, 500))))
+        self.assertEqual(drawing.contours[0], top)
+        # Removing one point is a fix.
+        drawing.remove_point((0, 0))
+        self.assertTrue(drawing.has_fixes)
+        drawing.clear()
+        self.assertIsNone(drawing.glyph_drawing())
+        self.assertEqual(drawing.fitted_count, 0)
+
+    def test_opens_a_stroke_glyph(self):
+        project = Project("Test Project")
+        grapheme = project.scripts.add("Runes").add_grapheme(name="tinco")
+        glyph = project.glyphs.fit_drawing(grapheme, FreehandDrawing((tuple(circle()),), 40, strokes_from([line()], 50)))
+        drawing = FreehandGlyphDrawing(glyph.outline, glyph.drawing, glyph.fitted_count)
+        self.assertEqual(drawing.fitted_count, glyph.fitted_count)
+        self.assertEqual(drawing.stroke_width, 50)
+        self.assertEqual(drawing.outline(), glyph.outline)
+        # A count that doesn't fit the outline drops the drawing.
+        self.assertIsNone(FreehandGlyphDrawing(glyph.outline, glyph.drawing, 99).glyph_drawing())
 
 class TestFreehandGlyphEditor(unittest.TestCase):
     def setUp(self):
@@ -201,6 +287,66 @@ class TestFreehandGlyphEditor(unittest.TestCase):
         self.assertLess(len(editor.drawing.contours[0].segments()), shaky)
         editor.buttons.button(editor.buttons.StandardButton.Save).click()  # pyright: ignore[reportOptionalMemberAccess]  It's there.
         self.assertEqual(self.project.glyphs.get(self.grapheme).drawing.smoothness, 100)  # pyright: ignore[reportOptionalMemberAccess]  None would fail the test anyway.
+
+    def test_draw_pen_strokes_and_save(self):
+        editor = self.editor()
+        editor.stroke_button.click()
+        self.assertIs(editor.canvas.tool, Tool.STROKE)
+        self.assertTrue(editor.stroke_button.isChecked())
+        self.assertFalse(editor.freehand_button.isChecked())
+        self.assertIn("Draw a stroke by hand", editor.status.text())
+        # While drawing, the stroke is shown as wide as it'll be.
+        points = line((100, 100), (700, 700))
+        self.mouse(editor, QMouseEvent.Type.MouseButtonPress, *points[0])
+        for point in points[1:]:
+            self.mouse(editor, QMouseEvent.Type.MouseMove, *point)
+        editor.canvas.grab()
+        self.mouse(editor, QMouseEvent.Type.MouseButtonRelease, *points[-1])
+        self.draw(editor, line((100, 700), (700, 100)))
+        self.assertEqual(len(editor.freehand_drawing.freehand.strokes), 2)
+        # The two cross, so they make one outline.
+        self.assertEqual(editor.freehand_drawing.fitted_count, 1)
+        self.assertIn("2 pen strokes.", editor.status.text())
+        # A tap is a dot.
+        self.draw(editor, [(900, 100)])
+        self.assertEqual(editor.freehand_drawing.fitted_count, 2)
+        editor.canvas.grab()
+        editor.buttons.button(editor.buttons.StandardButton.Save).click()  # pyright: ignore[reportOptionalMemberAccess]  It's there.
+        glyph = self.project.glyphs.get(self.grapheme)
+        assert glyph is not None
+        self.assertEqual(glyph.outline, editor.drawing.outline())
+        self.assertEqual(len(glyph.drawing.strokes), 3)  # pyright: ignore[reportOptionalMemberAccess]  None would fail the test anyway.
+        self.assertEqual(glyph.fitted_count, 2)
+
+    def test_width_dial_updates_live(self):
+        editor = self.editor()
+        self.assertEqual(editor.width_dial.value(), 80)
+        # Picking the width before drawing.
+        editor.width_dial.setValue(30)
+        editor.set_tool(Tool.STROKE)
+        self.draw(editor, line())
+        self.assertEqual(editor.freehand_drawing.freehand.strokes[0].width, 30)
+        _, bottom, _, top = editor.drawing.outline().bounds()  # pyright: ignore[reportGeneralTypeIssues]  None would fail the test anyway.
+        thin = top - bottom
+        # And after.
+        editor.width_dial.setValue(120)
+        self.assertEqual(editor.width_value.text(), "120")
+        _, bottom, _, top = editor.drawing.outline().bounds()  # pyright: ignore[reportGeneralTypeIssues]  None would fail the test anyway.
+        self.assertGreater(top - bottom, thin + 60)
+        editor.buttons.button(editor.buttons.StandardButton.Save).click()  # pyright: ignore[reportOptionalMemberAccess]  It's there.
+        self.assertEqual(self.project.glyphs.get(self.grapheme).drawing.strokes[0].width, 120)  # pyright: ignore[reportOptionalMemberAccess]  None would fail the test anyway.
+
+    def test_reopens_with_the_strokes_width(self):
+        self.project.glyphs.fit_drawing(self.grapheme, FreehandDrawing((), 50, (PenStroke(tuple(line()), 140),)))
+        editor = self.editor()
+        self.assertEqual(editor.width_dial.value(), 140)
+        self.assertEqual(editor.freehand_drawing.fitted_count, 1)
+        # The Bézier tools can fix a stroke's outline, and saving keeps the strokes with it.
+        editor.drawing.move_point((0, 0), 300, 200)
+        editor.buttons.button(editor.buttons.StandardButton.Save).click()  # pyright: ignore[reportOptionalMemberAccess]  It's there.
+        glyph = self.project.glyphs.get(self.grapheme)
+        self.assertEqual(glyph.fitted_count, 1)  # pyright: ignore[reportOptionalMemberAccess]  None would fail the test anyway.
+        self.assertEqual(glyph.drawing.strokes[0].width, 140)  # pyright: ignore[reportOptionalMemberAccess]  None would fail the test anyway.
 
     def test_fix_a_fitted_glyph_with_the_bezier_tools(self):
         self.project.glyphs.fit_drawing(self.grapheme, FreehandDrawing((tuple(circle()),), 50))

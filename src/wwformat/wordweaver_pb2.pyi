@@ -641,15 +641,27 @@ class FreehandShape(_message.Message):
     deltas: _containers.RepeatedScalarFieldContainer[int]
     def __init__(self, deltas: _Optional[_Iterable[int]] = ...) -> None: ...
 
+class FreehandStroke(_message.Message):
+    __slots__ = ("deltas", "width")
+    DELTAS_FIELD_NUMBER: _ClassVar[int]
+    WIDTH_FIELD_NUMBER: _ClassVar[int]
+    deltas: _containers.RepeatedScalarFieldContainer[int]
+    width: int
+    def __init__(self, deltas: _Optional[_Iterable[int]] = ..., width: _Optional[int] = ...) -> None: ...
+
 class FreehandDrawing(_message.Message):
-    __slots__ = ("id", "smoothness", "shapes")
+    __slots__ = ("id", "smoothness", "shapes", "strokes", "stroke_contours")
     ID_FIELD_NUMBER: _ClassVar[int]
     SMOOTHNESS_FIELD_NUMBER: _ClassVar[int]
     SHAPES_FIELD_NUMBER: _ClassVar[int]
+    STROKES_FIELD_NUMBER: _ClassVar[int]
+    STROKE_CONTOURS_FIELD_NUMBER: _ClassVar[int]
     id: int
     smoothness: int
     shapes: _containers.RepeatedCompositeFieldContainer[FreehandShape]
-    def __init__(self, id: _Optional[int] = ..., smoothness: _Optional[int] = ..., shapes: _Optional[_Iterable[_Union[FreehandShape, _Mapping]]] = ...) -> None: ...
+    strokes: _containers.RepeatedCompositeFieldContainer[FreehandStroke]
+    stroke_contours: int
+    def __init__(self, id: _Optional[int] = ..., smoothness: _Optional[int] = ..., shapes: _Optional[_Iterable[_Union[FreehandShape, _Mapping]]] = ..., strokes: _Optional[_Iterable[_Union[FreehandStroke, _Mapping]]] = ..., stroke_contours: _Optional[int] = ...) -> None: ...
 
 class FreehandDrawingTable(_message.Message):
     __slots__ = ("records",)

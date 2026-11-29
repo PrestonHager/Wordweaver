@@ -125,6 +125,8 @@ classDiagram
     Glyph "1" *-- "1" GlyphMetrics
     FreehandGlyph --|> Glyph
     FreehandGlyph "1" --> "1" Smoothness
+    FreehandGlyph "1" *-- "*" PenStroke
+    PenStroke ..> Smoothness : fitted with
     Grapheme "1" *-- "*" Component
     Component ..> Grapheme : is a
     SemanticComponent --|> Component
