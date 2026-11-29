@@ -86,7 +86,7 @@ def spell(phonemes: tuple[str, ...], syllables: list[Syllable] | None, live: lis
         if not pieces:
             return False
         before = pieces[-1]
-        if before.rule is None or before.rule.unit is not SpellingUnit.PHONEMES:
+        if not isinstance(before.rule, SpellingRule) or before.rule.unit is not SpellingUnit.PHONEMES:
             return False
         return bounds is None or syllable_of.get(before.start) == syllable_of.get(position)
 

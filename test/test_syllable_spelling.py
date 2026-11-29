@@ -71,7 +71,7 @@ class TestSyllableSpelling(unittest.TestCase):
         self.assertEqual(self.spell(kana, "kitan"), "きたん")
         spelling = kana.spell(self.language.lexicon.add("kuna", ["x"]))
         self.assertTrue(spelling.is_complete)
-        self.assertEqual([piece.rule.unit for piece in spelling.pieces], [SYLLABLE, SYLLABLE])  # pyright: ignore[reportOptionalMemberAccess]  It's complete.
+        self.assertEqual([piece.rule.unit for piece in spelling.pieces], [SYLLABLE, SYLLABLE])  # pyright: ignore[reportOptionalMemberAccess, reportAttributeAccessIssue]  It's complete, and spelled by sound.
         self.assertEqual([piece.phonemes for piece in spelling.pieces], [("k", "u"), ("n", "a")])
 
     def test_unspelled_syllables_are_gaps(self):
@@ -124,7 +124,7 @@ class TestSyllableSpelling(unittest.TestCase):
         self.assertEqual(self.spell(native, "aun"), "अउन")
         self.assertEqual(self.spell(native, "kai"), "कइ")
         spelling = native.spell(self.language.lexicon.add("kia", ["x"]))
-        self.assertEqual([(piece.phonemes, piece.rule.unit) for piece in spelling.pieces],  # pyright: ignore[reportOptionalMemberAccess]  None would fail the test anyway.
+        self.assertEqual([(piece.phonemes, piece.rule.unit) for piece in spelling.pieces],  # pyright: ignore[reportOptionalMemberAccess, reportAttributeAccessIssue]  None would fail the test anyway.
                          [(("k",), SpellingUnit.PHONEMES), (("i",), MARK), (("a",), SpellingUnit.PHONEMES)])
 
     def test_vowel_mark_only_goes_on_a_consonant_in_its_syllable(self):
