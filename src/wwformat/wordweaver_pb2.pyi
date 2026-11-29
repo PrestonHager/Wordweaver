@@ -53,6 +53,14 @@ class AffixType(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     AFFIX_TYPE_INFIX: _ClassVar[AffixType]
     AFFIX_TYPE_CIRCUMFIX: _ClassVar[AffixType]
 
+class InfixEdge(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    INFIX_EDGE_NONE: _ClassVar[InfixEdge]
+    INFIX_EDGE_AFTER_FIRST: _ClassVar[InfixEdge]
+    INFIX_EDGE_BEFORE_FIRST: _ClassVar[InfixEdge]
+    INFIX_EDGE_AFTER_LAST: _ClassVar[InfixEdge]
+    INFIX_EDGE_BEFORE_LAST: _ClassVar[InfixEdge]
+
 class ConceptSource(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
     CONCEPT_SOURCE_NONE: _ClassVar[ConceptSource]
@@ -76,6 +84,13 @@ class IrregularOrigin(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
     IRREGULAR_ORIGIN_HAND_MADE: _ClassVar[IrregularOrigin]
     IRREGULAR_ORIGIN_SUPPLETION: _ClassVar[IrregularOrigin]
+
+class EtymonKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    ETYMON_KIND_UNKNOWN: _ClassVar[EtymonKind]
+    ETYMON_KIND_INHERITED: _ClassVar[EtymonKind]
+    ETYMON_KIND_LOANWORD: _ClassVar[EtymonKind]
+    ETYMON_KIND_CALQUE: _ClassVar[EtymonKind]
 
 class WritingDirection(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -117,6 +132,11 @@ AFFIX_TYPE_PREFIX: AffixType
 AFFIX_TYPE_SUFFIX: AffixType
 AFFIX_TYPE_INFIX: AffixType
 AFFIX_TYPE_CIRCUMFIX: AffixType
+INFIX_EDGE_NONE: InfixEdge
+INFIX_EDGE_AFTER_FIRST: InfixEdge
+INFIX_EDGE_BEFORE_FIRST: InfixEdge
+INFIX_EDGE_AFTER_LAST: InfixEdge
+INFIX_EDGE_BEFORE_LAST: InfixEdge
 CONCEPT_SOURCE_NONE: ConceptSource
 CONCEPT_SOURCE_OPEN_ENGLISH_WORDNET: ConceptSource
 CONCEPT_SOURCE_OPEN_MULTILINGUAL_WORDNET: ConceptSource
@@ -129,6 +149,10 @@ INFLECTION_ACTION_AFFIX: InflectionAction
 INFLECTION_ACTION_ROOT_CHANGE: InflectionAction
 IRREGULAR_ORIGIN_HAND_MADE: IrregularOrigin
 IRREGULAR_ORIGIN_SUPPLETION: IrregularOrigin
+ETYMON_KIND_UNKNOWN: EtymonKind
+ETYMON_KIND_INHERITED: EtymonKind
+ETYMON_KIND_LOANWORD: EtymonKind
+ETYMON_KIND_CALQUE: EtymonKind
 WRITING_DIRECTION_LEFT_TO_RIGHT: WritingDirection
 WRITING_DIRECTION_RIGHT_TO_LEFT: WritingDirection
 WRITING_DIRECTION_TOP_TO_BOTTOM: WritingDirection
@@ -228,7 +252,7 @@ class PhonemeClassTable(_message.Message):
     def __init__(self, records: _Optional[_Iterable[_Union[PhonemeClass, _Mapping]]] = ...) -> None: ...
 
 class Entry(_message.Message):
-    __slots__ = ("id", "language_id", "form", "tag_ids", "part_of_speech_id", "morpheme_role", "affix_type", "morpheme_ids", "inflection_class_id", "derived_from_id", "derivation_rule_id")
+    __slots__ = ("id", "language_id", "form", "tag_ids", "part_of_speech_id", "morpheme_role", "affix_type", "morpheme_ids", "inflection_class_id", "derived_from_id", "derivation_rule_id", "infix_edge", "infix_class_id", "circumfix_split")
     ID_FIELD_NUMBER: _ClassVar[int]
     LANGUAGE_ID_FIELD_NUMBER: _ClassVar[int]
     FORM_FIELD_NUMBER: _ClassVar[int]
@@ -240,6 +264,9 @@ class Entry(_message.Message):
     INFLECTION_CLASS_ID_FIELD_NUMBER: _ClassVar[int]
     DERIVED_FROM_ID_FIELD_NUMBER: _ClassVar[int]
     DERIVATION_RULE_ID_FIELD_NUMBER: _ClassVar[int]
+    INFIX_EDGE_FIELD_NUMBER: _ClassVar[int]
+    INFIX_CLASS_ID_FIELD_NUMBER: _ClassVar[int]
+    CIRCUMFIX_SPLIT_FIELD_NUMBER: _ClassVar[int]
     id: int
     language_id: int
     form: _containers.RepeatedScalarFieldContainer[int]
@@ -251,7 +278,10 @@ class Entry(_message.Message):
     inflection_class_id: int
     derived_from_id: int
     derivation_rule_id: int
-    def __init__(self, id: _Optional[int] = ..., language_id: _Optional[int] = ..., form: _Optional[_Iterable[int]] = ..., tag_ids: _Optional[_Iterable[int]] = ..., part_of_speech_id: _Optional[int] = ..., morpheme_role: _Optional[_Union[MorphemeRole, str]] = ..., affix_type: _Optional[_Union[AffixType, str]] = ..., morpheme_ids: _Optional[_Iterable[int]] = ..., inflection_class_id: _Optional[int] = ..., derived_from_id: _Optional[int] = ..., derivation_rule_id: _Optional[int] = ...) -> None: ...
+    infix_edge: InfixEdge
+    infix_class_id: int
+    circumfix_split: int
+    def __init__(self, id: _Optional[int] = ..., language_id: _Optional[int] = ..., form: _Optional[_Iterable[int]] = ..., tag_ids: _Optional[_Iterable[int]] = ..., part_of_speech_id: _Optional[int] = ..., morpheme_role: _Optional[_Union[MorphemeRole, str]] = ..., affix_type: _Optional[_Union[AffixType, str]] = ..., morpheme_ids: _Optional[_Iterable[int]] = ..., inflection_class_id: _Optional[int] = ..., derived_from_id: _Optional[int] = ..., derivation_rule_id: _Optional[int] = ..., infix_edge: _Optional[_Union[InfixEdge, str]] = ..., infix_class_id: _Optional[int] = ..., circumfix_split: _Optional[int] = ...) -> None: ...
 
 class EntryTable(_message.Message):
     __slots__ = ("records",)
@@ -510,22 +540,70 @@ class IrregularFormTable(_message.Message):
     def __init__(self, records: _Optional[_Iterable[_Union[IrregularForm, _Mapping]]] = ...) -> None: ...
 
 class DerivationRule(_message.Message):
-    __slots__ = ("id", "source_part_of_speech_id", "target_part_of_speech_id", "affix_id")
+    __slots__ = ("id", "source_part_of_speech_id", "target_part_of_speech_id", "affix_id", "condition_before", "condition_after", "action", "change_from", "change_to")
     ID_FIELD_NUMBER: _ClassVar[int]
     SOURCE_PART_OF_SPEECH_ID_FIELD_NUMBER: _ClassVar[int]
     TARGET_PART_OF_SPEECH_ID_FIELD_NUMBER: _ClassVar[int]
     AFFIX_ID_FIELD_NUMBER: _ClassVar[int]
+    CONDITION_BEFORE_FIELD_NUMBER: _ClassVar[int]
+    CONDITION_AFTER_FIELD_NUMBER: _ClassVar[int]
+    ACTION_FIELD_NUMBER: _ClassVar[int]
+    CHANGE_FROM_FIELD_NUMBER: _ClassVar[int]
+    CHANGE_TO_FIELD_NUMBER: _ClassVar[int]
     id: int
     source_part_of_speech_id: int
     target_part_of_speech_id: int
     affix_id: int
-    def __init__(self, id: _Optional[int] = ..., source_part_of_speech_id: _Optional[int] = ..., target_part_of_speech_id: _Optional[int] = ..., affix_id: _Optional[int] = ...) -> None: ...
+    condition_before: ContextSide
+    condition_after: ContextSide
+    action: InflectionAction
+    change_from: int
+    change_to: int
+    def __init__(self, id: _Optional[int] = ..., source_part_of_speech_id: _Optional[int] = ..., target_part_of_speech_id: _Optional[int] = ..., affix_id: _Optional[int] = ..., condition_before: _Optional[_Union[ContextSide, _Mapping]] = ..., condition_after: _Optional[_Union[ContextSide, _Mapping]] = ..., action: _Optional[_Union[InflectionAction, str]] = ..., change_from: _Optional[int] = ..., change_to: _Optional[int] = ...) -> None: ...
 
 class DerivationRuleTable(_message.Message):
     __slots__ = ("records",)
     RECORDS_FIELD_NUMBER: _ClassVar[int]
     records: _containers.RepeatedCompositeFieldContainer[DerivationRule]
     def __init__(self, records: _Optional[_Iterable[_Union[DerivationRule, _Mapping]]] = ...) -> None: ...
+
+class Descent(_message.Message):
+    __slots__ = ("id", "parent_language_id", "daughter_language_id")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    PARENT_LANGUAGE_ID_FIELD_NUMBER: _ClassVar[int]
+    DAUGHTER_LANGUAGE_ID_FIELD_NUMBER: _ClassVar[int]
+    id: int
+    parent_language_id: int
+    daughter_language_id: int
+    def __init__(self, id: _Optional[int] = ..., parent_language_id: _Optional[int] = ..., daughter_language_id: _Optional[int] = ...) -> None: ...
+
+class DescentTable(_message.Message):
+    __slots__ = ("records",)
+    RECORDS_FIELD_NUMBER: _ClassVar[int]
+    records: _containers.RepeatedCompositeFieldContainer[Descent]
+    def __init__(self, records: _Optional[_Iterable[_Union[Descent, _Mapping]]] = ...) -> None: ...
+
+class Etymon(_message.Message):
+    __slots__ = ("id", "entry_id", "kind", "earlier_entry_id", "descent_id", "position")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    ENTRY_ID_FIELD_NUMBER: _ClassVar[int]
+    KIND_FIELD_NUMBER: _ClassVar[int]
+    EARLIER_ENTRY_ID_FIELD_NUMBER: _ClassVar[int]
+    DESCENT_ID_FIELD_NUMBER: _ClassVar[int]
+    POSITION_FIELD_NUMBER: _ClassVar[int]
+    id: int
+    entry_id: int
+    kind: EtymonKind
+    earlier_entry_id: int
+    descent_id: int
+    position: int
+    def __init__(self, id: _Optional[int] = ..., entry_id: _Optional[int] = ..., kind: _Optional[_Union[EtymonKind, str]] = ..., earlier_entry_id: _Optional[int] = ..., descent_id: _Optional[int] = ..., position: _Optional[int] = ...) -> None: ...
+
+class EtymonTable(_message.Message):
+    __slots__ = ("records",)
+    RECORDS_FIELD_NUMBER: _ClassVar[int]
+    records: _containers.RepeatedCompositeFieldContainer[Etymon]
+    def __init__(self, records: _Optional[_Iterable[_Union[Etymon, _Mapping]]] = ...) -> None: ...
 
 class Script(_message.Message):
     __slots__ = ("id", "name", "direction", "font")

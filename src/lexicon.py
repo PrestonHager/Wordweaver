@@ -263,6 +263,49 @@ class AffixType(IntEnum):
     def __str__(self) -> str:
         return self.name.capitalize()
 
+class EtymonKind(IntEnum):
+    """How an Entry came from its Etymon: inherited from a parent Language, or borrowed as a Loanword or a Calque."""
+    # The values match the EtymonKind enum in the .proto, so they can be saved as is.
+    INHERITED = 1
+    LOANWORD = 2
+    CALQUE = 3
+
+    def __str__(self) -> str:
+        return self.name.capitalize()
+
+@dataclass(frozen=True)
+class Etymon:
+    """An earlier Entry that an Entry came from, usually in another Language.
+
+    An inherited Etymon also names the Descent link it came down, so Recalculation can find the Entries it made.
+    The earlier Entry is only kept by ID, since it's in another Lexicon. Descents.earlier_entry looks it up.
+    """
+    id: int
+    kind: EtymonKind
+    earlier_entry_id: int
+    # The Descent link an inherited Etymon came down. Borrowings don't have one.
+    descent_id: int | None = None
+
+class InfixEdge(IntEnum):
+    """Which side of which matching sound an infix goes on, like after the first one. The values match the InfixEdge enum in the .proto."""
+    AFTER_FIRST = 1
+    BEFORE_FIRST = 2
+    AFTER_LAST = 3
+    BEFORE_LAST = 4
+
+    def __str__(self) -> str:
+        # Like "after the first".
+        return self.name.lower().replace("_", " the ")
+
+@dataclass(frozen=True)
+class InfixPosition:
+    """Where an infix Affix goes into the Root, like after the first Consonant or before the last Vowel.
+
+    The Phoneme Class belongs to the Language, so this only keeps its ID. Grammar.infix_class_of gives the Class.
+    """
+    edge: InfixEdge
+    phoneme_class_id: int
+
 class Entry:
     """One item in a Lexicon, with one Form and one or more Definitions in order.
 
@@ -272,7 +315,8 @@ class Entry:
 
     def __init__(self, id: int, form: Form, definitions: Iterable[Definition], tag_ids: Iterable[int]=(), part_of_speech_id: int | None=None,
                  morpheme_role: MorphemeRole=MorphemeRole.WORD, affix_type: AffixType | None=None, morpheme_ids: Iterable[int]=(),
-                 inflection_class_id: int | None=None, derived_from_id: int | None=None, derivation_rule_id: int | None=None):
+                 inflection_class_id: int | None=None, derived_from_id: int | None=None, derivation_rule_id: int | None=None,
+                 infix_position: InfixPosition | None=None, circumfix_split: int | None=None, etymons: Iterable[Etymon]=()):
         # Entries are made and changed by the Lexicon, which hands out the ID.
         self._id = id
         self._form = form
@@ -290,6 +334,12 @@ class Entry:
         # The Entry and Derivation rule this one was derived from, if any. Only the Grammar sets these.
         self._derived_from_id = derived_from_id
         self._derivation_rule_id = derivation_rule_id
+        # Only an infix has a position. Only the Grammar sets it, since it's the one that knows the Phoneme Classes.
+        self._infix_position = infix_position
+        # Only a circumfix has a split: how many of its Form's Phonemes are the front part. The rest are the back part.
+        self._circumfix_split = circumfix_split
+        # Where the Entry came from, in order. Only the Descent module sets these.
+        self._etymons = list(etymons)
 
     @property
     def id(self) -> int:
@@ -333,6 +383,24 @@ class Entry:
         return self._affix_type
 
     @property
+    def infix_position(self) -> InfixPosition | None:
+        """Where an infix goes into the Root, or None if the Entry isn't an infix or doesn't have one yet."""
+        return self._infix_position
+
+    @property
+    def circumfix_split(self) -> int | None:
+        """How many of a circumfix's Phonemes are its front part, like 2 for ge-…-t, or None if it isn't a circumfix or isn't split yet."""
+        return self._circumfix_split
+
+    @property
+    def circumfix_parts(self) -> tuple[Form, Form] | None:
+        """A circumfix's front and back parts, like ge and t, or None if it isn't a circumfix or isn't split yet."""
+        if self._circumfix_split is None:
+            return None
+        sounds = self._form.phonemes
+        return Form(sounds[:self._circumfix_split]), Form(sounds[self._circumfix_split:])
+
+    @property
     def morpheme_ids(self) -> tuple[int, ...]:
         """The IDs of the Morpheme Entries a word is built from, in order. Use Lexicon.morphemes_of to get the Entries."""
         return tuple(self._morpheme_ids)
@@ -365,13 +433,18 @@ class Entry:
         return not self.is_word
 
     @property
-    def etymons(self) -> tuple:
-        # TODO: Etymons come with the Descent spec. Until then every Entry is a Coinage.
-        return ()
+    def etymons(self) -> tuple[Etymon, ...]:
+        """The earlier Entries this one came from, in order. An Entry with none is a Coinage."""
+        return tuple(self._etymons)
 
     @property
     def is_coinage(self) -> bool:
-        return not self.etymons
+        return not self._etymons
+
+    @property
+    def is_inherited(self) -> bool:
+        """Whether the Entry came down a Descent link, so Recalculation rebuilds it."""
+        return any(etymon.kind is EtymonKind.INHERITED for etymon in self._etymons)
 
     @property
     def is_unfinished(self) -> bool:
@@ -464,6 +537,9 @@ class Lexicon:
             entry._definitions[0]._glosses = _clean_glosses(glosses)
         if form is not None:
             entry._form = _to_form(form)
+            # A circumfix keeps its split if it still leaves sounds on both sides, and needs splitting again otherwise.
+            if entry._circumfix_split is not None and not _splits(entry._form, entry._circumfix_split):
+                entry._circumfix_split = None
 
     def remove(self, entry: Entry, unlink: bool=False):
         """Remove an Entry and its Definitions. Their IDs are never handed out again.
@@ -498,10 +574,10 @@ class Lexicon:
         role = MorphemeRole(role)
         if role is MorphemeRole.AFFIX:
             if affix_type is None:
-                raise ValueError("An Affix needs an attachment type, like prefix or suffix")
+                raise ValueError("An Affix needs an Affix Type, like prefix or suffix")
             affix_type = AffixType(affix_type)
         elif affix_type is not None:
-            raise ValueError(f"Only an Affix has an attachment type, not a {role}")
+            raise ValueError(f"Only an Affix has an Affix Type, not a {role}")
         if role is not MorphemeRole.WORD and entry._morpheme_ids:
             raise ValueError(f"Entry {entry.id} is built from Morphemes, so it can't be a {role} until they're cleared")
         if role is MorphemeRole.WORD:
@@ -510,6 +586,47 @@ class Lexicon:
                 raise MorphemeInUseError(entry, words)
         entry._morpheme_role = role
         entry._affix_type = affix_type
+        # Only an infix has a position, so anything else drops it.
+        if affix_type is not AffixType.INFIX:
+            entry._infix_position = None
+        # And only a circumfix has a split.
+        if affix_type is not AffixType.CIRCUMFIX:
+            entry._circumfix_split = None
+
+    def set_circumfix_split(self, entry: Entry, split: int | None):
+        """Say where a circumfix's Form splits, as how many of its Phonemes are the front part, like 2 for /get/ as ge-…-t. None takes it off.
+
+        Both parts need at least one sound, since a circumfix with an empty part is just a prefix or suffix.
+        A circumfix with no split never fits a Form, so a rule attaching it doesn't apply.
+
+        :raises KeyError: If the Entry isn't in this Lexicon.
+        :raises ValueError: If the Entry isn't a circumfix Affix, or the split leaves a part empty. The Entry isn't changed then.
+        """
+        self._check(entry)
+        if split is None:
+            entry._circumfix_split = None
+            return
+        if entry.affix_type is not AffixType.CIRCUMFIX:
+            raise ValueError(f"/{entry.form}/ isn't a circumfix, so it can't be split")
+        if not _splits(entry.form, split):
+            raise ValueError(f"A circumfix needs a sound in both its front and back parts, and /{entry.form}/ can't split after {split}")
+        entry._circumfix_split = split
+
+    def set_circumfix_parts(self, entry: Entry, front: Form | str, back: Form | str):
+        """Give a circumfix its front and back parts, like ge and t. Its Form becomes the two together, like /get/.
+
+        :raises KeyError: If the Entry isn't in this Lexicon.
+        :raises ValueError: If the Entry isn't a circumfix Affix, or either part is empty. The Entry isn't changed then.
+        """
+        self._check(entry)
+        front, back = _to_form(front), _to_form(back)
+        form = Form(front.phonemes + back.phonemes)
+        if entry.affix_type is not AffixType.CIRCUMFIX:
+            raise ValueError(f"/{entry.form}/ isn't a circumfix, so it can't be split")
+        if not _splits(form, len(front.phonemes)):
+            raise ValueError("A circumfix needs a sound in both its front and back parts")
+        entry._form = form
+        entry._circumfix_split = len(front.phonemes)
 
     def set_morphemes(self, entry: Entry, morphemes: Iterable[Entry]):
         """Set the Roots and Affixes a word is built from, in order, replacing what it had.
@@ -664,6 +781,11 @@ class Lexicon:
         entry._derived_from_id = derived_from_id
         entry._derivation_rule_id = derivation_rule_id
 
+    def _set_infix_position(self, entry: Entry, position: InfixPosition | None):
+        # The Grammar calls this, after checking the Entry is an infix and the Phoneme Class is in the Language.
+        self._check(entry)
+        entry._infix_position = position
+
     def with_inflection_class(self, inflection_class: "InflectionClass") -> list[Entry]:
         """Find every Entry that inflects by an Inflection Class, in Lexicon order.
 
@@ -779,6 +901,35 @@ class Lexicon:
         # Put back an Entry loaded from a file, keeping its IDs.
         self._entries[entry.id] = entry
 
+    def _set_etymons(self, entry: Entry, etymons: Iterable[Etymon]):
+        # Only the Descent module sets Etymons, since an inherited one has to match a Descent link.
+        self._check(entry)
+        entry._etymons = list(etymons)
+
+    def _add_copy(self, source: Entry, etymons: Iterable[Etymon]) -> Entry:
+        # Add a new Entry with the Form and Definitions of one in another Lexicon, like an inherited Entry.
+        entry = Entry(self._new_id(), source.form, [], etymons=etymons)
+        self._entries[entry.id] = entry
+        self._copy_into(entry, source)
+        return entry
+
+    def _copy_into(self, entry: Entry, source: Entry) -> bool:
+        # Make an Entry's Form and Definitions match another Entry's, and say whether anything changed.
+        # Definitions are matched up by position and keep their IDs, so saving only patches what changed.
+        self._check(entry)
+        before = _content(entry)
+        entry._form = source.form
+        for i, earlier in enumerate(source._definitions):
+            if i == len(entry._definitions):
+                entry._definitions.append(Definition(self._new_id(), ()))
+            definition = entry._definitions[i]
+            definition._glosses = earlier.glosses
+            definition._terms = earlier.terms
+            definition._description = earlier.description
+            definition._concept_reference = earlier.concept_reference
+        del entry._definitions[len(source._definitions):]
+        return _content(entry) != before
+
     def __iter__(self) -> Iterator[Entry]:
         return iter(list(self._entries.values()))
 
@@ -795,6 +946,14 @@ def _in_class(entry: Entry, inflection_class: "InflectionClass") -> bool:
     if entry._inflection_class_id is None:
         return inflection_class.is_default
     return entry._inflection_class_id == inflection_class.id
+
+def _content(entry: Entry) -> tuple:
+    # The parts of an Entry that Recalculation copies, to tell whether it changed.
+    return entry._form, [(d.glosses, d.terms, d.description, d.concept_reference) for d in entry._definitions]
+
+def _splits(form: Form, split: int) -> bool:
+    # A split has to leave at least one sound on each side.
+    return 0 < split < len(form.phonemes)
 
 def _to_form(form: Form | str) -> Form:
     return form if isinstance(form, Form) else Form.parse(form)
@@ -837,4 +996,4 @@ def _clean_terms(terms: Iterable[str]) -> tuple[str, ...]:
     # Technical terms are optional, so blank ones are just dropped.
     return tuple(t.strip() for t in terms if t.strip())
 
-__all__ = ["AffixType", "ConceptReference", "ConceptSource", "Definition", "Entry", "Form", "FormCheck", "LENGTH_MARK", "Lexicon", "MorphemeInUseError", "MorphemeRole", "SearchField", "SeedConcept", "SortOrder", "check_form"]
+__all__ = ["AffixType", "ConceptReference", "ConceptSource", "Definition", "Entry", "Etymon", "EtymonKind", "Form", "FormCheck", "InfixEdge", "InfixPosition", "LENGTH_MARK", "Lexicon", "MorphemeInUseError", "MorphemeRole", "SearchField", "SeedConcept", "SortOrder", "check_form"]

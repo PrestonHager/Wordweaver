@@ -1,7 +1,7 @@
 # Domain Diagram
 
 How the terms in `CONTEXT.md` relate to each other.
-It's split into four diagrams by area, because one big diagram is too much for Mermaid to lay out.
+It's split into diagrams by area, because one big diagram is too much for Mermaid to lay out.
 Class names are the glossary terms with the spaces removed.
 
 Update this whenever `CONTEXT.md` changes.
@@ -32,6 +32,8 @@ classDiagram
     Promotion ..> IntermediateStage : turns into Language
     Recalculation ..> Descent : reruns Changes
     Recalculation ..> Entry : rebuilds inherited
+    Recalculation ..> Etymon : follows inherited
+    Etymon ..> Descent : inherited down
     ChangeException ..> Entry : hand edit kept
     ChangeException ..> IntermediateStage : attached at
     class ChangeException["Exception"]
@@ -72,7 +74,7 @@ classDiagram
     WordGenerator ..> PhonemeFrequency : weighs by
 ```
 
-## Words and grammar
+## Words
 
 ```mermaid
 classDiagram
@@ -91,26 +93,63 @@ classDiagram
     Borrowing --|> Etymon
     Loanword --|> Borrowing
     Calque --|> Borrowing
+    Loanword ..> Phonotactics : Form adapted to
+    Loanword ..> PhonemeInventory : sounds swapped into
     WordGenerator ..> Form : coins
-    Entry ..> Morpheme : is or is built from
-    Root --|> Morpheme
-    Affix --|> Morpheme
-    Entry "*" --> "0..1" PartOfSpeech
-    Entry "*" --> "0..1" InflectionClass
     Entry "*" --> "*" Tag
     ConceptList ..> Lexicon : seeds unfinished Entries
     ConceptList ..> ConceptReference : links each seeded Entry
-    InflectionClass "1" *-- "*" Inflection
-    Language "1" *-- "*" GrammaticalCategory
+    Entry ..> Morpheme : is or is built from, in order
+    Root --|> Morpheme
+    Affix --|> Morpheme
+    Affix "*" --> "1" AffixType : prefix, suffix, infix, circumfix
+    Affix "1" --> "0..1" InfixPosition : an infix has one
+    InfixPosition ..> PhonemeClass : goes next to the first or last of
+    Affix "1" --> "0..1" CircumfixParts : a circumfix splits into
+```
+
+## Grammar
+
+```mermaid
+classDiagram
+    direction LR
+    Language "1" *-- "1" Grammar
+    Grammar "1" *-- "*" PartOfSpeech
+    Grammar "1" *-- "*" GrammaticalCategory
+    Grammar "1" *-- "*" DerivationRule
+    Grammar "1" --> "1" WordOrder
+    Grammar "1" --> "1" MorphologicalType
     GrammaticalCategory "1" *-- "*" Value
-    Inflection ..> Value : marks
-    Inflection ..> Paradigm : fills
+    GrammaticalCategory "*" --> "*" PartOfSpeech : applies to
+    PartOfSpeech "1" *-- "1..*" InflectionClass
+    PartOfSpeech "1" --> "1" DefaultInflectionClass : one of its Classes
+    DefaultInflectionClass --|> InflectionClass
+    InflectionClass "1" *-- "*" InflectionRule : ordered
+    Entry "*" --> "0..1" PartOfSpeech
+    Entry "*" --> "0..1" InflectionClass : the default if none
+    InflectionRule "*" --> "1..*" Value : marks
+    InflectionRule "1" *-- "1" MorphemeAction
+    DerivationRule "*" --> "1" PartOfSpeech : from
+    DerivationRule "*" --> "1" PartOfSpeech : to
+    DerivationRule "1" *-- "1" MorphemeAction
+    MorphemeAction ..> Affix : attaches
+    MorphemeAction ..> RootChange : or makes
+    MorphemeAction "1" --> "0..1" Condition : A _ B
+    RootChange ..> Root : changes a sound in
+    Condition ..> PhonemeClass : can name
+    Condition ..> Phoneme : can name
+    Derivation ..> DerivationRule : applies
+    Derivation ..> Entry : makes new
+    Entry "*" --> "0..1" Entry : derived from
+    Entry "*" --> "0..1" DerivationRule : derived by
+    Entry "1" --> "1" Paradigm : generated, not stored
+    Paradigm ..> Value : one cell per mix of
+    InflectionRule ..> Paradigm : fills cells of
     Entry "1" *-- "*" IrregularForm : stored Paradigm cells
     IrregularForm ..> Paradigm : replaces a cell of
     Suppletion --|> IrregularForm
-    Derivation ..> Entry : makes new
-    Language "1" --> "1" WordOrder
-    Language "1" --> "1" MorphologicalType
+    Suppletion "*" --> "1" Root : built from
+    Phonotactics ..> Paradigm : checks each cell, warns
 ```
 
 ## Writing and texts
