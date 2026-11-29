@@ -8,17 +8,20 @@ import hashlib
 from collections.abc import Iterator
 from typing import TYPE_CHECKING
 
-from lexicon import Entry
+from grammar import Grammar, ParadigmCell
+from language_change import Scope
+from lexicon import Entry, EtymonKind
 from sound_change import SoundChange
 
 # The Descent module imports this one, so we only import it back for type checking.
 if TYPE_CHECKING:
     from descent import Descent, Descents
+    from descent_exception import EntryException
     from language_change import LanguageChange
     from wordweaver_project import Language
 
 # Goes first in every fingerprint. Bump it if the same inputs ever get written differently, so old fingerprints all count as changed.
-VERSION = "descent-fingerprint/1"
+VERSION = "descent-fingerprint/2"
 
 def fingerprint(descents: "Descents", descent: "Descent") -> bytes:
     """A short digest of everything the link's Recalculation reads. It changes whenever the result could change."""
@@ -32,18 +35,27 @@ def fingerprint(descents: "Descents", descent: "Descent") -> bytes:
 def link_inputs(descents: "Descents", descent: "Descent") -> Iterator[object]:
     """Everything a link's Recalculation reads, as plain values, in a fixed order.
 
-    That's the link's Language Changes, as Descents.changes gives them, and every Entry in the parent's Lexicon.
+    That's the link's Language Changes, as Descents.changes gives them, then every Entry in the parent's Lexicon with its Grammar and
+    Paradigm cells, then the link's Exceptions, then the Paradigm cells of the daughter's Entries inherited down the link.
     Each part is a tuple that starts with what it is, so two kinds of part never look the same.
+    Intermediate Stages aren't here, since Recalculation runs the whole link and doesn't read them.
     """
     parent = descents.parent_of(descent)
-    for change in descents.changes(descent):
+    changes = descents.changes(descent)
+    for change in changes:
         yield from change_inputs(change, parent)
+    # A parent Entry's Tags only matter when a Change's Scope filters by Tags.
+    tagged = any(change.scope.tags for change in changes)
     for entry in parent.lexicon:
         yield from entry_inputs(entry)
+        yield from paradigm_inputs(parent.grammar, entry, tagged)
+    for exception in descents.exceptions(descent):
+        yield from exception_inputs(exception)
+    yield from daughter_inputs(descents, descent)
 
 def change_inputs(change: "LanguageChange", parent: "Language") -> Iterator[object]:
     """What one Change on the link adds to its fingerprint, in the link's order."""
-    yield ("change", change.id, int(change.kind), change.enabled, repr(change.scope), change.notation)
+    yield ("change", change.id, int(change.kind), change.enabled, scope_inputs(change.scope, parent), change.notation)
     if isinstance(change, SoundChange):
         # The notation names its Classes, so what's in them counts too. Untouched default Classes also cover new sounds by IPA features.
         for phoneme_class in change.rule.classes:
@@ -57,4 +69,57 @@ def entry_inputs(entry: Entry) -> Iterator[object]:
     for definition in entry.definitions:
         yield ("definition", definition.glosses, definition.terms, definition.description, repr(definition.concept_reference))
 
-__all__ = ["VERSION", "change_inputs", "entry_inputs", "fingerprint", "link_inputs"]
+def scope_inputs(scope: Scope, parent: "Language") -> tuple[object, ...]:
+    """A Change's Scope as plain values, by ID and in a fixed order, with only what's still in the parent, which is what Recalculation uses.
+
+    Its repr won't do, since the filters are sets of objects, and a set's order can change from one run of the app to the next.
+    """
+    return (int(scope.kind), tuple(scope.live_entry_ids(parent)), tuple(sorted(p.id for p in scope.live_parts_of_speech(parent))),
+            tuple(sorted(c.id for c in scope.live_inflection_classes(parent))), tuple(t.id for t in scope.live_tags(parent)))
+
+def paradigm_inputs(grammar: Grammar, entry: Entry, tagged: bool=False) -> Iterator[object]:
+    """What a parent Entry's Grammar adds: what Recalculation carries over to the inherited Entry, and its Paradigm's cells (ADR 0002).
+
+    The Part of Speech and Inflection Class go by ID for Scopes and by name for the daughter's Grammar. The Tags only go in when `tagged`.
+    """
+    part_of_speech = grammar.part_of_speech_of(entry)
+    inflection_class = grammar.inflection_class_of(entry)
+    yield ("grammar", int(entry.morpheme_role), None if entry.affix_type is None else int(entry.affix_type),
+           (part_of_speech.id, part_of_speech.name) if part_of_speech is not None else None,
+           (inflection_class.id, inflection_class.name) if inflection_class is not None else None)
+    if tagged:
+        yield ("tags", tuple(sorted(entry.tag_ids)))
+    for cell in grammar.paradigm(entry):
+        if cell.values:
+            yield ("cell", _cell_names(grammar, cell), cell.form.phonemes)
+
+def exception_inputs(exception: "EntryException") -> Iterator[object]:
+    """What an Exception adds: the Form and Definitions it keeps, which Recalculation puts on top (see descent_exception.py)."""
+    definitions = None if exception.definitions is None else tuple(
+        (d.glosses, d.terms, d.description, repr(d.concept_reference)) for d in exception.definitions)
+    yield ("exception", exception.entry_id, None if exception.form is None else exception.form.phonemes, definitions)
+
+def daughter_inputs(descents: "Descents", descent: "Descent") -> Iterator[object]:
+    """What the daughter's own Grammar makes of each Entry inherited down the link, which Recalculation compares evolved cells with.
+
+    Each cell gives the Form the daughter's rules make, and where its Irregular Form came from, if it has one.
+    This takes in the daughter's Inflection rules, Values, and the Affixes they attach, without listing them one by one.
+    It also follows the inherited Entries' own Forms, so it's on the safe side: an edit Recalculation would undo shows too.
+    """
+    daughter = descents.daughter_of(descent)
+    grammar = daughter.grammar
+    for entry in daughter.lexicon:
+        if not any(e.kind is EtymonKind.INHERITED and e.descent_id == descent.id for e in entry.etymons):
+            continue
+        for cell in grammar.paradigm(entry):
+            if cell.values:
+                regular = cell.regular_form if cell.irregular is not None and cell.regular_form is not None else cell.form
+                origin = int(cell.irregular.origin) if cell.irregular is not None else None
+                yield ("daughter cell", entry.id, _cell_names(grammar, cell), regular.phonemes, origin)
+
+def _cell_names(grammar: Grammar, cell: ParadigmCell) -> tuple[tuple[str, str], ...]:
+    # A cell by its Categories' and Values' names, ignoring case, the way Recalculation matches cells across Grammars.
+    return tuple(sorted((grammar.category_of(value).name.casefold(), value.name.casefold()) for value in cell.values))
+
+__all__ = ["VERSION", "change_inputs", "daughter_inputs", "entry_inputs", "exception_inputs", "fingerprint", "link_inputs", "paradigm_inputs",
+           "scope_inputs"]

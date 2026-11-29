@@ -47,11 +47,13 @@ Hover over the badge to see which parents changed.
 
 These make a daughter out of date:
 
-- adding, removing, or editing an Entry in a parent, its Form or its Definitions;
-- adding, editing, moving, removing, or turning off a Sound Change on a link into it;
-- changing which Phonemes are in a Phoneme Class that one of those Sound Changes uses.
+- adding, removing, or editing an Entry in a parent: its Form, its Definitions, its Part of Speech, Inflection Class, or Morpheme role;
+- changing a parent's Grammar in a way that changes its Paradigms, or the daughter's in a way that changes what its rules make of its inherited Entries;
+- adding, editing, moving, removing, or turning off a Sound Change on a link into it, or changing its Scope;
+- changing which Phonemes are in a Phoneme Class that one of those Sound Changes uses;
+- adding or removing an Exception, so the daughter shows out of date after you edit an inherited Entry, until you Recalculate it.
 
-Things Recalculation doesn't use, like a parent Entry's Tags or a Sound Change's name, don't count.
+Things Recalculation doesn't use, like a Sound Change's name, an Intermediate Stage, or a parent Entry's Tags when no Change's Scope filters by Tags, don't count.
 A new daughter is out of date until it's first Recalculated, and so is one in a Project saved by an older version of Wordweaver.
 Recalculating a daughter can make its own daughters out of date in turn.
 

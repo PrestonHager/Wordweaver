@@ -63,7 +63,7 @@ class TestOutOfDate(unittest.TestCase):
 
     def test_edits_recalculation_ignores_dont_count(self):
         self.recalculated()
-        # Recalculation doesn't read Tags or Parts of Speech, or the daughter's own Entries, so none of these matter.
+        # Recalculation doesn't read Tags unless a Change's Scope filters by them, or the daughter's own Entries, so none of these matter.
         self.lexicon.tag(self.wolf, self.project.tags.add("animals"))
         self.daughter.lexicon.add(Form.parse("ka"), ["crow"])
         self.proto.inventory.set_frequency("a", 2.0)
@@ -125,7 +125,7 @@ class TestOutOfDate(unittest.TestCase):
         # V is on both sides, but its Phonemes only go in once.
         self.descents.add_sound_change(self.link, "p > b / V_V")
         kinds = [part[0] for part in link_inputs(self.descents, self.link)]  # pyright: ignore[reportIndexIssue]  Every part is a tuple.
-        self.assertEqual(kinds, ["change", "class", "entry", "definition", "entry", "definition"])
+        self.assertEqual(kinds, ["change", "class", "entry", "definition", "grammar", "entry", "definition", "grammar"])
 
     def test_report_lists_the_right_entries_with_old_and_new_forms(self):
         self.project.recalculate(self.daughter)

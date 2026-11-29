@@ -357,7 +357,8 @@ Rebuilding a daughter Language's inherited Entries from its parents by running t
 It only happens when the user asks for it.
 Each parent Entry gives one inherited Entry, which keeps its record ID from one Recalculation to the next, and one whose parent Entry is gone is removed.
 It reports the inherited Entries it added, changed, and removed, with their old and new Forms.
-A daughter is **out of date** when its parents' Entries or the Changes on a link into it have changed since its last Recalculation.
+A daughter is **out of date** when anything a link into it reads has changed since its last Recalculation: the parent's Entries with their Grammar and Paradigms, the Changes and their Scopes, the link's Exceptions, and what the daughter's own Inflection rules make of its inherited Entries.
+Intermediate Stages don't count, since Recalculation runs the whole link.
 The inherited Entry takes its parent Entry's Morpheme role, and the daughter's own Part of Speech and Inflection Class with the same names.
 The Changes also run on every cell of the parent Entry's Paradigm, and a cell that comes out different from what the daughter's own Inflection rules make is kept as an Irregular Form.
 Cells are matched across the two Grammars by their Categories' and Values' names.
