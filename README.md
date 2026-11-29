@@ -28,6 +28,13 @@ When seeding a Lexicon, the app includes these Concepticon lists:
 - **Body, Color, and Emotion 220**: Human body parts, colors, and emotion concepts.
 - **Gabelentz Fieldwork 1074**: A broad fieldwork questionnaire including interrogatives such as who, what, where, why, and how.
 
+To start a Text, the app includes these passages to translate:
+
+- **First Sentences**: Ten short everyday sentences for a brand new language.
+- **The North Wind and the Sun**: Aesop's fable in the English the International Phonetic Association has used since 1912.
+- **The Sheep and the Horses**: Schleicher's fable (1868), in English.
+- **The Tower of Babel**: Genesis 11:1–9 in the King James Version.
+
 ## Installation
 
 Download the latest release from the [releases page][0] and run the installer.
@@ -43,6 +50,10 @@ They're licensed under [CC BY 4.0][3].
 Printable PDF exports, like the dictionary, are set in [Charis SIL][4], bundled in `src/fonts/charis_sil/`.
 It's © SIL International and licensed under the [SIL Open Font License 1.1][5], with the license next to the font in `OFL.txt`.
 The PDFs are made with [ReportLab][6], under the BSD license.
+
+The passages in `src/translation_texts/` are in the public domain, or written for Wordweaver and released under [CC0 1.0][7].
+Each file says where its text is from and why it's free to use.
+The King James Version is in the public domain everywhere except the United Kingdom, where the Crown's letters patent still cover it.
 
 To add another Concepticon list, run `uv run python scripts/make_concept_list.py <list ID> "<name>"`, like `Swadesh-1971-100 "Swadesh 100 (1971)"`.
 
@@ -156,3 +167,4 @@ Instructions coming soon!
 [4]: https://software.sil.org/charis/
 [5]: https://openfontlicense.org
 [6]: https://www.reportlab.com/opensource/
+[7]: https://creativecommons.org/publicdomain/zero/1.0/

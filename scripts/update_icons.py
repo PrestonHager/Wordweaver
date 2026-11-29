@@ -62,6 +62,7 @@ ICONS = [
     "spell-check",
     "spline",
     "spline-pointer",
+    "sprout",
     "sun",
     "trash-2",
     "triangle-alert",

@@ -486,9 +486,17 @@ When that word already marks the Category with an Affix, or has no cell for the 
 so it becomes an Unknown Word like one with no inherited Entry, and the Recalculation report lists its Sentence every time.
 _Avoid_: Translated text, evolved text
 
+**Seed Text**:
+A well-known passage that ships with the app for translation practice, like *The North Wind and the Sun*, with its English Sentences in order,
+its content words in dictionary form, and where it's from and why it's free to use.
+Seeding a Text from one adds a Text whose Sentences have only their free translations, ready to translate,
+then offers to add an unfinished Entry for each content word that no Entry has a matching Gloss for, like seeding from a Concept List.
+_Avoid_: Template, sample text, corpus
+
 **Sentence**:
 One sentence of a Text, stored as an ordered list of tokens and a free translation, so it can be shown in any Orthography.
 Each word points at an Entry and the Paradigm cell Values it uses, so the plain text is never stored.
+A Sentence can have a translation and no tokens yet, like one seeded from a Seed Text.
 _Avoid_: Line, string
 
 **Unknown Word**:
