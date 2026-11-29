@@ -510,6 +510,7 @@ _Avoid_: Reference grammar (that's a much bigger book), summary
 A Language's Lexicon exported as a PDF to read or print, with a title page with the Language's name and description.
 Its Entries are sorted by their spelling in the primary Orthography, under a heading for each first Grapheme, and each shows its spelling,
 its Form in IPA, its Part of Speech, its numbered Definitions, and its Etymons. Unfinished Entries are left out.
+Spellings in a Script with Glyphs are set in its exported Script Font, which is embedded in the PDF.
 _Avoid_: Lexicon (that's the Entries themselves), word list
 
 ## Change

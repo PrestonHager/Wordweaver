@@ -1478,3 +1478,9 @@ Entries are sorted by their spelling, ignoring capitals, with a heading for each
 Entries that don't have a Form yet, like ones seeded from a Concept List, are left out.
 
 The PDF is set in Charis SIL, a font made for IPA, and the font is saved inside the PDF, so it looks the same on any computer and prints as it shows.
+
+If the primary Orthography writes with a Script you drew Glyphs for, the headwords and letter headings show your Glyphs.
+The Script's font, the same one **Export Font** makes, is saved inside the PDF too, so readers don't need to install it.
+Graphemes you haven't drawn yet are set in Charis SIL, so a Grapheme with a code point like ``a`` still shows,
+but one that only has a Private Use code point shows as an empty box until it has a Glyph.
+Your font only has a regular style, so bold headwords in it look regular.
