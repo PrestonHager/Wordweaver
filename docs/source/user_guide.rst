@@ -894,7 +894,7 @@ A new Script starts with an ascender of 800, a cap height of 700, an x-height of
 
 Each Glyph also has spacing, set under **Spacing**:
 
-- The **width** is how far along the next Glyph starts. A new Glyph is 1000 units wide.
+- The **Glyph width** is how far along the next Glyph starts. A new Glyph is 1000 units wide. (The **Width** dial for pen strokes is a different thing: it sets how thick the strokes are.)
 - The **left side** is the gap before the shape. Changing it moves the shape sideways, and the width changes to keep the right side the same.
 - The **right side** is the gap after the shape. Changing it changes the width.
 

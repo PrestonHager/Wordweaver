@@ -1,5 +1,6 @@
 # test/test_ui_glyph_metrics.py
 
+import math
 import os
 import sys
 import tempfile
@@ -164,6 +165,21 @@ class TestEditorMetrics(unittest.TestCase):
         editor.drawing.add_point(500, 0)
         editor.accept()
         self.assertEqual(self.project.glyphs.get(self.other).advance_width, 600)  # pyright: ignore[reportOptionalMemberAccess]  None would fail the test anyway.
+
+    def test_freehand_drawing_moves_with_the_left_side_bearing(self):
+        from freehand import FreehandDrawing
+        from freehand_editor import FreehandGlyphEditor
+        circle = [(300 + round(200 * math.cos(i * math.pi / 16)), 300 + round(200 * math.sin(i * math.pi / 16))) for i in range(32)]
+        self.project.glyphs.fit_drawing(self.grapheme, FreehandDrawing().with_shape(circle))
+        editor = FreehandGlyphEditor(self.project, self.grapheme)
+        self.addCleanup(editor.deleteLater)
+        metrics = editor.metrics
+        before = metrics.left_input.value()
+        metrics.left_input.setValue(before - 60)
+        # Turning Smoothness refits the drawing, and the shape stays where the side bearing put it.
+        editor.set_smoothness(70)
+        self.assertLessEqual(abs(editor.drawing.outline().ink_bounds()[0] - (before - 60)), 3)  # pyright: ignore[reportOptionalSubscript]  It isn't empty.
+        self.assertEqual(metrics.left_input.value(), editor.drawing.outline().ink_bounds()[0])  # pyright: ignore[reportOptionalSubscript]  It isn't empty.
 
     def test_preview_has_the_live_drawing(self):
         self.project.glyphs.set_outline(self.other, square(0))

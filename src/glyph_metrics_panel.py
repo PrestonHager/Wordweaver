@@ -63,7 +63,7 @@ class GlyphMetricsPanel(QWidget):
         self.width_input.valueChanged.connect(self._on_width)
         self.left_input.valueChanged.connect(lambda value: self._on_bearing(left=value))
         self.right_input.valueChanged.connect(lambda value: self._on_bearing(right=value))
-        spacing.addRow("Width", self.width_input)
+        spacing.addRow("Glyph width", self.width_input)
         spacing.addRow("Left side", self.left_input)
         spacing.addRow("Right side", self.right_input)
         layout.addLayout(spacing)

@@ -1,5 +1,6 @@
 # test/test_glyph_metrics.py
 
+import math
 import unittest
 import tempfile
 
@@ -152,6 +153,17 @@ class TestGlyphMetrics(unittest.TestCase):
         # There's no shape to move, so the right side bearing is the whole width, like a space.
         self.glyphs.set_side_bearings(self.parma, left=100, right=250)
         self.assertEqual((glyph.left_side_bearing, glyph.right_side_bearing, glyph.advance_width), (0, 250, 250))
+
+    def test_freehand_drawing_moves_with_the_left_side_bearing(self):
+        from freehand import FreehandDrawing
+        circle = [(300 + round(200 * math.cos(i * math.pi / 16)), 300 + round(200 * math.sin(i * math.pi / 16))) for i in range(32)]
+        glyph = self.glyphs.fit_drawing(self.tinco, FreehandDrawing().with_shape(circle))
+        before = glyph.left_side_bearing
+        self.glyphs.set_side_bearings(self.tinco, left=before - 50)
+        self.assertEqual(glyph.left_side_bearing, before - 50)
+        # Refitting the kept drawing puts the shape where it was moved to, not back where it was drawn.
+        self.glyphs.refit(self.tinco, smoothness=80)
+        self.assertLessEqual(abs(glyph.left_side_bearing - (before - 50)), 3)
 
     def test_needs_a_glyph(self):
         with self.assertRaises(KeyError):
