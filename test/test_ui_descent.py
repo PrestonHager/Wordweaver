@@ -90,12 +90,12 @@ class TestDescentUI(unittest.TestCase):
         self.assertIn("Inherited from Proto-Test: /kata/ 'dog'", page.derivation_label.text())
         # And so does the Entry editor.
         editor = EntryEditor(daughter, entry, descents=self.project.descents)
-        assert editor.etymons_label is not None
-        self.assertEqual(editor.etymons_label.text(), "Inherited from Proto-Test: /kata/ 'dog'")
+        self.assertEqual(editor.etymon_fields.texts(), ["Inherited from Proto-Test: /kata/ 'dog'"])
         editor.deleteLater()
         # A Coinage has no Etymons to show.
         coinage = EntryEditor(self.proto, self.dog, descents=self.project.descents)
-        self.assertIsNone(coinage.etymons_label)
+        self.assertEqual(coinage.etymon_fields.texts(), [])
+        self.assertFalse(coinage.etymon_fields.empty_label.isHidden())
         coinage.deleteLater()
 
     def test_etymon_text_for_a_removed_entry(self):

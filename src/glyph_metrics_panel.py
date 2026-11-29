@@ -63,7 +63,7 @@ class GlyphMetricsPanel(QWidget):
         self.width_input.valueChanged.connect(self._on_width)
         self.left_input.valueChanged.connect(lambda value: self._on_bearing(left=value))
         self.right_input.valueChanged.connect(lambda value: self._on_bearing(right=value))
-        spacing.addRow("Width", self.width_input)
+        spacing.addRow("Glyph width", self.width_input)
         spacing.addRow("Left side", self.left_input)
         spacing.addRow("Right side", self.right_input)
         layout.addLayout(spacing)
@@ -142,12 +142,19 @@ class GlyphMetricsPanel(QWidget):
         drawing = self.canvas.drawing
         # Moving the shape needs it closed first, like switching tools does.
         drawing.finish()
+        before = drawing.outline()
         try:
-            outline, self.advance_width = with_side_bearings(drawing.outline(), self.advance_width, left, right)
+            outline, width = with_side_bearings(before, self.advance_width, left, right)
+            # A freehand drawing moves with the shape, so turning a dial later fits it in the same place (see freehand_editor.py).
+            shift = side_bearings(outline, width)[0] - side_bearings(before, self.advance_width)[0]
+            shift_freehand = getattr(drawing, "shift_freehand", None)
+            if shift and shift_freehand is not None:
+                shift_freehand(shift, 0)
         except ValueError:
             # It would go off the em grid or make the width less than 0, so put the numbers back.
             self.refresh()
             return
+        self.advance_width = width
         drawing.contours = list(outline.contours)
         self._changed()
 

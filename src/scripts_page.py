@@ -7,7 +7,8 @@ from PyQt6.QtGui import QBrush, QColor, QFont, QFontDatabase, QIcon
 from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QFrame, QHBoxLayout, QHeaderView, QLineEdit, QListWidget, QListWidgetItem,
                              QMessageBox, QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
-from glyph_editor import GlyphEditor, glyph_pixmap
+from freehand_editor import FreehandGlyphEditor
+from glyph_editor import glyph_pixmap
 from glyph_run import GlyphRunView, drawn_glyphs
 from theme import theme
 from widgets import Button, Card, EmptyState, PageHeader, label
@@ -484,7 +485,7 @@ class ScriptCard(Card):
         picked = self.picked()
         if picked is None or self.project is None:
             return
-        editor = GlyphEditor(self.project, picked, self)
+        editor = FreehandGlyphEditor(self.project, picked, self)
         if editor.exec() != QDialog.DialogCode.Accepted:
             return
         self.refresh()

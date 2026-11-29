@@ -11,9 +11,14 @@ import math
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from enum import IntEnum
+from typing import TYPE_CHECKING
 
 from guide_lines import DEFAULT_GUIDE_LINES
 from writing import Grapheme, Scripts
+
+if TYPE_CHECKING:
+    # freehand.py builds on the outlines here, so it's imported where it's used.
+    from freehand import FreehandDrawing
 
 # How many units tall the em square is.
 EM = 1000
@@ -294,20 +299,37 @@ def outline_from_deltas(saved: Iterable[tuple[Iterable[int], Iterable[int]]]) ->
         contours.append(Contour(tuple(points)))
     return Outline(tuple(contours))
 
+def check_fitted_count(drawing: "FreehandDrawing", fitted_count: int):
+    """Make sure a number of fitted contours can go with a freehand drawing: one for each shape, and then however many
+    its pen strokes made, which is none if it doesn't have any.
+
+    :raises ValueError: If it can't.
+    """
+    strokes = fitted_count - len(drawing.shapes) if isinstance(fitted_count, int) and not isinstance(fitted_count, bool) else -1
+    if strokes < 0 or (strokes > 0 and not drawing.strokes):
+        raise ValueError(f"A freehand drawing with {len(drawing.shapes)} shapes and {len(drawing.strokes)} strokes can't be fitted to {fitted_count!r} contours")
+
 class Glyph:
     """The drawn shape of one Grapheme. Each Grapheme has at most one.
+
+    A Freehand Glyph also keeps the drawing it was fitted from. Its outline starts with the contours fitted from the drawing
+    (fitted_count of them): one for each of the drawing's shapes, in order, then the ones its pen strokes were fitted to.
+    They may have been fixed up by hand since, and the outline can have more contours after them drawn with the Bézier tools.
 
     Its metrics say how it's spaced in text. The advance width is how far along the next Glyph starts.
     The left side bearing is the gap from x = 0 to the left edge of the shape, and the right side bearing is the gap
     from its right edge to the advance width. Only the advance width is kept: the side bearings come from where the shape is.
     """
 
-    def __init__(self, id: int, grapheme_id: int, outline: Outline, advance_width: int = DEFAULT_ADVANCE_WIDTH):
+    def __init__(self, id: int, grapheme_id: int, outline: Outline, drawing: "FreehandDrawing | None" = None, fitted_count: int = 0,
+                 advance_width: int = DEFAULT_ADVANCE_WIDTH):
         # Glyphs are made and changed by the Project's Glyphs, which hands out the ID.
         self._id = id
         self._grapheme_id = grapheme_id
         self._outline = outline
         self._advance_width = advance_width
+        self._drawing = drawing
+        self._fitted_count = fitted_count if drawing is not None else 0
 
     @property
     def id(self) -> int:
@@ -320,6 +342,23 @@ class Glyph:
     @property
     def outline(self) -> Outline:
         return self._outline
+
+    @property
+    def drawing(self) -> "FreehandDrawing | None":
+        """The freehand drawing the Glyph was fitted from, or None if it was only drawn with the Bézier tools."""
+        return self._drawing
+
+    @property
+    def is_freehand(self) -> bool:
+        return self._drawing is not None
+
+    @property
+    def fitted_count(self) -> int:
+        """How many contours, at the start of the outline, were fitted from the drawing. 0 for a Glyph without one.
+
+        It's kept rather than worked out again, so a fit that changes in a later version can't mix up which contours are which.
+        """
+        return self._fitted_count
 
     @property
     def advance_width(self) -> int:
@@ -353,24 +392,68 @@ class Glyphs:
         self._new_id = new_id
         self._scripts = scripts
 
-    def set_outline(self, grapheme: Grapheme, outline: Outline) -> Glyph:
+    def set_outline(self, grapheme: Grapheme, outline: Outline, drawing: "FreehandDrawing | None" = None, fitted_count: int | None = None) -> Glyph:
         """Give a Grapheme this outline, making its Glyph if it doesn't have one yet. The Glyph keeps its ID.
 
         An empty outline still makes a Glyph, for a Grapheme that's drawn blank on purpose.
 
+        :param drawing: The freehand drawing the outline was fitted from, kept so it can be refitted later.
+            The contours fitted from it have to come first in the outline (see Glyph). Without one, the Glyph is drawn only with Bézier tools.
+        :param fitted_count: How many contours at the start of the outline were fitted from the drawing: one for each shape, then
+            however many its pen strokes made. By default, as many as the drawing fits to now.
         :raises KeyError: If the Grapheme isn't in this Project.
-        :raises TypeError: If it isn't an Outline.
+        :raises TypeError: If it isn't an Outline, or the drawing isn't a FreehandDrawing.
+        :raises ValueError: If the outline has fewer contours than were fitted, or fitted_count doesn't fit the drawing.
         """
+        from freehand import FreehandDrawing
         self._check(grapheme)
         if not isinstance(outline, Outline):
             raise TypeError("A Glyph's outline has to be an Outline")
+        if drawing is not None:
+            if not isinstance(drawing, FreehandDrawing):
+                raise TypeError("A Glyph's drawing has to be a FreehandDrawing")
+            if fitted_count is None:
+                fitted_count = drawing.fitted_count
+            check_fitted_count(drawing, fitted_count)
+            if len(outline.contours) < fitted_count:
+                raise ValueError("A Freehand Glyph's outline needs the contours fitted from its drawing")
         glyph = grapheme._glyph
         if glyph is None:
-            glyph = Glyph(self._new_id(), grapheme.id, outline)
+            glyph = Glyph(self._new_id(), grapheme.id, outline, drawing, fitted_count or 0)
             grapheme._glyph = glyph
         else:
             glyph._outline = outline
+            glyph._drawing = drawing
+            glyph._fitted_count = (fitted_count or 0) if drawing is not None else 0
         return glyph
+
+    def fit_drawing(self, grapheme: Grapheme, drawing: "FreehandDrawing", smoothness: int | None = None) -> Glyph:
+        """Make a Grapheme a Freehand Glyph: fit a freehand drawing at a Smoothness, and keep the drawing so it can be refitted.
+
+        The fitted outline replaces whatever outline the Glyph had.
+
+        :param smoothness: How much wobble to ignore, from 0 to 100. By default, the drawing's own Smoothness.
+        :raises KeyError: If the Grapheme isn't in this Project.
+        :raises ValueError: If the Smoothness isn't valid.
+        """
+        if smoothness is not None:
+            drawing = drawing.at(smoothness)
+        return self.set_outline(grapheme, drawing.fit(), drawing, drawing.fitted_count)
+
+    def refit(self, grapheme: Grapheme, smoothness: int | None = None, width: int | None = None) -> Glyph:
+        """Fit a Freehand Glyph's kept drawing again, replacing its outline (and any fixes made to it by hand).
+
+        :param smoothness: The Smoothness to fit at. By default, the one it has.
+        :param width: How wide to make every pen stroke, in em units. By default, each keeps its own width.
+        :raises KeyError: If the Grapheme isn't in this Project.
+        :raises ValueError: If the Grapheme doesn't have a Freehand Glyph, or the Smoothness or width isn't valid.
+        """
+        self._check(grapheme)
+        glyph = grapheme._glyph
+        if glyph is None or glyph.drawing is None:
+            raise ValueError(f"Grapheme {grapheme.id} doesn't have a Freehand Glyph to refit")
+        drawing = glyph.drawing if width is None else glyph.drawing.with_width(width)
+        return self.fit_drawing(grapheme, drawing, smoothness)
 
     def set_advance_width(self, grapheme: Grapheme, width: int) -> Glyph:
         """Set how wide a Grapheme's Glyph is. The shape stays where it is, so the right side bearing changes.
@@ -386,7 +469,7 @@ class Glyphs:
         """Set the gaps on either side of a Grapheme's Glyph. Leave one out to keep it.
 
         Changing the left side bearing moves the shape sideways and keeps the right side bearing, so the width changes too.
-        Changing the right side bearing changes the width. A blank Glyph has no shape to move, so only its right side bearing,
+        Changing the right side bearing changes the width. A Freehand Glyph's drawing moves with its shape. A blank Glyph has no shape to move, so only its right side bearing,
         which is its whole width, can change.
 
         :raises KeyError: If the Grapheme isn't in this Project or doesn't have a Glyph.
@@ -394,6 +477,10 @@ class Glyphs:
         """
         glyph = self._glyph_of(grapheme)
         outline, width = with_side_bearings(glyph.outline, glyph.advance_width, left, right)
+        # A Freehand Glyph's drawing moves with its shape, so refitting it later puts the shape in the same place.
+        shift = side_bearings(outline, width)[0] - glyph.left_side_bearing
+        if glyph._drawing is not None and shift:
+            glyph._drawing = glyph._drawing.moved(shift, 0)
         glyph._outline, glyph._advance_width = outline, width
         return glyph
 
@@ -426,7 +513,12 @@ class Glyphs:
 
     def _restore(self, id: int, grapheme: Grapheme, outline: Outline, advance_width: int = DEFAULT_ADVANCE_WIDTH):
         # Put back a Glyph loaded from a file, keeping its ID.
-        grapheme._glyph = Glyph(id, grapheme.id, outline, advance_width)
+        grapheme._glyph = Glyph(id, grapheme.id, outline, advance_width=advance_width)
+
+    def _restore_drawing(self, glyph: Glyph, drawing: "FreehandDrawing", fitted_count: int):
+        # Put back a Freehand Glyph's drawing loaded from a file, and how many of its contours were fitted from it.
+        glyph._drawing = drawing
+        glyph._fitted_count = fitted_count
 
     def __iter__(self) -> Iterator[Glyph]:
         """Every Glyph in the Project, in Script and Grapheme order."""
@@ -455,6 +547,6 @@ def with_side_bearings(outline: Outline, advance_width: int, left: int | None = 
         advance_width += right - current_right
     return outline, check_advance_width(advance_width)
 
-__all__ = ["ASCENDER", "Contour", "DEFAULT_ADVANCE_WIDTH", "DESCENDER", "EM", "Glyph", "Glyphs", "MAX_COORDINATE", "MIN_COORDINATE",
+__all__ = ["ASCENDER", "check_fitted_count", "Contour", "DEFAULT_ADVANCE_WIDTH", "DESCENDER", "EM", "Glyph", "Glyphs", "MAX_COORDINATE", "MIN_COORDINATE",
            "Outline", "Point", "PointKind", "Segment", "SegmentKind", "check_advance_width", "check_coordinate", "outline_from_deltas", "outline_to_deltas",
            "side_bearings", "with_side_bearings"]

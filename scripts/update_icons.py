@@ -18,6 +18,7 @@ ICONS = [
     "audio-lines",
     "book-open",
     "book-type",
+    "brush",
     "check",
     "chevron-down",
     "clipboard-paste",
@@ -30,6 +31,8 @@ ICONS = [
     "git-merge",
     "import",
     "info",
+    "languages",
+    "lasso",
     "layout-dashboard",
     "log-out",
     "minus",
@@ -47,6 +50,7 @@ ICONS = [
     "sun",
     "trash-2",
     "triangle-alert",
+    "wand-sparkles",
     "x",
 ]
 

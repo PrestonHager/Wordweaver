@@ -20,8 +20,9 @@ from sound_context import WORD_BOUNDARY, Context, ContextSide, Sound
 from phonotactics import ConstraintAtom, ConstraintMode, IPAFeature, Phonotactics, StressRule, Syllable, SyllablePart, SyllablePosition, SyllableStructure, Violation, parse_notation
 from suprasegmentals import Suprasegmentals
 from tags import Tag, Tags
-from glyphs import DEFAULT_ADVANCE_WIDTH, Glyph, Glyphs, Outline, check_advance_width, outline_from_deltas, outline_to_deltas
+from glyphs import DEFAULT_ADVANCE_WIDTH, Glyph, Glyphs, Outline, check_advance_width, check_fitted_count, outline_from_deltas, outline_to_deltas
 from guide_lines import DEFAULT_GUIDE_LINES, GuideLines
+from freehand import FreehandDrawing, drawing_from_deltas, drawing_to_deltas, strokes_to_deltas
 from writing import Grapheme, Script, Scripts, WritingDirection, check_code_point
 from wwformat import ChunkType, CorruptFileError, FileContents, NewerVersionError, ProjectFileError, StringTable, UnknownChunkError, pb
 
@@ -277,6 +278,13 @@ class Project:
         """
         return self._descents.borrow(entry, borrower, form)
 
+    def calque(self, entry: Entry, borrower: Language, morphemes: Iterable[Entry], form: Form | str | None=None) -> Entry:
+        """Make a Calque of an Entry from another Language, built from the borrower's own Morphemes. See Descents.calque.
+
+        :raises ValueError: If either Language or the Entry isn't in this Project, or a Morpheme isn't a Root or Affix in the borrower.
+        """
+        return self._descents.calque(entry, borrower, morphemes, form)
+
     def generate_forms(self, language: Language, count: int, syllables: tuple[int, int] = (1, 3),
                        seed: int | None = None, attempt_limit: int | None = None) -> list[Form]:
         """Generate new Forms for a Language, skipping its existing Lexicon Forms."""
@@ -435,6 +443,13 @@ class Project:
                 id=glyph.id, grapheme_id=glyph.grapheme_id,
                 advance_width=None if glyph.advance_width == DEFAULT_ADVANCE_WIDTH else glyph.advance_width,
                 contours=[pb.GlyphContour(kinds=kinds, deltas=deltas) for kinds, deltas in outline_to_deltas(glyph.outline)]))  # pyright: ignore[reportArgumentType]  PointKind has the proto enum's values.
+            if glyph.drawing is not None:
+                # The drawing shares its Glyph's ID, since a Glyph has at most one.
+                contents.add_record(ChunkType.FREEHAND_DRAWINGS, pb.FreehandDrawing(  # pyright: ignore[reportAttributeAccessIssue]  Generated protobuf module.
+                    id=glyph.id, smoothness=glyph.drawing.smoothness,
+                    shapes=[pb.FreehandShape(deltas=deltas) for deltas in drawing_to_deltas(glyph.drawing)],  # pyright: ignore[reportAttributeAccessIssue]  Generated protobuf module.
+                    strokes=[pb.FreehandStroke(deltas=deltas, width=width) for deltas, width in strokes_to_deltas(glyph.drawing)],  # pyright: ignore[reportAttributeAccessIssue]  Generated protobuf module.
+                    stroke_contours=glyph.fitted_count - len(glyph.drawing.shapes)))
         for language in self._languages:
             suprasegmentals = language.suprasegmentals
             contents.add_record(ChunkType.LANGUAGES, pb.Language(
@@ -968,6 +983,25 @@ def _load_glyphs(project: "Project", contents: FileContents):
             except ValueError as e:
                 raise CorruptFileError(f"Glyph {record.id} has a width that isn't valid") from e
         project.glyphs._restore(record.id, grapheme, outline, advance_width)
+    _load_freehand_drawings(project, contents)
+
+def _load_freehand_drawings(project: "Project", contents: FileContents):
+    # Put back each Freehand Glyph's drawing. The chunk is ancillary, so a drawing that doesn't fit its Glyph is dropped
+    # instead of refusing the file: the Glyph keeps its outline, it just can't be refitted.
+    glyphs = {glyph.id: glyph for glyph in project.glyphs}
+    for record in contents.records(ChunkType.FREEHAND_DRAWINGS):
+        glyph = glyphs.get(record.id)
+        if glyph is None:
+            continue
+        try:
+            drawing = drawing_from_deltas((shape.deltas for shape in record.shapes), record.smoothness,
+                                          ((stroke.deltas, stroke.width) for stroke in record.strokes))
+            fitted_count = len(drawing.shapes) + record.stroke_contours
+            check_fitted_count(drawing, fitted_count)
+        except ValueError:
+            continue
+        if len(glyph.outline.contours) >= fitted_count:
+            project.glyphs._restore_drawing(glyph, drawing, fitted_count)
 
 def _load_guide_lines(record) -> GuideLines:
     # Each guide height that's left out keeps its default, so Scripts from before guide lines get the defaults.
@@ -1078,4 +1112,4 @@ def _load_inflection_class_id(record, grammar: Grammar, part_of_speech_id: int |
     # The default is kept as None in memory, so the Entry follows it.
     return None if inflection_class.is_default else inflection_class.id
 
-__all__ = ["DEFAULT_GLOSS_LANGUAGE", "ChangeKind", "Descent", "Descents", "Etymon", "EtymonKind", "LanguageChange", "NotationError", "Scope", "ScopeKind", "SoundChange", "Language", "RecalculationReport", "LanguageKind", "Project", "ProjectFileError", "CorruptFileError", "NewerVersionError", "UnknownChunkError", "Tag", "normalize_language_code", "WORD_BOUNDARY", "AllophoneRule", "Context", "SyllableStructure", "Grammar", "GrammaticalCategory", "PartOfSpeech", "Value", "Glyph", "Glyphs", "Grapheme", "Outline", "Script", "Scripts", "WritingDirection"]
+__all__ = ["DEFAULT_GLOSS_LANGUAGE", "ChangeKind", "Descent", "Descents", "Etymon", "EtymonKind", "LanguageChange", "NotationError", "Scope", "ScopeKind", "SoundChange", "Language", "RecalculationReport", "LanguageKind", "Project", "ProjectFileError", "CorruptFileError", "NewerVersionError", "UnknownChunkError", "Tag", "normalize_language_code", "WORD_BOUNDARY", "AllophoneRule", "Context", "SyllableStructure", "Grammar", "GrammaticalCategory", "PartOfSpeech", "Value", "FreehandDrawing", "Glyph", "Glyphs", "Grapheme", "Outline", "Script", "Scripts", "WritingDirection"]
