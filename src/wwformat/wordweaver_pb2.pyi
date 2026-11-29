@@ -89,6 +89,15 @@ class KeyboardLayer(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     KEYBOARD_LAYER_SHIFT: _ClassVar[KeyboardLayer]
     KEYBOARD_LAYER_ALTGR: _ClassVar[KeyboardLayer]
     KEYBOARD_LAYER_SHIFT_ALTGR: _ClassVar[KeyboardLayer]
+
+class WritingSystemType(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    WRITING_SYSTEM_TYPE_ALPHABET: _ClassVar[WritingSystemType]
+    WRITING_SYSTEM_TYPE_ABJAD: _ClassVar[WritingSystemType]
+    WRITING_SYSTEM_TYPE_ABUGIDA: _ClassVar[WritingSystemType]
+    WRITING_SYSTEM_TYPE_SYLLABARY: _ClassVar[WritingSystemType]
+    WRITING_SYSTEM_TYPE_LOGOGRAPHY: _ClassVar[WritingSystemType]
+    WRITING_SYSTEM_TYPE_FEATURAL: _ClassVar[WritingSystemType]
 LANGUAGE_KIND_LANGUAGE: LanguageKind
 LANGUAGE_KIND_PROTO_LANGUAGE: LanguageKind
 LANGUAGE_KIND_DIALECT: LanguageKind
@@ -136,6 +145,12 @@ KEYBOARD_LAYER_BASE: KeyboardLayer
 KEYBOARD_LAYER_SHIFT: KeyboardLayer
 KEYBOARD_LAYER_ALTGR: KeyboardLayer
 KEYBOARD_LAYER_SHIFT_ALTGR: KeyboardLayer
+WRITING_SYSTEM_TYPE_ALPHABET: WritingSystemType
+WRITING_SYSTEM_TYPE_ABJAD: WritingSystemType
+WRITING_SYSTEM_TYPE_ABUGIDA: WritingSystemType
+WRITING_SYSTEM_TYPE_SYLLABARY: WritingSystemType
+WRITING_SYSTEM_TYPE_LOGOGRAPHY: WritingSystemType
+WRITING_SYSTEM_TYPE_FEATURAL: WritingSystemType
 
 class StringTable(_message.Message):
     __slots__ = ("strings",)
@@ -156,7 +171,7 @@ class ProjectInfo(_message.Message):
     def __init__(self, name: _Optional[int] = ..., next_id: _Optional[int] = ..., gloss_language: _Optional[int] = ..., last_private_use_code_point: _Optional[int] = ...) -> None: ...
 
 class Language(_message.Message):
-    __slots__ = ("id", "name", "kind", "default_class_ids_start", "stress", "tones", "length", "stress_rule", "word_order", "morphological_type")
+    __slots__ = ("id", "name", "kind", "default_class_ids_start", "stress", "tones", "length", "stress_rule", "word_order", "morphological_type", "primary_orthography_id")
     ID_FIELD_NUMBER: _ClassVar[int]
     NAME_FIELD_NUMBER: _ClassVar[int]
     KIND_FIELD_NUMBER: _ClassVar[int]
@@ -167,6 +182,7 @@ class Language(_message.Message):
     STRESS_RULE_FIELD_NUMBER: _ClassVar[int]
     WORD_ORDER_FIELD_NUMBER: _ClassVar[int]
     MORPHOLOGICAL_TYPE_FIELD_NUMBER: _ClassVar[int]
+    PRIMARY_ORTHOGRAPHY_ID_FIELD_NUMBER: _ClassVar[int]
     id: int
     name: int
     kind: LanguageKind
@@ -177,7 +193,8 @@ class Language(_message.Message):
     stress_rule: StressRule
     word_order: WordOrder
     morphological_type: MorphologicalType
-    def __init__(self, id: _Optional[int] = ..., name: _Optional[int] = ..., kind: _Optional[_Union[LanguageKind, str]] = ..., default_class_ids_start: _Optional[int] = ..., stress: _Optional[bool] = ..., tones: _Optional[_Iterable[int]] = ..., length: _Optional[bool] = ..., stress_rule: _Optional[_Union[StressRule, str]] = ..., word_order: _Optional[_Union[WordOrder, str]] = ..., morphological_type: _Optional[_Union[MorphologicalType, str]] = ...) -> None: ...
+    primary_orthography_id: int
+    def __init__(self, id: _Optional[int] = ..., name: _Optional[int] = ..., kind: _Optional[_Union[LanguageKind, str]] = ..., default_class_ids_start: _Optional[int] = ..., stress: _Optional[bool] = ..., tones: _Optional[_Iterable[int]] = ..., length: _Optional[bool] = ..., stress_rule: _Optional[_Union[StressRule, str]] = ..., word_order: _Optional[_Union[WordOrder, str]] = ..., morphological_type: _Optional[_Union[MorphologicalType, str]] = ..., primary_orthography_id: _Optional[int] = ...) -> None: ...
 
 class LanguageTable(_message.Message):
     __slots__ = ("records",)
@@ -604,6 +621,48 @@ class KeyboardLayoutTable(_message.Message):
     RECORDS_FIELD_NUMBER: _ClassVar[int]
     records: _containers.RepeatedCompositeFieldContainer[KeyboardLayout]
     def __init__(self, records: _Optional[_Iterable[_Union[KeyboardLayout, _Mapping]]] = ...) -> None: ...
+
+class Orthography(_message.Message):
+    __slots__ = ("id", "language_id", "name", "script_id", "writing_system_type", "position")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    LANGUAGE_ID_FIELD_NUMBER: _ClassVar[int]
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    SCRIPT_ID_FIELD_NUMBER: _ClassVar[int]
+    WRITING_SYSTEM_TYPE_FIELD_NUMBER: _ClassVar[int]
+    POSITION_FIELD_NUMBER: _ClassVar[int]
+    id: int
+    language_id: int
+    name: int
+    script_id: int
+    writing_system_type: WritingSystemType
+    position: int
+    def __init__(self, id: _Optional[int] = ..., language_id: _Optional[int] = ..., name: _Optional[int] = ..., script_id: _Optional[int] = ..., writing_system_type: _Optional[_Union[WritingSystemType, str]] = ..., position: _Optional[int] = ...) -> None: ...
+
+class OrthographyTable(_message.Message):
+    __slots__ = ("records",)
+    RECORDS_FIELD_NUMBER: _ClassVar[int]
+    records: _containers.RepeatedCompositeFieldContainer[Orthography]
+    def __init__(self, records: _Optional[_Iterable[_Union[Orthography, _Mapping]]] = ...) -> None: ...
+
+class SpellingRule(_message.Message):
+    __slots__ = ("id", "orthography_id", "phonemes", "grapheme_ids", "position")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    ORTHOGRAPHY_ID_FIELD_NUMBER: _ClassVar[int]
+    PHONEMES_FIELD_NUMBER: _ClassVar[int]
+    GRAPHEME_IDS_FIELD_NUMBER: _ClassVar[int]
+    POSITION_FIELD_NUMBER: _ClassVar[int]
+    id: int
+    orthography_id: int
+    phonemes: _containers.RepeatedScalarFieldContainer[int]
+    grapheme_ids: _containers.RepeatedScalarFieldContainer[int]
+    position: int
+    def __init__(self, id: _Optional[int] = ..., orthography_id: _Optional[int] = ..., phonemes: _Optional[_Iterable[int]] = ..., grapheme_ids: _Optional[_Iterable[int]] = ..., position: _Optional[int] = ...) -> None: ...
+
+class SpellingRuleTable(_message.Message):
+    __slots__ = ("records",)
+    RECORDS_FIELD_NUMBER: _ClassVar[int]
+    records: _containers.RepeatedCompositeFieldContainer[SpellingRule]
+    def __init__(self, records: _Optional[_Iterable[_Union[SpellingRule, _Mapping]]] = ...) -> None: ...
 
 class Patch(_message.Message):
     __slots__ = ("strings", "singles", "upserts", "deletes")

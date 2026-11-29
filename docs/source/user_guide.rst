@@ -44,6 +44,8 @@ Once a Grapheme has a code point, it keeps it through every save and export, so 
 A removed Grapheme's code point isn't given to a new Grapheme, and two Scripts in a Project never get the same one, so their fonts can be installed side by side.
 Code points you type yourself are never changed. Clearing the code point of a Private Use Grapheme keeps the one it has, and clearing any other gives it the next free one.
 
+Removing a Script also removes every Orthography that writes with it. Wordweaver asks first and names them.
+
 Keyboard Layouts
 ^^^^^^^^^^^^^^^^
 
@@ -138,3 +140,45 @@ If the layout has dead keys, Wordweaver saves them next to the XKB file as an XC
 
 Most apps read ``~/.XCompose``, on both X11 and Wayland. An app that doesn't types a dead key's own Grapheme straight away.
 The file starts with ``include "%L"``, so the compose sequences your language already has keep working.
+
+Orthographies
+-------------
+
+An Orthography is how one Language writes its Forms in one of the Project's Scripts.
+A Language can have several, like a native script and a romanization, and one of them is marked as primary.
+Two Languages can write with the same Script and still spell things their own way.
+Open the **Orthographies** page from the sidebar to edit the picked Language's Orthographies.
+
+Making an Orthography
+^^^^^^^^^^^^^^^^^^^^^
+
+Type a name, pick the Script it writes with, and click **Add**. Add a Script on the **Scripts** page first if there isn't one yet.
+The first Orthography is the primary one. Pick another and click **Make Primary** to change that.
+The primary Orthography's spelling is shown first everywhere.
+
+Each Orthography has a **Writing System Type**: alphabet, abjad, abugida, syllabary, logography, or featural.
+It's only a label that says how the Orthography uses its Script, and it doesn't change how anything is spelled.
+
+Spelling Rules
+^^^^^^^^^^^^^^
+
+A Spelling Rule says how to write a Phoneme, or a sequence of Phonemes, with Graphemes.
+Type the Phonemes in IPA, like ``ʃ`` or ``ts``, and the Graphemes to write them with, like ``sh`` or ``c``, and click **Add**.
+Type Graphemes as the characters themselves, or as code points like ``U+E000`` for an invented script.
+Leave the Graphemes empty for Phonemes that aren't written at all.
+
+To spell a Form, Wordweaver goes through its Phonemes and uses the longest rule that fits at each point.
+That's how digraphs work: with rules for ``t``, ``s``, and ``ts``, the Form /tsa/ is spelled with the ``ts`` rule, not ``t`` then ``s``.
+If two rules spell the same Phonemes, the higher one in the table wins. Use the arrow buttons to move a rule up or down.
+
+If you remove a Grapheme from its Script, the rules that write it are kept but shown in red, and they spell nothing until you fix them.
+
+Gaps
+^^^^
+
+Under the rules, **Gaps** lists every Form in the Lexicon that the Orthography can't fully spell, and the Phonemes that had no rule.
+In a spelling, a ``?`` marks each Phoneme that couldn't be spelled.
+Add rules for those Phonemes to fill the gaps.
+
+The **Lexicon** shows each Entry's spelling in every Orthography next to its Form, written like ⟨shala⟩, with the primary one first.
+Hover over an Entry to see which Orthography each spelling is from.

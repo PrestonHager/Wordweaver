@@ -130,11 +130,16 @@ classDiagram
     Language "1" *-- "*" Orthography
     Orthography "*" --> "1" Script : writes with
     Orthography "1" --> "1" WritingSystemType
+    Orthography "1" *-- "*" SpellingRule : ordered
+    SpellingRule ..> Phoneme : reads a sequence of
+    SpellingRule ..> Grapheme : writes
     Orthography ..> Form : spells
     Script "1" *-- "1" KeyboardLayout
     KeyboardLayout ..> Grapheme : maps keys to
     KeyboardLayout "1" *-- "*" DeadKey
     DeadKey ..> Grapheme : maps following keys to
+    Orthography ..> SpellingGap : reports
+    SpellingGap ..> Form : can't fully spell
     Language "1" *-- "*" Text
     Text "1" *-- "*" Sentence
     Sentence "1" o-- "*" Morpheme

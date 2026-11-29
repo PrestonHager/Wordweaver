@@ -1,0 +1,583 @@
+# orthography_page.py
+#
+# The Orthographies page: how the picked Language writes its Forms, as Orthographies with Spelling Rules,
+# and the gap report of Forms the rules can't spell.
+
+from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtGui import QBrush, QColor
+from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QFrame, QHBoxLayout, QHeaderView, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
+                             QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+
+from lexicon import Form
+from orthography import Orthography, SpellingRule, WritingSystemType
+from scripts_page import script_font
+from theme import theme
+from widgets import Button, Card, EmptyState, PageHeader, label
+from wordweaver_project import Language, Project
+
+# What a rule shows for a Grapheme that was removed from its Script.
+REMOVED_GRAPHEME = "(removed)"
+BROKEN_TIP = "A Grapheme this rule writes was removed from the Script, so the rule spells nothing until you fix it."
+
+def _plural(count: int, noun: str) -> str:
+    return f"{count} {noun}{'' if count == 1 else 's'}"
+
+class OrthographyListCard(Card):
+    """Lists a Language's Orthographies, with a box to add, rename, and remove them, and to mark one as primary."""
+
+    changed = pyqtSignal()  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
+    # Sent with the picked Orthography, or None.
+    orthography_picked = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.project: Project | None = None
+        self.language: Language | None = None
+
+        # First, the title and a short how-to.
+        title_row = QHBoxLayout()
+        title_row.addWidget(label("ORTHOGRAPHIES", "section"))
+        self.count = label("0", "badge")
+        title_row.addWidget(self.count)
+        title_row.addStretch()
+        self.content.addLayout(title_row)
+        how_to = label("An Orthography writes the Language's Forms in one of the Project's Scripts. "
+                       "A Language can have several, like a native script and a romanization, with one marked as primary.", "muted", self)
+        how_to.setWordWrap(True)
+        self.content.addWidget(how_to)
+
+        # Then the list.
+        self.list = QListWidget(self)
+        self.list.setObjectName("EntryList")
+        self.list.setMinimumHeight(80)
+        self.list.setMaximumHeight(180)
+        self.list.currentItemChanged.connect(self._on_picked)
+        self.content.addWidget(self.list)
+
+        # Now the name box, the Script for a new one, and the buttons.
+        row = QHBoxLayout()
+        self.name_input = QLineEdit(self)
+        self.name_input.setPlaceholderText("Name, like Romanization")
+        self.name_input.returnPressed.connect(self.add_orthography)
+        row.addWidget(self.name_input, 1)
+        row.addWidget(label("in", "muted", self))
+        self.script_picker = QComboBox(self)
+        self.script_picker.setToolTip("The Script a new Orthography writes with")
+        self.script_picker.setMinimumWidth(120)
+        row.addWidget(self.script_picker)
+        self.add_button = Button("Add", "plus", "primary", parent=self)
+        self.add_button.clicked.connect(self.add_orthography)
+        row.addWidget(self.add_button)
+        self.content.addLayout(row)
+        buttons = QHBoxLayout()
+        self.rename_button = Button("Rename", "pencil", parent=self)
+        self.rename_button.clicked.connect(self.rename_orthography)
+        buttons.addWidget(self.rename_button)
+        self.primary_button = Button("Make Primary", "check", tooltip="Show this Orthography first, as the Language's main way of writing", parent=self)
+        self.primary_button.clicked.connect(self.make_primary)
+        buttons.addWidget(self.primary_button)
+        self.remove_button = Button("Remove", "trash-2", "danger", parent=self)
+        self.remove_button.clicked.connect(self.remove_orthography)
+        buttons.addWidget(self.remove_button)
+        buttons.addStretch()
+        self.content.addLayout(buttons)
+        self.no_scripts = label("Add a Script on the Scripts page first, so an Orthography has something to write with.", "muted", self)
+        self.no_scripts.setWordWrap(True)
+        self.content.addWidget(self.no_scripts)
+
+        self.error = label("", "error", self)
+        self.error.setWordWrap(True)
+        self.error.hide()
+        self.content.addWidget(self.error)
+
+    def set_language(self, project: Project | None, language: Language | None):
+        self.project = project
+        self.language = language
+        self.name_input.clear()
+        self.error.hide()
+        self.list.setCurrentItem(None)
+        self.refresh()
+
+    def refresh(self):
+        language = self.language
+        orthographies = list(language.orthographies) if language is not None else []
+        primary = language.orthographies.primary if language is not None else None
+        picked = self.picked()
+        self.list.blockSignals(True)
+        self.list.clear()
+        for orthography in orthographies:
+            text = f"{orthography.name}    {orthography.script.name}, {str(orthography.writing_system_type).lower()}"
+            if orthography is primary:
+                text += "    (primary)"
+            item = QListWidgetItem(text, self.list)
+            item.setData(Qt.ItemDataRole.UserRole, orthography.id)
+            if orthography is picked:
+                self.list.setCurrentItem(item)
+        self.list.blockSignals(False)
+        self.count.setText(str(len(orthographies)))
+        # The Scripts can change on the Scripts page, so refill the picker each time.
+        scripts = list(self.project.scripts) if self.project is not None else []
+        current = self.script_picker.currentData()
+        self.script_picker.clear()
+        for script in scripts:
+            self.script_picker.addItem(script.name, script.id)
+        self.script_picker.setCurrentIndex(max(self.script_picker.findData(current), 0))
+        self.no_scripts.setVisible(not scripts)
+        self._update_buttons()
+
+    def picked(self) -> Orthography | None:
+        item = self.list.currentItem()
+        if item is None or self.language is None:
+            return None
+        return self.language.orthographies.get(item.data(Qt.ItemDataRole.UserRole))
+
+    def pick(self, orthography: Orthography | None):
+        for row in range(self.list.count()):
+            item = self.list.item(row)
+            if item is not None and orthography is not None and item.data(Qt.ItemDataRole.UserRole) == orthography.id:
+                self.list.setCurrentItem(item)
+                return
+        self.list.setCurrentItem(None)
+
+    def _on_picked(self):
+        # Put the picked name in the box, so it's ready to rename.
+        picked = self.picked()
+        if picked is not None:
+            self.name_input.setText(picked.name)
+        self._update_buttons()
+        self.orthography_picked.emit(picked)
+
+    def _update_buttons(self):
+        picked = self.picked()
+        self.add_button.setEnabled(self.script_picker.count() > 0)
+        self.rename_button.setEnabled(picked is not None)
+        self.remove_button.setEnabled(picked is not None)
+        self.primary_button.setEnabled(picked is not None and self.language is not None and picked is not self.language.orthographies.primary)
+
+    def _show_error(self, message: str | None):
+        self.error.setText(message or "")
+        self.error.setVisible(message is not None)
+
+    def add_orthography(self):
+        if self.project is None or self.language is None:
+            return
+        script = self.project.scripts.get(self.script_picker.currentData()) if self.script_picker.count() else None
+        if script is None:
+            self._show_error("Pick a Script for the Orthography to write with")
+            return
+        try:
+            orthography = self.language.orthographies.add(self.name_input.text(), script)
+        except ValueError as e:
+            self._show_error(str(e))
+            return
+        self._show_error(None)
+        self.name_input.clear()
+        self.refresh()
+        self.pick(orthography)
+        self.changed.emit()
+
+    def rename_orthography(self):
+        picked = self.picked()
+        if picked is None or self.language is None:
+            return
+        try:
+            self.language.orthographies.rename(picked, self.name_input.text())
+        except ValueError as e:
+            self._show_error(str(e))
+            return
+        self._show_error(None)
+        self.refresh()
+        self.changed.emit()
+
+    def make_primary(self):
+        picked = self.picked()
+        if picked is None or self.language is None:
+            return
+        self.language.orthographies.primary = picked
+        self.refresh()
+        self.changed.emit()
+
+    def remove_orthography(self):
+        picked = self.picked()
+        if picked is None or self.language is None:
+            return
+        if len(picked):
+            answer = QMessageBox.question(self, "Remove Orthography", f"Remove {picked.name} and its {_plural(len(picked), 'Spelling Rule')}?")
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+        self.language.orthographies.remove(picked)
+        self._show_error(None)
+        self.name_input.clear()
+        self.list.setCurrentItem(None)
+        self.refresh()
+        self.changed.emit()
+
+class OrthographyCard(Card):
+    """One Orthography's Writing System Type and Spelling Rules."""
+
+    changed = pyqtSignal()  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.language: Language | None = None
+        self.orthography: Orthography | None = None
+
+        self.title = label("", "cardTitle", self)
+        self.content.addWidget(self.title)
+
+        # First, the Script it writes with and its label.
+        settings = QHBoxLayout()
+        self.script_label = label("", "muted", self)
+        settings.addWidget(self.script_label)
+        settings.addSpacing(16)
+        settings.addWidget(label("Writing System Type", "muted", self))
+        self.type_picker = QComboBox(self)
+        self.type_picker.setToolTip("How the Orthography uses its Script. It's only a label and doesn't change spelling.")
+        for kind in WritingSystemType:
+            self.type_picker.addItem(str(kind), int(kind))
+        self.type_picker.currentIndexChanged.connect(self._on_type_picked)
+        settings.addWidget(self.type_picker)
+        settings.addStretch()
+        self.content.addLayout(settings)
+
+        # Then the Spelling Rules.
+        rules_title = QHBoxLayout()
+        rules_title.addWidget(label("SPELLING RULES", "section", self))
+        self.count = label("0", "badge")
+        rules_title.addWidget(self.count)
+        rules_title.addStretch()
+        self.content.addLayout(rules_title)
+        how_to = label("Each rule writes a Phoneme or a sequence of Phonemes with Graphemes. The longest rule that fits wins, "
+                       "so a rule for /ts/ beats the rules for /t/ and /s/. Of two rules for the same Phonemes, the higher one wins.", "muted", self)
+        how_to.setWordWrap(True)
+        self.content.addWidget(how_to)
+        self.table = QTableWidget(0, 3, self)
+        self.table.setHorizontalHeaderLabels(["Phonemes", "Spelling", "Graphemes"])
+        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.table.setMinimumHeight(200)
+        vertical = self.table.verticalHeader()
+        if vertical is not None:
+            vertical.hide()
+        header = self.table.horizontalHeader()
+        if header is not None:
+            header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        self.table.itemSelectionChanged.connect(self._on_rule_picked)
+        self.content.addWidget(self.table)
+
+        # And the boxes and buttons to add and change them.
+        row = QHBoxLayout()
+        self.phonemes_input = QLineEdit(self)
+        self.phonemes_input.setPlaceholderText("Phonemes, like ʃ or ts")
+        self.phonemes_input.returnPressed.connect(self.add_rule)
+        row.addWidget(self.phonemes_input, 1)
+        row.addWidget(label("→", "muted", self))
+        self.graphemes_input = QLineEdit(self)
+        self.graphemes_input.setPlaceholderText("Graphemes, like sh or U+E000")
+        self.graphemes_input.returnPressed.connect(self.add_rule)
+        row.addWidget(self.graphemes_input, 1)
+        self.add_button = Button("Add", "plus", "primary", parent=self)
+        self.add_button.clicked.connect(self.add_rule)
+        row.addWidget(self.add_button)
+        self.content.addLayout(row)
+        buttons = QHBoxLayout()
+        self.update_button = Button("Update", "pencil", tooltip="Give the picked rule these Phonemes and Graphemes", parent=self)
+        self.update_button.clicked.connect(self.update_rule)
+        buttons.addWidget(self.update_button)
+        self.up_button = Button(icon="arrow-up", tooltip="Move the picked rule up, so it wins ties", parent=self)
+        self.up_button.clicked.connect(lambda: self.move_rule(-1))
+        buttons.addWidget(self.up_button)
+        self.down_button = Button(icon="arrow-down", tooltip="Move the picked rule down", parent=self)
+        self.down_button.clicked.connect(lambda: self.move_rule(1))
+        buttons.addWidget(self.down_button)
+        self.remove_button = Button("Remove", "trash-2", "danger", parent=self)
+        self.remove_button.clicked.connect(self.remove_rule)
+        buttons.addWidget(self.remove_button)
+        buttons.addStretch()
+        self.content.addLayout(buttons)
+        hint = label("Type Graphemes as the characters themselves, or as code points like U+E000. Leave them empty for Phonemes that aren't written.", "muted", self)
+        hint.setWordWrap(True)
+        self.content.addWidget(hint)
+        self.error = label("", "error", self)
+        self.error.setWordWrap(True)
+        self.error.hide()
+        self.content.addWidget(self.error)
+        theme.changed.connect(self.refresh)
+
+    def set_orthography(self, language: Language | None, orthography: Orthography | None):
+        self.language = language
+        self.orthography = orthography
+        self.phonemes_input.clear()
+        self.graphemes_input.clear()
+        self.error.hide()
+        self.table.clearSelection()
+        self.refresh()
+
+    def refresh(self):
+        orthography = self.orthography
+        if orthography is None:
+            return
+        self.title.setText(orthography.name)
+        self.script_label.setText(f"Writes with {orthography.script.name}")
+        self.type_picker.blockSignals(True)
+        self.type_picker.setCurrentIndex(list(WritingSystemType).index(orthography.writing_system_type))
+        self.type_picker.blockSignals(False)
+        self._fill_table(orthography)
+
+    def _fill_table(self, orthography: Orthography):
+        picked = self.picked()
+        font = script_font(orthography.script)
+        muted = QBrush(QColor(theme.color("muted")))
+        danger = QBrush(QColor(theme.color("danger")))
+        rules = orthography.rules
+        self.table.blockSignals(True)
+        self.table.setRowCount(len(rules))
+        for row, rule in enumerate(rules):
+            phonemes = QTableWidgetItem(f"/{rule.notation}/")
+            phonemes.setData(Qt.ItemDataRole.UserRole, rule.id)
+            self.table.setItem(row, 0, phonemes)
+            graphemes = orthography.graphemes_of(rule)
+            spelled = "".join(g.text for g in graphemes if g is not None and g.text is not None)
+            shown = QTableWidgetItem(spelled if graphemes else "(not written)")
+            if graphemes:
+                shown.setFont(font)
+            else:
+                shown.setForeground(muted)
+            self.table.setItem(row, 1, shown)
+            names = QTableWidgetItem(" + ".join(g.name if g is not None else REMOVED_GRAPHEME for g in graphemes) or "nothing")
+            if orthography.is_broken(rule):
+                for item in (phonemes, shown, names):
+                    item.setForeground(danger)
+                    item.setToolTip(BROKEN_TIP)
+            self.table.setItem(row, 2, names)
+        self.table.resizeRowsToContents()
+        self.table.clearSelection()
+        if picked is not None and picked in rules:
+            self.table.selectRow(rules.index(picked))
+        self.table.blockSignals(False)
+        self.count.setText(str(len(rules)))
+        self._update_buttons()
+
+    def picked(self) -> SpellingRule | None:
+        if self.orthography is None:
+            return None
+        rows = {index.row() for index in self.table.selectedIndexes()}
+        if len(rows) != 1:
+            return None
+        item = self.table.item(rows.pop(), 0)
+        return self.orthography.get_rule(item.data(Qt.ItemDataRole.UserRole)) if item is not None else None
+
+    def _on_rule_picked(self):
+        # Fill the boxes with the picked rule, so it's ready to change.
+        picked = self.picked()
+        if picked is not None and self.orthography is not None:
+            self.phonemes_input.setText(picked.notation)
+            graphemes = self.orthography.graphemes_of(picked)
+            # Graphemes without a code point can't be typed, so they're left out of the box.
+            self.graphemes_input.setText("".join(g.text if g.text is not None and not g.is_private_use else g.notation
+                                                 for g in graphemes if g is not None))
+        self._update_buttons()
+
+    def _update_buttons(self):
+        picked = self.picked()
+        rules = self.orthography.rules if self.orthography is not None else []
+        self.update_button.setEnabled(picked is not None)
+        self.remove_button.setEnabled(picked is not None)
+        self.up_button.setEnabled(picked is not None and rules.index(picked) > 0)
+        self.down_button.setEnabled(picked is not None and rules.index(picked) < len(rules) - 1)
+
+    def _show_error(self, message: str | None):
+        self.error.setText(message or "")
+        self.error.setVisible(message is not None)
+
+    def _on_type_picked(self, index: int):
+        if self.orthography is None or index < 0:
+            return
+        self.orthography.writing_system_type = WritingSystemType(self.type_picker.itemData(index))
+        self.changed.emit()
+
+    def _read_inputs(self):
+        # Split the Phonemes the way Forms are, so the Language's own Phonemes like t͡s stay in one piece.
+        assert self.orthography is not None
+        symbols = self.language.inventory.symbols if self.language is not None else []
+        phonemes = Form.parse(self.phonemes_input.text(), symbols)
+        return phonemes, self.orthography.parse_graphemes(self.graphemes_input.text())
+
+    def add_rule(self):
+        if self.orthography is None:
+            return
+        try:
+            self.orthography.add_rule(*self._read_inputs())
+        except ValueError as e:
+            self._show_error(str(e))
+            return
+        self._show_error(None)
+        self.phonemes_input.clear()
+        self.graphemes_input.clear()
+        self.table.clearSelection()
+        self.refresh()
+        self.table.scrollToBottom()
+        self.changed.emit()
+        self.phonemes_input.setFocus()
+
+    def update_rule(self):
+        picked = self.picked()
+        if picked is None or self.orthography is None:
+            return
+        try:
+            self.orthography.set_rule(picked, *self._read_inputs())
+        except ValueError as e:
+            self._show_error(str(e))
+            return
+        self._show_error(None)
+        self.refresh()
+        self.changed.emit()
+
+    def move_rule(self, step: int):
+        picked = self.picked()
+        if picked is None or self.orthography is None:
+            return
+        self.orthography.move_rule(picked, self.orthography.rules.index(picked) + step)
+        self.refresh()
+        self.changed.emit()
+
+    def remove_rule(self):
+        picked = self.picked()
+        if picked is None or self.orthography is None:
+            return
+        self.orthography.remove_rule(picked)
+        self._show_error(None)
+        self.phonemes_input.clear()
+        self.graphemes_input.clear()
+        self.table.clearSelection()
+        self.refresh()
+        self.changed.emit()
+
+class GapCard(Card):
+    """The gap report: every Form the picked Orthography can't fully spell, and the Phonemes that had no rule."""
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        title_row = QHBoxLayout()
+        title_row.addWidget(label("GAPS", "section", self))
+        self.count = label("0", "badge")
+        title_row.addWidget(self.count)
+        title_row.addStretch()
+        self.content.addLayout(title_row)
+        self.summary = label("", "muted", self)
+        self.summary.setWordWrap(True)
+        self.content.addWidget(self.summary)
+        self.list = QListWidget(self)
+        self.list.setObjectName("EntryList")
+        self.list.setMinimumHeight(80)
+        self.list.setMaximumHeight(220)
+        self.content.addWidget(self.list)
+
+    def show_gaps(self, language: Language | None, orthography: Orthography | None):
+        self.list.clear()
+        if language is None or orthography is None:
+            return
+        gaps = language.spelling_gaps(orthography)
+        for gap in gaps:
+            missing = ", ".join(f"/{symbol}/" for symbol in gap.missing)
+            item = QListWidgetItem(f"/{gap.entry.form}/  {gap.spelling.text()}    no rule for {missing}", self.list)
+            item.setData(Qt.ItemDataRole.UserRole, gap.entry.id)
+        missing = list(dict.fromkeys(symbol for gap in gaps for symbol in gap.missing))
+        self.count.setText(str(len(gaps)))
+        self.list.setVisible(bool(gaps))
+        if gaps:
+            self.summary.setText(f"{_plural(len(gaps), 'Form')} can't be fully spelled. "
+                                 f"Add rules for {', '.join(f'/{symbol}/' for symbol in missing)} to fill the gaps. A ? marks each one.")
+        else:
+            self.summary.setText(f"{orthography.name} can spell every Form in the Lexicon.")
+
+class OrthographyPage(QWidget):
+    """Edit the picked Language's Orthographies and their Spelling Rules, and see what they can't spell."""
+
+    changed = pyqtSignal()  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)  # pyright: ignore[reportArgumentType]  PyQt6 stub bug, see pyproject.
+        self.setObjectName("Page")
+        self.project: Project | None = None
+        self.language: Language | None = None
+
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea(self)
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        outer.addWidget(scroll)
+        body = QWidget(scroll)
+        scroll.setWidget(body)
+        layout = QVBoxLayout(body)
+        layout.setContentsMargins(32, 28, 32, 32)
+        layout.setSpacing(16)
+
+        self.header = PageHeader("Orthographies", "", body)
+        layout.addWidget(self.header)
+        self.list_card = OrthographyListCard(body)
+        self.list_card.changed.connect(self._on_list_changed)
+        self.list_card.orthography_picked.connect(self._show_orthography)
+        layout.addWidget(self.list_card)
+        self.orthography_card = OrthographyCard(body)
+        self.orthography_card.changed.connect(self._on_orthography_changed)
+        layout.addWidget(self.orthography_card)
+        self.gap_card = GapCard(body)
+        layout.addWidget(self.gap_card)
+        self.empty = EmptyState("spell-check", "Pick an Orthography", "Pick an Orthography above to see its Spelling Rules, or add one.", body)
+        layout.addWidget(self.empty)
+        layout.addStretch()
+        self._show_orthography(None)
+
+    def set_language(self, project: Project | None, language: Language | None):
+        self.project = project
+        self.language = language
+        self.list_card.set_language(project, language)
+        self._update_header()
+        # Start on the primary Orthography, so there's something to look at.
+        self.list_card.pick(language.orthographies.primary if language is not None else None)
+        self._show_orthography(self.list_card.picked())
+
+    def refresh(self):
+        """Redraw everything, keeping the picked Orthography, after the Scripts or the Lexicon changed somewhere else."""
+        self.list_card.refresh()
+        self._update_header()
+        self._show_orthography(self.list_card.picked())
+
+    def showEvent(self, a0):
+        # The Lexicon and Scripts can change on other pages, so the rules and gaps are redrawn on the way in.
+        super().showEvent(a0)
+        if self.language is not None:
+            self.refresh()
+
+    def _update_header(self):
+        name = self.language.name if self.language is not None else ""
+        self.header.subtitle.setText(f"How {name} writes its Forms, in the Project's Scripts.")
+
+    def _show_orthography(self, orthography: Orthography | None):
+        # Picking the same one again keeps the picked rule and what's typed in the boxes.
+        if orthography is not self.orthography_card.orthography:
+            self.orthography_card.set_orthography(self.language, orthography)
+        else:
+            self.orthography_card.refresh()
+        self.gap_card.show_gaps(self.language, orthography)
+        self.orthography_card.setVisible(orthography is not None)
+        self.gap_card.setVisible(orthography is not None)
+        self.empty.setVisible(orthography is None)
+
+    def _on_list_changed(self):
+        self._update_header()
+        # The picked Orthography may have been renamed or removed.
+        self._show_orthography(self.list_card.picked())
+        self.changed.emit()
+
+    def _on_orthography_changed(self):
+        # The list shows each one's Writing System Type, and the gaps follow the rules.
+        self.list_card.refresh()
+        self.gap_card.show_gaps(self.language, self.orthography_card.orthography)
+        self.changed.emit()
+
+__all__ = ["GapCard", "OrthographyCard", "OrthographyListCard", "OrthographyPage"]
