@@ -230,8 +230,7 @@ class TestKeyboardLayouts(unittest.TestCase):
         self.assertEqual(self.export()[1].get("id"), root.get("id"))
         self.assertEqual(file_stem("../a/b:c"), "a b c")
         self.assertEqual(file_stem(" .. "), "Keyboard Layout")
-        self.assertEqual([f.extension for f in KEYBOARD_FORMATS], [".keylayout"])
-        self.assertIs(KEYBOARD_FORMATS[0].export, export_keylayout)
+        self.assertIn(export_keylayout, [f.export for f in KEYBOARD_FORMATS])
 
     # Saving
 

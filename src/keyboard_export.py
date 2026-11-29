@@ -144,8 +144,242 @@ def _mac_instructions(stem: str, name: str) -> str:
             "Option is the AltGr key on a Mac.")
 
 KEYLAYOUT = KeyboardFormat("macOS (.keylayout)", ".keylayout", export_keylayout)
-# Every format a Keyboard Layout can be exported in, for the editor's Export menu.
-# NOTE: Windows's .klc and Linux's XKB (#137) go here.
-KEYBOARD_FORMATS: tuple[KeyboardFormat, ...] = (KEYLAYOUT,)
 
-__all__ = ["KEYBOARD_FORMATS", "KEYLAYOUT", "KeyboardExport", "KeyboardFormat", "export_keylayout", "file_stem", "mac_keyboard_id"]
+# Windows (.klc)
+#
+# Microsoft Keyboard Layout Creator's source format: UTF-16 LE text with a byte order mark and CRLF line ends.
+# Each key is a line under LAYOUT with its scan code, its virtual key, its Caps Lock rule, and one column per
+# shift state. A cell is a UTF-16 code unit in hex, or -1 for nothing. Text that needs more than one code unit,
+# like a character outside the Basic Multilingual Plane, is %% in its cell and a surrogate pair under LIGATURE.
+
+# The shift states, in column order. 0 is no modifiers, 1 is Shift, 2 is Control, and AltGr is Control+Alt (6).
+_KLC_SHIFT_STATES = ((0, Layer.BASE, ""), (1, Layer.SHIFT, "Shft"), (2, None, "      Ctrl"),
+                     (6, Layer.ALTGR, "      Ctrl Alt"), (7, Layer.SHIFT_ALTGR, "Shft  Ctrl Alt"))
+
+# Each key's virtual key, as US QWERTY has it. They stay the same whatever the keys type, so shortcuts like
+# Control-C keep working, the way Command keeps typing US QWERTY in the .keylayout.
+_KLC_VIRTUAL_KEYS = {
+    "TLDE": "OEM_3", **{f"AE{n:02d}": str(n % 10) for n in range(1, 11)}, "AE11": "OEM_MINUS", "AE12": "OEM_PLUS",
+    **{f"AD{n + 1:02d}": c for n, c in enumerate("QWERTYUIOP")}, "AD11": "OEM_4", "AD12": "OEM_6", "BKSL": "OEM_5",
+    **{f"AC{n + 1:02d}": c for n, c in enumerate("ASDFGHJKL")}, "AC10": "OEM_1", "AC11": "OEM_7",
+    "LSGT": "OEM_102", **{f"AB{n + 1:02d}": c for n, c in enumerate("ZXCVBNM")},
+    "AB08": "OEM_COMMA", "AB09": "OEM_PERIOD", "AB10": "OEM_2", "SPCE": "SPACE",
+}
+# What Control types on its own, like US QWERTY: the control characters for brackets and backslash, and a space.
+_KLC_CONTROL = {"AD11": "\x1b", "AD12": "\x1d", "BKSL": "\x1c", "LSGT": "\x1c", "SPCE": " "}
+
+# The names Windows shows for keys that don't type text, as Keyboard Layout Creator writes them for US QWERTY.
+_KLC_KEY_NAMES = """KEYNAME
+
+01\tEsc
+0e\tBackspace
+0f\tTab
+1c\tEnter
+1d\tCtrl
+2a\tShift
+36\t"Right Shift"
+37\t"Num *"
+38\tAlt
+39\tSpace
+3a\t"Caps Lock"
+3b\tF1
+3c\tF2
+3d\tF3
+3e\tF4
+3f\tF5
+40\tF6
+41\tF7
+42\tF8
+43\tF9
+44\tF10
+45\tPause
+46\t"Scroll Lock"
+47\t"Num 7"
+48\t"Num 8"
+49\t"Num 9"
+4a\t"Num -"
+4b\t"Num 4"
+4c\t"Num 5"
+4d\t"Num 6"
+4e\t"Num +"
+4f\t"Num 1"
+50\t"Num 2"
+51\t"Num 3"
+52\t"Num 0"
+53\t"Num Del"
+54\t"Sys Req"
+57\tF11
+58\tF12
+7c\tF13
+7d\tF14
+7e\tF15
+7f\tF16
+80\tF17
+81\tF18
+82\tF19
+83\tF20
+84\tF21
+85\tF22
+86\tF23
+87\tF24
+
+KEYNAME_EXT
+
+1c\t"Num Enter"
+1d\t"Right Ctrl"
+35\t"Num /"
+37\t"Prnt Scrn"
+38\t"Right Alt"
+45\t"Num Lock"
+46\tBreak
+47\tHome
+48\tUp
+49\t"Page Up"
+4b\tLeft
+4d\tRight
+4f\tEnd
+50\tDown
+51\t"Page Down"
+52\tInsert
+53\tDelete
+54\t<00>
+56\tHelp
+5b\t"Left Windows"
+5c\t"Right Windows"
+5d\tApplication
+"""
+
+def klc_dll_name(name: str) -> str:
+    """The short name a .klc gives its keyboard DLL: at most 8 letters and digits, starting with a letter.
+    It ends with a hash of the full name, so layouts whose names start the same don't clash, and it stays
+    the same between exports."""
+    letters = re.sub(r"[^a-z0-9]", "", name.lower())
+    start = letters[:5] if letters[:1].isalpha() else "ww" + letters[:3]
+    return f"{start}{zlib.crc32(name.encode('utf-8')) & 0xFFF:03x}"
+
+def _klc_string(text: str) -> str:
+    # Quoted strings in a .klc can't hold double quotes or line breaks.
+    return '"' + re.sub(r'["\r\n\t]', "'", text) + '"'
+
+def _utf16_units(text: str) -> list[str]:
+    data = text.encode("utf-16-le")
+    return [f"{int.from_bytes(data[n:n + 2], 'little'):04x}" for n in range(0, len(data), 2)]
+
+def export_klc(layout: KeyboardLayout) -> KeyboardExport:
+    """Write a Keyboard Layout as a Windows .klc file, the source format of Microsoft Keyboard Layout Creator."""
+    name = layout.name
+    dll_name = klc_dll_name(name)
+    lines = [
+        f"KBD\t{dll_name}\t{_klc_string(name)}", "",
+        'COPYRIGHT\t"Made with Wordweaver"', "",
+        'COMPANY\t"Wordweaver"', "",
+        # A Script has no Windows locale, so the layout is installed as an English (United States) one.
+        'LOCALENAME\t"en-US"', "",
+        'LOCALEID\t"00000409"', "",
+        "VERSION\t1.0", "",
+        "SHIFTSTATE", "",
+    ]
+    lines += [f"{state}\t//Column {n + 4} : {label}".rstrip(" :") for n, (state, _, label) in enumerate(_KLC_SHIFT_STATES)]
+    lines += ["", "LAYOUT\t\t;an extra '@' at the end is a dead key", "",
+              "//SC\tVK_\t\tCap\t" + "\t".join(str(state) for state, _, _ in _KLC_SHIFT_STATES),
+              "//--\t----\t\t----\t" + "\t".join("----" for _ in _KLC_SHIFT_STATES), ""]
+    ligatures = []
+    # The keypad's decimal point, which every Windows layout lists, goes in scan code order with the rest.
+    rows = [(0x53, "53\tDECIMAL\t\t0\t002e\t002e\t-1\t-1\t-1")]
+    for key in KEYS:
+        virtual_key = _KLC_VIRTUAL_KEYS[key.name]
+        cells = []
+        for column, (_, layer, _) in enumerate(_KLC_SHIFT_STATES):
+            text = layout.output(key, layer) if layer is not None else _KLC_CONTROL.get(key.name)
+            units = _utf16_units(text) if text else []
+            if not units:
+                cells.append("-1")
+            elif len(units) == 1:
+                cells.append(units[0])
+            else:
+                # A surrogate pair, which only fits in a ligature.
+                cells.append("%%")
+                ligatures.append(f"{virtual_key}\t{column}\t" + "\t".join(units))
+        # Caps Lock is ignored (0), like the .keylayout, since most Scripts have no case.
+        tabs = "\t" if len(virtual_key) > 7 else "\t\t"
+        rows.append((key.scan_code, f"{key.scan_code:02x}\t{virtual_key}{tabs}0\t" + "\t".join(cells)))
+    lines += [row for _, row in sorted(rows)] + [""]
+    if ligatures:
+        lines += ["LIGATURE", "", "//VK_\tMod#\tChar0\tChar1", "//----\t\t----\t----\t----", ""] + ligatures + [""]
+    lines += _KLC_KEY_NAMES.split("\n")
+    lines += ["DESCRIPTIONS", "", f"0409\t{name.replace(chr(10), ' ')}", "",
+              "LANGUAGENAMES", "", "0409\tEnglish (United States)", "", "ENDKBD", ""]
+    data = b"\xff\xfe" + "\r\n".join(lines).encode("utf-16-le")
+    stem = file_stem(name)
+    return KeyboardExport(f"{stem}.klc", data, _klc_instructions(stem, name))
+
+def _klc_instructions(stem: str, name: str) -> str:
+    return (f"To install {name} on Windows:\n"
+            "1. Get Microsoft Keyboard Layout Creator (MSKLC) from Microsoft's website and install it.\n"
+            f"2. Open {stem}.klc in it with File ▸ Load Source File.\n"
+            "3. Pick Project ▸ Build DLL and Setup Package. It makes a folder with setup.exe in it.\n"
+            "4. Run setup.exe, then sign out and back in.\n"
+            f"5. {name} shows up under English (United States) in Settings ▸ Time & Language ▸ Language & Region. "
+            "Switch to it with Windows+Space.\n"
+            "Your Script's font needs to be installed too, so the characters show up. "
+            "AltGr is the right Alt key, or Ctrl+Alt.")
+
+KLC = KeyboardFormat("Windows (.klc)", ".klc", export_klc)
+
+# Linux (XKB)
+#
+# An XKB symbols file, which X11 and Wayland both read. Each key lists its four levels: base, Shift, AltGr,
+# and Shift+AltGr, with right Alt as AltGr. Every keysym is the character's Unicode keysym, like U0071.
+# Keys that don't type text, like Return and the arrows, come from the "pc" symbols every Linux setup includes.
+
+def xkb_layout_name(name: str) -> str:
+    """The name an XKB symbols file and its layout get: lowercase letters, digits, and underscores."""
+    slug = re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_")
+    if not slug[:1].isalpha():
+        slug = "wordweaver" + ("_" + slug if slug else "")
+    return slug
+
+def _xkb_keysym(text: str | None) -> str:
+    if not text:
+        return "NoSymbol"
+    return f"U{ord(text):04X}"
+
+def _xkb_string(text: str) -> str:
+    return '"' + text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ") + '"'
+
+def export_xkb(layout: KeyboardLayout) -> KeyboardExport:
+    """Write a Keyboard Layout as an XKB symbols file, for Linux."""
+    name = layout.name
+    layout_name = xkb_layout_name(name)
+    lines = [
+        "// Made with Wordweaver.",
+        f"// Install it as symbols/{layout_name}, then pick the layout \"{layout_name}\".",
+        "default partial alphanumeric_keys",
+        'xkb_symbols "basic" {',
+        f"    name[Group1] = {_xkb_string(name)};",
+        "",
+    ]
+    for key in KEYS:
+        symbols = ", ".join(_xkb_keysym(layout.output(key, layer)) for layer in Layer)
+        # FOUR_LEVEL ignores Caps Lock, like the .keylayout and .klc, since most Scripts have no case.
+        lines.append(f'    key <{key.name}> {{ type[Group1] = "FOUR_LEVEL", [ {symbols} ] }};')
+    lines += ["", '    include "level3(ralt_switch)"', "};", ""]
+    return KeyboardExport(layout_name, "\n".join(lines).encode("utf-8"), _xkb_instructions(layout_name, name))
+
+def _xkb_instructions(layout_name: str, name: str) -> str:
+    return (f"To install {name} on Linux:\n"
+            f"1. Copy {layout_name} into the XKB symbols folder: sudo cp {layout_name} /usr/share/X11/xkb/symbols/\n"
+            f"   On Wayland you can copy it into ~/.config/xkb/symbols/ instead, which needs no sudo.\n"
+            f"2. To type with it now on X11, run setxkbmap {layout_name}. Run setxkbmap us to go back.\n"
+            f"3. On GNOME, add it to your input sources with: gsettings set org.gnome.desktop.input-sources sources "
+            f"\"[('xkb', 'us'), ('xkb', '{layout_name}')]\", then log out and back in. Switch with Super+Space.\n"
+            "Your Script's font needs to be installed too, so the characters show up. "
+            "AltGr is the right Alt key.")
+
+XKB = KeyboardFormat("Linux (XKB)", "", export_xkb)
+
+# Every format a Keyboard Layout can be exported in, for the editor's Export menu.
+KEYBOARD_FORMATS: tuple[KeyboardFormat, ...] = (KLC, KEYLAYOUT, XKB)
+
+__all__ = ["KEYBOARD_FORMATS", "KEYLAYOUT", "KLC", "XKB", "KeyboardExport", "KeyboardFormat", "export_keylayout", "export_klc",
+           "export_xkb", "file_stem", "klc_dll_name", "mac_keyboard_id", "xkb_layout_name"]

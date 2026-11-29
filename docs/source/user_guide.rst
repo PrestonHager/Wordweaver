@@ -76,3 +76,34 @@ Click **Export for macOS (.keylayout)** and pick where to save the file. Wordwea
 Install your Script's font too, so the characters show up.
 While you hold Command or Control, keys type the usual US letters, so shortcuts like Command-C keep working.
 Apple's own ISO keyboards send each other's codes for the key left of 1 and the ISO key, so on those keyboards what you put on those two keys comes out swapped.
+
+Exporting for Windows (.klc)
+""""""""""""""""""""""""""""
+
+Click **Export for Windows (.klc)** and pick where to save the file.
+It's a source file for Microsoft Keyboard Layout Creator (MSKLC), a free tool from Microsoft that turns it into an installer:
+
+1. Install Microsoft Keyboard Layout Creator.
+2. Open the ``.klc`` file in it with **File ▸ Load Source File**.
+3. Pick **Project ▸ Build DLL and Setup Package**. It makes a folder with ``setup.exe`` in it.
+4. Run ``setup.exe``, then sign out and back in.
+5. Your layout shows up under **English (United States)** in **Settings ▸ Time & Language ▸ Language & Region**. Switch to it with **Windows+Space**.
+
+AltGr is the right Alt key, or Ctrl+Alt.
+While you hold Ctrl, keys still work as shortcuts, like Ctrl+C.
+A Script has no Windows language of its own, so the layout is installed as an English (United States) one.
+
+Exporting for Linux (XKB)
+"""""""""""""""""""""""""
+
+Click **Export for Linux (XKB)** and pick where to save the file.
+It's an XKB symbols file, named after the layout in lowercase, like ``tengwar``, with no extension:
+
+1. Copy it into ``/usr/share/X11/xkb/symbols/``, for example with ``sudo cp tengwar /usr/share/X11/xkb/symbols/``.
+   On Wayland you can copy it into ``~/.config/xkb/symbols/`` instead, which doesn't need ``sudo``.
+2. To type with it right away on X11, run ``setxkbmap tengwar``. Run ``setxkbmap us`` to go back.
+3. On GNOME, add it to your input sources with
+   ``gsettings set org.gnome.desktop.input-sources sources "[('xkb', 'us'), ('xkb', 'tengwar')]"``,
+   then log out and back in. Switch layouts with **Super+Space**.
+
+AltGr is the right Alt key. The layout won't show up in your desktop's list of layouts, since that list only has the ones Linux ships with.

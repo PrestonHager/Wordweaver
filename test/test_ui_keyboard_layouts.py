@@ -151,5 +151,22 @@ class TestKeyboardLayoutEditor(unittest.TestCase):
         self.assertFalse(os.path.exists(file))
         information.assert_not_called()
 
+    def test_export_klc_and_xkb(self):
+        self.put("AD01", self.tinco)
+        self.assertEqual(list(self.card.export_buttons), [".klc", ".keylayout", ""])
+        cases = ((".klc", "Tengwar.klc", "\ufeff".encode("utf-16-le") + "KBD".encode("utf-16-le"), "Keyboard Layout Creator"),
+                 ("", "tengwar", b"// Made with Wordweaver.", "setxkbmap tengwar"))
+        for extension, file_name, start, instruction in cases:
+            with self.subTest(file_name=file_name):
+                button = self.card.export_buttons[extension]
+                self.assertTrue(button.isEnabled())
+                file = os.path.join(self.temp_dir.name, file_name)
+                with mock.patch.object(QFileDialog, "getSaveFileName", return_value=(file, "")) as ask, \
+                        mock.patch.object(QMessageBox, "information") as information:
+                    button.click()
+                self.assertEqual(ask.call_args.args[2], file_name)
+                self.assertTrue(Path(file).read_bytes().startswith(start))
+                self.assertIn(instruction, information.call_args.args[2])
+
 if __name__ == "__main__":
     unittest.main()
