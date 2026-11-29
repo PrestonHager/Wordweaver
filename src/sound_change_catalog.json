@@ -1,5 +1,5 @@
 {
-  "about": "The Sound Change catalog. Each entry is a common kind of historical sound change, with its technical name, a plain description, and template Changes in Sound Change notation that run in order. Classes are written by the default labels (C, V, N, S, F, L) and sounds are free IPA. The example is one made-up Form before and after the template Changes. Add an entry here and it shows up in the app.",
+  "about": "The Change catalog. Most entries are common kinds of historical sound change, with their technical name, a plain description, and template Changes in Sound Change notation that run in order. Classes are written by the default labels (C, V, N, S, F, L) and sounds are free IPA. The example is one made-up Form before and after the template Changes. Entries with \"kind\": \"semantic\" are the named kinds of Semantic Change, and the name says which. Their template is a new Definition you write in your own words, so they have no Changes here, and their example is a Gloss before and after. Add an entry here and it shows up in the app.",
   "entries": [
     {
       "name": "Assimilation",
@@ -114,6 +114,48 @@
       "changes": ["V > {tone ˩} / _ʔ", "ʔ > ∅"],
       "example": ["kaʔ", "ka˩"],
       "note": "The parent needs Syllable Structures to put the tone on a syllable. Write another tone in place of ˩, like ˥ for a high one."
+    },
+    {
+      "name": "Broadening",
+      "kind": "semantic",
+      "description": "a word's meaning gets wider",
+      "example": ["mastiff", "dog"],
+      "note": "English dog once meant one strong breed of dog, a bit like mastiff. Write the wider meaning, and Scope the Change to the words it hits."
+    },
+    {
+      "name": "Narrowing",
+      "kind": "semantic",
+      "description": "a word's meaning gets narrower",
+      "example": ["food", "meat"],
+      "note": "English meat once meant any food."
+    },
+    {
+      "name": "Amelioration",
+      "kind": "semantic",
+      "description": "a word's meaning gets nicer",
+      "example": ["foolish", "nice"],
+      "note": "English nice once meant foolish."
+    },
+    {
+      "name": "Pejoration",
+      "kind": "semantic",
+      "description": "a word's meaning gets worse",
+      "example": ["blessed", "silly"],
+      "note": "English silly once meant blessed."
+    },
+    {
+      "name": "Metaphor",
+      "kind": "semantic",
+      "description": "a word gains a meaning by likeness",
+      "example": ["foot", "foot of a hill"],
+      "note": "Write the whole Definition the word ends up with. It can keep the old Gloss next to the new one."
+    },
+    {
+      "name": "Metonymy",
+      "kind": "semantic",
+      "description": "a word gains a meaning by association",
+      "example": ["crown", "the monarch"],
+      "note": "Write the whole Definition the word ends up with. It can keep the old Gloss next to the new one."
     }
   ]
 }

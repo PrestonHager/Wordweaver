@@ -1,7 +1,7 @@
 # language_change.py
 #
 # The Language Change framework: what every kind of Change on a Descent link has, whatever it changes.
-# Only Sound Changes are built so far (sound_change.py). Semantic, Grammatical, and Syntactic Changes subclass LanguageChange the same way.
+# Sound Changes (sound_change.py) and Semantic Changes (semantic_change.py) subclass LanguageChange, and Grammatical and Syntactic Changes do the same.
 # Ordering, Scope, Stages, and Exceptions only ever go through what's here, so they work for every kind.
 # A link's Changes run on a whole Language at once (LanguageDraft): each Entry's Draft and the Grammar's draft (ADR 0005).
 
@@ -11,6 +11,7 @@ from dataclasses import dataclass, field, replace
 from enum import IntEnum
 from typing import TYPE_CHECKING
 
+from descent_exception import DefinitionContent
 from grammar_draft import GrammarDraft
 from lexicon import Entry, Form
 
@@ -23,7 +24,9 @@ if TYPE_CHECKING:
 class ChangeKind(IntEnum):
     """Which kind of Language Change it is. The values match the file format's, and 0 is never used."""
     SOUND = 1
-    # SEMANTIC, GRAMMATICAL, and SYNTACTIC come with the Changes spec, from 2 on.
+    # Semantic Changes (semantic_change.py). Which of the six named kinds it is, like Broadening, is a SemanticKind of its own.
+    SEMANTIC = 2
+    # GRAMMATICAL and SYNTACTIC kinds come with the Changes spec too.
 
 class ScopeKind(IntEnum):
     """How a Scope picks Entries. The values match the file format's, and 0 is never used."""
@@ -142,12 +145,21 @@ class Draft:
     """An inherited Entry partway along a Descent link: what the Changes so far have made of the parent Entry.
 
     `earlier` is the parent Entry it starts from, which Scopes check. Each Change gives back a new Draft.
-    Only the Form changes for now. The Definitions and Paradigm join it when Changes that alter them come.
+    Sound Changes change its Form, and Semantic Changes its Definitions, which start as the parent Entry's, in order.
+    Left out, the Definitions are the parent Entry's.
     """
     earlier: Entry
     form: Form
     # What the Changes so far couldn't do to it, in the order they ran.
     problems: tuple[ChangeProblem, ...] = ()
+    # What each of its Definitions says now, in order. The daughter's Entry keeps its own Definition IDs, matched up by position.
+    definitions: tuple[DefinitionContent, ...] = None  # pyright: ignore[reportAssignmentType]  Filled in from `earlier` when it's left out.
+
+    def __post_init__(self):
+        if self.definitions is None:
+            object.__setattr__(self, "definitions", tuple(DefinitionContent.of(d) for d in self.earlier.definitions))
+        else:
+            object.__setattr__(self, "definitions", tuple(self.definitions))
 
     @classmethod
     def of(cls, earlier: Entry, form: Form | None=None) -> "Draft":
@@ -156,6 +168,9 @@ class Draft:
 
     def with_form(self, form: Form) -> "Draft":
         return replace(self, form=form)
+
+    def with_definitions(self, definitions: Iterable[DefinitionContent]) -> "Draft":
+        return replace(self, definitions=tuple(definitions))
 
     def with_problem(self, change: "LanguageChange", message: str) -> "Draft":
         """The same Draft, noting that `change` skipped it and why."""

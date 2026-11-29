@@ -3,12 +3,14 @@
 from PyQt6.QtCore import QSize, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QDropEvent
 from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QLineEdit, QListWidget,
-                             QListWidgetItem, QVBoxLayout, QWidget)
+                             QListWidgetItem, QMenu, QVBoxLayout, QWidget)
 
 from change_preview_dialog import PreviewDialog, TraceDialog
 from descent import Descent
 from language_change import REGULAR, LanguageChange, Scope
 from scope_dialog import ScopeDialog, scope_text
+from semantic_change import SemanticChange, SemanticKind
+from semantic_change_dialog import SemanticChangeDialog, kind_text
 from sound_change import NotationError, SoundChange
 from sound_change_builder import SoundChangeBuilder
 from theme import theme
@@ -87,6 +89,7 @@ class SoundChangesDialog(QDialog):
         self.list.currentItemChanged.connect(self._on_picked)
         self.list.itemChanged.connect(self._on_switched)
         self.list.dropped.connect(self._on_dropped)
+        self.list.itemDoubleClicked.connect(lambda item: self.edit_semantic())
         theme.changed.connect(self._style_items)
         layout.addWidget(self.list)
 
@@ -103,6 +106,22 @@ class SoundChangesDialog(QDialog):
                                      parent=self)
         self.builder_button.clicked.connect(self.open_builder)
         notation_row.addWidget(self.builder_button)
+        # A Semantic Change has no notation to type, so when one is picked, its editor opens from here instead.
+        self.edit_semantic_button = Button("Edit", "pencil", tooltip="Edit the Semantic Change's kind and new Definition", parent=self)
+        self.edit_semantic_button.clicked.connect(self.edit_semantic)
+        self.edit_semantic_button.hide()
+        notation_row.addWidget(self.edit_semantic_button)
+        # Semantic Changes give words new meanings instead of being written in notation, so they're added from a menu next to it,
+        # where the notation box can give up the room. Each kind shows its technical name next to its plain description.
+        self.semantic_button = Button("Semantic", "book-type", parent=self)
+        self.semantic_button.setToolTip("Add a Semantic Change, like Broadening, which gives words a new meaning")
+        self.semantic_menu = QMenu(self.semantic_button)
+        for kind in SemanticKind:
+            action = self.semantic_menu.addAction(kind_text(kind))
+            if action is not None:
+                action.triggered.connect(lambda checked=False, kind=kind: self.add_semantic(kind))
+        self.semantic_button.setMenu(self.semantic_menu)
+        notation_row.addWidget(self.semantic_button)
         layout.addLayout(notation_row)
         names = QHBoxLayout()
         self.name_input = QLineEdit(self)
@@ -201,9 +220,13 @@ class SoundChangesDialog(QDialog):
 
         If the template can't be read for this parent, like when it has no Class labelled V, nothing's added.
         The template goes in the form instead, with what's wrong, so you can fix it and add it yourself.
+        A Semantic Change's entry opens its editor, since you write its new Definition first.
         """
         link = self.link
         if link is None:
+            return
+        if entry.semantic_kind is not None:
+            self.add_semantic(entry.semantic_kind)
             return
         try:
             added = entry.add_to(self.project.descents, link)
@@ -216,9 +239,37 @@ class SoundChangesDialog(QDialog):
             return
         self._refresh(added[0])
 
+    def semantic_dialog(self, change: SemanticChange | None=None, kind: SemanticKind=SemanticKind.BROADENING) -> SemanticChangeDialog | None:
+        """The editor for a Semantic Change on the link, or for a new one of `kind`, which goes on the end. None if there's no link."""
+        link = self.link
+        if link is None:
+            return None
+        return SemanticChangeDialog(self.project, link, change, kind, parent=self)
+
+    def add_semantic(self, kind: SemanticKind):
+        """Write a new Semantic Change of a kind in its editor, and add it to the link if it's OK'd."""
+        dialog = self.semantic_dialog(kind=kind)
+        if dialog is not None and dialog.exec() == QDialog.DialogCode.Accepted and dialog.change is not None:
+            self._refresh(dialog.change)
+
+    def edit_semantic(self):
+        """Open the picked Semantic Change in its editor, and save it if it's OK'd."""
+        change = self.selected
+        if not isinstance(change, SemanticChange):
+            return
+        dialog = self.semantic_dialog(change)
+        if dialog is not None and dialog.exec() == QDialog.DialogCode.Accepted:
+            self._refresh(change)
+
     def save_change(self):
         """Save the form into the picked Change, or add a new one if none is picked."""
         change = self.selected
+        if isinstance(change, SemanticChange):
+            # Its notation comes from its new Definition, which its editor changes, so only the name and description are saved here.
+            change.name = self.name_input.text()
+            change.description = self.description_input.text()
+            self._refresh(change)
+            return
         if not isinstance(change, SoundChange):
             self.add_change()
             return
@@ -303,6 +354,10 @@ class SoundChangesDialog(QDialog):
         text = self.notation_input.text()
         if link is None:
             return
+        if isinstance(self.selected, SemanticChange):
+            title = f"{self.selected.semantic_kind.title} {self.selected.notation}"
+            PreviewDialog(self.project, link, title, self.project.descents.preview_change(self.selected), self).exec()
+            return
         if not text.strip():
             self._show_error("Write a Change to preview, like p > b / V_V")
             return
@@ -329,6 +384,7 @@ class SoundChangesDialog(QDialog):
             self.help.setText(f"Write each one like p > b / V_V. Classes like V and C are {parent.name}'s, # is the edge of a word, "
                               "and ∅ (or 0) is nothing. Braces name syllable positions and Suprasegmentals, like k > x / {Coda}, "
                               "V > ə / {unstressed}, or V > {tone ˩} / _b. They run from top to bottom, each on what the ones before it made. "
+                              "Semantic gives words new meanings, like Broadening. "
                               "Drag a Change to run it earlier or later, and untick it to turn it off without removing it. "
                               f"Preview or Trace to see what they would do, and Recalculate {self.daughter.name} to make it so.")
         self._refresh(None)
@@ -382,7 +438,12 @@ class SoundChangesDialog(QDialog):
         self.notation_input.blockSignals(False)
         self.name_input.setText(change.name if change is not None else "")
         self.description_input.setText(change.description if change is not None else "")
-        self.save_button.setEnabled(isinstance(change, SoundChange))
+        self.save_button.setEnabled(isinstance(change, (SoundChange, SemanticChange)))
+        # A Semantic Change's notation is written from its new Definition, so it's edited in its own editor, not typed.
+        semantic = isinstance(change, SemanticChange)
+        self.notation_input.setReadOnly(semantic)
+        self.builder_button.setVisible(not semantic)
+        self.edit_semantic_button.setVisible(semantic)
         self.remove_button.setEnabled(change is not None)
         changes = self.changes()
         index = changes.index(change) if change in changes else -1

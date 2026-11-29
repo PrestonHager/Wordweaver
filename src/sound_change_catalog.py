@@ -1,8 +1,9 @@
 # sound_change_catalog.py
 #
-# The Sound Change catalog: common kinds of historical sound change, each with its technical name, a plain description,
+# The Change catalog: common kinds of historical sound change, each with its technical name, a plain description,
 # and template Changes you pick and then adjust. The catalog itself is data, in sound_change_catalog.json,
 # so adding a kind of change means adding an entry there, not code.
+# It also has the six named kinds of Semantic Change (semantic_change.py), whose template is a new Definition in your own words.
 
 import json
 from collections.abc import Sequence
@@ -10,6 +11,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from language_change import ChangeKind
+from semantic_change import SemanticKind
 from sound_change import SoundChange, SoundRule
 
 if TYPE_CHECKING:
@@ -24,12 +27,20 @@ class CatalogEntry:
     `changes` is the template, one or more Sound Changes in notation that run in order, like p > b / V_V.
     Classes in it are written by the default labels, like V and C, so they're the parent Language's own once it's added.
     `example` is a Form before and after the template, and `note` says anything the template can't do yet.
+    A Semantic Change's entry has a `semantic_kind` and no `changes`, since its template is a new Definition you write,
+    and its example is a Gloss before and after.
     """
     name: str
     description: str
     changes: tuple[str, ...]
     example: tuple[str, str] | None = None
     note: str = ""
+    semantic_kind: SemanticKind | None = None
+
+    @property
+    def kind(self) -> ChangeKind:
+        """Which kind of Language Change the entry adds."""
+        return ChangeKind.SEMANTIC if self.semantic_kind is not None else ChangeKind.SOUND
 
     @property
     def title(self) -> str:
@@ -38,8 +49,20 @@ class CatalogEntry:
 
     @property
     def template(self) -> str:
-        """The template Changes on one line, in order, like "e > i, ɛ > e"."""
+        """The template Changes on one line, in order, like "e > i, ɛ > e". A Semantic Change's says what you write."""
+        if self.semantic_kind is not None:
+            return "Definition → the new meaning, in your words"
         return ", ".join(self.changes)
+
+    @property
+    def example_text(self) -> str:
+        """The example in words, like "For example, /lupu/ becomes /lubu/", or blank if there isn't one."""
+        if self.example is None:
+            return ""
+        before, after = self.example
+        if self.semantic_kind is not None:
+            return f"For example, '{before}' comes to mean '{after}'"
+        return f"For example, /{before}/ becomes /{after}/"
 
     def read(self, descents: "Descents", descent: "Descent") -> list[SoundRule]:
         """Read the template for a link, with the parent's Phoneme Classes, without adding anything.
@@ -56,8 +79,11 @@ class CatalogEntry:
         Either every Change is added or none are.
 
         :raises NotationError: If a template Change can't be read for that link's parent. Nothing's added then.
-        :raises ValueError: If the link isn't in that Project.
+        :raises ValueError: If the link isn't in that Project, or the entry is a Semantic Change's, which needs its new Definition first
+            (see Descents.add_semantic_change).
         """
+        if self.semantic_kind is not None:
+            raise ValueError(f"{self.name} needs its new Definition, so add it with Descents.add_semantic_change")
         self.read(descents, descent)
         added = []
         for i, notation in enumerate(self.changes):
@@ -68,7 +94,8 @@ class CatalogEntry:
 def read_catalog(path: str | Path=CATALOG_PATH) -> list[CatalogEntry]:
     """Read a catalog file like sound_change_catalog.json, keeping its order.
 
-    :raises ValueError: If the file isn't a catalog, or an entry is missing its name, description, or Changes.
+    :raises ValueError: If the file isn't a catalog, an entry is missing its name, description, or Changes,
+        or a Semantic Change's entry isn't named for one of the kinds.
     """
     with open(path, encoding="utf-8") as f:
         data = json.load(f)
@@ -79,12 +106,12 @@ def read_catalog(path: str | Path=CATALOG_PATH) -> list[CatalogEntry]:
 
 _catalog: list[CatalogEntry] | None = None
 
-def catalog() -> list[CatalogEntry]:
-    """The catalog that comes with the app, read once."""
+def catalog(kind: ChangeKind | None=None) -> list[CatalogEntry]:
+    """The catalog that comes with the app, read once. `kind` keeps only the entries for one kind of Change, like ChangeKind.SOUND."""
     global _catalog
     if _catalog is None:
         _catalog = read_catalog()
-    return list(_catalog)
+    return [entry for entry in _catalog if kind is None or entry.kind is kind]
 
 def _entry(item: Any, path: str | Path) -> CatalogEntry:
     if not isinstance(item, dict):
@@ -96,6 +123,8 @@ def _entry(item: Any, path: str | Path) -> CatalogEntry:
         raise ValueError(f"An entry in {path} has no name")
     if not isinstance(description, str) or not description.strip():
         raise ValueError(f"{name} in {path} has no plain description")
+    if item.get("kind", "sound") == "semantic":
+        return _semantic_entry(item, name.strip(), description.strip(), path)
     if not isinstance(changes, list) or not changes or not all(isinstance(c, str) and c.strip() for c in changes):
         raise ValueError(f"{name} in {path} needs a list of template Changes")
     example = item.get("example")
@@ -106,6 +135,21 @@ def _entry(item: Any, path: str | Path) -> CatalogEntry:
         raise ValueError(f"{name} in {path} has a note that isn't text")
     return CatalogEntry(name.strip(), description.strip(), tuple(c.strip() for c in changes),
                         (example[0], example[1]) if example is not None else None, note.strip())
+
+def _semantic_entry(item: dict, name: str, description: str, path: str | Path) -> CatalogEntry:
+    # A Semantic Change's entry is named for its kind, and its example is a Gloss before and after.
+    try:
+        kind = SemanticKind.from_title(name)
+    except ValueError:
+        raise ValueError(f"{name} in {path} is a Semantic Change, but isn't one of the kinds: "
+                         f"{', '.join(k.title for k in SemanticKind)}") from None
+    example = item.get("example")
+    if example is not None and not _is_pair(example):
+        raise ValueError(f"{name} in {path} has an example that isn't a Gloss before and after")
+    note = item.get("note", "")
+    if not isinstance(note, str):
+        raise ValueError(f"{name} in {path} has a note that isn't text")
+    return CatalogEntry(name, description, (), (example[0], example[1]) if example is not None else None, note.strip(), kind)
 
 def _is_pair(value: Any) -> bool:
     return isinstance(value, Sequence) and not isinstance(value, str) and len(value) == 2 and all(isinstance(v, str) for v in value)

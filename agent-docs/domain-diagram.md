@@ -26,6 +26,9 @@ classDiagram
     SoundChange ..> Form : rewrites
     SoundChange ..> PhonemeClass : contexts from the parent
     SoundChangeCatalog ..> SoundChange : templates for
+    SoundChangeCatalog ..> SemanticChange : lists the six kinds of
+    SemanticChange ..> Definition : replaces one, in the user's words
+    SemanticChange ..> ConceptReference : clears, keeps, or links
     Preview ..> LanguageChange : without and with
     Preview ..> Entry : lists changed
     Trace ..> Entry : follows one

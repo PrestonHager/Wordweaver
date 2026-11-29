@@ -558,6 +558,19 @@ message EtymonTable {
 enum ChangeKind {
   CHANGE_KIND_UNKNOWN = 0;
   CHANGE_KIND_SOUND = 1;
+  CHANGE_KIND_SEMANTIC = 2;
+}
+
+// Which named kind a Semantic Change is. The values match SemanticKind in semantic_change.py.
+// 0 is never written, and a Semantic Change with a kind this version doesn't know is dropped, like an unknown Change kind.
+enum SemanticKind {
+  SEMANTIC_KIND_UNKNOWN = 0;
+  SEMANTIC_KIND_BROADENING = 1;
+  SEMANTIC_KIND_NARROWING = 2;
+  SEMANTIC_KIND_AMELIORATION = 3;
+  SEMANTIC_KIND_PEJORATION = 4;
+  SEMANTIC_KIND_METAPHOR = 5;
+  SEMANTIC_KIND_METONYMY = 6;
 }
 
 // How a Change's Scope picks Entries. The values match ScopeKind in language_change.py.
@@ -605,6 +618,16 @@ message LanguageChange {
   // What the sounds get, like {long}. With no replacement sounds, the target sounds stay and only get this.
   SuprasegmentalEdit suprasegmentals = 25;
   // 26 to 39 are held for Sound Changes. The other kinds start at 40.
+
+  // A Semantic Change: one Definition of each Entry in its Scope becomes semantic_definition, written in the user's words.
+  SemanticKind semantic_kind = 45;
+  // The new Definition. It needs a Gloss. Its Concept Reference is the one the changed Definition gets, and none clears it.
+  ExceptionDefinition semantic_definition = 46;
+  // Which of the Entry's Definitions it changes, counting from 0.
+  uint32 semantic_position = 47;
+  // Whether the changed Definition keeps the Concept Reference it had, in place of semantic_definition's.
+  bool keeps_concept_reference = 48;
+  // 49 to 54 are held for Semantic Changes.
 }
 
 // Chunk LANGUAGE_CHANGES.
@@ -612,7 +635,7 @@ message LanguageChangeTable {
   repeated LanguageChange records = 1;
 }
 
-// What one Definition says, kept by an Exception. It has no ID, since the Entry's own Definitions keep theirs.
+// What one Definition says, kept by an Exception or written by a Semantic Change. It has no ID, since the Entry's own Definitions keep theirs.
 message ExceptionDefinition {
   repeated uint32 glosses = 1;
   repeated uint32 terms = 2;

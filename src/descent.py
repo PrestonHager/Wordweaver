@@ -24,7 +24,8 @@ from inherited_grammar import (CarriedGrammar, ExceptionKey, GrammarChanges, Gra
 from inherited_paradigms import carry_grammar, recalculate_irregular_forms
 from intermediate_stage import IntermediateStage, check_stage_name
 from language_change import ChangeProblem, Draft, LanguageChange, LanguageDraft, Scope
-from lexicon import Definition, Entry, Etymon, EtymonKind, Form
+from lexicon import ConceptReference, Definition, Entry, Etymon, EtymonKind, Form
+from semantic_change import SemanticChange, SemanticKind, check_semantic, new_definition
 from sound_change import SoundChange, SoundRule, parse_notation
 from loanwords import adapt
 
@@ -113,6 +114,9 @@ class RecalculationReport:
     grammar_changed: tuple[GrammarRecord, ...] = ()
     grammar_removed: tuple[GrammarRecord, ...] = ()
     grammar_settings_changed: tuple[GrammarRecordKind, ...] = ()
+    # The changed Entries whose Definitions changed, like after a Semantic Change, and what their Definitions said before, by Entry ID.
+    definitions_changed: tuple[Entry, ...] = ()
+    old_definitions: Mapping[int, tuple[DefinitionContent, ...]] = field(default_factory=dict, compare=False, repr=False)
 
     def old_form(self, entry: Entry) -> Form | None:
         """The Form an Entry had before Recalculation: a changed Entry's old Form, or a removed Entry's last one. None for an added Entry."""
@@ -136,27 +140,45 @@ class PreviewRow:
 
     `problem` says why the previewed Change would skip the Form, like one it can't split into syllables (#77).
     A row with a problem is listed even when its Form doesn't change, so a skipped Form isn't hidden.
+    `before_definitions` and `after_definitions` are what the link makes of its Definitions, which a Semantic Change changes.
     """
     entry: Entry
     before: Form
     after: Form
     problem: str | None = None
+    before_definitions: tuple[DefinitionContent, ...] = ()
+    after_definitions: tuple[DefinitionContent, ...] = ()
+
+    @property
+    def form_changed(self) -> bool:
+        return self.before != self.after
+
+    @property
+    def definitions_changed(self) -> bool:
+        return self.before_definitions != self.after_definitions
 
 @dataclass(frozen=True)
 class TraceStep:
     """One enabled Change in a Trace, and the Form just before and just after it ran.
 
     `problem` says why the Change skipped the Form, like one it couldn't split into syllables, or is None if it didn't.
+    `before_definitions` and `after_definitions` are the Definitions just before and after, which a Semantic Change changes.
     """
     change: LanguageChange
     before: Form
     after: Form
     problem: str | None = None
+    before_definitions: tuple[DefinitionContent, ...] = ()
+    after_definitions: tuple[DefinitionContent, ...] = ()
 
     @property
     def changed(self) -> bool:
-        """Whether this Change did anything to the Form."""
-        return self.before != self.after
+        """Whether this Change did anything to the Form or the Definitions."""
+        return self.before != self.after or self.definitions_changed
+
+    @property
+    def definitions_changed(self) -> bool:
+        return self.before_definitions != self.after_definitions
 
 @dataclass(frozen=True)
 class ExceptionStep:
@@ -190,6 +212,16 @@ class Trace:
         if self.exception is not None and self.exception.index == len(self.steps):
             return self.exception.after
         return self.steps[-1].after if self.steps else self.start
+
+    @property
+    def start_definitions(self) -> tuple[DefinitionContent, ...]:
+        """The parent Entry's Definitions."""
+        return tuple(DefinitionContent.of(d) for d in self.entry.definitions)
+
+    @property
+    def end_definitions(self) -> tuple[DefinitionContent, ...]:
+        """The Definitions after every step, before any Exception, which keeps its Definitions on top at the end of the link."""
+        return self.steps[-1].after_definitions if self.steps else self.start_definitions
 
 class Descents:
     """Every Descent link in a Project, and Recalculation along them.
@@ -339,6 +371,60 @@ class Descents:
         """
         change._rule = self.read_notation(self.descent_of(change), notation)
 
+    def add_semantic_change(self, descent: Descent, kind: SemanticKind, glosses: Iterable[str], terms: Iterable[str]=(), description: str="",
+                            position: int=0, keeps_concept_reference: bool=False, concept_reference: ConceptReference | None=None,
+                            name: str | None=None, about: str | None=None, index: int | None=None) -> SemanticChange:
+        """Add a Semantic Change to a link: the Entries in its Scope get a new Definition, written in your words. See SemanticChange.
+
+        `glosses`, `terms`, and `description` are the new Definition, and `position` picks which of each Entry's Definitions it replaces,
+        counting from 0. Its Concept Reference is `concept_reference`, so it's cleared unless you link one, or keep the old one with
+        `keeps_concept_reference`. The Change is named for its kind with the kind's plain description unless `name` and `about` say otherwise,
+        and starts Regular, so pick a Scope with set_scope. It goes on the end, or at `index` in the order.
+        The daughter doesn't change until it's Recalculated.
+
+        :raises ValueError: If the link isn't in this Project, there's no Gloss, the position is negative,
+            or it both keeps the old Concept Reference and links a new one. Nothing's added then.
+        """
+        self._check_descent(descent)
+        definition = new_definition(glosses, terms, description, concept_reference)
+        check_semantic(kind, definition, position, keeps_concept_reference)
+        change = SemanticChange(self._new_id(), kind, definition, position, keeps_concept_reference,
+                                kind.title if name is None else name, kind.description if about is None else about)
+        self._insert(descent, change, index)
+        return change
+
+    def set_semantic(self, change: SemanticChange, kind: SemanticKind | None=None, glosses: Iterable[str] | None=None, terms: Iterable[str] | None=None,
+                     description: str | None=None, position: int | None=None, keeps_concept_reference: bool | None=None,
+                     concept_reference: "ConceptReference | None | EllipsisType"=...):
+        """Change a Semantic Change's kind or new Definition. Anything left out stays the same, and it keeps its ID, place, name, and Scope.
+
+        A name and description that were the old kind's own follow the new kind, so they don't go on teaching the wrong term.
+
+        :raises ValueError: If the Change isn't on a link in this Project, or what it would become is wrong, the same as add_semantic_change.
+            It stays as it was then.
+        """
+        self.descent_of(change)
+        old = change.definition
+        definition = new_definition(old.glosses if glosses is None else glosses, old.terms if terms is None else terms,
+                                    old.description if description is None else description,
+                                    old.concept_reference if concept_reference is ... else concept_reference)  # pyright: ignore[reportArgumentType]  ... is ruled out.
+        new_kind = change.semantic_kind if kind is None else kind
+        new_position = change.position if position is None else position
+        keeps = change.keeps_concept_reference if keeps_concept_reference is None else keeps_concept_reference
+        if keeps and concept_reference is ...:
+            # Keeping the old one replaces a new one, so it's one or the other.
+            definition = replace(definition, concept_reference=None)
+        check_semantic(new_kind, definition, new_position, keeps)
+        if new_kind is not change.semantic_kind:
+            if change.name == change.semantic_kind.title:
+                change.name = new_kind.title
+            if change.description == change.semantic_kind.description:
+                change.description = new_kind.description
+        change._semantic_kind = new_kind
+        change._definition = definition
+        change._position = new_position
+        change._keeps_concept_reference = keeps
+
     def set_scope(self, change: LanguageChange, scope: Scope):
         """Change which Entries a Change applies to. See Scope for how Regular and Sporadic Scopes and their filters work.
 
@@ -440,18 +526,21 @@ class Descents:
         descent = self.grammar_link(daughter)
         return self.evolve_language(descent).grammar if descent is not None else None
 
-    def preview_change(self, change: LanguageChange, notation: str | None=None) -> "list[PreviewRow]":
-        """What a Change on a link does to the daughter: every parent Entry whose evolved Form it changes, with the Form without it and with it.
+    def preview_change(self, change: LanguageChange, notation: str | None=None, candidate: LanguageChange | None=None) -> "list[PreviewRow]":
+        """What a Change on a link does to the daughter: every parent Entry whose evolved Form or Definitions it changes, without it and with it.
 
         Each Form is what the whole link makes of the Entry, so the after Forms are what Recalculation then gives the daughter,
         and a Change that a later one undoes shows nothing. A turned-off Change is previewed as if it were on.
         `notation` previews a Sound Change as if it were rewritten like that, in its place.
+        `candidate` previews any Change in its place instead, like a Semantic Change with a new Definition that isn't saved yet.
         Nothing in the Project changes.
 
         :raises NotationError: If `notation` can't be read.
         :raises ValueError: If the Change isn't on a link in this Project, or `notation` is given for a Change that isn't a Sound Change.
         """
         descent = self.descent_of(change)
+        if candidate is not None:
+            return self._preview(descent, candidate, change, replaces=True)
         candidate = change
         if notation is not None:
             if not isinstance(change, SoundChange):
@@ -469,6 +558,15 @@ class Descents:
         """
         # ID 0 is never handed out, so the Change can't be mistaken for one on the link.
         candidate = SoundChange(0, self.read_notation(descent, notation))
+        return self._preview(descent, candidate, self._at(descent, index), replaces=False)
+
+    def preview_new_change(self, descent: Descent, candidate: LanguageChange, index: int | None=None) -> "list[PreviewRow]":
+        """What a Change that isn't on the link yet would do to the daughter, like a Semantic Change you're still writing. See preview_change.
+
+        Make it with ID 0, which is never handed out. It goes on the end, or at `index` in the order. Nothing in the Project changes.
+
+        :raises ValueError: If the link isn't in this Project.
+        """
         return self._preview(descent, candidate, self._at(descent, index), replaces=False)
 
     def trace(self, descent: Descent, entry: Entry, form: Form | None=None) -> "Trace":
@@ -497,7 +595,7 @@ class Descents:
                 after = change.run(draft)
                 # A Change that skipped the Form adds a problem to the Draft, so the step keeps its message.
                 new = after.problems[len(draft.problems):]
-                steps.append(TraceStep(change, draft.form, after.form, new[0].message if new else None))
+                steps.append(TraceStep(change, draft.form, after.form, new[0].message if new else None, draft.definitions, after.definitions))
                 draft = after
         return Trace(entry, start, tuple(steps), exception_step)
 
@@ -533,8 +631,8 @@ class Descents:
             after = self._run_keeping(Draft.of(earlier), with_candidate, kept, descent, place, True, candidate)
             # A Form the candidate had to skip, like one it can't split into syllables (#77), is listed too.
             problem = next((p.message for p in after.problems if p.change is candidate), None)
-            if before.form != after.form or problem is not None:
-                rows.append(PreviewRow(earlier, before.form, after.form, problem))
+            if before.form != after.form or before.definitions != after.definitions or problem is not None:
+                rows.append(PreviewRow(earlier, before.form, after.form, problem, before.definitions, after.definitions))
         return rows
 
     def _run_keeping(self, draft: Draft, changes: "list[LanguageChange]", kept: "tuple[EntryException, int, IntermediateStage | None] | None",
@@ -686,8 +784,8 @@ class Descents:
         """Rebuild a daughter's inherited Entries and Grammar from its parents, and say what changed.
 
         Each link's enabled Changes run in order on the whole parent Language (see evolve_language), so one Change can feed or bleed the ones after it.
-        Each parent Entry gives the daughter one inherited Entry with the same Definitions, an inherited Etymon pointing back at it,
-        and the Form the Changes made. Then the Entry's Exception, if it has one, puts back the Form or Definitions it keeps, so hand edits survive.
+        Each parent Entry gives the daughter one inherited Entry with an inherited Etymon pointing back at it,
+        and the Form and Definitions the Changes made, so Semantic Changes give it new meanings. Then the Entry's Exception, if it has one, puts back the Form or Definitions it keeps, so hand edits survive.
         One attached at an Intermediate Stage puts its Form on there instead, and the Changes after the Stage run on it.
         A parent Entry that shares an ancestor with one the daughter got down another link joins it instead, so it has Competing Forms.
         The first link also carries the Grammar: the Parts of Speech, Grammatical Categories and Values, Inflection Classes and rules,
@@ -717,6 +815,7 @@ class Descents:
         lexicon = daughter.lexicon
         # Each Entry's Form before this Recalculation, for the report.
         old_forms = {entry.id: entry.form for entry in lexicon}
+        old_definitions = {entry.id: EntryContent.of(entry).definitions for entry in lexicon}
         # First, run each link's Changes on its whole parent, putting on the Forms Exceptions keep at Stages as it goes.
         states = {descent.id: self.evolve_language(descent, kept=self._stage_forms(descent)) for descent in self.links_into(daughter)}
         problems = [problem for state in states.values() for problem in state.problems]
@@ -739,10 +838,13 @@ class Descents:
         for descent in self.links_into(daughter):
             descent._fingerprint = fingerprint(self, descent)
         competing = tuple(dict.fromkeys(entry for _, _, entry in inherited if entry in lexicon and is_unpicked(self, entry)))
+        # The changed Entries that mean something different now, like after a Semantic Change, for the report.
+        meanings = tuple(entry for entry in changed if EntryContent.of(entry).definitions != old_definitions[entry.id])
         return RecalculationReport(tuple(added), tuple(changed), tuple(removed), *irregular,
                                    problems=tuple(problems), old_forms={entry.id: old_forms[entry.id] for entry in changed}, competing=competing,
                                    grammar_added=grammar.added, grammar_changed=grammar.changed, grammar_removed=grammar.removed,
-                                   grammar_settings_changed=grammar.settings_changed)
+                                   grammar_settings_changed=grammar.settings_changed, definitions_changed=meanings,
+                                   old_definitions={entry.id: old_definitions[entry.id] for entry in meanings})
 
     def _made_entries(self, daughter: "Language") -> dict[tuple[int, int], Entry]:
         # The Entries each link made last time, by the link and the parent Entry they came from.
@@ -774,13 +876,13 @@ class Descents:
                         changed.append(entry)
                 elif entry is None:
                     etymon = Etymon(self._new_id(), EtymonKind.INHERITED, earlier.id, descent.id)
-                    entry = lexicon._add_copy(earlier, [etymon], draft.form)
+                    entry = lexicon._add_copy(_stand_in(earlier, draft.form, draft.definitions), [etymon], draft.form)
                     shared.add(entry, ancestor_ids(self, earlier))
                     added.append(entry)
                 elif not self._takes_from(descent, entry):
                     # It has Competing Forms, and takes its Form and the rest from its first inherited Etymon's link.
                     pass
-                elif self._rebuild(descent, entry, earlier, draft.form) and entry not in changed:
+                elif self._rebuild(descent, entry, earlier, draft.form, draft.definitions) and entry not in changed:
                     changed.append(entry)
                 inherited.append((descent, earlier, entry))
         return inherited, added, changed
@@ -1116,7 +1218,9 @@ class Descents:
         if now.form != before.form:
             form = None if computed is not None and now.form == computed.form else now.form
         if now.definitions != before.definitions:
-            definitions = None if computed is not None and now.definitions == computed.definitions else now.definitions
+            # Kept Definitions go on at the end of the link, wherever the Exception is, so they're compared with what the whole link makes.
+            at_end = self.computed(entry) if stage_id is not None else computed
+            definitions = None if at_end is not None and now.definitions == at_end.definitions else now.definitions
         if form is None and definitions is None:
             if existing is not None:
                 self.remove_exception(existing)
@@ -1184,7 +1288,8 @@ class Descents:
         if earlier is None:
             return None
         until = stage.position if stage is not None and any(s is stage for s in descent._stages) else None
-        return EntryContent(self.evolve(descent, earlier, until=until).form, tuple(DefinitionContent.of(d) for d in earlier.definitions))
+        draft = self.evolve(descent, earlier, until=until)
+        return EntryContent(draft.form, draft.definitions)
 
     def competing_forms(self, entry: Entry) -> list[CompetingForm]:
         """The Form each parent gives an inherited Entry, before any Exception, one per inherited Etymon. See competing_forms.py.
@@ -1238,7 +1343,8 @@ class Descents:
         earlier = self.parent_of(descent).lexicon.get(earlier_id)
         if earlier is None:
             return None
-        content = EntryContent(self._evolve_inherited(descent, earlier, entry).form, tuple(DefinitionContent.of(d) for d in earlier.definitions))
+        draft = self._evolve_inherited(descent, earlier, entry)
+        content = EntryContent(draft.form, draft.definitions)
         exception = descent._exceptions.get(entry.id)
         return exception.apply(content) if exception is not None else content
 
@@ -1423,17 +1529,15 @@ class Descents:
             else:
                 del self._links[descent.id]
 
-    def _rebuild(self, descent: Descent, entry: Entry, earlier: Entry, form: Form) -> bool:
-        # Rebuild an inherited Entry that's already there from its parent Entry and the evolved Form, then put its Exception on.
-        # Say whether anything changed.
+    def _rebuild(self, descent: Descent, entry: Entry, earlier: Entry, form: Form, definitions: Iterable[DefinitionContent]) -> bool:
+        # Rebuild an inherited Entry that's already there from its parent Entry and the evolved Form and Definitions, then put its Exception on.
+        # Its Definitions keep their IDs, matched up by position. Say whether anything changed.
         lexicon = self.daughter_of(descent).lexicon
         exception = descent._exceptions.get(entry.id)
-        if exception is None:
-            return lexicon._copy_into(entry, earlier, form)
-        content = exception.apply(EntryContent(form, tuple(DefinitionContent.of(d) for d in earlier.definitions)))
-        # The Lexicon copies from an Entry, so the kept content goes in a stand-in that's never added anywhere.
-        source = Entry(earlier.id, content.form, [Definition(0, d.glosses, d.terms, d.description, d.concept_reference) for d in content.definitions])
-        return lexicon._copy_into(entry, source, content.form)
+        content = EntryContent(form, tuple(definitions))
+        if exception is not None:
+            content = exception.apply(content)
+        return lexicon._copy_into(entry, _stand_in(earlier, content.form, content.definitions), content.form)
 
     def _join(self, descent: Descent, entry: Entry, earlier: Entry):
         # Give an inherited Entry another inherited Etymon, for a parent Entry on another link that shares an ancestor with it.
@@ -1455,7 +1559,8 @@ class Descents:
         parent = self.parent_of(descent)
         earlier = parent.lexicon.get(earlier_id)
         if earlier is not None:
-            self._rebuild(descent, entry, earlier, self.evolve(descent, earlier).form)
+            draft = self.evolve(descent, earlier)
+            self._rebuild(descent, entry, earlier, draft.form, draft.definitions)
             carry_grammar(parent.grammar, self.daughter_of(descent).grammar, earlier, entry)
 
     def _picked_link(self, entry: Entry, form: Form) -> tuple[Descent, Entry] | None:
@@ -1632,6 +1737,10 @@ def _put_kept(draft: LanguageDraft, kept: "Mapping[int, tuple[Form, int]]", inde
         return draft
     return draft.with_entries(d.with_form(kept[d.earlier.id][0]) if d.earlier.id in kept and kept[d.earlier.id][1] == index else d
                               for d in draft.entries)
+
+def _stand_in(earlier: Entry, form: Form, definitions: Iterable[DefinitionContent]) -> Entry:
+    # The Lexicon copies an inherited Entry from an Entry, so what the Changes and the Exception made goes in a stand-in that's never added anywhere.
+    return Entry(earlier.id, form, [Definition(0, d.glosses, d.terms, d.description, d.concept_reference) for d in definitions])
 
 def calque_form(morphemes: Iterable[Entry]) -> Form:
     """The Form a Calque starts with: its Morphemes' Forms joined in order.

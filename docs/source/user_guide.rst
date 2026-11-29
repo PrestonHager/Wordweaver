@@ -63,6 +63,7 @@ Recalculating a daughter can make its own daughters out of date in turn.
 
 After you Recalculate, a report lists the Entries that were added, changed, and removed, with each one's Form before and after,
 and the parts of the inherited Grammar that were added, changed, and removed, like *Value dual (DU)* or *Word Order, now SVO*.
+Entries that mean something new, like after a Semantic Change, are listed under **Meaning changed**, with their Glosses before and after.
 If nothing changed, the status bar just says the daughter was already up to date.
 
 Exceptions
@@ -313,6 +314,35 @@ Changes with a Scope other than plain Regular show it in the list, like *[Sporad
 If you remove a ticked Entry from the parent, it just drops out.
 If you remove every Part of Speech, Inflection Class, or Tag ticked in one of a Change's lists, the Change could no longer hit anything, so it's dropped,
 like a Change whose Phoneme Class you remove.
+
+Semantic Changes
+~~~~~~~~~~~~~~~~
+
+Meanings drift too: English *nice* once meant "foolish", and *dog* once meant one strong breed of dog.
+A **Semantic Change** gives words a new meaning in the daughter. It sits in the same list as the Sound Changes,
+runs in the same order, and works with Scopes, Intermediate Stages, and Exceptions the same way.
+
+Press **Semantic** next to the notation box and pick a kind. Each one shows its technical name next to a plain description:
+
+- **Broadening**: a word's meaning gets wider, and **Narrowing**: it gets narrower.
+- **Amelioration**: a word's meaning gets nicer, and **Pejoration**: it gets worse.
+- **Metaphor**: a word gains a meaning by likeness, like *the foot of a hill*, and **Metonymy**: by association, like *the crown* for the monarch.
+
+The kinds are also at the end of the catalog (**From Catalog**), with an example of each.
+
+Then write the new Definition in your own words: its Glosses (separated by ``;``), and any technical terms and description.
+The kind is the label that teaches the term. What the daughter's Entry ends up meaning is exactly what you write, whatever the kind.
+**Changes** picks which of each Entry's Definitions it replaces, the first by default. The others stay as they are.
+An Entry that doesn't have that Definition is skipped, and Recalculating says so.
+
+A changed meaning usually doesn't match its dictionary sense any more, so the Definition's Concept Reference is cleared.
+Pick **Keep it** to keep the old one, or **Link to** and type a new one, like ``oewn:oewn-02084071-n``.
+
+A new Semantic Change hits every Entry, so pick it in the list and press **Scope** to make it Sporadic for one word, or narrow it to a Tag.
+To change its kind or Definition later, pick it and press **Edit**, or double-click it.
+**Preview** and **Trace** show the meanings next to the Forms, and so does an Intermediate Stage, so a Stage before the Change shows the old meaning and one after it the new one.
+
+If you edit an inherited Entry's Definitions by hand, the edit is kept as an Exception and wins over every Semantic Change, wherever the Exception is attached.
 
 Irregular Forms from history
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
