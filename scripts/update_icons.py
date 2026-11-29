@@ -29,6 +29,7 @@ ICONS = [
     "git-branch",
     "git-merge",
     "history",
+    "import",
     "info",
     "layout-dashboard",
     "log-out",
