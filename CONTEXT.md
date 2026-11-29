@@ -498,6 +498,7 @@ _Avoid_: Missing word, Lexical Gap (that's a native-language sense with no Defin
 The standard linguistics layout for a Sentence: the text, its Morpheme breakdown, a Gloss for each Morpheme, and a free translation.
 Each word is a column, and its Morphemes are split by hyphens in both lines, like `ʃat-i` over `cat-PL`.
 A Root is glossed by its first Definition's first Gloss, and Values by their Leipzig abbreviations, with fused Values joined by a period, like `PST.PL`.
+It can be exported as LaTeX, one `expex` example per Sentence, with the abbreviations in small caps.
 _Avoid_: Breakdown, annotation
 
 **Grammar Sketch**:
