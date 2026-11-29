@@ -256,10 +256,12 @@ _Avoid_: Copied Grammar, outline
 
 **Script**:
 A set of Graphemes and a writing direction, which any Language in the Project can write with.
+It can also name a font to show its Graphemes in, so an invented script can use Private Use Area characters.
 _Avoid_: Alphabet (that's only one kind), font
 
 **Grapheme**:
 One written symbol in a Script.
+It usually has a Unicode code point, and one without a code point can't be shown until it has a Glyph.
 _Avoid_: Letter, character, glyph
 
 **Glyph**:
@@ -276,14 +278,52 @@ How much small wobble in a Freehand Glyph gets ignored when it's fitted to curve
 _Avoid_: Tolerance, precision
 
 **Component**:
-A Grapheme used as part of a bigger Grapheme, like a jamo in a Hangul block or a radical in a Chinese character.
-A **Semantic Component** hints at meaning, and a **Phonetic Component** hints at sound.
+A Grapheme used as part of a bigger Grapheme in the same Script, like a jamo in a Hangul block or a radical in a Chinese character.
+A **Semantic Component** hints at meaning, a **Phonetic Component** hints at sound, and any other Component is just shape.
+Each one has a placement, like left, above, or inside, and a Grapheme can't contain itself, even through other Components.
 _Avoid_: Particle (that's a Part of Speech), radical, stroke
 
 **Orthography**:
-A Language's conventions for writing its Forms in a Script, including spelling, punctuation, capitalization, and word breaks.
-A Language can have several, with one marked as primary.
+A Language's conventions for writing its Forms in a Script, including Spelling Rules, punctuation, capitalization, and word breaks.
+A Language can have several, with one marked as primary, and several Languages can write with the same Script.
 _Avoid_: Writing system, spelling, romanization (that's just one Orthography)
+
+**Spelling Rule**:
+One rule of an Orthography that writes a Phoneme or a sequence of Phonemes with Graphemes, like /ʃ/ → "sh".
+A rule can have a context in the shared A_B notation, like /s/ → "ss" / Vowel _ Vowel, and then only applies where it fits.
+A rule can also write no Graphemes, so its Phonemes are left out, which is how an abjad drops its vowels. Those aren't Spelling Gaps.
+Rules are tried longest match first, so a digraph rule beats single-Phoneme rules.
+Of rules for the same Phonemes, the one with the more specific context wins, then the earlier one.
+A rule's unit says what it matches: Phonemes anywhere, a **Syllable** (tried first at the start of each syllable, for syllabaries), or a **Vowel Mark**.
+Contexts work the same for every unit, and always look at the whole Form, so `#` is the word edge, not a syllable edge.
+An **Entry-level** Spelling Rule writes a whole Entry with Graphemes instead, like a logogram, and always wins over the sound-level ones.
+A word built from Morphemes that all have Entry-level rules is written with theirs.
+_Avoid_: Mapping, transliteration rule
+
+**Vowel Mark**:
+A Grapheme an abugida puts on a consonant for the vowel after it in the same syllable, like ि for /i/ in Devanagari.
+The **Inherent Vowel** is the one a consonant letter carries without a mark, written as a Vowel Mark rule with no Graphemes.
+_Avoid_: Matra (that's Devanagari's own word), diacritic
+
+**Spelling Gap**:
+A Form an Orthography can't fully spell, because some of its Phonemes, or syllables, have no Spelling Rule.
+In a logography, it's an Entry with no Entry-level rule.
+_Avoid_: Missing spelling, error
+
+**Reading**:
+Spelled text turned back into the Forms it spells, word by word, using an Orthography's Spelling Rules backwards.
+Reading can be ambiguous, like an abjad that leaves vowels out or two rules that write the same Graphemes,
+so each word gets every **Candidate Form** that spells it, with Forms that Lexicon Entries have listed first.
+_Avoid_: Parsing, transliteration, decoding
+
+**Capitalization**:
+An Orthography's convention for capitals: off, or a capital on the first word of a Sentence.
+It only uses capitals the Script has, so Scripts without case are never capitalized.
+_Avoid_: Case, title case
+
+**Word Break**:
+What an Orthography writes between two words of a Sentence: a space, a separator Grapheme like ·, or nothing.
+_Avoid_: Delimiter, spacing
 
 **Writing System Type**:
 A label on an Orthography saying how it uses its Script: alphabet, abjad, abugida, syllabary, logography, or featural.
@@ -298,12 +338,30 @@ A mapping from physical keys to Graphemes, so the user can type a Script outside
 A passage written in one Language, made of Sentences.
 _Avoid_: Document, corpus
 
+**Carried Text**:
+A Text marked to be carried into its Language's daughters, so you can read the same story told centuries later.
+Each Recalculation rebuilds the daughter's **copy** of it: each word points at the daughter Entry inherited from the word's Entry,
+with the daughter's Values that have the same Category and Value names, and the free translation is copied.
+A word whose Entry has no inherited Entry in the daughter becomes an Unknown Word, spelled with its Form evolved down the link.
+The copy keeps its record IDs, and is carried too, so the story goes on down the family.
+A carried Sentence edited by hand in the copy is kept through Recalculation, like an Exception, until it's rebuilt.
+Sentences added to the copy by hand stay, and a copy whose parent Text is gone, unmarked, or detached becomes the daughter's own.
+Orthographies aren't carried, so the copy is read in the daughter's own.
+_Avoid_: Translated text, evolved text
+
 **Sentence**:
-One sentence of a Text, stored as a sequence of Morphemes so it can be shown in any Orthography.
+One sentence of a Text, stored as an ordered list of tokens and a free translation, so it can be shown in any Orthography.
+Each word points at an Entry and the Paradigm cell Values it uses, so the plain text is never stored.
 _Avoid_: Line, string
+
+**Unknown Word**:
+A word typed in a Sentence that isn't in the Lexicon yet, kept as typed and flagged until it's coined as an Entry.
+_Avoid_: Missing word, Lexical Gap (that's a native-language sense with no Definition)
 
 **Interlinear Gloss**:
 The standard linguistics layout for a Sentence: the text, its Morpheme breakdown, a Gloss for each Morpheme, and a free translation.
+Each word is a column, and its Morphemes are split by hyphens in both lines, like `ʃat-i` over `cat-PL`.
+A Root is glossed by its first Definition's first Gloss, and Values by their Leipzig abbreviations, with fused Values joined by a period, like `PST.PL`.
 _Avoid_: Breakdown, annotation
 
 **Grammar Sketch**:
@@ -404,6 +462,7 @@ Then the Entry's Exception, if it has one, goes on top. One attached at an Inter
 It reports the inherited Entries it added, changed, and removed, with their old and new Forms, how many Irregular Forms it added, changed, and removed, and the Inherited Grammar records it added, changed, and removed.
 A daughter is **out of date** when anything a link into it reads has changed since its last Recalculation: the parent's Entries with their Grammar and Paradigms, the parent's whole Grammar for the first link, the Changes and their Scopes, the parent's Phonotactics when a Change needs syllables, the link's Exceptions and Grammar Exceptions and the Stages they're attached at, and what the daughter's own Inflection rules make of its inherited Entries.
 Intermediate Stages without Exceptions don't count, and neither does a Stage's name.
+Last, it rebuilds the daughter's copies of its parents' Carried Texts, and the Carried Texts and those copies count for out of date too.
 Recalculating a Language also updates its Loanwords that follow their source, even when it has no parents.
 It's out of date, too, when updating one would change it: when its source Entry's Form or Definitions changed, or the borrower's own Phonotactics now adapt the Form differently.
 _Avoid_: Refresh, sync, regenerate
