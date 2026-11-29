@@ -15,6 +15,8 @@ from theme import theme
 from sound_change_catalog import CatalogEntry
 from sound_change_catalog_dialog import SoundChangeCatalogDialog
 from widgets import Button, DialogBody, fit_to_screen, label
+from word_order_shift import WordOrderShift, add_word_order_shift, set_word_order_shift, word_order_before
+from word_order_shift_dialog import WordOrderShiftDialog
 from wordweaver_project import Language, Project
 
 def change_text(change: LanguageChange, parent: Language | None=None) -> str:
@@ -87,6 +89,7 @@ class SoundChangesDialog(QDialog):
         self.list.currentItemChanged.connect(self._on_picked)
         self.list.itemChanged.connect(self._on_switched)
         self.list.dropped.connect(self._on_dropped)
+        self.list.itemDoubleClicked.connect(self._on_double_clicked)
         theme.changed.connect(self._style_items)
         layout.addWidget(self.list)
 
@@ -103,6 +106,10 @@ class SoundChangesDialog(QDialog):
                                      parent=self)
         self.builder_button.clicked.connect(self.open_builder)
         notation_row.addWidget(self.builder_button)
+        # A Word Order Shift isn't written in notation, so it has its own small dialog, opened from here too.
+        self.word_order_button = Button("Word Order", "arrow-left-right", tooltip="Add a Word Order Shift, like SOV > SVO", parent=self)
+        self.word_order_button.clicked.connect(self.open_word_order)
+        notation_row.addWidget(self.word_order_button)
         layout.addLayout(notation_row)
         names = QHBoxLayout()
         self.name_input = QLineEdit(self)
@@ -216,9 +223,45 @@ class SoundChangesDialog(QDialog):
             return
         self._refresh(added[0])
 
+    def open_word_order(self):
+        """Edit the picked Word Order Shift, or add a new one on the end, in the Word Order Shift dialog."""
+        link = self.link
+        if link is None:
+            return
+        change = self.selected if isinstance(self.selected, WordOrderShift) else None
+        index = self.changes().index(change) if change is not None else None
+        dialog = WordOrderShiftDialog(self.project.descents.parent_of(link), word_order_before(self.project.descents, link, index), change, self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self.save_word_order(dialog, change)
+        dialog.deleteLater()
+
+    def save_word_order(self, dialog: WordOrderShiftDialog, change: WordOrderShift | None):
+        """Save what's picked in a Word Order Shift dialog into `change`, or add it as a new Shift if that's None."""
+        link = self.link
+        if link is None:
+            return
+        old_order, new_order = dialog.orders()
+        name, description = dialog.name_input.text(), dialog.description_input.text()
+        try:
+            if change is None:
+                change = add_word_order_shift(self.project.descents, link, old_order, new_order, dialog.picked_verbs(), dialog.picked_nouns(),
+                                              name, description)
+            else:
+                set_word_order_shift(self.project.descents, change, old_order, new_order, dialog.picked_verbs(), dialog.picked_nouns())
+                change.name, change.description = name, description
+        except ValueError as e:
+            self._show_error(str(e))
+            return
+        self._refresh(change)
+
     def save_change(self):
-        """Save the form into the picked Change, or add a new one if none is picked."""
+        """Save the form into the picked Change, or add a new one if none is picked. A Word Order Shift only takes its name and description from it."""
         change = self.selected
+        if isinstance(change, WordOrderShift):
+            change.name = self.name_input.text()
+            change.description = self.description_input.text()
+            self._refresh(change)
+            return
         if not isinstance(change, SoundChange):
             self.add_change()
             return
@@ -234,7 +277,7 @@ class SoundChangesDialog(QDialog):
     def edit_scope(self):
         """Open the Scope dialog for the picked Change, and save the Scope if it's OK'd."""
         change, link = self.selected, self.link
-        if change is None or link is None:
+        if change is None or link is None or not change.has_scope:
             return
         dialog = ScopeDialog(self.project.descents.parent_of(link), change.scope, self)
         if dialog.exec() == ScopeDialog.DialogCode.Accepted:
@@ -329,6 +372,7 @@ class SoundChangesDialog(QDialog):
             self.help.setText(f"Write each one like p > b / V_V. Classes like V and C are {parent.name}'s, # is the edge of a word, "
                               "and ∅ (or 0) is nothing. Braces name syllable positions and Suprasegmentals, like k > x / {Coda}, "
                               "V > ə / {unstressed}, or V > {tone ˩} / _b. They run from top to bottom, each on what the ones before it made. "
+                              "Word Order adds a Word Order Shift, like SOV > SVO. "
                               "Drag a Change to run it earlier or later, and untick it to turn it off without removing it. "
                               f"Preview or Trace to see what they would do, and Recalculate {self.daughter.name} to make it so.")
         self._refresh(None)
@@ -372,6 +416,11 @@ class SoundChangesDialog(QDialog):
         id = item.data(Qt.ItemDataRole.UserRole) if item is not None else None
         return next((c for c in self.changes() if c.id == id), None)
 
+    def _on_double_clicked(self, item: QListWidgetItem):
+        # A Word Order Shift opens its dialog, since it isn't edited in the notation box.
+        if isinstance(self._change_for(item), WordOrderShift):
+            self.open_word_order()
+
     def _on_picked(self, item: QListWidgetItem | None):
         self._pick(self._change_for(item))
 
@@ -382,15 +431,25 @@ class SoundChangesDialog(QDialog):
         self.notation_input.blockSignals(False)
         self.name_input.setText(change.name if change is not None else "")
         self.description_input.setText(change.description if change is not None else "")
-        self.save_button.setEnabled(isinstance(change, SoundChange))
+        shift = isinstance(change, WordOrderShift)
+        self.save_button.setEnabled(isinstance(change, (SoundChange, WordOrderShift)))
+        # A Word Order Shift isn't written in notation, so it's edited in its own dialog instead, and has no Scope or Preview.
+        self.notation_input.setEnabled(not shift)
+        self.builder_button.setEnabled(not shift)
+        self.preview_button.setEnabled(not shift)
+        self.word_order_button.setText("Edit Word Order" if shift else "Word Order")
+        self.word_order_button.setToolTip("Change this Word Order Shift's Word Orders, verbs, and nouns" if shift else
+                                          "Add a Word Order Shift, like SOV > SVO")
         self.remove_button.setEnabled(change is not None)
         changes = self.changes()
         index = changes.index(change) if change in changes else -1
         self.up_button.setEnabled(index > 0)
         self.down_button.setEnabled(0 <= index < len(changes) - 1)
-        self.scope_button.setEnabled(change is not None)
+        self.scope_button.setEnabled(change is not None and change.has_scope)
         link = self.link
-        if change is not None and link is not None:
+        if change is not None and not change.has_scope:
+            self.scope_label.setText("Scope: the whole Language. It reorders every carried Sentence it can.")
+        elif change is not None and link is not None:
             self.scope_label.setText(f"Scope: {scope_text(change.scope, self.project.descents.parent_of(link))}")
         else:
             self.scope_label.setText("Scope: Regular. Add the Change first to pick its Scope.")

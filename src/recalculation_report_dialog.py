@@ -34,6 +34,14 @@ def report_summary(daughter: Language, report: RecalculationReport) -> str:
     if report.texts:
         count = len(report.texts)
         message += f" {count} carried {'Text' if count == 1 else 'Texts'} rebuilt."
+        if report.texts_reordered:
+            count = len(report.texts_reordered)
+            message += f" {count} {'was' if count == 1 else 'were'} put in the new Word Order."
+    # Sentences a Word Order Shift couldn't sort out stay in the old order, so say how many, even when nothing changed, like Competing Forms.
+    if report.sentences_unordered:
+        count = len(report.sentences_unordered)
+        message += (f" {count} carried {'Sentence keeps' if count == 1 else 'Sentences keep'} the old Word Order, "
+                    "since its subject, verb, and object couldn't be found.")
     if report.problems:
         message += f" Some Changes skipped {len(report.problems)} {'Form' if len(report.problems) == 1 else 'Forms'}."
     # Entries whose parents disagree wait for you to pick a Form, so say how many, even when nothing changed.
@@ -49,6 +57,10 @@ def grammar_rows(report: RecalculationReport, grammar: Grammar) -> list[tuple[st
     groups = (("Grammar added", [grammar_record_text(r, grammar) for r in report.grammar_added]), ("Grammar changed", changed),
               ("Grammar removed", [grammar_record_text(r, grammar) for r in report.grammar_removed]))
     return [(name, rows) for name, rows in groups if rows]
+
+def unordered_rows(report: RecalculationReport, daughter: Language) -> list[str]:
+    """The carried Sentences a Word Order Shift couldn't reorder, each as the daughter reads it, so you can find and fix them."""
+    return [daughter.texts.spell(sentence).text() for sentence in report.sentences_unordered]
 
 def grammar_record_text(record: GrammarRecord, grammar: Grammar) -> str:
     """A Grammar record in a few words, like "Value plural (PL)" or "Inflection rule for plural"."""
@@ -125,7 +137,15 @@ class RecalculationReportDialog(QDialog):
             for text in texts:
                 QTreeWidgetItem(group, [text]).setFirstColumnSpanned(True)
             group.setExpanded(True)
-        self.tree.setVisible(not report.is_empty)
+        # Then the carried Sentences left in the old Word Order (see word_order_shift.reorder).
+        unordered = unordered_rows(report, daughter)
+        if unordered:
+            group = QTreeWidgetItem(self.tree, [f"Sentences in the old Word Order ({len(unordered)})"])
+            group.setFirstColumnSpanned(True)
+            for text in unordered:
+                QTreeWidgetItem(group, [text]).setFirstColumnSpanned(True)
+            group.setExpanded(True)
+        self.tree.setVisible(not report.is_empty or bool(unordered))
         layout.addWidget(self.tree)
 
         outer = QVBoxLayout(self)
@@ -137,4 +157,4 @@ class RecalculationReportDialog(QDialog):
         self.setMinimumWidth(460)
         fit_to_screen(self, self.body, available=available)
 
-__all__ = ["RecalculationReportDialog", "grammar_record_text", "grammar_rows", "report_rows", "report_summary"]
+__all__ = ["RecalculationReportDialog", "grammar_record_text", "grammar_rows", "report_rows", "report_summary", "unordered_rows"]

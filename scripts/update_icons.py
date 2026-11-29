@@ -14,6 +14,7 @@ BASE_URL = f"https://unpkg.com/lucide-static@{LUCIDE_VERSION}"
 
 ICONS = [
     "arrow-down",
+    "arrow-left-right",
     "arrow-up",
     "audio-lines",
     "book-open",
