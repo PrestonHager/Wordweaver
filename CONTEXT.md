@@ -256,7 +256,10 @@ _Avoid_: Writing system, spelling, romanization (that's just one Orthography)
 
 **Spelling Rule**:
 One rule of an Orthography that writes a Phoneme or a sequence of Phonemes with Graphemes, like /ʃ/ → "sh".
+A rule can have a context in the shared A_B notation, like /s/ → "ss" / Vowel _ Vowel, and then only applies where it fits.
+A rule can also write no Graphemes, so its Phonemes are left out, which is how an abjad drops its vowels. Those aren't Spelling Gaps.
 Rules are tried longest match first, so a digraph rule beats single-Phoneme rules.
+Of rules for the same Phonemes, the one with the more specific context wins, then the earlier one.
 _Avoid_: Mapping, transliteration rule
 
 **Spelling Gap**:

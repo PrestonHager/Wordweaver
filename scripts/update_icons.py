@@ -22,6 +22,7 @@ ICONS = [
     "chevron-down",
     "clipboard-paste",
     "copy",
+    "eraser",
     "external-link",
     "file-plus",
     "folder-open",
