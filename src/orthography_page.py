@@ -8,10 +8,12 @@ from PyQt6.QtGui import QBrush, QColor
 from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QFrame, QHBoxLayout, QHeaderView, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
                              QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
+from collation_card import CollationCard
 from composition_card import CompositionCard
 from context_picker import ContextSidePicker
 from conventions_card import ConventionsCard
 from entry_rules_card import EntryRulesCard
+from ipa_input import IpaLineEdit
 from lexicon import Form
 from orthography import Orthography, SpelledPiece, SpellingRule, SpellingUnit, WritingSystemType
 from glyphs import Glyphs
@@ -307,7 +309,7 @@ class OrthographyCard(Card):
             self.unit_picker.setItemData(self.unit_picker.count() - 1, UNIT_TIPS[unit], Qt.ItemDataRole.ToolTipRole)
         self.unit_picker.setToolTip("What the rule matches: Phonemes anywhere, a syllable, or a vowel mark")
         row.addWidget(self.unit_picker)
-        self.phonemes_input = QLineEdit(self)
+        self.phonemes_input = IpaLineEdit(self)
         self.phonemes_input.setPlaceholderText("Phonemes, like ʃ or ts")
         self.phonemes_input.returnPressed.connect(self.add_rule)
         row.addWidget(self.phonemes_input, 1)
@@ -770,6 +772,9 @@ class OrthographyPage(QWidget):
         self.conventions_card = ConventionsCard(body)
         self.conventions_card.changed.connect(self._on_conventions_changed)
         layout.addWidget(self.conventions_card)
+        self.collation_card = CollationCard(body)
+        self.collation_card.changed.connect(self.changed.emit)
+        layout.addWidget(self.collation_card)
         self.gap_card = GapCard(body)
         layout.addWidget(self.gap_card)
         self.read_card = ReadBackCard(body)
@@ -784,7 +789,7 @@ class OrthographyPage(QWidget):
         self.language = language
         # Spellings are drawn with the Project's Glyphs on every card.
         glyphs = project.glyphs if project is not None else None
-        for card in (self.orthography_card, self.entry_rules_card, self.conventions_card, self.gap_card, self.read_card):
+        for card in (self.orthography_card, self.entry_rules_card, self.conventions_card, self.collation_card, self.gap_card, self.read_card):
             card.glyphs = glyphs
         self.entry_rules_card.project = project
         self.list_card.set_language(project, language)
@@ -823,12 +828,17 @@ class OrthographyPage(QWidget):
             self.conventions_card.set_orthography(self.language, orthography)
         else:
             self.conventions_card.refresh()
+        if orthography is not self.collation_card.orthography:
+            self.collation_card.set_orthography(orthography)
+        else:
+            self.collation_card.refresh()
         self.gap_card.show_gaps(self.language, orthography)
         self.read_card.set_orthography(self.language, orthography)
         self.orthography_card.setVisible(orthography is not None)
         self.entry_rules_card.setVisible(orthography is not None)
         self.composition_card.setVisible(orthography is not None)
         self.conventions_card.setVisible(orthography is not None)
+        self.collation_card.setVisible(orthography is not None)
         self.gap_card.setVisible(orthography is not None)
         self.read_card.setVisible(orthography is not None)
         self.empty.setVisible(orthography is None)

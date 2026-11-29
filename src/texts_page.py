@@ -12,6 +12,7 @@ from PyQt6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, Q
 from interlinear import interlinear_gloss
 from glyphs import Glyphs
 from interlinear_view import InterlinearView
+from ipa_input import IpaLineEdit
 from lexicon import Form
 from orthography import Orthography
 from script_text import ScriptWriter, WrittenText, WrittenTextDelegate, set_written
@@ -376,7 +377,7 @@ class TextCard(Card):
         coin = QHBoxLayout(self.coin_row)
         coin.setContentsMargins(0, 0, 0, 0)
         coin.addWidget(label("Coin as", "muted", self.coin_row))
-        self.coin_form_input = QLineEdit(self.coin_row)
+        self.coin_form_input = IpaLineEdit(self.coin_row)
         self.coin_form_input.setPlaceholderText("Form, in IPA")
         coin.addWidget(self.coin_form_input, 1)
         self.coin_gloss_input = QLineEdit(self.coin_row)
@@ -530,7 +531,7 @@ class TextCard(Card):
             return
         orthography = self.orthography()
         self.interlinear.show_gloss(interlinear_gloss(self.language, sentence, orthography), text_font(self.interlinear, orthography), ScriptWriter(self.glyphs),
-                                     self.language, self.text)
+                                     self.language, self.text, self.project)
 
     def _fill_words(self):
         sentence = self.picked()

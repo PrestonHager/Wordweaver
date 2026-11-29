@@ -10,6 +10,7 @@ from PyQt6.QtCore import QSize, pyqtSignal
 from PyQt6.QtWidgets import QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QVBoxLayout, QWidget
 
 from descent import Descent
+from ipa_input import IpaLineEdit
 from phoneme_classes import PhonemeClass
 from sound_change import NOTHING, NotationError, SoundRule, read_conditions, read_edit, write_notation
 from phonology import Phoneme
@@ -167,6 +168,7 @@ class PiecePicker(QComboBox):
         self.project = project
         self.link = link
         self.setEditable(True)
+        self.setLineEdit(IpaLineEdit(self))
         self.setObjectName("IpaInput")
         self.setToolTip(tooltip)
         # QComboBox can't compare Python objects, so they're kept in a list, in the same order as the items.
