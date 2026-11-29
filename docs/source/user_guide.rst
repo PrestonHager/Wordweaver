@@ -848,6 +848,12 @@ Draw each shape as a closed outline:
 Shapes inside other shapes are cut out as holes, like the middle of an "o".
 Click **Save** to keep the Glyph. Saving an empty drawing takes the Glyph away.
 
+Made a mistake? Click **Undo** in the toolbar, or press Ctrl+Z, to take back the last change, and **Redo**, Ctrl+Shift+Z or Ctrl+Y, to put it back.
+Every change is a step: adding, moving, or removing points, changing a segment, drawing a freehand shape or stroke,
+turning a dial, and changing the spacing or guide lines. A whole drag is one step, so one wrong drag is one undo.
+Undoing while the Pen is partway through a shape takes off its last point.
+The history lasts until you close the editor. **Cancel** still throws away every change, and **Save** keeps the drawing as it is now.
+
 Drawing freehand
 ^^^^^^^^^^^^^^^^
 
@@ -943,6 +949,7 @@ To adjust it, pick the composed Grapheme and click **Compose Glyph**, or double-
 Pick a Component in the list or on the canvas, then drag it, or change **Move right**, **Move up**, **Width**, and **Height**.
 The dotted box is the spot its placement gives it, and **Reset** puts it back.
 **Glyph width** sets how far along the next Glyph starts.
+**Undo** and **Redo** work here too, with the same keys as in the Glyph editor, and a whole drag is one step.
 
 If a composed Glyph needs a touch that moving and scaling can't give it, click **Draw by hand**.
 The Glyph editor opens with the composed Glyph to start from, and once you save, that drawing is used instead.
@@ -1309,6 +1316,26 @@ Texts
 A Text is a story, a poem, or a set of examples written in one Language.
 Open the **Texts** page from the sidebar to write Texts in the picked Language.
 Type a name and click **Add** to start one. You can rename or remove it, and removing a Text with Sentences asks first.
+
+Starting from a seed text
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+If you'd rather not make up a text, click **New Text from Seed…** next to **Add** and pick one of the passages that come with Wordweaver.
+Each one shows how many Sentences it has, and the dialog says where it's from and why it's free to use:
+
+- **First Sentences**: ten short everyday sentences, like "I see a dog.", for a brand new language. Written for Wordweaver, and released under CC0.
+- **The North Wind and the Sun**: Aesop's fable in the English that the International Phonetic Association has used since 1912. Public domain.
+- **The Sheep and the Horses**: Schleicher's fable from 1868, translated into English from his German. Public domain.
+- **The Tower of Babel**: Genesis 11:1–9 in the King James Version, one Sentence per verse. Public domain, outside the United Kingdom.
+
+Click **Add Text** to add a Text with that name, or with a number after it if you already have one.
+Each Sentence starts with its English as the free translation and no words yet, so it shows as "(no words yet)".
+Pick a Sentence, type its words in your Language, and click **Update**.
+
+Then **Words You Need** lists the content words of the passage, like ``wind`` or ``cloak``, that no Entry has a Gloss for yet.
+A Gloss matches whatever its case, and ignoring a note in brackets, so an Entry glossed ``warm (hot)`` from the Swadesh 100 counts for ``warm``.
+Untick any you don't want, and click **Add** to add the rest as unfinished Entries, the same way seeding from a Concept List does,
+then fill in their Forms on the **Lexicon** page. Click **Skip** to leave the Lexicon as it is.
 
 Writing Sentences
 ~~~~~~~~~~~~~~~~~

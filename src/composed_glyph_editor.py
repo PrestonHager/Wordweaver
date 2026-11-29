@@ -15,6 +15,7 @@ from glyph_composition import Composition, PlacedComponent
 from glyph_editor import GlyphCanvas, GlyphDrawing, outline_path
 from glyphs import DEFAULT_ADVANCE_WIDTH, MAX_COORDINATE, Outline
 from theme import theme
+from undo_history import UndoControls
 from widgets import Button, label
 from wordweaver_project import Project
 from writing import FULL_SCALE, MAX_OFFSET, MAX_SCALE, MIN_SCALE, Component, Grapheme
@@ -73,8 +74,16 @@ class ComposedCanvas(GlyphCanvas):
             self._drag_from = (x, y)
             self.dragged.emit(dx, dy)
 
+    @property
+    def is_dragging(self) -> bool:
+        return self._drag_from is not None
+
     def mouseReleaseEvent(self, a0: QMouseEvent | None):
+        dragged = self._drag_from is not None
         self._drag_from = None
+        if dragged:
+            # The drag is over, so it's one step to undo.
+            self.changed.emit()
 
     def keyPressEvent(self, a0: QKeyEvent | None):
         # The Bézier tools' keys don't do anything here.
@@ -180,10 +189,18 @@ class ComposedGlyphEditor(QDialog):
         self.override: Outline | None = glyph.outline if glyphs.has_override(grapheme) and glyph is not None else None
         outer = QVBoxLayout(self)
 
+        # First, the toolbar, which only has Undo and Redo.
+        tools = QHBoxLayout()
+        tools.addStretch()
+        self.undo = UndoControls(self._snapshot, self._restore, self)
+        self.undo.add_to(tools)
+        outer.addLayout(tools)
+
         middle = QHBoxLayout()
         self.canvas = ComposedCanvas(self)
         self.canvas.picked.connect(self.pick)
         self.canvas.dragged.connect(self.drag)
+        self.canvas.changed.connect(self._record)
         middle.addWidget(self.canvas, 1)
 
         # Beside the canvas: the Components, then the picked one's move and scale, then the width.
@@ -250,6 +267,7 @@ class ComposedGlyphEditor(QDialog):
 
         if self.script is not None:
             self.canvas.guide_lines = self.script.guide_lines
+        self.undo.take_keys_from_fields(self)
         self._fill_list()
         self.pick(0 if self.components else None)
 
@@ -312,6 +330,24 @@ class ComposedGlyphEditor(QDialog):
             self.status.setText("Drag the picked Component to move it, or change its numbers. Its dotted box is where its placement puts it.")
         else:
             self.status.setText("Click a Component to pick it.")
+        self._record()
+
+    # Undo and redo.
+
+    def _record(self):
+        # Every change shows through _refresh, so it's recorded there, except partway through a drag, so a drag is one step.
+        if not self.canvas.is_dragging:
+            self.undo.record()
+
+    def _snapshot(self) -> tuple:
+        # Everything Cancel would throw away. Which Component is picked isn't a change.
+        return (tuple(self.components), self.advance_width, self.override)
+
+    def _restore(self, snapshot: object):
+        assert isinstance(snapshot, tuple)
+        components, self.advance_width, self.override = snapshot
+        self.components = list(components)
+        self.pick(self.picked_index())
 
     # Changing it.
 
