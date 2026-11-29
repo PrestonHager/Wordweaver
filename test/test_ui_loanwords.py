@@ -127,8 +127,7 @@ class TestLoanwordUI(unittest.TestCase):
         # The new Entry is picked, and says where it came from.
         self.assertIn("Borrowed as a Loanword from Lender: /kat/ 'cat'", page.derivation_label.text())
         editor = EntryEditor(self.borrower, loanword, descents=self.project.descents)
-        assert editor.etymons_label is not None
-        self.assertEqual(editor.etymons_label.text(), "Borrowed as a Loanword from Lender: /kat/ 'cat'")
+        self.assertEqual(editor.etymon_fields.texts(), ["Borrowed as a Loanword from Lender: /kat/ 'cat'"])
         editor.deleteLater()
 
     def test_short_screen_scrolls_and_keeps_the_buttons(self):
