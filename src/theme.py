@@ -88,6 +88,7 @@ QPushButton[variant="big"] {{ padding: 18px 22px; border-radius: 12px; font-size
 QPushButton[variant="big"]:hover {{ border-color: {accent}; }}
 QPushButton[variant="dashed"] {{ background: transparent; border: 2px dashed {border}; border-radius: 12px; color: {muted}; font-weight: 600; }}
 QPushButton[variant="dashed"]:hover {{ border-color: {accent}; color: {accent}; }}
+QPushButton[variant="tool"]:checked {{ background: {accent_soft}; color: {accent}; border-color: {accent}; font-weight: 600; }}
 
 QPushButton#Phoneme {{ font-family: {ipa_fonts}; font-size: 18px; padding: 0; border-radius: 8px; background: {surface}; }}
 QPushButton#Phoneme:hover {{ border-color: {accent}; }}
