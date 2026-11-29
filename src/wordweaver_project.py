@@ -19,6 +19,8 @@ from suprasegmentals import Suprasegmentals
 from tags import Tag, Tags
 from glyphs import DEFAULT_ADVANCE_WIDTH, Glyph, Glyphs, Outline, check_advance_width, outline_from_deltas, outline_to_deltas
 from guide_lines import DEFAULT_GUIDE_LINES, GuideLines
+from glyphs import Glyph, Glyphs, Outline, outline_from_deltas, outline_to_deltas
+from freehand import FreehandDrawing, drawing_from_deltas, drawing_to_deltas
 from writing import Grapheme, Script, Scripts, WritingDirection, check_code_point
 from wwformat import ChunkType, CorruptFileError, FileContents, NewerVersionError, ProjectFileError, StringTable, UnknownChunkError, pb
 
@@ -389,6 +391,11 @@ class Project:
                 id=glyph.id, grapheme_id=glyph.grapheme_id,
                 advance_width=None if glyph.advance_width == DEFAULT_ADVANCE_WIDTH else glyph.advance_width,
                 contours=[pb.GlyphContour(kinds=kinds, deltas=deltas) for kinds, deltas in outline_to_deltas(glyph.outline)]))  # pyright: ignore[reportArgumentType]  PointKind has the proto enum's values.
+            if glyph.drawing is not None:
+                # The drawing shares its Glyph's ID, since a Glyph has at most one.
+                contents.add_record(ChunkType.FREEHAND_DRAWINGS, pb.FreehandDrawing(  # pyright: ignore[reportAttributeAccessIssue]  Generated protobuf module.
+                    id=glyph.id, smoothness=glyph.drawing.smoothness,
+                    shapes=[pb.FreehandShape(deltas=deltas) for deltas in drawing_to_deltas(glyph.drawing)]))  # pyright: ignore[reportAttributeAccessIssue]  Generated protobuf module.
         for language in self._languages:
             suprasegmentals = language.suprasegmentals
             contents.add_record(ChunkType.LANGUAGES, pb.Language(
@@ -815,6 +822,7 @@ def _load_glyphs(project: "Project", contents: FileContents):
             except ValueError as e:
                 raise CorruptFileError(f"Glyph {record.id} has a width that isn't valid") from e
         project.glyphs._restore(record.id, grapheme, outline, advance_width)
+    _load_freehand_drawings(project, contents)
 
 def _load_guide_lines(record) -> GuideLines:
     # Each guide height that's left out keeps its default, so Scripts from before guide lines get the defaults.
@@ -823,6 +831,21 @@ def _load_guide_lines(record) -> GuideLines:
         return DEFAULT_GUIDE_LINES.changed(**heights)
     except ValueError as e:
         raise CorruptFileError(f"Script {record.id} has guide lines that aren't valid") from e
+
+def _load_freehand_drawings(project: "Project", contents: FileContents):
+    # Put back each Freehand Glyph's drawing. The chunk is ancillary, so a drawing that doesn't fit its Glyph is dropped
+    # instead of refusing the file: the Glyph keeps its outline, it just can't be refitted.
+    glyphs = {glyph.id: glyph for glyph in project.glyphs}
+    for record in contents.records(ChunkType.FREEHAND_DRAWINGS):
+        glyph = glyphs.get(record.id)
+        if glyph is None:
+            continue
+        try:
+            drawing = drawing_from_deltas((shape.deltas for shape in record.shapes), record.smoothness)
+        except ValueError:
+            continue
+        if len(glyph.outline.contours) >= len(drawing.shapes):
+            project.glyphs._restore_drawing(glyph, drawing)
 
 def _load_irregular_forms(project: "Project", contents: FileContents):
     # Put back each Entry's Irregular Forms, once the Entries and Values they point at are loaded.
@@ -879,4 +902,4 @@ def _load_inflection_class_id(record, grammar: Grammar, part_of_speech_id: int |
     # The default is kept as None in memory, so the Entry follows it.
     return None if inflection_class.is_default else inflection_class.id
 
-__all__ = ["DEFAULT_GLOSS_LANGUAGE", "Language", "LanguageKind", "Project", "ProjectFileError", "CorruptFileError", "NewerVersionError", "UnknownChunkError", "Tag", "normalize_language_code", "Glyph", "Glyphs", "Grapheme", "Outline", "Script", "Scripts", "WritingDirection", "WORD_BOUNDARY", "AllophoneRule", "Context", "SyllableStructure", "Grammar", "GrammaticalCategory", "PartOfSpeech", "Value"]
+__all__ = ["DEFAULT_GLOSS_LANGUAGE", "Language", "LanguageKind", "Project", "ProjectFileError", "CorruptFileError", "NewerVersionError", "UnknownChunkError", "Tag", "normalize_language_code", "FreehandDrawing", "Glyph", "Glyphs", "Grapheme", "Outline", "Script", "Scripts", "WritingDirection", "WORD_BOUNDARY", "AllophoneRule", "Context", "SyllableStructure", "Grammar", "GrammaticalCategory", "PartOfSpeech", "Value"]

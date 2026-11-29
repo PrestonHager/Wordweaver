@@ -11,9 +11,14 @@ import math
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from enum import IntEnum
+from typing import TYPE_CHECKING
 
 from guide_lines import DEFAULT_GUIDE_LINES
 from writing import Grapheme, Scripts
+
+if TYPE_CHECKING:
+    # freehand.py builds on the outlines here, so it's imported where it's used.
+    from freehand import FreehandDrawing
 
 # How many units tall the em square is.
 EM = 1000
@@ -300,14 +305,19 @@ class Glyph:
     Its metrics say how it's spaced in text. The advance width is how far along the next Glyph starts.
     The left side bearing is the gap from x = 0 to the left edge of the shape, and the right side bearing is the gap
     from its right edge to the advance width. Only the advance width is kept: the side bearings come from where the shape is.
+
+    A Freehand Glyph also keeps the drawing it was fitted from. Its outline starts with one contour for each of the drawing's shapes,
+    in order, which may have been fixed up by hand since, and can have more contours after them drawn with the Bézier tools.
     """
 
-    def __init__(self, id: int, grapheme_id: int, outline: Outline, advance_width: int = DEFAULT_ADVANCE_WIDTH):
+    def __init__(self, id: int, grapheme_id: int, outline: Outline, advance_width: int = DEFAULT_ADVANCE_WIDTH,
+                 drawing: "FreehandDrawing | None" = None):
         # Glyphs are made and changed by the Project's Glyphs, which hands out the ID.
         self._id = id
         self._grapheme_id = grapheme_id
         self._outline = outline
         self._advance_width = advance_width
+        self._drawing = drawing
 
     @property
     def id(self) -> int:
@@ -336,6 +346,15 @@ class Glyph:
         """The gap from the right edge of the shape to the advance width. It's the whole width for a blank Glyph."""
         return side_bearings(self._outline, self._advance_width)[1]
 
+    @property
+    def drawing(self) -> "FreehandDrawing | None":
+        """The freehand drawing the Glyph was fitted from, or None if it was only drawn with the Bézier tools."""
+        return self._drawing
+
+    @property
+    def is_freehand(self) -> bool:
+        return self._drawing is not None
+
     def __repr__(self) -> str:
         return f"<Glyph {self.id} of Grapheme {self.grapheme_id}: {len(self._outline.contours)} contours>"
 
@@ -353,23 +372,33 @@ class Glyphs:
         self._new_id = new_id
         self._scripts = scripts
 
-    def set_outline(self, grapheme: Grapheme, outline: Outline) -> Glyph:
+    def set_outline(self, grapheme: Grapheme, outline: Outline, drawing: "FreehandDrawing | None" = None) -> Glyph:
         """Give a Grapheme this outline, making its Glyph if it doesn't have one yet. The Glyph keeps its ID.
 
         An empty outline still makes a Glyph, for a Grapheme that's drawn blank on purpose.
 
+        :param drawing: The freehand drawing the outline was fitted from, kept so it can be refitted later.
+            Its shapes' contours have to come first in the outline (see Glyph). Without one, the Glyph is drawn only with Bézier tools.
         :raises KeyError: If the Grapheme isn't in this Project.
-        :raises TypeError: If it isn't an Outline.
+        :raises TypeError: If it isn't an Outline, or the drawing isn't a FreehandDrawing.
+        :raises ValueError: If the outline has fewer contours than the drawing has shapes.
         """
+        from freehand import FreehandDrawing
         self._check(grapheme)
         if not isinstance(outline, Outline):
             raise TypeError("A Glyph's outline has to be an Outline")
+        if drawing is not None:
+            if not isinstance(drawing, FreehandDrawing):
+                raise TypeError("A Glyph's drawing has to be a FreehandDrawing")
+            if len(outline.contours) < len(drawing.shapes):
+                raise ValueError("A Freehand Glyph's outline needs a contour for each shape of its drawing")
         glyph = grapheme._glyph
         if glyph is None:
-            glyph = Glyph(self._new_id(), grapheme.id, outline)
+            glyph = Glyph(self._new_id(), grapheme.id, outline, drawing=drawing)
             grapheme._glyph = glyph
         else:
             glyph._outline = outline
+            glyph._drawing = drawing
         return glyph
 
     def set_advance_width(self, grapheme: Grapheme, width: int) -> Glyph:
@@ -402,6 +431,30 @@ class Glyphs:
         if grapheme._glyph is None:
             raise KeyError(f"Grapheme {grapheme.id} doesn't have a Glyph")
         return grapheme._glyph
+    def fit_drawing(self, grapheme: Grapheme, drawing: "FreehandDrawing", smoothness: int | None = None) -> Glyph:
+        """Make a Grapheme a Freehand Glyph: fit a freehand drawing at a Smoothness, and keep the drawing so it can be refitted.
+
+        The fitted outline replaces whatever outline the Glyph had.
+
+        :param smoothness: How much wobble to ignore, from 0 to 100. By default, the drawing's own Smoothness.
+        :raises KeyError: If the Grapheme isn't in this Project.
+        :raises ValueError: If the Smoothness isn't valid.
+        """
+        if smoothness is not None:
+            drawing = drawing.at(smoothness)
+        return self.set_outline(grapheme, drawing.fit(), drawing)
+
+    def refit(self, grapheme: Grapheme, smoothness: int) -> Glyph:
+        """Fit a Freehand Glyph's kept drawing again at another Smoothness, replacing its outline (and any fixes made to it by hand).
+
+        :raises KeyError: If the Grapheme isn't in this Project.
+        :raises ValueError: If the Grapheme doesn't have a Freehand Glyph, or the Smoothness isn't valid.
+        """
+        self._check(grapheme)
+        glyph = grapheme._glyph
+        if glyph is None or glyph.drawing is None:
+            raise ValueError(f"Grapheme {grapheme.id} doesn't have a Freehand Glyph to refit")
+        return self.fit_drawing(grapheme, glyph.drawing, smoothness)
 
     def outline(self, grapheme: Grapheme) -> Outline | None:
         """The Grapheme's outline, or None if it doesn't have a Glyph."""
@@ -427,6 +480,10 @@ class Glyphs:
     def _restore(self, id: int, grapheme: Grapheme, outline: Outline, advance_width: int = DEFAULT_ADVANCE_WIDTH):
         # Put back a Glyph loaded from a file, keeping its ID.
         grapheme._glyph = Glyph(id, grapheme.id, outline, advance_width)
+
+    def _restore_drawing(self, glyph: Glyph, drawing: "FreehandDrawing"):
+        # Put back a Freehand Glyph's drawing loaded from a file.
+        glyph._drawing = drawing
 
     def __iter__(self) -> Iterator[Glyph]:
         """Every Glyph in the Project, in Script and Grapheme order."""
