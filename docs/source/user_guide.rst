@@ -18,6 +18,11 @@ A Language can have any number of parents and daughters, like a creole with two 
   Only Languages that wouldn't make a loop, like a Language descending from its own daughter, are offered.
 - A daughter's card says which Languages it descends from, and has a **Recalculate** button and a **Changes** button.
 
+Once one Language descends from another, the Overview also shows a **Family** graph under the cards.
+It has a box for every Language in the Project, with its name and Language Kind, and an arrow from each parent to each daughter.
+Parents are drawn above their daughters, and a Language with several parents, like a creole, appears once, below all of them.
+The Language you're editing is highlighted, hovering over a box says which Languages it descends from, and clicking a box opens that Language's Lexicon.
+
 Recalculating a daughter fills its Lexicon with inherited Entries, one for each Entry in its parents, with the same Definitions.
 Their Forms are the parent's Forms after the Sound Changes on the link run on them (see below).
 It only happens when you press Recalculate, so editing a parent never changes a daughter behind your back.
@@ -60,3 +65,26 @@ For example, with ``a > e`` and then ``k > s / _e``, /ka/ becomes /se/. In the o
 Each Change changes every place it matches at once, so it can't feed itself.
 
 Editing the Changes doesn't change the daughter until you Recalculate it.
+
+Loanwords
+~~~~~~~~~
+
+Any Language can borrow a word from any other Language in the Project as a Loanword, even one it's not related to.
+On the Lexicon page, press **Borrow**, pick the Language to borrow from, and pick the word.
+
+The word's Form is adapted to fit the borrowing Language:
+
+- Sounds it doesn't have become the closest ones it does, so /θ/ might become /s/ and /y/ might become /i/.
+  A consonant stays a consonant and a vowel stays a vowel.
+- If the Form doesn't fit its Syllable Structures, the fewest sounds are added or dropped to make it fit, adding before dropping.
+  With only ``CV`` syllables, /kat/ becomes /kati/.
+  The added vowel is the Language's most common one, going by its Phoneme Frequencies.
+- A long sound where the Language can't have one is made short.
+- Sounds are dropped, added, or swapped one at a time to clear the Phonotactic Constraints it breaks.
+
+The dialog shows the adapted Form and what was done to it, and you can change the Form before you borrow it.
+It's checked against the Phonotactics as you type.
+When the Form can't be made to fit, the dialog says so and shows what it still breaks, and you can fix it by hand or borrow it anyway.
+
+The Loanword gets the source word's Definitions, and its Etymon says where it came from, like *Borrowed as a Loanword from Lender: /kat/ 'cat'*.
+Recalculating doesn't change Loanwords, even when a daughter borrows from its own parent.
