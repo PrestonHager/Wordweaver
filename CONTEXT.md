@@ -337,17 +337,24 @@ It usually has a Unicode code point, and one without a code point can't be shown
 _Avoid_: Letter, character, glyph
 
 **Glyph**:
-The drawn shape of a Grapheme.
+The drawn shape of a Grapheme, made of closed outlines of straight lines and Bézier curves on a 1000-unit em grid.
+A Grapheme has at most one.
 _Avoid_: Grapheme, icon
 
 **Freehand Glyph**:
 A Glyph the user draws by hand, which the app fits to smooth curves.
 It can be drawn as pen strokes with a width, or as closed shapes.
+It keeps the original drawing, so it can be refitted with another Smoothness, and its fitted outline can still be fixed with the Bézier tools.
 _Avoid_: Handwritten glyph, handwriting (that sounds like handwriting recognition), sketch
 
 **Smoothness**:
 How much small wobble in a Freehand Glyph gets ignored when it's fitted to curves.
 _Avoid_: Tolerance, precision
+
+**Pen Stroke**:
+One line of a Freehand Glyph drawn like writing with a round pen: its centre line is fitted with the Glyph's Smoothness, then swept as wide as its **Stroke Width**, with round ends and joins.
+Pen Strokes that overlap are joined into one outline, so overlaps stay filled.
+_Avoid_: Brush stroke, line (fine in casual talk; the editor's tool is just called Stroke)
 
 **Component**:
 A Grapheme used as part of a bigger Grapheme in the same Script, like a jamo in a Hangul block or a radical in a Chinese character.

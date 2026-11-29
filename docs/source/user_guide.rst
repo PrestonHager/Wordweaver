@@ -842,6 +842,61 @@ If you remove a Grapheme that's a Component of others, Wordweaver lists them and
 
 Removing a Script also removes every Orthography that writes with it. Wordweaver asks first and names them.
 
+Drawing Glyphs
+~~~~~~~~~~~~~~
+
+A Glyph is the drawn shape of a Grapheme.
+Pick a Grapheme in the table and click **Draw Glyph**, or double-click it, to open the Glyph editor.
+Once a Grapheme has a Glyph, the table shows it drawn from the Glyph, even if it has no code point.
+
+The editor shows the em square, a dashed box 1000 units tall, with the baseline as a solid line across it.
+Draw each shape as a closed outline:
+
+- With the **Pen**, click to add a corner point. Click and drag to add a smooth point, pulling out its handles.
+  Click the first point again, or press Enter, to close the shape.
+- With **Select**, drag a point to move it, or drag a handle to bend the curve.
+  Square points are on the outline, round points are cubic handles, and diamonds are quadratic control points.
+- Pick a point and click **Line**, **Quadratic**, or **Cubic** to change the segment that starts there.
+  A quadratic curve has one control point, and a cubic curve has two handles.
+- Press Delete to remove the picked point, or click **Clear** to start over.
+
+Shapes inside other shapes are cut out as holes, like the middle of an "o".
+Click **Save** to keep the Glyph. Saving an empty drawing takes the Glyph away.
+
+Drawing freehand
+^^^^^^^^^^^^^^^^
+
+You can also draw a Glyph by hand, with a mouse or a pen tablet, and the app fits it to smooth curves for you.
+Pick **Freehand** and draw a closed shape on the em square. When you let go, the shape is closed and fitted to curves.
+Sharp turns stay as corners, and everything between them is smoothed.
+Draw more shapes the same way. A shape inside another is cut out as a hole, just like with the Pen.
+
+The **Smoothness** dial under the canvas sets how much small wobble in your drawing is ignored.
+Turn it up for cleaner shapes with fewer curves, or down to follow your hand more closely.
+The fitted shapes change as you turn it, so you can pick the amount that looks right.
+
+Wordweaver keeps your original drawing with the Glyph, so you can open it later and turn the dial again without redrawing.
+To fix one spot, use **Select** and the segment buttons on the fitted shapes, like any other Glyph.
+Turning the dial again fits the drawing from scratch, which replaces fixes like these, but it leaves shapes drawn with the Pen alone.
+
+Drawing pen strokes
+^^^^^^^^^^^^^^^^^^^
+
+For scripts that look handwritten, pick **Stroke** and draw each line the way you'd write it with a pen.
+When you let go, the line is fitted to smooth curves and drawn as wide as the **Width** dial says, with round ends and round corners.
+Tap without moving to make a dot.
+
+Strokes that cross or touch are joined into one shape, so where they overlap stays filled.
+A stroke that goes all the way round, like an "o", leaves a hole in the middle.
+
+Turn **Width** before you draw to pick how wide your strokes are, or turn it afterwards to make every stroke thicker or thinner.
+**Smoothness** works on strokes just like on closed shapes.
+Both dials refit your strokes from what you drew, so you never have to redraw them.
+
+You can mix strokes with closed shapes and the Pen. A closed shape or Pen shape that overlaps a stroke cuts a hole in it, like any overlapping shapes.
+Fixing a stroke's outline with **Select** works too, but turning a dial or drawing another stroke fits the strokes again and replaces those fixes.
+Removing every point of a stroke's outline removes the strokes that made it.
+
 Orthographies
 -------------
 
