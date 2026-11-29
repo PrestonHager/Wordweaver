@@ -8,8 +8,9 @@ from enum import IntEnum
 from pathlib import Path
 
 from allophones import AllophoneRule, AllophoneRules
+from descent import Descent, Descents, RecalculationReport
 from grammar import DerivationRule, Grammar, GrammaticalCategory, InflectionAction, InflectionClass, InflectionRule, IrregularForm, IrregularOrigin, MorphemeAction, MorphologicalType, Paradigm, PartOfSpeech, Value, WordOrder
-from lexicon import AffixType, ConceptReference, ConceptSource, Definition, Entry, Form, InfixEdge, InfixPosition, Lexicon, MorphemeRole
+from lexicon import AffixType, ConceptReference, ConceptSource, Definition, Entry, Etymon, EtymonKind, Form, InfixEdge, InfixPosition, Lexicon, MorphemeRole
 from lexicon_csv import export_csv
 from phoneme_classes import DEFAULT_CLASS_ID_BLOCK, PhonemeClass, PhonemeClasses
 from phonology import Phoneme, PhonemeInventory
@@ -191,6 +192,8 @@ class Project:
         # Scripts belong to the Project, so every Language can write with them.
         self._scripts = Scripts(self._new_id)
         self._gloss_language = DEFAULT_GLOSS_LANGUAGE
+        # The Descent links between Languages, which also Recalculate daughters.
+        self._descents = Descents(lambda: self._languages, self._new_id)
         # What the file held after the last save or load, so saves can append only the changes.
         self._saved: FileContents | None = None
         self._saved_path: str | None = None
@@ -211,6 +214,11 @@ class Project:
         return list(self._languages)
 
     @property
+    def descents(self) -> Descents:
+        """The Descent links between the Project's Languages. Use it to add parents and to Recalculate a daughter."""
+        return self._descents
+
+    @property
     def scripts(self) -> Scripts:
         """The Project's Scripts, which any of its Languages can write with. Add, rename, and remove them here."""
         return self._scripts
@@ -226,6 +234,37 @@ class Project:
         language = Language(self._new_id(), name, self._new_id, kind, self._reserve_ids(DEFAULT_CLASS_ID_BLOCK), tags=self.tags)
         self._languages.append(language)
         return language
+
+    def add_daughter(self, parent: Language, name: str, kind: LanguageKind=LanguageKind.LANGUAGE) -> Language:
+        """Make a new Language that descends from `parent`.
+
+        It starts with a copy of the parent's Phoneme Inventory, so its inherited Forms use sounds it has.
+        Its Lexicon starts empty, and Recalculating it fills in the inherited Entries.
+
+        :raises ValueError: If the parent isn't in this Project.
+        """
+        if parent not in self._languages:
+            raise ValueError(f"{parent.name} isn't in this Project")
+        daughter = self.add_language(name, kind)
+        daughter.inventory.set_symbols(parent.inventory.symbols)
+        for symbol in parent.inventory.symbols:
+            daughter.inventory.set_frequency(symbol, parent.inventory.frequency(symbol))
+        self._descents.link(parent, daughter)
+        return daughter
+
+    def recalculate(self, daughter: Language) -> RecalculationReport:
+        """Rebuild a daughter's inherited Entries from its parents. See Descents.recalculate.
+
+        :raises ValueError: If the Language isn't in this Project.
+        """
+        return self._descents.recalculate(daughter)
+
+    def borrow(self, entry: Entry, borrower: Language, form: Form | str | None=None) -> Entry:
+        """Borrow an Entry from another Language as a Loanword, with its Form adapted to the borrower. See Descents.borrow.
+
+        :raises ValueError: If the borrower or the Entry isn't in this Project, or the Entry is already the borrower's.
+        """
+        return self._descents.borrow(entry, borrower, form)
 
     def generate_forms(self, language: Language, count: int, syllables: tuple[int, int] = (1, 3),
                        seed: int | None = None, attempt_limit: int | None = None) -> list[Form]:
@@ -258,8 +297,13 @@ class Project:
     def remove_language(self, language: Language):
         """Remove a Language and everything in it. Its IDs are never handed out again.
 
+        Its Descent links go too, and its daughters' inherited Entries from it become ordinary Entries.
+
         :raises ValueError: If the Language isn't in this Project.
         """
+        if language not in self._languages:
+            raise ValueError(f"{language.name} isn't in this Project")
+        self._descents._language_removed(language)
         self._languages.remove(language)
 
     def tagged(self, tag: Tag) -> list[Entry]:
@@ -430,6 +474,11 @@ class Project:
                 contents.add_record(ChunkType.DERIVATION_RULES, record)
                 saved_derivation_rules.add(derivation_rule.id)
             for entry in language.lexicon:
+                # Inherited Entries are saved like any other, since Recalculation only runs when asked (ADR 0003).
+                for position, etymon in enumerate(entry.etymons):
+                    contents.add_record(ChunkType.ETYMONS, pb.Etymon(
+                        id=etymon.id, entry_id=entry.id, kind=int(etymon.kind),  # pyright: ignore[reportArgumentType]  EtymonKind has the proto enum's values.
+                        earlier_entry_id=etymon.earlier_entry_id, descent_id=etymon.descent_id or 0, position=position))
                 derivation_rule_id = entry.derivation_rule_id if entry.derivation_rule_id in saved_derivation_rules else 0
                 form = [strings.index(symbol) for symbol in entry.form.phonemes]
                 # An infix whose Phoneme Class was removed has nowhere to go, so it's saved without a position.
@@ -490,6 +539,8 @@ class Project:
                     target_part=0 if constraint.target_part is None else list(SyllablePart).index(constraint.target_part) + 1,
                     feature=int(constraint.feature),
                 ))
+        for descent in self._descents:
+            contents.add_record(ChunkType.DESCENTS, pb.Descent(id=descent.id, parent_language_id=descent.parent_id, daughter_language_id=descent.daughter_id))
         contents.unknown_chunks = list(self._unknown_chunks)
         return contents
 
@@ -529,6 +580,7 @@ class Project:
                 language.grammar.morphological_type = MorphologicalType(record.morphological_type)
             languages[record.id] = language
             project._languages.append(language)
+        _load_descents(project, contents, languages)
         for record in contents.records(ChunkType.PHONEMES):
             if record.language_id not in languages:
                 raise CorruptFileError(f"Phoneme {record.id} belongs to a Language that isn't in the file")
@@ -634,6 +686,7 @@ class Project:
             entry_ids.add(record.id)
         if not definitions.keys() <= entry_ids:
             raise CorruptFileError("A Definition belongs to an Entry that isn't in the file")
+        _load_etymons(project, contents)
         # Now every Entry is back, check each word's Morphemes are Roots or Affixes in its own Lexicon.
         for language in project._languages:
             for entry in language.lexicon:
@@ -735,6 +788,51 @@ def _load_concept_reference(record, strings) -> ConceptReference | None:
     if not strings[record.concept_id]:
         raise CorruptFileError(f"Definition {record.id} has a Concept Reference without an ID")
     return ConceptReference(ConceptSource(record.concept_source), strings[record.concept_id])
+
+def _load_descents(project: "Project", contents: FileContents, languages: dict[int, Language]):
+    # Put back the Descent links, once the Languages are. They come in ID order, so each one is checked against the ones before it.
+    for record in contents.records(ChunkType.DESCENTS):
+        parent = languages.get(record.parent_language_id)
+        daughter = languages.get(record.daughter_language_id)
+        if parent is None or daughter is None:
+            raise CorruptFileError(f"Descent {record.id} links a Language that isn't in the file")
+        problem = project._descents._link_problem(parent, daughter)
+        if problem is not None:
+            raise CorruptFileError(f"Descent {record.id} can't be loaded: {problem}")
+        project._descents._restore(Descent(record.id, parent.id, daughter.id))
+
+def _load_etymons(project: "Project", contents: FileContents):
+    # Put back each Entry's Etymons, once every Entry is loaded, in their order on the Entry.
+    languages = {entry.id: language for language in project._languages for entry in language.lexicon}
+    etymons: dict[int, list[Etymon]] = {}
+    for record in sorted(contents.records(ChunkType.ETYMONS), key=lambda record: record.position):
+        language = languages.get(record.entry_id)
+        if language is None:
+            raise CorruptFileError(f"Etymon {record.id} belongs to an Entry that isn't in the file")
+        # NOTE: a kind from a newer version that we don't know about is dropped, like an unknown Concept Reference source.
+        if record.kind not in EtymonKind._value2member_map_:
+            continue
+        kind = EtymonKind(record.kind)
+        descent = project._descents.get(record.descent_id) if record.descent_id else None
+        if kind is EtymonKind.INHERITED:
+            # An inherited Etymon has to come down a link into its own Language.
+            if descent is None or descent.daughter_id != language.id:
+                raise CorruptFileError(f"Etymon {record.id} is inherited, but not down a Descent link into its Language")
+            # Its earlier Entry may be gone since the last Recalculation, but if it's there it has to be in the parent.
+            earlier = languages.get(record.earlier_entry_id)
+            if earlier is not None and earlier.id != descent.parent_id:
+                raise CorruptFileError(f"Etymon {record.id} is inherited from an Entry that isn't in its parent Language")
+        elif descent is not None:
+            raise CorruptFileError(f"Etymon {record.id} is a Borrowing, but names a Descent link")
+        elif languages.get(record.earlier_entry_id) is language:
+            # A Borrowing comes from another Language, so its earlier Entry can't be in its own.
+            raise CorruptFileError(f"Etymon {record.id} is a Borrowing from an Entry in its own Language")
+        etymons.setdefault(record.entry_id, []).append(Etymon(record.id, kind, record.earlier_entry_id, descent.id if descent is not None else None))
+    for entry_id, entry_etymons in etymons.items():
+        lexicon = languages[entry_id].lexicon
+        entry = lexicon.get(entry_id)
+        assert entry is not None
+        lexicon._set_etymons(entry, entry_etymons)
 
 def _load_scripts(project: "Project", contents: FileContents):
     # Put back the Scripts, then each Grapheme into its Script in its saved order.
@@ -887,4 +985,4 @@ def _load_inflection_class_id(record, grammar: Grammar, part_of_speech_id: int |
     # The default is kept as None in memory, so the Entry follows it.
     return None if inflection_class.is_default else inflection_class.id
 
-__all__ = ["DEFAULT_GLOSS_LANGUAGE", "Language", "LanguageKind", "Project", "ProjectFileError", "CorruptFileError", "NewerVersionError", "UnknownChunkError", "Tag", "normalize_language_code", "Grapheme", "Script", "Scripts", "WritingDirection", "WORD_BOUNDARY", "AllophoneRule", "Context", "SyllableStructure", "Grammar", "GrammaticalCategory", "PartOfSpeech", "Value"]
+__all__ = ["DEFAULT_GLOSS_LANGUAGE", "Descent", "Descents", "Etymon", "EtymonKind", "Language", "RecalculationReport", "LanguageKind", "Project", "ProjectFileError", "CorruptFileError", "NewerVersionError", "UnknownChunkError", "Tag", "normalize_language_code", "WORD_BOUNDARY", "AllophoneRule", "Context", "SyllableStructure", "Grammar", "GrammaticalCategory", "PartOfSpeech", "Value", "Grapheme", "Script", "Scripts", "WritingDirection"]
