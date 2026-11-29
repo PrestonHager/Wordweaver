@@ -17,6 +17,7 @@ from sound_context import WORD_BOUNDARY, Context, ContextSide
 from phonotactics import ConstraintAtom, ConstraintMode, IPAFeature, Phonotactics, StressRule, Syllable, SyllablePart, SyllablePosition, SyllableStructure, Violation, parse_notation
 from suprasegmentals import Suprasegmentals
 from tags import Tag, Tags
+from glyphs import Glyph, Glyphs, Outline, outline_from_deltas, outline_to_deltas
 from writing import Grapheme, Script, Scripts, WritingDirection, check_code_point
 from wwformat import ChunkType, CorruptFileError, FileContents, NewerVersionError, ProjectFileError, StringTable, UnknownChunkError, pb
 
@@ -190,6 +191,8 @@ class Project:
         self.tags = Tags(self._new_id, self._untag_everywhere)
         # Scripts belong to the Project, so every Language can write with them.
         self._scripts = Scripts(self._new_id)
+        # Glyphs are the drawn shapes of the Scripts' Graphemes.
+        self._glyphs = Glyphs(self._new_id, self._scripts)
         self._gloss_language = DEFAULT_GLOSS_LANGUAGE
         # What the file held after the last save or load, so saves can append only the changes.
         self._saved: FileContents | None = None
@@ -214,6 +217,11 @@ class Project:
     def scripts(self) -> Scripts:
         """The Project's Scripts, which any of its Languages can write with. Add, rename, and remove them here."""
         return self._scripts
+
+    @property
+    def glyphs(self) -> Glyphs:
+        """The Glyphs of the Project's Graphemes. Set and get a Grapheme's outline here."""
+        return self._glyphs
 
     @property
     def is_dirty(self) -> bool:
@@ -371,6 +379,10 @@ class Project:
                 contents.add_record(ChunkType.GRAPHEMES, pb.Grapheme(
                     id=grapheme.id, script_id=script.id, name=strings.index(grapheme.name),
                     code_point=grapheme.code_point, position=position))
+        for glyph in self._glyphs:
+            contents.add_record(ChunkType.GLYPHS, pb.Glyph(
+                id=glyph.id, grapheme_id=glyph.grapheme_id,
+                contours=[pb.GlyphContour(kinds=kinds, deltas=deltas) for kinds, deltas in outline_to_deltas(glyph.outline)]))  # pyright: ignore[reportArgumentType]  PointKind has the proto enum's values.
         for language in self._languages:
             suprasegmentals = language.suprasegmentals
             contents.add_record(ChunkType.LANGUAGES, pb.Language(
@@ -775,6 +787,21 @@ def _load_scripts(project: "Project", contents: FileContents):
         if not name:
             raise CorruptFileError(f"Grapheme {record.id} doesn't have a name")
         script._restore(Grapheme(record.id, script.id, name, code_point))
+    _load_glyphs(project, contents)
+
+def _load_glyphs(project: "Project", contents: FileContents):
+    # Put each Glyph back on its Grapheme. Files from before Glyphs don't have the chunk, so they load with none.
+    for record in contents.records(ChunkType.GLYPHS):
+        grapheme = project.scripts.grapheme(record.grapheme_id)
+        if grapheme is None:
+            raise CorruptFileError(f"Glyph {record.id} belongs to a Grapheme that isn't in the file")
+        if grapheme.has_glyph:
+            raise CorruptFileError(f"Glyph {record.id} belongs to a Grapheme that already has one")
+        try:
+            outline = outline_from_deltas((contour.kinds, contour.deltas) for contour in record.contours)
+        except ValueError as e:
+            raise CorruptFileError(f"Glyph {record.id} has an outline that isn't valid") from e
+        project.glyphs._restore(record.id, grapheme, outline)
 
 def _load_irregular_forms(project: "Project", contents: FileContents):
     # Put back each Entry's Irregular Forms, once the Entries and Values they point at are loaded.
@@ -831,4 +858,4 @@ def _load_inflection_class_id(record, grammar: Grammar, part_of_speech_id: int |
     # The default is kept as None in memory, so the Entry follows it.
     return None if inflection_class.is_default else inflection_class.id
 
-__all__ = ["DEFAULT_GLOSS_LANGUAGE", "Language", "LanguageKind", "Project", "ProjectFileError", "CorruptFileError", "NewerVersionError", "UnknownChunkError", "Tag", "normalize_language_code", "Grapheme", "Script", "Scripts", "WritingDirection", "WORD_BOUNDARY", "AllophoneRule", "Context", "SyllableStructure", "Grammar", "GrammaticalCategory", "PartOfSpeech", "Value"]
+__all__ = ["DEFAULT_GLOSS_LANGUAGE", "Language", "LanguageKind", "Project", "ProjectFileError", "CorruptFileError", "NewerVersionError", "UnknownChunkError", "Tag", "normalize_language_code", "Glyph", "Glyphs", "Grapheme", "Outline", "Script", "Scripts", "WritingDirection", "WORD_BOUNDARY", "AllophoneRule", "Context", "SyllableStructure", "Grammar", "GrammaticalCategory", "PartOfSpeech", "Value"]

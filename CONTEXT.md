@@ -232,7 +232,8 @@ It usually has a Unicode code point, and one without a code point can't be shown
 _Avoid_: Letter, character, glyph
 
 **Glyph**:
-The drawn shape of a Grapheme.
+The drawn shape of a Grapheme, made of closed outlines of straight lines and Bézier curves on a 1000-unit em grid.
+A Grapheme has at most one.
 _Avoid_: Grapheme, icon
 
 **Freehand Glyph**:

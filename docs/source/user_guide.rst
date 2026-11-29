@@ -38,3 +38,24 @@ The Script's Graphemes are always shown in that font. A font that isn't installe
 
 You can also add a Grapheme with a name and no code point, for a symbol you'll draw later.
 It's shown as not displayable until it has a code point or a Glyph.
+
+Drawing Glyphs
+^^^^^^^^^^^^^^
+
+A Glyph is the drawn shape of a Grapheme.
+Pick a Grapheme in the table and click **Draw Glyph**, or double-click it, to open the Glyph editor.
+Once a Grapheme has a Glyph, the table shows it drawn from the Glyph, even if it has no code point.
+
+The editor shows the em square, a dashed box 1000 units tall, with the baseline as a solid line across it.
+Draw each shape as a closed outline:
+
+- With the **Pen**, click to add a corner point. Click and drag to add a smooth point, pulling out its handles.
+  Click the first point again, or press Enter, to close the shape.
+- With **Select**, drag a point to move it, or drag a handle to bend the curve.
+  Square points are on the outline, round points are cubic handles, and diamonds are quadratic control points.
+- Pick a point and click **Line**, **Quadratic**, or **Cubic** to change the segment that starts there.
+  A quadratic curve has one control point, and a cubic curve has two handles.
+- Press Delete to remove the picked point, or click **Clear** to start over.
+
+Shapes inside other shapes are cut out as holes, like the middle of an "o".
+Click **Save** to keep the Glyph. Saving an empty drawing takes the Glyph away.

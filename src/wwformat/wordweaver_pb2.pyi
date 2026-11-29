@@ -82,6 +82,12 @@ class WritingDirection(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     WRITING_DIRECTION_LEFT_TO_RIGHT: _ClassVar[WritingDirection]
     WRITING_DIRECTION_RIGHT_TO_LEFT: _ClassVar[WritingDirection]
     WRITING_DIRECTION_TOP_TO_BOTTOM: _ClassVar[WritingDirection]
+
+class GlyphPointKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    GLYPH_POINT_KIND_ON_CURVE: _ClassVar[GlyphPointKind]
+    GLYPH_POINT_KIND_QUADRATIC: _ClassVar[GlyphPointKind]
+    GLYPH_POINT_KIND_CUBIC: _ClassVar[GlyphPointKind]
 LANGUAGE_KIND_LANGUAGE: LanguageKind
 LANGUAGE_KIND_PROTO_LANGUAGE: LanguageKind
 LANGUAGE_KIND_DIALECT: LanguageKind
@@ -125,6 +131,9 @@ IRREGULAR_ORIGIN_SUPPLETION: IrregularOrigin
 WRITING_DIRECTION_LEFT_TO_RIGHT: WritingDirection
 WRITING_DIRECTION_RIGHT_TO_LEFT: WritingDirection
 WRITING_DIRECTION_TOP_TO_BOTTOM: WritingDirection
+GLYPH_POINT_KIND_ON_CURVE: GlyphPointKind
+GLYPH_POINT_KIND_QUADRATIC: GlyphPointKind
+GLYPH_POINT_KIND_CUBIC: GlyphPointKind
 
 class StringTable(_message.Message):
     __slots__ = ("strings",)
@@ -551,6 +560,30 @@ class GraphemeTable(_message.Message):
     RECORDS_FIELD_NUMBER: _ClassVar[int]
     records: _containers.RepeatedCompositeFieldContainer[Grapheme]
     def __init__(self, records: _Optional[_Iterable[_Union[Grapheme, _Mapping]]] = ...) -> None: ...
+
+class GlyphContour(_message.Message):
+    __slots__ = ("kinds", "deltas")
+    KINDS_FIELD_NUMBER: _ClassVar[int]
+    DELTAS_FIELD_NUMBER: _ClassVar[int]
+    kinds: _containers.RepeatedScalarFieldContainer[GlyphPointKind]
+    deltas: _containers.RepeatedScalarFieldContainer[int]
+    def __init__(self, kinds: _Optional[_Iterable[_Union[GlyphPointKind, str]]] = ..., deltas: _Optional[_Iterable[int]] = ...) -> None: ...
+
+class Glyph(_message.Message):
+    __slots__ = ("id", "grapheme_id", "contours")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    GRAPHEME_ID_FIELD_NUMBER: _ClassVar[int]
+    CONTOURS_FIELD_NUMBER: _ClassVar[int]
+    id: int
+    grapheme_id: int
+    contours: _containers.RepeatedCompositeFieldContainer[GlyphContour]
+    def __init__(self, id: _Optional[int] = ..., grapheme_id: _Optional[int] = ..., contours: _Optional[_Iterable[_Union[GlyphContour, _Mapping]]] = ...) -> None: ...
+
+class GlyphTable(_message.Message):
+    __slots__ = ("records",)
+    RECORDS_FIELD_NUMBER: _ClassVar[int]
+    records: _containers.RepeatedCompositeFieldContainer[Glyph]
+    def __init__(self, records: _Optional[_Iterable[_Union[Glyph, _Mapping]]] = ...) -> None: ...
 
 class Patch(_message.Message):
     __slots__ = ("strings", "singles", "upserts", "deletes")
