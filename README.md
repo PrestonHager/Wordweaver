@@ -15,7 +15,7 @@ Your complete toolbox for creating conlangs.
 - **Sound Change Applier**: Apply sound changes to words in your conlang.
 - **Orthography**: Define your conlang's orthography.
 - **Text**: Write and translate text in your conlang.
-- **Export**: Export your conlang's data to a variety of formats, including a printable dictionary as PDF.
+- **Export**: Export your conlang's data to a variety of formats, including a printable dictionary and a Grammar Sketch as PDF.
 
 When seeding a Lexicon, the app includes these Concepticon lists:
 
@@ -47,7 +47,7 @@ They're licensed under [CC BY 4.0][3].
 
 > List, Johann Mattis & Tjuka, Annika & Blum, Frederic & Kučerová, Alžběta & Ugarte, Carlos Barrientos & Rzymski, Christoph & Greenhill, Simon & Forkel, Robert (eds.) 2025. Concepticon v3.4.0. A Resource for the Linking of Concept Lists. Leipzig: Max Planck Institute for Evolutionary Anthropology. https://concepticon.clld.org
 
-Printable PDF exports, like the dictionary, are set in [Charis SIL][4], bundled in `src/fonts/charis_sil/`.
+Printable PDF exports, like the dictionary and the Grammar Sketch, are set in [Charis SIL][4], bundled in `src/fonts/charis_sil/`.
 It's © SIL International and licensed under the [SIL Open Font License 1.1][5], with the license next to the font in `OFL.txt`.
 The PDFs are made with [ReportLab][6], under the BSD license.
 

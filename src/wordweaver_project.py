@@ -27,6 +27,7 @@ from lexicon import AffixType, ConceptReference, ConceptSource, Definition, Entr
 from lexicon_csv import export_csv
 from conventions import Capitalization, Conventions, WordBreak
 from orthography import CompositionRule, EntrySpellingRule, Orthographies, Orthography, SpellingGap, SpellingRule, SpellingUnit, WritingSystemType
+from grammar_sketch import GrammarSketchSettings, build_grammar_sketch
 from phoneme_classes import DEFAULT_CLASS_ID_BLOCK, PhonemeClass, PhonemeClasses
 from phonology import Phoneme, PhonemeInventory
 import promote
@@ -97,6 +98,8 @@ class Language:
         self.kind = kind
         # A short description, like "The language of the river people", shown on the title page of exports like the dictionary.
         self.description = ""
+        # Which Grammar Sketch sections are turned on, and each one's notes. See grammar_sketch.py.
+        self.grammar_sketch = GrammarSketchSettings()
         self.inventory = PhonemeInventory(new_id)
         self._classes = PhonemeClasses(self.inventory, new_id, default_class_ids_start)
         self.lexicon = Lexicon(new_id, tags=tags)
@@ -470,6 +473,19 @@ class Project:
         from pdf_document import render_pdf
         return render_pdf(build_dictionary(language, self._descents, self._glyphs))
 
+    def export_grammar_sketch_pdf(self, language: Language) -> bytes:
+        """Return a Language's Grammar Sketch as the bytes of a PDF, with the sections and notes kept on the Language. See grammar_sketch.
+
+        The bundled IPA font is embedded in it.
+
+        :raises ValueError: If the Language isn't in this Project.
+        """
+        if language not in self._languages:
+            raise ValueError(f"Language {language.id} isn't in this Project")
+        # ReportLab is only loaded once a PDF is exported.
+        from pdf_document import render_pdf
+        return render_pdf(build_grammar_sketch(self, language))
+
     def export_font(self, script: Script) -> "ExportedFont":
         """Return a Script exported as an OpenType font, with its name, version, and install instructions. See font_export.
 
@@ -618,7 +634,9 @@ class Project:
                 word_order=int(language.grammar.word_order), morphological_type=int(language.grammar.morphological_type),  # pyright: ignore[reportArgumentType]  Same for these.
                 primary_orthography_id=language.orthographies.primary.id if language.orthographies.primary is not None else 0,
                 uuid=language.uuid.bytes,
-                description=strings.index(language.description)))
+                description=strings.index(language.description),
+                grammar_sketch_sections=[pb.GrammarSketchSection(key=strings.index(key), off=not included, notes=strings.index(notes))  # pyright: ignore[reportAttributeAccessIssue]  Generated protobuf module.
+                                         for key, included, notes in language.grammar_sketch.changed()]))
             for position, orthography in enumerate(language.orthographies):
                 contents.add_record(ChunkType.ORTHOGRAPHIES, pb.Orthography(
                     id=orthography.id, language_id=language.id, name=strings.index(orthography.name), script_id=orthography.script.id,
@@ -812,6 +830,10 @@ class Project:
                 raise CorruptFileError(f"Language {record.id}'s UUID isn't 16 bytes") from e
             language = Language(record.id, strings[record.name], project._new_id, kind, class_ids_start, tags=project.tags, uuid=language_uuid)
             language.description = strings[record.description]
+            for sketch_section in record.grammar_sketch_sections:
+                key = strings[sketch_section.key]
+                language.grammar_sketch.set_included(key, not sketch_section.off)
+                language.grammar_sketch.set_notes(key, strings[sketch_section.notes])
             try:
                 language.suprasegmentals = Suprasegmentals(record.stress, [strings[tone] for tone in record.tones], record.length)
             except ValueError as e:
