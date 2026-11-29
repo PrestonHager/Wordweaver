@@ -189,6 +189,8 @@ classDiagram
     Sentence ..> Value : each word's Paradigm cell
     Sentence ..> Orthography : shown in
     Sentence "1" *-- "*" UnknownWord : flagged until coined
+    Text ..> Text : carried copy rebuilt from the parent's
+    Recalculation ..> Text : rebuilds carried copies
     UnknownWord ..> Entry : coined as
     InterlinearGloss ..> Sentence : lays out
     InterlinearGloss ..> Orthography : first line spelled in

@@ -54,7 +54,9 @@ These make a daughter out of date:
 - changing the parent's Syllable Structures, Stress, or tones, when one of those Sound Changes uses syllables or Suprasegmentals;
 - changing which Phonemes are in a Phoneme Class that one of those Sound Changes uses;
 - adding or removing an Exception, so the daughter shows out of date after you edit an inherited Entry, until you Recalculate it;
-- moving an Exception to another Stage, or moving a Stage that has Exceptions attached at it.
+- moving an Exception to another Stage, or moving a Stage that has Exceptions attached at it;
+- changing a parent Text that's carried into the daughter, ticking or unticking **Carry into daughter Languages**,
+  or removing or editing the daughter's copy of a carried Text (see `Carrying a Text into daughters`_).
 
 Things Recalculation doesn't use, like a Sound Change's name, a Stage's name, a Stage without Exceptions, or a parent Entry's Tags when no Change's Scope filters by Tags, don't count.
 A new daughter is out of date until it's first Recalculated, and so is one in a Project saved by an older version of Wordweaver.
@@ -124,6 +126,7 @@ Wordweaver asks first, and says what will happen. With more than one parent, pic
 - Irregular Forms that came from Recalculation become hand-made ones, so they stay too.
 - Their Etymons stay, marked *(detached)*, like *Inherited from Proto-Test: /kata/ 'dog' (detached)*, so you can still see where they came from.
   Nothing would put a detached Etymon back, so you can remove it in the Entry editor.
+- The daughter's copies of the parent's carried Texts become Texts of its own, with the Sentences they have now.
 
 A daughter with other parents keeps those links, and their Entries stay inherited.
 An Entry that came down both links stays inherited from the other one, and its Exception moves there.
@@ -619,6 +622,32 @@ Reading a Text in an Orthography
 Use **Show in** to read the Text in IPA or in any of the Language's Orthographies. It starts on the primary one.
 Each word is spelled from its inflected Form, and a ``?`` marks each Phoneme with no Spelling Rule.
 Sentences with gaps or unknown words are shown in red, with a ⚠ line saying what's wrong.
+
+Carrying a Text into daughters
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+To read the same story told centuries later, tick **Carry into daughter Languages** under a Text's name.
+The next time you Recalculate a daughter, it gets a copy of the Text, with the same name, or with the parent's name added if the daughter already has a Text by that name.
+
+- Each word of the copy is the daughter's Entry inherited from the word's Entry, so it's spelled with the daughter's Form after the Sound Changes.
+- An inflected word keeps its Paradigm cell, matched in the daughter's Grammar by the names of its Grammatical Categories and Values, like *Number: plural*.
+  If the daughter has no Value by that name, the word goes without it. If what's left isn't a cell of the word's Paradigm, it's marked with ⚠.
+- A word with no inherited Entry in the daughter is marked with ⚠ as not in the Lexicon, written with its Form after the Sound Changes.
+  Unknown words and punctuation are copied as they are.
+- The free translation is copied.
+- Orthographies aren't carried, so the copy is shown in the daughter's own Orthographies, or in IPA.
+
+The copy says which Text it was carried from. Each time you Recalculate the daughter, its Sentences are rebuilt from the parent's, so editing the parent's Text reaches the copy.
+
+- If you edit a Sentence in the copy, it's marked ✎ *Edited by hand*, and Recalculating keeps your edit, like an Exception.
+  Pick it and click **Rebuild** to drop your edit, so the next Recalculation rebuilds it from the parent's.
+  If the parent's Sentence is removed, your edited copy of it goes too.
+- Sentences you add to the copy stay, after the carried Sentence they followed.
+  A carried Sentence you remove or move comes back where the parent's Text has it, and removing the whole copy brings it back too.
+  Rename the copy as you like: Recalculating keeps the name.
+- The copy is carried too, so the story goes on into the daughter's own daughters. Untick it in the daughter to stop it there.
+- If you untick **Carry into daughter Languages** in the parent, remove the parent's Text, or detach the daughter, the copy becomes the daughter's own Text, with the Sentences it has then.
+  Recalculating doesn't change it after that. Ticking the box again makes a new copy.
 
 Interlinear Gloss
 ~~~~~~~~~~~~~~~~~

@@ -328,6 +328,17 @@ A mapping from physical keys to Graphemes, so the user can type a Script outside
 A passage written in one Language, made of Sentences.
 _Avoid_: Document, corpus
 
+**Carried Text**:
+A Text marked to be carried into its Language's daughters, so you can read the same story told centuries later.
+Each Recalculation rebuilds the daughter's **copy** of it: each word points at the daughter Entry inherited from the word's Entry,
+with the daughter's Values that have the same Category and Value names, and the free translation is copied.
+A word whose Entry has no inherited Entry in the daughter becomes an Unknown Word, spelled with its Form evolved down the link.
+The copy keeps its record IDs, and is carried too, so the story goes on down the family.
+A carried Sentence edited by hand in the copy is kept through Recalculation, like an Exception, until it's rebuilt.
+Sentences added to the copy by hand stay, and a copy whose parent Text is gone, unmarked, or detached becomes the daughter's own.
+Orthographies aren't carried, so the copy is read in the daughter's own.
+_Avoid_: Translated text, evolved text
+
 **Sentence**:
 One sentence of a Text, stored as an ordered list of tokens and a free translation, so it can be shown in any Orthography.
 Each word points at an Entry and the Paradigm cell Values it uses, so the plain text is never stored.
@@ -435,6 +446,7 @@ Then the Entry's Exception, if it has one, goes on top. One attached at an Inter
 It reports the inherited Entries it added, changed, and removed, with their old and new Forms, and how many Irregular Forms it added, changed, and removed.
 A daughter is **out of date** when anything a link into it reads has changed since its last Recalculation: the parent's Entries with their Grammar and Paradigms, the Changes and their Scopes, the parent's Phonotactics when a Change needs syllables, the link's Exceptions and the Stages they're attached at, and what the daughter's own Inflection rules make of its inherited Entries.
 Intermediate Stages without Exceptions don't count, and neither does a Stage's name.
+Last, it rebuilds the daughter's copies of its parents' Carried Texts, and the Carried Texts and those copies count for out of date too.
 Recalculating a Language also updates its Loanwords that follow their source, even when it has no parents.
 It's out of date, too, when updating one would change it: when its source Entry's Form or Definitions changed, or the borrower's own Phonotactics now adapt the Form differently.
 _Avoid_: Refresh, sync, regenerate
