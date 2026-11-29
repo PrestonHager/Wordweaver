@@ -66,13 +66,19 @@ class LanguageCard(Card):
         kind.setCurrentIndex(list(LanguageKind).index(language.kind))
         kind.currentIndexChanged.connect(lambda i: page.kind_changed.emit(language, list(LanguageKind)[i]))
         self.content.addWidget(kind)
-        # Then the Languages it descends from, if any.
+        # Then the Languages it descends from, if any, with a button to Recalculate from them.
         parents = parents or []
         self.descent_label = None
+        self.recalculate_button = None
         if parents:
+            descent = QHBoxLayout()
             self.descent_label = label("Descends from " + ", ".join(parent.name for parent in parents), "muted")
             self.descent_label.setWordWrap(True)
-            self.content.addWidget(self.descent_label)
+            descent.addWidget(self.descent_label, 1)
+            self.recalculate_button = Button("Recalculate", "refresh-cw", parent=self, tooltip="Rebuild its inherited Entries from its parents")
+            self.recalculate_button.clicked.connect(lambda: page.recalculate_requested.emit(language))
+            descent.addWidget(self.recalculate_button)
+            self.content.addLayout(descent)
         # Now a peek at the Phoneme Inventory.
         symbols = language.inventory.symbols
         count = f"{len(symbols)} Phoneme" + ("" if len(symbols) == 1 else "s")
@@ -82,24 +88,22 @@ class LanguageCard(Card):
         sounds.setWordWrap(True)
         self.content.addWidget(sounds)
         self.content.addStretch()
+        # Then the family actions, on their own row so the others keep their room.
+        family = QHBoxLayout()
+        daughter = Button("Daughter", "git-branch", variant="ghost", tooltip="Add a daughter Language that descends from this one", parent=self)
+        daughter.clicked.connect(lambda: page.daughter_requested.emit(language))
+        family.addWidget(daughter)
+        parent = Button("Parent", "git-merge", variant="ghost", tooltip="Add another Language this one descends from", parent=self)
+        parent.clicked.connect(lambda: page.parent_requested.emit(language))
+        family.addWidget(parent)
+        family.addStretch()
+        self.content.addLayout(family)
         # Finally the actions.
         actions = QHBoxLayout()
         phonology = Button("Phonology", "audio-lines", parent=self)
         phonology.clicked.connect(lambda: page.phonology_requested.emit(language))
         actions.addWidget(phonology)
         actions.addStretch()
-        daughter = Button(icon="git-branch", variant="ghost", tooltip="Add a daughter Language", parent=self)
-        daughter.clicked.connect(lambda: page.daughter_requested.emit(language))
-        actions.addWidget(daughter)
-        parent = Button(icon="git-merge", variant="ghost", tooltip="Add a parent Language", parent=self)
-        parent.clicked.connect(lambda: page.parent_requested.emit(language))
-        actions.addWidget(parent)
-        # Only a daughter has anything to Recalculate from.
-        self.recalculate_button = None
-        if parents:
-            self.recalculate_button = Button(icon="refresh-cw", variant="ghost", tooltip="Recalculate from its parents", parent=self)
-            self.recalculate_button.clicked.connect(lambda: page.recalculate_requested.emit(language))
-            actions.addWidget(self.recalculate_button)
         rename = Button(icon="pencil", variant="ghost", tooltip="Rename Language", parent=self)
         rename.clicked.connect(lambda: page.rename_requested.emit(language))
         actions.addWidget(rename)

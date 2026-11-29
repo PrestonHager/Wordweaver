@@ -12,9 +12,9 @@ Language families
 Languages in a Project can be linked by Descent, so a daughter Language evolves from a parent.
 A Language can have any number of parents and daughters, like a creole with two parents.
 
-- On the Overview, each Language card has an **Add a daughter Language** button.
+- On the Overview, each Language card has a **Daughter** button, which adds a new Language that descends from it.
   The new Language starts with a copy of its parent's Phoneme Inventory and an empty Lexicon.
-- **Add a parent Language** links a Language to another parent.
+- The **Parent** button links a Language to another parent.
   Only Languages that wouldn't make a loop, like a Language descending from its own daughter, are offered.
 - A daughter's card says which Languages it descends from, and has a **Recalculate** button.
 
