@@ -303,6 +303,8 @@ classDiagram
     Sentence ..> Orthography : shown in
     Sentence "1" *-- "*" UnknownWord : flagged until coined
     Text ..> Text : carried copy rebuilt from the parent's
+    SeedText ..> Text : seeds, with translation-only Sentences
+    SeedText ..> Lexicon : seeds unfinished Entries for missing words
     Recalculation ..> Text : rebuilds carried copies
     WordOrderShift ..> Sentence : reorders carried copies
     Grammaticalization ..> Sentence : joins its source word to the word it marks in carried copies
