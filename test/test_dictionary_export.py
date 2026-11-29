@@ -264,8 +264,7 @@ class TestDictionaryExport(unittest.TestCase):
     def test_collation_order(self):
         for form in ("ka", "ta", "ʃa", "ti"):
             self.lexicon.add(self.form(form), [form])
-        script = self.orthography.script
-        x, s_, b = (script.grapheme_for(ord(c)) for c in "xsb")
+        x, s_, b = self.orthography.parse_graphemes("xsb")
         self.orthography.set_collation([x, s_, b])
         self.assertEqual(self.orthography.collation, [x, s_, b])
         # The listed Graphemes come first, in order. The rest come after, in the Script's order, so a sorts after b.
