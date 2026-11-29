@@ -4,7 +4,7 @@
 # and Recalculating a daughter from its parents through them (ADR 0001).
 # Intermediate Stages and Exceptions hang off these links in later versions.
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -331,12 +331,7 @@ class Descents:
 
         :raises ValueError: If the borrower or the Entry isn't in the Project, or the Entry is already in the borrower's Lexicon.
         """
-        self._check(borrower)
-        source = self.language_of(entry)
-        if source is None:
-            raise ValueError(f"/{entry.form}/ isn't in this Project")
-        if source is borrower:
-            raise ValueError(f"/{entry.form}/ is already in {borrower.name}, so it can't be borrowed into it")
+        self._borrowing_problem(entry, borrower)
         if form is None:
             form = adapt(entry.form, borrower.phonotactics).form
         elif not isinstance(form, Form):
@@ -345,6 +340,78 @@ class Descents:
         loanword = lexicon._add_copy(entry, [Etymon(self._new_id(), EtymonKind.LOANWORD, entry.id)])
         lexicon.edit(loanword, form=form)
         return loanword
+
+    def calque(self, entry: Entry, borrower: "Language", morphemes: Iterable[Entry], form: Form | str | None=None) -> Entry:
+        """Make a Calque of an Entry from another Language, built from the borrower's own Morphemes, and get back the new Entry.
+
+        The new Entry has the source Entry's Definitions, `morphemes` as its Morpheme breakdown, and a Calque Etymon pointing at the source.
+        Its Form is `form` when given, or else the Morphemes' Forms joined in order (see calque_form).
+        Like a Loanword, Recalculation leaves a Calque alone.
+
+        :raises ValueError: If the borrower or the Entry isn't in the Project, the Entry is already in the borrower's Lexicon,
+            there are no Morphemes, or one of them isn't a Root or Affix in the borrower's Lexicon.
+        """
+        self._borrowing_problem(entry, borrower)
+        morphemes = list(morphemes)
+        if not morphemes:
+            raise ValueError(f"A Calque has to be built from at least one of {borrower.name}'s Morphemes")
+        lexicon = borrower.lexicon
+        # Check every Morpheme before adding anything, so a bad one doesn't leave a half-made Calque behind.
+        for morpheme in morphemes:
+            if lexicon.get(morpheme.id) is not morpheme:
+                raise ValueError(f"/{morpheme.form}/ isn't in {borrower.name}'s Lexicon, so a Calque there can't be built from it")
+            if not morpheme.is_morpheme:
+                raise ValueError(f"/{morpheme.form}/ is a word, so it can't be one of the Morphemes. Make it a Root or Affix first")
+        if form is None:
+            form = calque_form(morphemes)
+        elif not isinstance(form, Form):
+            form = Form.parse(form, borrower.inventory.symbols)
+        calque = lexicon._add_copy(entry, [Etymon(self._new_id(), EtymonKind.CALQUE, entry.id)])
+        lexicon.edit(calque, form=form)
+        lexicon.set_morphemes(calque, morphemes)
+        return calque
+
+    def add_etymon(self, entry: Entry, earlier: Entry, kind: EtymonKind=EtymonKind.LOANWORD) -> Etymon:
+        """Say that an Entry also came from `earlier`, an Entry in another Language, and get back the new Etymon.
+
+        It goes after the Entry's other Etymons, so a compound or a blend can list each of the words it came from.
+        Only a Borrowing (a Loanword or a Calque) can be added by hand.
+        Inherited Etymons follow Descent links, so only Recalculation adds them.
+
+        :raises ValueError: If either Entry isn't in the Project, they're in the same Language,
+            the kind is inherited, or `earlier` is already one of the Entry's Etymons.
+        """
+        kind = EtymonKind(kind)
+        if kind is EtymonKind.INHERITED:
+            raise ValueError("Inherited Etymons come from Recalculating the daughter, so they can't be added by hand")
+        language = self.language_of(entry)
+        if language is None:
+            raise ValueError(f"/{entry.form}/ isn't in this Project")
+        self._borrowing_problem(earlier, language)
+        if any(etymon.earlier_entry_id == earlier.id for etymon in entry.etymons):
+            raise ValueError(f"/{earlier.form}/ is already one of /{entry.form}/'s Etymons")
+        etymon = Etymon(self._new_id(), kind, earlier.id)
+        language.lexicon._set_etymons(entry, [*entry.etymons, etymon])
+        return etymon
+
+    def remove_etymon(self, entry: Entry, etymon: Etymon):
+        """Take a Borrowing off an Entry's Etymons. An Entry left with none is a Coinage.
+
+        :raises ValueError: If the Entry isn't in the Project, the Etymon isn't one of its Etymons,
+            or it's inherited, since Recalculation would only put it back.
+        """
+        language = self.language_of(entry)
+        if language is None:
+            raise ValueError(f"/{entry.form}/ isn't in this Project")
+        if etymon not in entry.etymons:
+            raise ValueError(f"Etymon {etymon.id} isn't one of /{entry.form}/'s Etymons")
+        if etymon.kind is EtymonKind.INHERITED:
+            raise ValueError("Inherited Etymons come from Recalculating the daughter, so removing one would only bring it back")
+        language.lexicon._set_etymons(entry, [e for e in entry.etymons if e != etymon])
+
+    def lenders(self, borrower: "Language") -> "list[Language]":
+        """Every Language that `borrower` can take a Loanword or a Calque from, which is every other one, in Project order."""
+        return [language for language in self._languages() if language is not borrower]
 
     def language_of(self, entry: Entry) -> "Language | None":
         """Find which of the Project's Languages has an Entry in its Lexicon, or None if none of them do."""
@@ -362,6 +429,15 @@ class Descents:
         if daughter in self.ancestors(parent):
             return f"{parent.name} already descends from {daughter.name}, so this would make a loop"
         return None
+
+    def _borrowing_problem(self, entry: Entry, borrower: "Language"):
+        # A Borrowing takes an Entry from another Language in the Project.
+        self._check(borrower)
+        source = self.language_of(entry)
+        if source is None:
+            raise ValueError(f"/{entry.form}/ isn't in this Project")
+        if source is borrower:
+            raise ValueError(f"/{entry.form}/ is already in {borrower.name}, so it can't be borrowed into it")
 
     def _language_removed(self, language: "Language"):
         # Drop every link to or from a removed Language. Its daughters' inherited Entries stay, as ordinary Entries.
@@ -405,4 +481,11 @@ class Descents:
     def __len__(self) -> int:
         return len(self._links)
 
-__all__ = ["Descent", "Descents", "RecalculationReport"]
+def calque_form(morphemes: Iterable[Entry]) -> Form:
+    """The Form a Calque starts with: its Morphemes' Forms joined in order.
+
+    Affixes are joined on like Roots, so an Infix or a Circumfix isn't put inside the Root. The Form can be changed after.
+    """
+    return Form(phoneme for morpheme in morphemes for phoneme in morpheme.form.phonemes)
+
+__all__ = ["Descent", "Descents", "RecalculationReport", "calque_form"]

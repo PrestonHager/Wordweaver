@@ -263,6 +263,13 @@ class Project:
         """
         return self._descents.borrow(entry, borrower, form)
 
+    def calque(self, entry: Entry, borrower: Language, morphemes: Iterable[Entry], form: Form | str | None=None) -> Entry:
+        """Make a Calque of an Entry from another Language, built from the borrower's own Morphemes. See Descents.calque.
+
+        :raises ValueError: If either Language or the Entry isn't in this Project, or a Morpheme isn't a Root or Affix in the borrower.
+        """
+        return self._descents.calque(entry, borrower, morphemes, form)
+
     def generate_forms(self, language: Language, count: int, syllables: tuple[int, int] = (1, 3),
                        seed: int | None = None, attempt_limit: int | None = None) -> list[Form]:
         """Generate new Forms for a Language, skipping its existing Lexicon Forms."""
