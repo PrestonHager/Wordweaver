@@ -13,7 +13,7 @@ sys.path.append(str(Path(__file__).resolve().parent.parent / "src"))
 
 from unittest import mock
 
-from PyQt6.QtCore import QSize
+from PyQt6.QtCore import QSize, Qt
 from PyQt6.QtWidgets import QApplication, QDialogButtonBox
 from pypdf import PdfReader
 
@@ -70,6 +70,52 @@ class TestExportDictionary(unittest.TestCase):
         title_page = PdfReader(io.BytesIO(Path(file).read_bytes())).pages[0].extract_text()
         self.assertIn("Spoken by the river people.", title_page)
         self.assertEqual(self.dialog().description_input.toPlainText(), "Spoken by the river people.")
+
+    def test_directions_and_filters(self):
+        animals = self.project.tags.add("animals")
+        noun = self.language.grammar.add_part_of_speech("noun")
+        verb = self.language.grammar.add_part_of_speech("verb")
+        dog = next(entry for entry in self.language.lexicon if not entry.is_unfinished)
+        self.language.lexicon.tag(dog, animals)
+        self.language.grammar.set_part_of_speech(dog, noun)
+        run = self.language.lexicon.add("ak", ["run"])
+        self.language.grammar.set_part_of_speech(run, verb)
+        dialog = self.dialog()
+        self.assertIn("Testish to English", dialog.conlang_box.text())
+        self.assertIn("English to Testish", dialog.native_box.text())
+        self.assertTrue(dialog.conlang_box.isChecked() and dialog.native_box.isChecked())
+        self.assertIn("2 Entries will go in it", dialog.summary.text())
+        self.assertEqual(dialog.tag_list.count(), 1)
+        self.assertEqual(dialog.part_of_speech_list.count(), 2)
+        # Checking a Tag filters the Entries, and the summary says so.
+        tag_item = dialog.tag_list.item(0)
+        assert tag_item is not None
+        tag_item.setCheckState(Qt.CheckState.Checked)
+        self.assertIn("1 Entry will go in it", dialog.summary.text())
+        self.assertIn("1 Entry the filters leave out won't", dialog.summary.text())
+        self.assertEqual(dialog.checked_tags(), [animals])
+        # Neither direction can't be exported.
+        ok = dialog.buttons.button(QDialogButtonBox.StandardButton.Ok)
+        assert ok is not None
+        dialog.conlang_box.setChecked(False)
+        dialog.native_box.setChecked(False)
+        self.assertFalse(ok.isEnabled())
+        self.assertIn("at least one direction", dialog.summary.text())
+        dialog.native_box.setChecked(True)
+        self.assertTrue(ok.isEnabled())
+        file = str(Path(self.folder.name) / "Animals.pdf")
+        self.click_export(dialog, file)
+        self.assertEqual(dialog.result(), dialog.DialogCode.Accepted)
+        text = "\n".join(page.extract_text() for page in PdfReader(io.BytesIO(Path(file).read_bytes())).pages)
+        self.assertIn("English–Testish", text)
+        self.assertNotIn("Testish–English", text)
+        self.assertIn("dog", text)
+        self.assertNotIn("run", text)
+
+    def test_no_filters_without_tags_or_parts_of_speech(self):
+        dialog = self.dialog()
+        self.assertTrue(dialog.tag_list.isHidden())
+        self.assertTrue(dialog.part_of_speech_list.isHidden())
 
     def test_cancelling_the_file_changes_nothing(self):
         dialog = self.dialog()

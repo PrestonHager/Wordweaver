@@ -11,7 +11,7 @@ from enum import IntEnum
 from typing import TYPE_CHECKING
 
 from block_composition import CompositionRule, check_layout, layouts_in
-from conventions import Conventions
+from conventions import Conventions, capital_pairs
 from entry_spelling import EntrySpellingRule, entry_rules_spelling
 from lexicon import Entry, Form
 from phoneme_classes import PhonemeClasses
@@ -230,6 +230,8 @@ class Orthography:
         self._conventions = Conventions(script)
         # Composition Rules, in order. With any, each syllable is written as one block.
         self._composition_rules: list[CompositionRule] = []
+        # The Collation Order, as Grapheme IDs. Empty means the Script's Grapheme order.
+        self._collation: tuple[int, ...] = ()
 
     @property
     def id(self) -> int:
@@ -622,6 +624,49 @@ class Orthography:
     def _restore_rule(self, rule: SpellingRule):
         # Put back a rule loaded from a file, keeping its ID. They come back in their saved order.
         self._rules.append(rule)
+
+    @property
+    def collation(self) -> list[Grapheme]:
+        """The Collation Order the Orthography sets, the Graphemes in the order its spellings are sorted.
+
+        Empty means it doesn't set one, so spellings sort in the Script's Grapheme order. Removed Graphemes are left out.
+        """
+        found = (self._script.get_grapheme(grapheme_id) for grapheme_id in self._collation)
+        return [grapheme for grapheme in found if grapheme is not None]
+
+    def set_collation(self, graphemes: Iterable[Grapheme | int]):
+        """Set the Collation Order. Leave it empty to sort in the Script's Grapheme order again.
+
+        Graphemes it doesn't list sort after the ones it does, in the Script's order. A capital it doesn't list sorts
+        with its small letter, so "Ka" and "ka" sit together.
+
+        :raises ValueError: If a Grapheme isn't in the Script, or is listed twice.
+        """
+        ids = self._check_graphemes(graphemes)
+        if len(set(ids)) != len(ids):
+            raise ValueError("A Grapheme can only be in the Collation Order once")
+        self._collation = ids
+
+    def collation_key(self, spelling: Spelling) -> tuple[int, ...]:
+        """A sort key for a spelling, so spellings sort in the Collation Order, or the Script's Grapheme order without one.
+
+        Gaps are skipped, since they aren't written with any Grapheme.
+        """
+        ranks = self._collation_ranks()
+        last = len(ranks)
+        return tuple(ranks.get(grapheme.id, last) for grapheme in spelling.graphemes)
+
+    def _collation_ranks(self) -> dict[int, int]:
+        # Each Grapheme's place: the listed ones first, then the rest in Script order.
+        listed = [grapheme.id for grapheme in self.collation]
+        unlisted = [grapheme.id for grapheme in self._script if grapheme.id not in set(listed)]
+        ranks = {grapheme_id: rank for rank, grapheme_id in enumerate(listed + unlisted)}
+        # A capital sorts with its small letter, unless the Collation Order puts it somewhere of its own.
+        for code_point, capital in capital_pairs(self._script).items():
+            small = self._script.grapheme_for(code_point)
+            if small is not None and capital.id not in listed:
+                ranks[capital.id] = ranks[small.id]
+        return ranks
 
     def __iter__(self) -> Iterator[SpellingRule]:
         return iter(list(self._rules))

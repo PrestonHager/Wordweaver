@@ -270,6 +270,7 @@ classDiagram
     Orthography "1" --> "1" WordBreak
     WordBreak ..> Grapheme : separator
     Orthography ..> Grapheme : writes punctuation with
+    Orthography ..> Grapheme : Collation Order, ordered
     Capitalization ..> Grapheme : capital pairs in the Script
     SpellingRule ..> Phoneme : reads a sequence of
     SpellingRule ..> Grapheme : writes
@@ -318,5 +319,8 @@ classDiagram
     GrammarSketch ..> PhonemeInventory : charts
     GrammarSketch ..> Phonotactics : gives example words for
     PrintableDictionary ..> Lexicon : lists the Entries with a Form of
-    PrintableDictionary ..> Orthography : sorted and spelled in the primary
+    PrintableDictionary ..> Orthography : sorted and spelled in the primary, in its Collation Order
+    PrintableDictionary ..> Gloss : native-language index sorted by
+    PrintableDictionary ..> Tag : filtered by
+    PrintableDictionary ..> PartOfSpeech : filtered by
 ```
