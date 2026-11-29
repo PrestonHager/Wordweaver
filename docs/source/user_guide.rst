@@ -66,6 +66,11 @@ Each Change changes every place it matches at once, so it can't feed itself.
 
 Editing the Changes doesn't change the daughter until you Recalculate it.
 
+To try a different order, drag a Change up or down the list, or pick it and use the up and down arrows.
+To see what a Change does, untick it to turn it off without removing it.
+A Change that's off is greyed out and marked *(off)*. It keeps its place in the order, but Recalculation skips it until you tick it again.
+The order and the on/off switches are saved with the Project.
+
 Loanwords
 ~~~~~~~~~
 
