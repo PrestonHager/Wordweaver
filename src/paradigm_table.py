@@ -5,14 +5,16 @@ from collections.abc import Callable, Iterable
 
 from PyQt6.QtCore import QPoint, QSize, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QFont
-from PyQt6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHeaderView, QLineEdit, QMenu,
-                             QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+from PyQt6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QFrame, QHBoxLayout, QHeaderView,
+                             QLineEdit, QMenu, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from entry_editor import morpheme_notation
 from grammar import Grammar, Paradigm, ParadigmCell, root_change_notation
 from glyphs import Glyphs
+from icons import icon, pixmap
 from lexicon import Entry, Form
 from orthography import Orthography
+from phonotactics import Phonotactics
 from script_text import ScriptWriter, WrittenTextDelegate, set_written
 from theme import theme
 from widgets import Button, DialogBody, fit_to_screen, label
@@ -23,7 +25,9 @@ class ParadigmTable(QTableWidget):
     The last Category's Values go across the top, and every combination of the others goes down the side.
     With one Category it's a single row, and with none it's a single cell.
     Double-click a cell, or right-click it, to give it an Irregular Form or clear one. Irregular cells are highlighted,
-    and cells that break the Phonotactics get the warning colors.
+    and cells that break the Phonotactics get a warning icon, plus the warning colors if they're regular.
+    When the Language has no usable Syllable Structures, every Form would break them, so the cells aren't warned
+    and `notice` says why instead. Put `notice` above the table wherever it's shown.
     With an Orthography, each Form is spelled next to it, drawn with the Script's Glyphs.
     """
 
@@ -48,6 +52,11 @@ class ParadigmTable(QTableWidget):
         self.orthography: Orthography | None = None
         self.glyphs: Glyphs | None = None
         self.setItemDelegate(WrittenTextDelegate(self))
+        # The Language's Phonotactics, so we can tell when there are no Syllable Structures to check the Forms with.
+        self.phonotactics: Phonotactics | None = None
+        self.notice = ParadigmNotice("This Language has no usable Syllable Structures yet, so these Forms aren't checked against the "
+                                     "Phonotactics.", parent)
+        self.notice.hide()
         self.cellDoubleClicked.connect(self.edit_cell)
         self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.customContextMenuRequested.connect(self._show_menu)
@@ -60,7 +69,11 @@ class ParadigmTable(QTableWidget):
         if paradigm is None:
             self.setRowCount(0)
             self.setColumnCount(0)
+            self.notice.hide()
             return
+        # Without usable Syllable Structures every cell breaks the Phonotactics, so one notice says so instead.
+        unchecked = self.phonotactics is not None and not self.phonotactics.usable_syllable_structures
+        self.notice.setVisible(unchecked)
         # First, work out the rows and columns from the Categories.
         categories = paradigm.categories
         if categories:
@@ -90,7 +103,8 @@ class ParadigmTable(QTableWidget):
                     item.setToolTip(tooltip)
                 item.setData(Qt.ItemDataRole.UserRole, cell.value_ids)
                 self._mark_irregular(item, cell, grammar)
-                self._mark_violations(item, cell)
+                if not unchecked:
+                    self._mark_violations(item, cell)
                 self.setItem(r, c, item)
         self.resizeRowsToContents()
 
@@ -158,11 +172,14 @@ class ParadigmTable(QTableWidget):
         menu.exec(viewport.mapToGlobal(position))
 
     def _mark_violations(self, item: QTableWidgetItem, cell: ParadigmCell):
-        # A Form that breaks the Phonotactics is only a warning, so it gets the warning colors and the reasons in its tooltip.
+        # A Form that breaks the Phonotactics is only a warning, so it gets a warning icon and the reasons in its tooltip.
         if not cell.violations:
             return
-        item.setForeground(QColor(theme.color("warning")))
-        item.setBackground(QColor(theme.color("warning_soft")))
+        item.setIcon(icon("triangle-alert", "warning", size=14))
+        # An irregular cell keeps its own highlight, so it still reads as irregular. Only regular ones get the warning colors.
+        if not cell.is_irregular:
+            item.setForeground(QColor(theme.color("warning")))
+            item.setBackground(QColor(theme.color("warning_soft")))
         reasons = "\n".join(f"⚠ {violation.message}" for violation in cell.violations)
         item.setToolTip("\n".join(filter(None, [item.toolTip(), reasons])))
 
@@ -176,6 +193,27 @@ class ParadigmTable(QTableWidget):
     def _retheme(self):
         # The highlights come from the theme and are set on each item, so we redraw the table when the theme flips.
         self.show_paradigm(self.paradigm, self.grammar)
+
+class ParadigmNotice(QFrame):
+    """A warning strip with an icon, shown above the Paradigm table."""
+
+    def __init__(self, text: str, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setObjectName("Notice")
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(10, 6, 10, 6)
+        layout.setSpacing(8)
+        self.icon = label("", None, self)
+        layout.addWidget(self.icon, 0, Qt.AlignmentFlag.AlignTop)
+        self.text = label(text, None, self)
+        self.text.setWordWrap(True)
+        layout.addWidget(self.text, 1)
+        self._retheme()
+        theme.changed.connect(self._retheme)
+
+    def _retheme(self):
+        # The icon is a picture, so it gets tinted again when the theme flips. The stylesheet does the rest.
+        self.icon.setPixmap(pixmap("triangle-alert", theme.color("warning"), 16))
 
 def irregular_description(cell: ParadigmCell, grammar: Grammar | None) -> str:
     """Say where an irregular cell's Form came from and what it replaces, like "Suppletion from /wɛn/, instead of /goʊd/"."""
@@ -275,4 +313,4 @@ class IrregularFormDialog(QDialog):
         self.grammar.clear_irregular_form(self.entry, self.cell.value_ids)
         self.accept()
 
-__all__ = ["IrregularFormDialog", "ParadigmTable", "irregular_description"]
+__all__ = ["IrregularFormDialog", "ParadigmNotice", "ParadigmTable", "irregular_description"]

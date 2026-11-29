@@ -178,6 +178,8 @@ class TestGlyphsWhereTheScriptIsUsed(unittest.TestCase):
         self.lexicon.set_morpheme_role(suffix, MorphemeRole.AFFIX, AffixType.SUFFIX)
         grammar.add_inflection_rule(grammar.default_inflection_class(noun), [plural], suffix)
         grammar.set_part_of_speech(self.drawn_entry, noun)
+        # Cells are only checked against the Phonotactics once there's a Syllable Structure (#20), and /tap/ breaks this one.
+        self.language.phonotactics.add_syllable_structure("CV")
         self.show("lexicon")
         page = self.window.lexicon_page
         page.lexicon_list.setCurrentIndex(self.lexicon_index(self.drawn_entry))
