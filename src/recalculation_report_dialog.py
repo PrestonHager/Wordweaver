@@ -13,6 +13,7 @@ from grammar import Grammar, GrammaticalCategory, InflectionClass, InflectionRul
 from grammar_exception import GrammarRecordKind
 from inherited_grammar import GrammarRecord
 from lexicon import Entry, Form
+from morphological_type import type_mismatch, type_name
 from widgets import DialogBody, fit_to_screen, label
 from wordweaver_project import Language
 
@@ -46,6 +47,14 @@ def report_summary(daughter: Language, report: RecalculationReport) -> str:
         count = len(report.competing)
         message += f" {count} {'Entry has' if count == 1 else 'Entries have'} Competing Forms to pick from."
     return message
+
+def type_hint_text(daughter: Language) -> str:
+    """A line saying the daughter's Grammar now looks like another Morphological Type than its label, or "" when it matches (#126)."""
+    reading = type_mismatch(daughter.grammar, daughter.lexicon)
+    if reading is None:
+        return ""
+    return (f"{daughter.name}'s Grammar now looks {type_name(reading.type)}, but its Morphological Type is still "
+            f"{type_name(daughter.grammar.morphological_type)}. {reading.reason} You can change it on the Grammar page.")
 
 def grammar_rows(report: RecalculationReport, grammar: Grammar) -> list[tuple[str, list[str]]]:
     """The Grammar part of the report as groups of rows, like ("Grammar changed", ["Value plural (PL)"]). Empty groups are left out."""
@@ -109,6 +118,11 @@ class RecalculationReportDialog(QDialog):
         self.summary = label(report_summary(daughter, report), "cardTitle", self)
         self.summary.setWordWrap(True)
         layout.addWidget(self.summary)
+        # When the Grammar no longer looks like its Morphological Type, say so, since a Grammatical Change may be why (#126).
+        self.type_hint = label(type_hint_text(daughter), parent=self)
+        self.type_hint.setWordWrap(True)
+        self.type_hint.setVisible(bool(self.type_hint.text()))
+        layout.addWidget(self.type_hint)
         help = label("Each Entry's Glosses, then its Form before and after Recalculating.", "muted", self)
         help.setWordWrap(True)
         layout.addWidget(help)
@@ -155,4 +169,4 @@ class RecalculationReportDialog(QDialog):
         self.setMinimumWidth(460)
         fit_to_screen(self, self.body, available=available)
 
-__all__ = ["RecalculationReportDialog", "grammar_record_text", "grammar_rows", "meaning_rows", "report_rows", "report_summary"]
+__all__ = ["RecalculationReportDialog", "grammar_record_text", "grammar_rows", "meaning_rows", "report_rows", "report_summary", "type_hint_text"]

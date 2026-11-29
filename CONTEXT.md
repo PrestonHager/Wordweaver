@@ -306,7 +306,14 @@ The basic order of subject, verb, and object in a sentence, like SOV or SVO.
 
 **Morphological Type**:
 How a Language builds words: isolating, agglutinative, fusional, or polysynthetic.
+It's a label the user picks, and the app never sets it. When the Grammar looks like another type, the Grammar page shows a Morphological Type hint.
 _Avoid_: Language type
+
+**Morphological Type hint**:
+A note on the Grammar page, and in the Recalculation report, that a Language's Grammar looks like another Morphological Type than its label, with why and a button to use that type.
+The type it looks like comes from the Morphemes per word form and the share of Inflection rules that mark more than one Value or change the Root (`morphological_type.read_type`).
+It's a hint, never an error, and only the user's pick changes the label.
+_Avoid_: Type warning, Type error
 
 **Inherited Grammar**:
 The part of a daughter's Grammar that's computed from its parent's through Recalculation, like its inherited Entries (ADR 0005): the Parts of Speech, Grammatical Categories and Values, Inflection Classes, Inflection rules, Word Order, and Morphological Type.
@@ -482,6 +489,10 @@ _Avoid_: Preset, library, rule list
 What a Language Change would do to a daughter before it's kept: every Entry whose Form or Definitions would come out differently, with what the link makes of it without the Change and with it.
 The Forms with it are what the Changes then give the daughter. A Form an Exception keeps at an Intermediate Stage goes on there, so the Changes after it run on it, but one kept at the end doesn't show. Nothing is saved.
 It runs the Changes the way Recalculation does, with their Scopes and skipping ones that are off, except that the previewed Change runs even when it's off.
+There are two shapes, and each kind of Change uses one. A Change that changes Entries, like a Sound Change, a Semantic Change, or a Reanalysis, is previewed Entry by Entry
+(Descents.preview_change for one on the link, with `candidate` for an unsaved edit, and preview_new_change for one not added yet).
+A Change that only changes the Grammar, like a Category Change or a Fusion, is previewed as the Grammar before and after it (Descents.preview_grammar).
+A Change whose effect is only on Paradigms, like a Leveling or an Analogy, has nothing either one shows, so it isn't previewed.
 _Avoid_: Dry run, simulation
 
 **Trace**:
@@ -582,7 +593,8 @@ A Grammatical Change where two Affixes that are used together, like a past -ta a
 It's how agglutinative grammar becomes fusional.
 It names two of the parent's prefixes, or two suffixes, in the order they're written in a word.
 In each Inflection Class that uses them together, the cells with both their Values get one rule attaching the fused Affix instead, and each of the two keeps marking the cells without the other's Value, so -ta marks past singular and -pi present plural.
-The fused Affix is a new Entry in the daughter, whose inherited Etymon names the Fusion instead of a parent Entry, so it keeps its ID from one Recalculation to the next and can have an Exception.
+The fused Affix is a **made Entry** of the Fusion (see below), so it keeps its ID from one Recalculation to the next, and its Form and Gloss are edited on the Fusion.
+A word built from the first Affix right before the second, like *kat+ta+pi*, is built from the fused Affix instead, *kat+tapi*.
 Its Form is the two Forms as the Changes before it left them, joined, unless the Fusion gives one, and the Changes after it run on it. Its Gloss is the fused Values' abbreviations, unless it gives one.
 Its Scope picks the Inflection Classes it fuses in. It never sets the Morphological Type, which stays the user's label.
 _Avoid_: Merger (that's a Sound Change), portmanteau Change
@@ -592,8 +604,17 @@ A Grammatical Change that redraws the Morpheme boundaries of one of the parent's
 It moves a boundary, splits a Morpheme, or joins Morphemes, and the word's Form and Definitions stay the same.
 The boundaries are drawn on the word's Form where the Change sits on the link, so when earlier Changes later make that Form a different length, the Change skips the word and the report says why.
 Each new part either keeps one of the parent's Roots or Affixes, or is a **made Morpheme**: a new Root or Affix the Change makes in the daughter from that part of the Form, with the Gloss the user gives it (it starts as the Gloss of the old Morpheme the part overlaps most).
-A made Morpheme belongs to its Change: Recalculation remakes its Form, Gloss, and role each time and it keeps its record ID, the later Changes on the link run on it, and it goes when the Change no longer makes it. Detaching the daughter makes it the daughter's own.
+A made Morpheme is a made Entry of its Change (see below).
 _Avoid_: Rebracketing (fine in casual talk), resegmentation
+
+**Made Entry**:
+An Entry in a daughter that a Language Change on a link made, rather than one inherited from a parent Entry, like a Reanalysis's made Morpheme or a Fusion's fused Affix.
+It's keyed by the Change and which of the Change's Entries it is (its *made by*), not by an Etymon, since it has no parent Entry, and Recalculation finds it again by that key, so it keeps its record ID.
+Every Change that makes Entries does it this way, so the Changes that split, merge, or grammaticalize Entries make them the same way too.
+It belongs to its Change: Recalculation remakes its Form, Definitions, and role from the Change each time, the later Changes on the link run on it, and it goes when the Change no longer makes it.
+So it has no Exception: it's edited on its Change. Inflection rules and word breakdowns can name it, and the daughter's copies point at the daughter's Entry.
+Detaching the daughter makes it the daughter's own, and Recalculation leaves it alone from then on.
+_Avoid_: Stand-in Entry (that's only the made Entry's starting point inside a run of the Changes)
 
 **Syntactic Change**:
 A Language Change that alters sentence structure, like a shift in Word Order.
