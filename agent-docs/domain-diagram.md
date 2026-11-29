@@ -49,6 +49,7 @@ classDiagram
     ChangeException ..> IntermediateStage : attached at
     Descent "1" *-- "*" ChangeException : attached at the end
     Recalculation ..> ChangeException : puts back after the Changes
+    ChangeException ..> IrregularForm : a kept Form stops Recalculated ones
     class ChangeException["Exception"]
 ```
 

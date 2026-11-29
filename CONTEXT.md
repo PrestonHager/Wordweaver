@@ -307,14 +307,16 @@ The list of common kinds of Sound Change that ships with the app, like Lenition 
 Each kind has its technical name, a plain description, and template Changes, and picking one adds those Changes to a link for the user to adjust.
 The added Changes keep the kind's name and description, but nothing else ties them to the catalog.
 _Avoid_: Preset, library, rule list
+
 **Preview**:
 What a Language Change would do to a daughter before it's kept: every Entry whose Form would come out differently, with its Form from the link without the Change and with it.
-The Forms with it are what Recalculation then gives the daughter. Nothing is saved.
+The Forms with it are what the Changes then give the daughter, before any Exception goes on top. Nothing is saved.
+It runs the Changes the way Recalculation does, with their Scopes and skipping ones that are off, except that the previewed Change runs even when it's off.
 _Avoid_: Dry run, simulation
 
 **Trace**:
 One Entry's history along a Descent link: its Form to start with, then its Form after each enabled Language Change, in order.
-The last Form is what Recalculation gives the inherited Entry. Nothing is saved.
+The last Form is what the Changes give the inherited Entry, before any Exception goes on top. Nothing is saved.
 _Avoid_: Derivation (that's a word-building term), history log
 
 **Intermediate Stage**:
@@ -356,12 +358,13 @@ A Language Change that alters sentence structure, like a shift in Word Order.
 Rebuilding a daughter Language's inherited Entries from its parents by running the Language Changes again.
 It only happens when the user asks for it.
 Each parent Entry gives one inherited Entry, which keeps its record ID from one Recalculation to the next, and one whose parent Entry is gone is removed.
-It reports the inherited Entries it added, changed, and removed, with their old and new Forms.
-A daughter is **out of date** when anything a link into it reads has changed since its last Recalculation: the parent's Entries with their Grammar and Paradigms, the Changes and their Scopes, the link's Exceptions, and what the daughter's own Inflection rules make of its inherited Entries.
-Intermediate Stages don't count, since Recalculation runs the whole link.
 The inherited Entry takes its parent Entry's Morpheme role, and the daughter's own Part of Speech and Inflection Class with the same names.
 The Changes also run on every cell of the parent Entry's Paradigm, and a cell that comes out different from what the daughter's own Inflection rules make is kept as an Irregular Form.
 Cells are matched across the two Grammars by their Categories' and Values' names.
+Then the Entry's Exception, if it has one, goes on top.
+It reports the inherited Entries it added, changed, and removed, with their old and new Forms, and how many Irregular Forms it added, changed, and removed.
+A daughter is **out of date** when anything a link into it reads has changed since its last Recalculation: the parent's Entries with their Grammar and Paradigms, the Changes and their Scopes, the link's Exceptions, and what the daughter's own Inflection rules make of its inherited Entries.
+Intermediate Stages don't count, since Recalculation runs the whole link.
 _Avoid_: Refresh, sync, regenerate
 
 **Exception**:
