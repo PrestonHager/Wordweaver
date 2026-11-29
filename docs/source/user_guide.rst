@@ -391,6 +391,29 @@ Loanwords that follow their source aren't on the link, so they're left as they a
 Middle Test inherits Proto-Test's Grammar, Inflection rules included, the same as a new daughter, and Test's Grammar now comes from Middle Test's,
 keeping every record, so its Paradigms and Irregular Forms stay the same too.
 
+Suggesting a shared ancestor
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+When two or more daughters of the same Language start with the same Sound Changes, those Changes could have happened once,
+in a Language they both come from. Wordweaver spots this and shows a fork icon on the parent's card.
+Hover over it to see which daughters share how many Changes, and click it to see the shared Changes.
+
+Two Changes count as the same when they have the same notation and Scope, and are both on or both off.
+Their names and descriptions don't have to match.
+If you've attached an Exception at a Stage partway through the shared Changes, they stop at that Stage, since the hand edit is for that daughter only.
+
+Nothing changes until you press **Add ancestor**. Type a name for the new Language first, or keep the suggested one, like *Proto-Alpha-Beta*.
+Adding it works like promoting a Stage:
+
+- The new Language goes between the parent and the daughters, with copies of the parent's sounds, and it inherits the parent's Grammar.
+  The daughters' Grammar now comes from the new Language's.
+- The link from the parent to the new Language gets the shared Changes. Each daughter's link keeps the Changes after them, in the same order.
+- Stages within the shared Changes move to the link into the new Language. A Stage with the same name in the same place on two daughters is kept once.
+- Exceptions stay with their daughters.
+
+The daughters then show **Out of date**. Recalculating them gives every word the same Form as before.
+With three daughters, where two share more Changes than all three, there's a suggestion for each. Pick the one you want at the top of the dialog.
+
 Loanwords
 ~~~~~~~~~
 
