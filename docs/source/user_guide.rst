@@ -166,4 +166,37 @@ The Glyph editor opens with the composed Glyph to start from, and once you save,
 It doesn't follow its Components any more until you open **Compose Glyph** again and click **Follow Components**.
 Saving an empty drawing in the Glyph editor does the same.
 
-Components that overlap are each filled on their own in the composed Glyph editor, but elsewhere overlaps are cut out as holes, like overlapping shapes in one Glyph.
+Components that overlap are each filled on their own in the composed Glyph editor and in an exported font, but elsewhere in the app overlaps are cut out as holes, like overlapping shapes in one Glyph.
+
+Exporting a font
+^^^^^^^^^^^^^^^^
+
+Once you've drawn some Glyphs, you can export the Script as a font, so you can install it and write with your script in other apps.
+Pick the Script and click **Export Font**. The button is ready as soon as one Grapheme has a Glyph.
+
+- **Font name** is the name apps list the font by. Leave it empty to name the font after the Script.
+- **Version** is a number like ``1.000``. Raise it each time you export, like ``1.001``, so you can tell the fonts apart.
+  ``1.2`` means ``1.200``.
+
+Wordweaver keeps both with the Script, so they're filled in next time.
+Click **Export…** and pick where to save the font. A short "How to install" text file is saved next to it, and the dialog shows the same steps:
+
+- **Windows**: right-click the ``.ttf`` file and click **Install**.
+- **macOS**: double-click the file, then click **Install** in Font Book.
+- **Linux**: copy the file into ``~/.local/share/fonts``, then run ``fc-cache -f``.
+
+What goes in the font:
+
+- Every Grapheme with a Glyph, on its code point, with its width and side spacing. Graphemes without a Glyph are left out, and the dialog lists them.
+- Composed Graphemes, as their own glyphs with their composed shape, so they look right in any app.
+  In the font, Components that overlap are filled where they cross, the way the composed Glyph editor shows them.
+- The Script's guide lines, which set the font's x-height, cap height, and line spacing.
+- A space, unless you've drawn one yourself.
+
+Holes and overlaps in a Glyph look the same in the font as in Wordweaver.
+A Grapheme keeps its code point in every export, so text you've already typed keeps working with a newer font. Uninstall the old version before you install a new one.
+
+The font is a TrueType font (``.ttf``), which works on every system, in browsers, and in PDFs.
+Curves are turned into the kind TrueType uses, so they can move by up to one unit.
+For a right-to-left Script, set the text direction to right to left in the app you type in, since Private Use Area characters run left to right on their own.
+A top-to-bottom Script's font has vertical spacing for apps with vertical text layout.

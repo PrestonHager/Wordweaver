@@ -5,6 +5,7 @@
 # A Grapheme can have a Glyph (see glyphs.py). Orthographies and Spelling Rules build on these later,
 # so Graphemes are only ever pointed at by their stable ID.
 
+import re
 import unicodedata
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, replace
@@ -161,6 +162,55 @@ def default_grapheme_name(code_point: int) -> str:
     Private Use Area code points don't have one, so they're named by their code point, like "U+E000".
     """
     return unicodedata.name(chr(code_point), "").lower() or code_point_notation(code_point)
+
+# The longest name an exported font can have. A PostScript font name can't be any longer.
+MAX_FONT_NAME_LENGTH = 63
+# The biggest major version an exported font can have, which is what the font's version number can hold.
+MAX_FONT_VERSION_MAJOR = 32767
+
+@dataclass(frozen=True, order=True)
+class FontVersion:
+    """The version of a Script's exported font, like 1.002: a major number, then a minor one in thousandths, the way fonts write it."""
+    major: int = 1
+    minor: int = 0
+
+    def __post_init__(self):
+        for value in (self.major, self.minor):
+            if not isinstance(value, int) or isinstance(value, bool):
+                raise ValueError("A font version is made of whole numbers")
+        if not 0 <= self.major <= MAX_FONT_VERSION_MAJOR:
+            raise ValueError(f"A font version has to be from 0 up to {MAX_FONT_VERSION_MAJOR}.999")
+        if not 0 <= self.minor <= 999:
+            raise ValueError("A font version's minor number has to be from 0 to 999, like 1.002")
+
+    @classmethod
+    def parse(cls, text: str) -> "FontVersion":
+        """Read a version like "1", "1.2" (which is 1.200), or "1.002". A leading "v" or "Version" is fine too.
+
+        :raises ValueError: If it isn't one.
+        """
+        match = re.fullmatch(r"(?:v(?:ersion)?\s*)?(\d+)(?:\.(\d{1,3}))?", text.strip(), re.IGNORECASE)
+        if match is None:
+            raise ValueError(f"{text.strip()!r} isn't a font version, like 1.000")
+        major, minor = match.groups()
+        return cls(int(major), int(minor.ljust(3, "0")) if minor else 0)
+
+    def __str__(self) -> str:
+        return f"{self.major}.{self.minor:03d}"
+
+DEFAULT_FONT_VERSION = FontVersion()
+
+def check_font_name(name: str) -> str:
+    """Tidy up a name for a Script's exported font and give it back. An empty name means the font is named after the Script.
+
+    :raises ValueError: If it's too long or has control characters in it.
+    """
+    name = " ".join(name.split())
+    if len(name) > MAX_FONT_NAME_LENGTH:
+        raise ValueError(f"A font name can be at most {MAX_FONT_NAME_LENGTH} characters long")
+    if any(unicodedata.category(c).startswith("C") for c in name):
+        raise ValueError("A font name can't have control characters in it")
+    return name
 
 class PrivateUseAssigner:
     """Hands out automatic Private Use Area code points to Graphemes that don't have one.
@@ -325,6 +375,7 @@ class Script:
 
     The font is the family used to show its Graphemes, which is how Private Use Area code points get a shape
     before the Glyph editor exists. An empty font means the app's own.
+    It's exported as a font of its own (see font_export.py) with the export font name and version kept here.
     """
 
     def __init__(self, id: int, name: str, new_id: Callable[[], int], direction: WritingDirection = WritingDirection.LEFT_TO_RIGHT, font: str = "",
@@ -339,6 +390,9 @@ class Script:
         self.font = font
         # The heights its Glyphs line up on in the Glyph editor.
         self.guide_lines = DEFAULT_GUIDE_LINES
+        # What its exported font is called and which version it is (see font_export.py).
+        self.export_font_name = ""
+        self.export_font_version = DEFAULT_FONT_VERSION
         # In the order the user sees them, like alphabetical order.
         self._graphemes: list[Grapheme] = []
 
@@ -377,6 +431,32 @@ class Script:
         if not isinstance(guide_lines, GuideLines):
             raise TypeError("A Script's guide lines have to be GuideLines")
         self._guide_lines = guide_lines
+
+    @property
+    def export_font_name(self) -> str:
+        """The family name of the font it's exported as, or "" to name the font after the Script."""
+        return self._export_font_name
+
+    @export_font_name.setter
+    def export_font_name(self, name: str):
+        """:raises ValueError: If the name is too long or has control characters in it."""
+        self._export_font_name = check_font_name(name)
+
+    @property
+    def export_font_family(self) -> str:
+        """The family name its exported font gets: the one set for it, or else the Script's name."""
+        return self._export_font_name or self._name
+
+    @property
+    def export_font_version(self) -> FontVersion:
+        """The version of the font it's exported as, so you can tell exports apart."""
+        return self._export_font_version
+
+    @export_font_version.setter
+    def export_font_version(self, version: FontVersion):
+        if not isinstance(version, FontVersion):
+            raise TypeError("A Script's font version has to be a FontVersion")
+        self._export_font_version = version
 
     @property
     def graphemes(self) -> list[Grapheme]:
@@ -735,5 +815,5 @@ class Scripts:
     def __contains__(self, script: Script) -> bool:
         return self.get(script.id) is script
 
-__all__ = ["Component", "FULL_SCALE", "MAX_OFFSET", "MAX_SCALE", "MIN_SCALE", "ComponentPlacement", "ComponentRole", "Grapheme", "MAX_CODE_POINT", "PRESETS", "PRIVATE_USE_AREAS", "PrivateUseAssigner", "Script", "ScriptPreset", "Scripts", "WritingDirection",
-           "check_code_point", "code_point_notation", "default_grapheme_name", "is_private_use", "parse_code_point"]
+__all__ = ["Component", "DEFAULT_FONT_VERSION", "FontVersion", "MAX_FONT_NAME_LENGTH", "MAX_FONT_VERSION_MAJOR", "FULL_SCALE", "MAX_OFFSET", "MAX_SCALE", "MIN_SCALE", "ComponentPlacement", "ComponentRole", "Grapheme", "MAX_CODE_POINT", "PRESETS", "PRIVATE_USE_AREAS", "PrivateUseAssigner", "Script", "ScriptPreset", "Scripts", "WritingDirection",
+           "check_code_point", "check_font_name", "code_point_notation", "default_grapheme_name", "is_private_use", "parse_code_point"]

@@ -6,6 +6,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import replace
 from enum import IntEnum
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from allophones import AllophoneRule, AllophoneRules
 from grammar import DerivationRule, Grammar, GrammaticalCategory, InflectionAction, InflectionClass, InflectionRule, IrregularForm, IrregularOrigin, MorphologicalType, Paradigm, PartOfSpeech, Value, WordOrder
@@ -20,8 +21,12 @@ from tags import Tag, Tags
 from glyphs import DEFAULT_ADVANCE_WIDTH, Glyph, Glyphs, Outline, check_advance_width, check_fitted_count, outline_from_deltas, outline_to_deltas
 from guide_lines import DEFAULT_GUIDE_LINES, GuideLines
 from freehand import FreehandDrawing, drawing_from_deltas, drawing_to_deltas, strokes_to_deltas
-from writing import FULL_SCALE, Component, ComponentPlacement, ComponentRole, Grapheme, Script, Scripts, WritingDirection, check_code_point, is_private_use
+from writing import DEFAULT_FONT_VERSION, FULL_SCALE, Component, FontVersion, ComponentPlacement, ComponentRole, Grapheme, Script, Scripts, WritingDirection, check_code_point, is_private_use
 from wwformat import ChunkType, CorruptFileError, FileContents, NewerVersionError, ProjectFileError, StringTable, UnknownChunkError, pb
+
+if TYPE_CHECKING:
+    # font_export needs fontTools, which is only loaded once a font is exported.
+    from font_export import ExportedFont
 
 DEFAULT_GLOSS_LANGUAGE = "en"
 
@@ -285,6 +290,16 @@ class Project:
             raise ValueError(f"Language {language.id} isn't in this Project")
         return export_csv(language.lexicon, self.tags)
 
+    def export_font(self, script: Script) -> "ExportedFont":
+        """Return a Script exported as an OpenType font, with its name, version, and install instructions. See font_export.
+
+        :raises ValueError: If the Script isn't in this Project.
+        """
+        if script not in self._scripts:
+            raise ValueError(f"Script {script.id} isn't in this Project")
+        from font_export import export_font
+        return export_font(self._glyphs, script)
+
     def _untag_everywhere(self, tag: Tag):
         for language in self._languages:
             for entry in language.lexicon.tagged(tag):
@@ -375,8 +390,12 @@ class Project:
             contents.add_record(ChunkType.TAGS, pb.Tag(id=tag.id, name=strings.index(tag.name)))
         for script in self._scripts:
             guides = script.guide_lines
+            version = script.export_font_version
             contents.add_record(ChunkType.SCRIPTS, pb.Script(
                 id=script.id, name=strings.index(script.name), font=strings.index(script.font),
+                # The default font name and version are left out too, so a Script that never set them saves the same as before.
+                export_font_name=strings.index(script.export_font_name),
+                **({} if version == DEFAULT_FONT_VERSION else dict(export_font_version_major=version.major, export_font_version_minor=version.minor)),
                 direction=int(script.direction),  # pyright: ignore[reportArgumentType]  WritingDirection has the proto enum's values.
                 # The default guide lines are left out, so a Script that never changed them saves the same as before.
                 **({} if guides == DEFAULT_GUIDE_LINES else dict(
@@ -787,6 +806,7 @@ def _load_scripts(project: "Project", contents: FileContents):
         direction = WritingDirection(record.direction) if record.direction in WritingDirection._value2member_map_ else WritingDirection.LEFT_TO_RIGHT
         script = Script(record.id, name, project._new_id, direction, strings[record.font])
         script.guide_lines = _load_guide_lines(record)
+        _load_export_font(script, record, strings)
         project.scripts._restore(script)
         scripts[record.id] = script
     # The records come in ID order, so sorting by position keeps ID order for ties.
@@ -882,6 +902,16 @@ def _load_guide_lines(record) -> GuideLines:
         return DEFAULT_GUIDE_LINES.changed(**heights)
     except ValueError as e:
         raise CorruptFileError(f"Script {record.id} has guide lines that aren't valid") from e
+
+def _load_export_font(script: Script, record, strings: StringTable):
+    # The exported font's name and version. Left out, they're the defaults: named after the Script, version 1.000.
+    try:
+        script.export_font_name = strings[record.export_font_name]
+        if record.HasField("export_font_version_major") or record.HasField("export_font_version_minor"):
+            script.export_font_version = FontVersion(record.export_font_version_major if record.HasField("export_font_version_major") else 1,
+                                                     record.export_font_version_minor)
+    except ValueError as e:
+        raise CorruptFileError(f"Script {record.id} has an exported font name or version that isn't valid") from e
 
 def _load_freehand_drawings(project: "Project", contents: FileContents):
     # Put back each Freehand Glyph's drawing. The chunk is ancillary, so a drawing that doesn't fit its Glyph is dropped

@@ -552,7 +552,7 @@ class DerivationRuleTable(_message.Message):
     def __init__(self, records: _Optional[_Iterable[_Union[DerivationRule, _Mapping]]] = ...) -> None: ...
 
 class Script(_message.Message):
-    __slots__ = ("id", "name", "direction", "font", "x_height", "cap_height", "ascender", "descender")
+    __slots__ = ("id", "name", "direction", "font", "x_height", "cap_height", "ascender", "descender", "export_font_name", "export_font_version_major", "export_font_version_minor")
     ID_FIELD_NUMBER: _ClassVar[int]
     NAME_FIELD_NUMBER: _ClassVar[int]
     DIRECTION_FIELD_NUMBER: _ClassVar[int]
@@ -561,6 +561,9 @@ class Script(_message.Message):
     CAP_HEIGHT_FIELD_NUMBER: _ClassVar[int]
     ASCENDER_FIELD_NUMBER: _ClassVar[int]
     DESCENDER_FIELD_NUMBER: _ClassVar[int]
+    EXPORT_FONT_NAME_FIELD_NUMBER: _ClassVar[int]
+    EXPORT_FONT_VERSION_MAJOR_FIELD_NUMBER: _ClassVar[int]
+    EXPORT_FONT_VERSION_MINOR_FIELD_NUMBER: _ClassVar[int]
     id: int
     name: int
     direction: WritingDirection
@@ -569,7 +572,10 @@ class Script(_message.Message):
     cap_height: int
     ascender: int
     descender: int
-    def __init__(self, id: _Optional[int] = ..., name: _Optional[int] = ..., direction: _Optional[_Union[WritingDirection, str]] = ..., font: _Optional[int] = ..., x_height: _Optional[int] = ..., cap_height: _Optional[int] = ..., ascender: _Optional[int] = ..., descender: _Optional[int] = ...) -> None: ...
+    export_font_name: int
+    export_font_version_major: int
+    export_font_version_minor: int
+    def __init__(self, id: _Optional[int] = ..., name: _Optional[int] = ..., direction: _Optional[_Union[WritingDirection, str]] = ..., font: _Optional[int] = ..., x_height: _Optional[int] = ..., cap_height: _Optional[int] = ..., ascender: _Optional[int] = ..., descender: _Optional[int] = ..., export_font_name: _Optional[int] = ..., export_font_version_major: _Optional[int] = ..., export_font_version_minor: _Optional[int] = ...) -> None: ...
 
 class ScriptTable(_message.Message):
     __slots__ = ("records",)

@@ -24,6 +24,7 @@ ICONS = [
     "clipboard-paste",
     "component",
     "copy",
+    "download",
     "eraser",
     "external-link",
     "file-plus",

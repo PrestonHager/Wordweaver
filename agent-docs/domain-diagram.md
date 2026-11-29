@@ -131,6 +131,9 @@ classDiagram
     Component ..> Grapheme : is a
     ComposedGlyph --|> Glyph
     ComposedGlyph ..> Component : built from the Glyphs of
+    ScriptFont ..> Script : exports
+    ScriptFont ..> Glyph : one glyph for each
+    ScriptFont ..> GuideLines : metrics from
     SemanticComponent --|> Component
     PhoneticComponent --|> Component
     Language "1" *-- "*" Orthography
