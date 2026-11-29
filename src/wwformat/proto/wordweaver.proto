@@ -781,6 +781,52 @@ message FreehandDrawingTable {
   repeated FreehandDrawing records = 1;
 }
 
+// A modifier layer of a Keyboard Layout. The values match Layer in keyboard.py.
+enum KeyboardLayer {
+  KEYBOARD_LAYER_BASE = 0;
+  KEYBOARD_LAYER_SHIFT = 1;
+  KEYBOARD_LAYER_ALTGR = 2;
+  KEYBOARD_LAYER_SHIFT_ALTGR = 3;
+}
+
+// One key on one layer typing one Grapheme, or being a dead key, or both.
+// Fields 6-9 are held for more dead key settings.
+message KeyMapping {
+  // The key's ISO/ANSI position name, like "AD01", in the string table.
+  uint32 key = 1;
+  KeyboardLayer layer = 2;
+  // A Grapheme in the Keyboard Layout's Script.
+  // 0 means the key isn't mapped and types what it does on a US keyboard, which only a dead key saves.
+  uint64 grapheme_id = 3;
+  // Whether it's a dead key, which waits for the next key. What it types on its own is what the key types.
+  bool dead = 4;
+  // What the following keys type after it, if it's a dead key. Following keys left out type the dead key's text, then their own.
+  repeated DeadKeyResult dead_key_results = 5;
+}
+
+// One following key on one layer typing one Grapheme right after a dead key.
+message DeadKeyResult {
+  // The key's ISO/ANSI position name, like "AD01", in the string table.
+  uint32 key = 1;
+  KeyboardLayer layer = 2;
+  // A Grapheme in the Keyboard Layout's Script.
+  uint64 grapheme_id = 3;
+}
+
+// Which keys type which Graphemes, so a Script can be typed outside the app.
+// Each Script has one, so it's saved under its Script's ID, and only once something's mapped, it has a dead key, or it has a name.
+message KeyboardLayout {
+  uint64 id = 1;
+  // The name it's installed under. 0 means its Script's name.
+  uint32 name = 2;
+  repeated KeyMapping keys = 3;
+}
+
+// Chunk KEYBOARD_LAYOUTS.
+message KeyboardLayoutTable {
+  repeated KeyboardLayout records = 1;
+}
+
 // Chunk PATCH. One save's worth of changes, applied on top of everything before it.
 // Patches are generic: they replace whole messages and point at records by table and ID.
 message Patch {
