@@ -9,7 +9,9 @@ from PyQt6.QtGui import QFont, QGuiApplication
 from PyQt6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
 from interlinear import InterlinearGloss, InterlinearWord
+from script_text import ScriptWriter, WrittenLabel
 from widgets import Button, FlowLayout, label
+from writing import Script
 
 UNKNOWN_TIP = "This word isn't in the Lexicon yet, so it has no Morpheme breakdown. Coin it to gloss it."
 STALE_TIP = "This word's Values don't pick a cell of its Paradigm any more."
@@ -17,14 +19,20 @@ STALE_TIP = "This word's Values don't pick a cell of its Paradigm any more."
 class InterlinearColumn(QWidget):
     """One word of an Interlinear Gloss: how it's written, its Morphemes, and their Glosses, one over the other."""
 
-    def __init__(self, word: InterlinearWord, font: QFont | None = None, parent: QWidget | None = None):
+    def __init__(self, word: InterlinearWord, font: QFont | None = None, parent: QWidget | None = None, writer: ScriptWriter | None = None,
+                 script: Script | None = None):
+        """
+        :param writer: Draws the word with the Script's Glyphs, when it's spelled in an Orthography of `script`.
+        """
         super().__init__(parent)  # pyright: ignore[reportArgumentType]  PyQt6 stub bug, see pyproject.
         self.word = word
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(2)
         flagged = word.is_unknown or word.has_gaps or not word.fits_paradigm
-        self.text_label = label(word.text, "error" if flagged else "cardTitle", self)
+        self.text_label = WrittenLabel(word.text, "error" if flagged else "cardTitle", self)
+        if writer is not None and script is not None:
+            self.text_label.set_written((writer.write(word.text, script),))
         if font is not None:
             self.text_label.setFont(font)
         if flagged:
@@ -71,15 +79,19 @@ class InterlinearView(QWidget):
         layout.addWidget(self.empty)
         self.show_gloss(None)
 
-    def show_gloss(self, gloss: InterlinearGloss | None, font: QFont | None = None):
-        """Show an Interlinear Gloss, with the first line in `font` if the Script has its own, or nothing."""
+    def show_gloss(self, gloss: InterlinearGloss | None, font: QFont | None = None, writer: ScriptWriter | None = None):
+        """Show an Interlinear Gloss, with the first line in `font` if the Script has its own, or nothing.
+
+        :param writer: Draws the first line with its Script's Glyphs.
+        """
         self.gloss = gloss
         # The old columns are only deleted once the event loop gets to them, so hide them now.
         for column in self.column_widgets():
             column.hide()
         self.columns.clear()
         for word in gloss.words if gloss is not None else ():
-            self.columns.addWidget(InterlinearColumn(word, font, self.columns_widget))
+            script = gloss.orthography.script if gloss is not None and gloss.orthography is not None else None
+            self.columns.addWidget(InterlinearColumn(word, font, self.columns_widget, writer, script))
         self.translation.setText(gloss.translation_line if gloss is not None else "")
         self.translation.setVisible(bool(gloss is not None and gloss.translation))
         self.empty.setVisible(gloss is None)

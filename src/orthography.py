@@ -10,14 +10,18 @@ from dataclasses import dataclass
 from enum import IntEnum
 from typing import TYPE_CHECKING
 
+from block_composition import CompositionRule, check_layout, layouts_in
+from conventions import Conventions
+from entry_spelling import EntrySpellingRule, entry_rules_spelling
 from lexicon import Entry, Form
 from phoneme_classes import PhonemeClasses
 from phonology import PhonemeInventory
 from sound_context import ANYWHERE, WORD_BOUNDARY, Context, check_context, context_exists
 from spelling_context import rule_fits, rule_order_key
-from writing import Grapheme, Script, parse_code_point
+from writing import ComponentPlacement, Grapheme, Script, parse_code_point
 
 if TYPE_CHECKING:
+    from phonotactics import Syllable
     from spelling_reader import TextReading
 
 class WritingSystemType(IntEnum):
@@ -33,6 +37,16 @@ class WritingSystemType(IntEnum):
     def __str__(self) -> str:
         return self.name.capitalize()
 
+class SpellingUnit(IntEnum):
+    """What a Spelling Rule matches: a run of Phonemes, a syllable, or the vowel mark an abugida puts on a consonant."""
+    # The values match the SpellingUnit enum in the .proto, so they can be saved as is.
+    PHONEMES = 0
+    SYLLABLE = 1
+    VOWEL_MARK = 2
+
+    def __str__(self) -> str:
+        return {SpellingUnit.PHONEMES: "Phonemes", SpellingUnit.SYLLABLE: "Syllable", SpellingUnit.VOWEL_MARK: "Vowel mark"}[self]
+
 # What Spelling.text shows for a Phoneme no Spelling Rule could spell.
 GAP_MARK = "?"
 
@@ -43,15 +57,18 @@ class SpellingRule:
     The context is in the shared A_B notation, like Vowel _ Vowel, and the rule only applies where it fits.
     A rule whose Grapheme was removed from the Script, or whose context names a Phoneme or Class that was removed
     from the Language, is broken, and spells nothing until it's fixed.
+    Its unit says how it matches: see SpellingUnit, and syllable_spelling.py for the syllable and vowel mark rules.
     """
-    # NOTE: later rules add a unit (syllable or Entry) as a new field here.
+    # NOTE: Entry-level rules are kept apart, as EntrySpellingRule in entry_spelling.py.
 
-    def __init__(self, id: int, phonemes: tuple[str, ...], grapheme_ids: tuple[int, ...], context: Context = ANYWHERE):
+    def __init__(self, id: int, phonemes: tuple[str, ...], grapheme_ids: tuple[int, ...], context: Context = ANYWHERE,
+                 unit: "SpellingUnit" = SpellingUnit.PHONEMES):
         # Rules are made and changed by their Orthography, which hands out the ID.
         self._id = id
         self._phonemes = phonemes
         self._grapheme_ids = grapheme_ids
         self._context = context
+        self._unit = SpellingUnit(unit)
 
     @property
     def id(self) -> int:
@@ -73,28 +90,54 @@ class SpellingRule:
         return self._context
 
     @property
+    def unit(self) -> SpellingUnit:
+        """What the rule matches: Phonemes anywhere, the start of a syllable, or a vowel right after a consonant."""
+        return self._unit
+
+    @property
     def notation(self) -> str:
         """The Phoneme sequence written like a Form, like ʃ or ts."""
         return "".join(self._phonemes)
 
     def __repr__(self) -> str:
         where = f" / {self._context}" if not self._context.is_empty else ""
-        return f"<SpellingRule {self.id} /{self.notation}/ → {list(self._grapheme_ids)}{where}>"
+        unit = "" if self._unit is SpellingUnit.PHONEMES else f" ({self._unit})"
+        return f"<SpellingRule {self.id} /{self.notation}/{unit} → {list(self._grapheme_ids)}{where}>"
 
 @dataclass(frozen=True)
 class SpelledPiece:
     """One run of a Form's Phonemes and what spelled it.
 
     `rule` is None for a gap: a Phoneme no Spelling Rule could spell, which then has no Graphemes.
+    In an Orthography with syllable rules, a syllable that couldn't be spelled is one gap with all its Phonemes.
+    It's an EntrySpellingRule when the whole Entry was spelled by Entry-level rules.
+    It's a CompositionRule for a syllable written as one block, and then `parts` holds the pieces the block was composed from.
+    A syllable whose block isn't in the Script is a gap that keeps its `parts` too.
     """
     start: int
     phonemes: tuple[str, ...]
-    rule: SpellingRule | None
+    rule: SpellingRule | EntrySpellingRule | CompositionRule | None
     graphemes: tuple[Grapheme, ...]
+    parts: tuple["SpelledPiece", ...] = ()
 
     @property
     def is_gap(self) -> bool:
         return self.rule is None
+
+    @property
+    def is_entry_level(self) -> bool:
+        """Whether an Entry-level rule spelled this piece, rather than a sound-level one."""
+        return isinstance(self.rule, EntrySpellingRule)
+
+    @property
+    def is_composed(self) -> bool:
+        """Whether this piece is a syllable written as one block by a Composition Rule."""
+        return isinstance(self.rule, CompositionRule)
+
+    @property
+    def is_missing_block(self) -> bool:
+        """Whether this is a syllable the Spelling Rules spelled, but that no block in the Script matches."""
+        return self.rule is None and bool(self.parts)
 
 @dataclass(frozen=True)
 class Spelling:
@@ -109,13 +152,18 @@ class Spelling:
 
     @property
     def gaps(self) -> tuple[SpelledPiece, ...]:
-        """The pieces no Spelling Rule could spell, one Phoneme each, in order."""
+        """The pieces no Spelling Rule could spell, in order. Each is one Phoneme, or one syllable with syllable rules."""
         return tuple(piece for piece in self.pieces if piece.is_gap)
 
     @property
     def missing(self) -> tuple[str, ...]:
-        """The Phonemes that had no rule, each once, in the order they first show up."""
-        return tuple(dict.fromkeys(piece.phonemes[0] for piece in self.gaps))
+        """The Phonemes, or syllables, that had no rule, each once, in the order they first show up. A syllable is written like ka."""
+        return tuple(dict.fromkeys("".join(piece.phonemes) for piece in self.gaps))
+
+    @property
+    def missing_blocks(self) -> tuple[str, ...]:
+        """The syllables that were spelled but had no block, each once, like kan. They're in `missing` too."""
+        return tuple(dict.fromkeys("".join(piece.phonemes) for piece in self.gaps if piece.is_missing_block))
 
     @property
     def is_complete(self) -> bool:
@@ -159,10 +207,13 @@ class Orthography:
     Rules are tried longest match first, so a digraph rule like /ʃ/ → "sh" beats single-Phoneme rules.
     A rule with a context only applies where it fits, and of two rules for the same Phonemes that both fit,
     the one with the more specific context wins, then the earlier one.
+    Syllable and vowel mark rules need the Form split into syllables, which `syllabify` does (the Language's Phonotactics).
+    With Composition Rules, each syllable is written as one block, like Hangul. See block_composition.py.
     """
 
     def __init__(self, id: int, name: str, script: Script, new_id: Callable[[], int],
-                 writing_system_type: WritingSystemType = WritingSystemType.ALPHABET):
+                 writing_system_type: WritingSystemType = WritingSystemType.ALPHABET,
+                 syllabify: "Callable[[Form], list[Syllable] | None] | None" = None):
         # Orthographies are made by their Language's Orthographies, which hands out the IDs.
         self._id = id
         self._name = name
@@ -173,6 +224,12 @@ class Orthography:
         # The Language's Phonemes and Classes, which rule contexts can name. Its Orthographies set them.
         self._inventory: PhonemeInventory | None = None
         self._classes: PhonemeClasses | None = None
+        self._syllabify = syllabify
+        # Entry-level rules, by Entry ID, in the order they were added. An Entry has at most one.
+        self._entry_rules: dict[int, EntrySpellingRule] = {}
+        self._conventions = Conventions(script)
+        # Composition Rules, in order. With any, each syllable is written as one block.
+        self._composition_rules: list[CompositionRule] = []
 
     @property
     def id(self) -> int:
@@ -197,28 +254,39 @@ class Orthography:
         self._writing_system_type = WritingSystemType(writing_system_type)
 
     @property
+    def conventions(self) -> Conventions:
+        """Its capitalization, punctuation, and word-break conventions, used when a Sentence is written out in it."""
+        return self._conventions
+
+    @property
     def rules(self) -> list[SpellingRule]:
         """The Spelling Rules, in order."""
         return list(self._rules)
 
-    def add_rule(self, phonemes: Iterable[str] | Form, graphemes: Iterable[Grapheme | int], context: Context | None = None) -> SpellingRule:
+    def add_rule(self, phonemes: Iterable[str] | Form, graphemes: Iterable[Grapheme | int], context: Context | None = None,
+                 unit: SpellingUnit = SpellingUnit.PHONEMES) -> SpellingRule:
         """Add a Spelling Rule to the end: a Phoneme sequence, the Graphemes it's written with, and where it applies.
 
         The Phonemes are IPA symbols, or a Form. The Graphemes are Graphemes of this Orthography's Script, or their IDs,
         and can be empty for Phonemes that aren't written.
         The context's sides can each be a Phoneme (or its IPA symbol), a Phoneme Class, WORD_BOUNDARY, or None for anything.
         Leaving it out means the rule applies everywhere.
+        A SYLLABLE rule writes a whole syllable, or the start of one, like /ka/ → か.
+        A VOWEL_MARK rule writes a vowel that comes right after a consonant in its syllable, like /i/ → ि in Devanagari.
+        A vowel mark rule with no Graphemes is the inherent vowel, which the consonant already carries.
 
         :raises ValueError: If there are no Phonemes, a Grapheme isn't in the Script,
             or the context names a Phoneme or Class that isn't in the Language.
         """
-        rule = SpellingRule(self._new_id(), self._check_phonemes(phonemes), self._check_graphemes(graphemes), self._check_context(context))
+        rule = SpellingRule(self._new_id(), self._check_phonemes(phonemes), self._check_graphemes(graphemes),
+                            self._check_context(context), SpellingUnit(unit))
         self._rules.append(rule)
         return rule
 
     def set_rule(self, rule: SpellingRule, phonemes: Iterable[str] | Form | None = None,
-                 graphemes: Iterable[Grapheme | int] | None = None, context: Context | None = None):
-        """Change a rule's Phonemes, its Graphemes, its context, or any of them. None leaves that part as it is.
+                 graphemes: Iterable[Grapheme | int] | None = None, context: Context | None = None,
+                 unit: SpellingUnit | None = None):
+        """Change a rule's Phonemes, its Graphemes, its context, its unit, or any of them. None leaves that part as it is.
 
         Give ANYWHERE as the context to take it off.
 
@@ -230,6 +298,8 @@ class Orthography:
         new_graphemes = rule._grapheme_ids if graphemes is None else self._check_graphemes(graphemes)
         new_context = rule._context if context is None else self._check_context(context)
         rule._phonemes, rule._grapheme_ids, rule._context = new_phonemes, new_graphemes, new_context
+        if unit is not None:
+            rule._unit = SpellingUnit(unit)
 
     def leave_out(self, symbols: Iterable[str]) -> list[SpellingRule]:
         """Add a rule that writes nothing for each Phoneme that doesn't have a rule of its own yet, like an abjad's vowels.
@@ -264,15 +334,17 @@ class Orthography:
     def get_rule(self, id: int) -> SpellingRule | None:
         return next((r for r in self._rules if r.id == id), None)
 
-    def graphemes_of(self, rule: SpellingRule) -> list[Grapheme | None]:
+    def graphemes_of(self, rule: SpellingRule | EntrySpellingRule) -> list[Grapheme | None]:
         """The Graphemes a rule writes, with None for one that's been removed from the Script."""
         return [self._script.get_grapheme(id) for id in rule.grapheme_ids]
 
-    def is_broken(self, rule: SpellingRule) -> bool:
+    def is_broken(self, rule: SpellingRule | EntrySpellingRule) -> bool:
         """Whether a rule can't spell anything: it writes a Grapheme that's been removed from the Script,
-        or its context names a Phoneme or Class that's been removed from the Language.
+        or, for a sound-level rule, its context names a Phoneme or Class that's been removed from the Language.
         """
-        return any(grapheme is None for grapheme in self.graphemes_of(rule)) or not self.context_is_live(rule)
+        if any(grapheme is None for grapheme in self.graphemes_of(rule)):
+            return True
+        return isinstance(rule, SpellingRule) and not self.context_is_live(rule)
 
     def context_is_live(self, rule: SpellingRule) -> bool:
         """Whether the Phonemes and Classes a rule's context names are still in the Language.
@@ -310,15 +382,26 @@ class Orthography:
         At each Phoneme the longest rule that matches, and whose context fits, wins.
         Of rules for the same Phonemes, the one with the more specific context wins, then the earlier one.
         A Phoneme no rule matches is a gap, and spelling carries on after it.
+        With syllable or vowel mark rules, the Form is split into syllables first. See syllable_spelling.py.
+        An Entry with an Entry-level rule, or built from Morphemes that all have one, is spelled with those first.
         """
-        # NOTE: Entry-level rules will look at the Entry itself here, before the sound-level ones.
         if isinstance(form, Entry):
+            by_entry = self._spell_by_entry(form)
+            if by_entry is not None:
+                return by_entry
             form = form.form
         phonemes = form.phonemes
         # Broken rules are skipped, so their Phonemes show up as gaps until the rule is fixed.
         live = [(rule, tuple(g for g in self.graphemes_of(rule) if g is not None)) for rule in self._rules if not self.is_broken(rule)]
         # Longest first, then the most specific context. sort() is stable, so rules that tie keep their order.
         live.sort(key=lambda pair: rule_order_key(pair[0]), reverse=True)
+        if syllable_spelling.uses_syllables(self._rules) or self._composition_rules:
+            syllables = self._syllabify(form) if self._syllabify is not None else None
+            # Blocks need each syllable spelled on its own, then they're composed. See block_composition.py.
+            pieces = syllable_spelling.spell(phonemes, syllables, live, each_syllable=bool(self._composition_rules))
+            if self._composition_rules:
+                pieces = block_composition.compose(phonemes, syllables, pieces, self._composition_rules, self._script)
+            return Spelling(form, pieces)
         pieces = []
         position = 0
         while position < len(phonemes):
@@ -332,6 +415,76 @@ class Orthography:
             position += len(rule.phonemes)
         return Spelling(form, tuple(pieces))
 
+    @property
+    def entry_rules(self) -> list[EntrySpellingRule]:
+        """The Entry-level Spelling Rules, in the order they were added. Their order doesn't change spelling."""
+        return list(self._entry_rules.values())
+
+    def add_entry_rule(self, entry: Entry, graphemes: Iterable[Grapheme | int]) -> EntrySpellingRule:
+        """Add an Entry-level Spelling Rule, which writes a whole Entry with Graphemes of the Script, like a logogram.
+
+        It wins over the sound-level rules, so the Entry is always spelled with it.
+
+        :raises ValueError: If the Entry already has one here, there are no Graphemes, or a Grapheme isn't in the Script.
+        """
+        if entry.id in self._entry_rules:
+            raise ValueError(f"/{entry.form}/ already has an Entry-level rule in {self.name}")
+        rule = EntrySpellingRule(self._new_id(), entry.id, self._check_entry_graphemes(graphemes))
+        self._entry_rules[entry.id] = rule
+        return rule
+
+    def set_entry_rule(self, rule: EntrySpellingRule, graphemes: Iterable[Grapheme | int]):
+        """Change the Graphemes an Entry-level rule writes.
+
+        :raises KeyError: If the rule isn't in this Orthography.
+        :raises ValueError: Like add_entry_rule. Nothing is changed then.
+        """
+        self._check_entry_rule(rule)
+        rule._grapheme_ids = self._check_entry_graphemes(graphemes)
+
+    def remove_entry_rule(self, rule: EntrySpellingRule):
+        """Remove an Entry-level rule, so the Entry is spelled by sound again. Its ID is never handed out again.
+
+        :raises KeyError: If the rule isn't in this Orthography.
+        """
+        self._check_entry_rule(rule)
+        del self._entry_rules[rule.entry_id]
+
+    def get_entry_rule(self, id: int) -> EntrySpellingRule | None:
+        return next((r for r in self._entry_rules.values() if r.id == id), None)
+
+    def entry_rule_for(self, entry: Entry | int) -> EntrySpellingRule | None:
+        """The Entry-level rule for an Entry, or its ID, if it has one."""
+        return self._entry_rules.get(entry.id if isinstance(entry, Entry) else entry)
+
+    def _spell_by_entry(self, entry: Entry) -> Spelling | None:
+        # The hook for Entry-level rules: the whole Form is one piece, or one piece per Morpheme for a word built from them.
+        # A word's Form doesn't always split cleanly into its Morphemes' Forms, so the first piece holds all its Phonemes.
+        found = entry_rules_spelling(entry, self._entry_rules, self.graphemes_of)
+        if found is None:
+            return None
+        phonemes = entry.form.phonemes
+        pieces = tuple(SpelledPiece(0, phonemes, rule, graphemes) if index == 0 else SpelledPiece(len(phonemes), (), rule, graphemes)
+                       for index, (rule, graphemes) in enumerate(found))
+        return Spelling(entry.form, pieces)
+
+    def _check_entry_rule(self, rule: EntrySpellingRule):
+        if self._entry_rules.get(rule.entry_id) is not rule:
+            raise KeyError(f"Entry-level rule {rule.id} isn't in {self.name}")
+
+    def _check_entry_graphemes(self, graphemes: Iterable[Grapheme | int]) -> tuple[int, ...]:
+        ids = self._check_graphemes(graphemes)
+        if not ids:
+            raise ValueError("An Entry-level rule needs the Graphemes the Entry is written with")
+        return ids
+
+    def _restore_entry_rule(self, rule: EntrySpellingRule):
+        # Put back a rule loaded from a file, keeping its ID.
+        self._entry_rules[rule.entry_id] = rule
+
+    def _drop_entry(self, entry: Entry):
+        # The Entry was removed from the Lexicon, so its Entry-level rule goes too.
+        self._entry_rules.pop(entry.id, None)
     def read(self, text: str, lexicon: Iterable[Entry] = (), check: Callable[[Form], Sequence[object]] | None = None) -> "TextReading":
         """Read text written in this Orthography back into the Forms it spells, word by word.
 
@@ -343,6 +496,83 @@ class Orthography:
         # It's imported here, since the reader builds on this module.
         from spelling_reader import SpellingReader
         return SpellingReader(self, lexicon, check).read(text)
+
+    @property
+    def composition_rules(self) -> list[CompositionRule]:
+        """The Composition Rules, in order. With any, each syllable is written as one block."""
+        return list(self._composition_rules)
+
+    @property
+    def composes(self) -> bool:
+        """Whether the Orthography writes each syllable as one block, which it does once it has a Composition Rule."""
+        return bool(self._composition_rules)
+
+    def add_composition_rule(self, placements: Iterable[ComponentPlacement | int]) -> CompositionRule:
+        """Add a Composition Rule to the end: the layout of a block, as one placement per Grapheme, like Left + Right + Below.
+
+        Once an Orthography has one, it spells each syllable on its own, then writes it as the block whose Components are
+        the syllable's Graphemes, in order, with a rule's placements. The first rule whose block is in the Script wins.
+        A syllable no block matches is a gap.
+
+        :raises ValueError: If there are fewer than two placements, or another rule already has this layout.
+        """
+        rule = CompositionRule(self._new_id(), self._check_layout(placements))
+        self._composition_rules.append(rule)
+        return rule
+
+    def add_script_layouts(self) -> list[CompositionRule]:
+        """Add a Composition Rule for each layout the Script's composed Graphemes use that doesn't have one yet.
+
+        Gives back the rules it added, in the Script's order.
+        """
+        have = {rule.placements for rule in self._composition_rules}
+        return [self.add_composition_rule(layout) for layout in layouts_in(self._script) if layout not in have]
+
+    def set_composition_rule(self, rule: CompositionRule, placements: Iterable[ComponentPlacement | int]):
+        """Give a Composition Rule a new layout.
+
+        :raises KeyError: If the rule isn't in this Orthography.
+        :raises ValueError: Like add_composition_rule. Nothing is changed then.
+        """
+        self._check_composition_rule(rule)
+        rule._placements = self._check_layout(placements, rule)
+
+    def move_composition_rule(self, rule: CompositionRule, index: int):
+        """Move a Composition Rule to a new place in the order.
+
+        Order only matters when two rules with as many placements both find a block for the same Graphemes.
+
+        :raises KeyError: If the rule isn't in this Orthography.
+        """
+        self._check_composition_rule(rule)
+        self._composition_rules.remove(rule)
+        self._composition_rules.insert(max(0, min(index, len(self._composition_rules))), rule)
+
+    def remove_composition_rule(self, rule: CompositionRule):
+        """Remove a Composition Rule. Its ID is never handed out again. Without any left, syllables aren't composed.
+
+        :raises KeyError: If the rule isn't in this Orthography.
+        """
+        self._check_composition_rule(rule)
+        self._composition_rules.remove(rule)
+
+    def get_composition_rule(self, id: int) -> CompositionRule | None:
+        return next((r for r in self._composition_rules if r.id == id), None)
+
+    def _check_composition_rule(self, rule: CompositionRule):
+        if self.get_composition_rule(rule.id) is not rule:
+            raise KeyError(f"Composition Rule {rule.id} isn't in {self.name}")
+
+    def _check_layout(self, placements: Iterable[ComponentPlacement | int], rule: CompositionRule | None = None) -> tuple[ComponentPlacement, ...]:
+        layout = check_layout(placements)
+        other = next((r for r in self._composition_rules if r.placements == layout), None)
+        if other is not None and other is not rule:
+            raise ValueError(f"There's already a Composition Rule for {other.notation}")
+        return layout
+
+    def _restore_composition_rule(self, rule: CompositionRule):
+        # Put back a rule loaded from a file, keeping its ID. They come back in their saved order.
+        self._composition_rules.append(rule)
 
     def gaps(self, entries: Iterable[Entry]) -> list[SpellingGap]:
         """Every Entry whose Form this Orthography can't fully spell, with where it fails, in the order given.
@@ -404,15 +634,18 @@ class Orthography:
 class Orthographies:
     """A Language's Orthographies, in order, with one marked as primary while there are any."""
 
-    def __init__(self, new_id: Callable[[], int], inventory: PhonemeInventory | None = None, classes: PhonemeClasses | None = None):
+    def __init__(self, new_id: Callable[[], int], inventory: PhonemeInventory | None = None, classes: PhonemeClasses | None = None,
+                 syllabify: "Callable[[Form], list[Syllable] | None] | None" = None):
         """
         :param new_id: Callable[[], int]: Gives out a new record ID each time it's called, so IDs are unique in the Project.
         :param inventory: The Language's Phonemes, which Spelling Rule contexts can name.
         :param classes: The Language's Phoneme Classes, which Spelling Rule contexts can name too.
+        :param syllabify: Splits a Form into syllables, for syllable and vowel mark rules. It's the Language's Phonotactics.syllabify.
         """
         self._new_id = new_id
         self._inventory = inventory
         self._classes = classes
+        self._syllabify = syllabify
         self._orthographies: list[Orthography] = []
         self._primary: Orthography | None = None
 
@@ -497,9 +730,16 @@ class Orthographies:
     def _restore(self, orthography: Orthography):
         # Put back an Orthography, keeping its ID. The first one is primary until another is picked.
         orthography._inventory, orthography._classes = self._inventory, self._classes
+        if orthography._syllabify is None:
+            orthography._syllabify = self._syllabify
         self._orthographies.append(orthography)
         if self._primary is None:
             self._primary = orthography
+
+    def _drop_entry(self, entry: Entry):
+        # The Entry was removed from the Lexicon, so the Entry-level rules that spell it go too.
+        for orthography in self._orthographies:
+            orthography._drop_entry(entry)
 
     def _drop_script(self, script: Script):
         # The Script was removed from the Project, so the Orthographies that write with it go too.
@@ -515,4 +755,9 @@ class Orthographies:
     def __contains__(self, orthography: Orthography) -> bool:
         return self.get(orthography.id) is orthography
 
-__all__ = ["GAP_MARK", "Orthographies", "Orthography", "SpelledPiece", "Spelling", "SpellingGap", "SpellingRule", "WritingSystemType"]
+__all__ = ["CompositionRule", "EntrySpellingRule", "GAP_MARK", "Orthographies", "Orthography", "SpelledPiece", "Spelling", "SpellingGap", "SpellingRule", "SpellingUnit",
+           "WritingSystemType"]
+
+# At the end, since it uses SpelledPiece and SpellingUnit from here.
+import block_composition  # noqa: E402
+import syllable_spelling  # noqa: E402

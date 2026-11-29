@@ -268,8 +268,8 @@ class TestGlyphEditor(unittest.TestCase):
         self.assertFalse(editor.clear_button.isEnabled())
         editor.accept()
         self.assertFalse(self.grapheme.has_glyph)
-        # It keeps its automatic code point.
-        self.assertEqual(self.grapheme.code_point, 0xE000)
+        # It still has its automatic code point, so it's shown from that again.
+        self.assertTrue(self.grapheme.is_displayable)
 
     def test_glyph_pixmap(self):
         drawing = GlyphDrawing()
@@ -301,8 +301,9 @@ class TestScriptsPageGlyphs(unittest.TestCase):
 
     def test_draw_a_glyph_from_the_grapheme_list(self):
         table = self.card.table
-        # Added without a code point, it has an automatic Private Use one, shown as text until it's drawn.
+        # Added without a code point, it got an automatic one (#134), so it's shown from that in the Script's font.
         self.assertEqual(table.item(0, 0).text(), "\ue000")  # pyright: ignore[reportOptionalMemberAccess]  The row is there.
+        self.assertTrue(table.item(0, 0).icon().isNull())  # pyright: ignore[reportOptionalMemberAccess]  The row is there.
         self.assertEqual(table.item(0, 2).text(), "U+E000  Private Use")  # pyright: ignore[reportOptionalMemberAccess]  The row is there.
         self.assertFalse(self.card.glyph_button.isEnabled())
         table.selectRow(0)
@@ -315,7 +316,7 @@ class TestScriptsPageGlyphs(unittest.TestCase):
             self.card.glyph_button.click()
         self.assertTrue(self.tinco.has_glyph)
         self.assertTrue(self.project.is_dirty)
-        # The list now draws it from its Glyph, and keeps its code point.
+        # The list now draws it from its Glyph, which wins over its code point.
         shown = table.item(0, 0)
         assert shown is not None
         self.assertEqual(shown.text(), "")

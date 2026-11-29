@@ -13,6 +13,7 @@ from grammar import InflectionClass, PartOfSpeech
 from descent_exception import EntryException
 from lexicon import Entry, SearchField, SortOrder
 from paradigm_table import ParadigmTable
+from script_text import ScriptWriter, WrittenText, WrittenTextDelegate, set_written
 from tag_widgets import TagFilter, TagManager
 from widgets import Button, Card, EmptyState, PageHeader, label
 from wordweaver_project import Language, Project
@@ -117,6 +118,8 @@ class LexiconPage(QWidget):
         self.list_card.content.addLayout(filters)
         self.lexicon_list = QListWidget(self.list_card)
         self.lexicon_list.setObjectName("EntryList")
+        # Spellings are drawn with their Glyphs. Picked Entries keep the text color, like the stylesheet says.
+        self.lexicon_list.setItemDelegate(WrittenTextDelegate(self.lexicon_list, "text"))
         self.lexicon_list.itemDoubleClicked.connect(self.edit_entry)
         self.lexicon_list.currentItemChanged.connect(self._update_buttons)
         self.list_card.content.addWidget(self.lexicon_list, 1)
@@ -203,6 +206,7 @@ class LexiconPage(QWidget):
         # Keep the picked Entry picked, so its Paradigm stays up when the Grammar changes.
         picked = self._picked_entry()
         orthographies = self.language.orthographies.by_primary()
+        writer = ScriptWriter(self.project.glyphs)
         self.lexicon_list.blockSignals(True)
         self.lexicon_list.clear()
         for entry in entries:
@@ -211,12 +215,14 @@ class LexiconPage(QWidget):
                 meanings = [f"{number}. {meaning}" for number, meaning in enumerate(meanings, start=1)]
             form = "(no Form yet)" if entry.is_unfinished else f"/{entry.form}/"
             # Next to the Form, its spelling in each Orthography, primary first, with ? for a Phoneme no rule spells.
+            # Each spelling is drawn in its Script, with its Glyphs.
             spellings = [] if entry.is_unfinished else [(orthography, orthography.spell(entry)) for orthography in orthographies]
-            if spellings:
-                form += "  " + " ".join(f"⟨{spelling.text()}⟩" for _, spelling in spellings)
+            parts: list[str | WrittenText] = [form]
+            for number, (orthography, spelling) in enumerate(spellings):
+                parts += ["  ⟨" if number == 0 else " ⟨", writer.write(spelling.text(), orthography.script), "⟩"]
             entry_part_of_speech = grammar.part_of_speech_of(entry)
             part = f"  ({entry_part_of_speech.name})" if entry_part_of_speech is not None else ""
-            text = f"{form}{part}  {'  '.join(meanings)}"
+            text = f"{part}  {'  '.join(meanings)}"
             # Roots and Affixes say what they are, and a word built from Morphemes shows its breakdown.
             if entry.is_affix:
                 text += f"  ({entry.affix_type}: {morpheme_notation(entry)})"
@@ -238,7 +244,8 @@ class LexiconPage(QWidget):
             violations = [violation.message for violation in breaking.get(entry.id, [])]
             if violations and self.breaking_filter.isChecked():
                 text += "".join(f"\n    ⚠ {message}" for message in violations)
-            item = QListWidgetItem(text)
+            item = QListWidgetItem()
+            set_written(item, parts + [text])
             item.setData(Qt.ItemDataRole.UserRole, entry.id)
             # The tooltip names each Orthography, and any Phonemes it can't spell.
             tips = [f"{orthography.name}: ⟨{spelling.text()}⟩" + (f", no rule for {', '.join(spelling.missing)}" if spelling.missing else "")
@@ -265,6 +272,9 @@ class LexiconPage(QWidget):
         self.paradigm_title.setText(f"PARADIGM OF /{entry.form}/")
         self.paradigm_table.symbols = self.language.inventory.symbols
         self.paradigm_table.paradigm_of = self.language.paradigm
+        orthographies = self.language.orthographies.by_primary()
+        self.paradigm_table.orthography = orthographies[0] if orthographies else None
+        self.paradigm_table.glyphs = self.project.glyphs if self.project is not None else None
         self.paradigm_table.phonotactics = self.language.phonotactics
         self.paradigm_table.show_paradigm(self.language.paradigm(entry), self.language.grammar)
 
