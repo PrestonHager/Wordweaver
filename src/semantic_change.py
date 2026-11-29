@@ -39,8 +39,8 @@ class SemanticKind(IntEnum):
     def description(self) -> str:
         """The plain description, like "a word's meaning gets wider", from the catalog. Blank if the catalog doesn't have the kind."""
         # The catalog imports Sound Changes, so it's only read when it's needed.
-        from sound_change_catalog import catalog
-        return next((entry.description for entry in catalog() if entry.semantic_kind is self), "")
+        from sound_change_catalog import SEMANTIC, catalog
+        return next((entry.description for entry in catalog(SEMANTIC) if entry.semantic_kind is self), "")
 
     @classmethod
     def from_title(cls, title: str) -> "SemanticKind":

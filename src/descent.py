@@ -11,24 +11,29 @@ from dataclasses import dataclass, field, replace
 from types import EllipsisType
 from typing import TYPE_CHECKING
 
+from analogy import Analogy, InflectionClassMerge, check_merge
 from carried_texts import carry_texts
+from category_change import CategoryChange, CategoryEdit, read_category_notation
 from competing_forms import CompetingForm, SharedAncestors, ancestor_ids, competing_forms, has_competing_forms, is_unpicked
 from descent_exception import DefinitionContent, EntryContent, EntryException
 from descent_fingerprint import fingerprint
 from detach import DetachReport, detach_link, detach_plan
 import follow_source
-from grammar import GrammarOrigin, IrregularForm
+from fusion import FusedAffix, FusionChange, fusion_candidates, fusion_problem
+from grammar import GrammarOrigin, InflectionClass, IrregularForm
 from grammar_draft import GrammarDraft
 from grammar_exception import KEPT_PARTS, SETTINGS, GrammarContent, GrammarException, GrammarRecordKind
 from inherited_grammar import (CarriedGrammar, ExceptionKey, GrammarChanges, GrammarRecord, carry_grammar_down, computed_contents, forget_origins,
                                snapshot_key)
 from inherited_paradigms import carry_grammar, recalculate_irregular_forms
+from leveling import DESCRIPTION as LEVELING_DESCRIPTION, NAME as LEVELING_NAME, Leveling, cell_evolver, clear_hand_made, leveled_of
 from intermediate_stage import IntermediateStage, check_stage_name
 from language_change import ChangeProblem, Draft, LanguageChange, LanguageDraft, Scope
 from lexicon import ConceptReference, Definition, Entry, Etymon, EtymonKind, Form
 from semantic_change import SemanticChange, SemanticKind, check_semantic, new_definition
 from sound_change import SoundChange, SoundRule, parse_notation
 from loanwords import adapt
+from reanalysis import ReanalysedPart, ReanalysisChange, carry_breakdowns, default_parts, recalculate_made_morphemes
 
 # The Project module imports this one, so we only import the Language back for type checking.
 if TYPE_CHECKING:
@@ -121,12 +126,20 @@ class RecalculationReport:
     old_definitions: Mapping[int, tuple[DefinitionContent, ...]] = field(default_factory=dict, compare=False, repr=False)
     # The daughter's copies of carried Texts that were made, rebuilt with changes, or made its own (see carried_texts.carry_texts).
     texts: "tuple[Text, ...]" = ()
+    # The words whose Morpheme breakdown changed, like one a Reanalysis redrew, with each one's Morpheme IDs from before, by Entry ID.
+    # Added Entries aren't in it. See old_breakdown.
+    breakdowns: tuple[Entry, ...] = ()
+    old_breakdowns: Mapping[int, tuple[int, ...]] = field(default_factory=dict, compare=False, repr=False)
 
     def old_form(self, entry: Entry) -> Form | None:
         """The Form an Entry had before Recalculation: a changed Entry's old Form, or a removed Entry's last one. None for an added Entry."""
         if entry in self.removed:
             return entry.form
         return self.old_forms.get(entry.id)
+
+    def old_breakdown(self, entry: Entry) -> tuple[int, ...] | None:
+        """The Morpheme IDs a word was built from before Recalculation, if its breakdown changed, or None. Its new ones are entry.morpheme_ids."""
+        return self.old_breakdowns.get(entry.id)
 
     def new_form(self, entry: Entry) -> Form | None:
         """The Form an Entry has after Recalculation, or None for a removed Entry."""
@@ -368,6 +381,26 @@ class Descents:
         self._insert(descent, change, index)
         return change
 
+    def add_leveling(self, descent: Descent, name: str=LEVELING_NAME, description: str=LEVELING_DESCRIPTION, index: int | None=None,
+                     scope: Scope | None=None) -> Leveling:
+        """Add a Leveling to a link, which makes the Irregular Forms that Recalculation made regular again (see leveling.py).
+
+        It goes on the end, or at `index` in the order, and only levels what the Changes before it made irregular.
+        Give it a Scope here or with set_scope. The daughter doesn't change until it's Recalculated.
+
+        :raises ValueError: If the link isn't in this Project, or the Scope points at something that isn't the parent's (see set_scope).
+        """
+        self._check_descent(descent)
+        change = Leveling(self._new_id(), name, description)
+        self._insert(descent, change, index)
+        if scope is not None:
+            try:
+                self.set_scope(change, scope)
+            except ValueError:
+                self.remove_change(change)
+                raise
+        return change
+
     def set_notation(self, change: SoundChange, notation: str):
         """Rewrite a Sound Change's notation. It keeps its ID, place, name, description, and enabled flag.
 
@@ -430,6 +463,178 @@ class Descents:
         change._position = new_position
         change._keeps_concept_reference = keeps
 
+    # Analogy and Inflection Class Merge (analogy.py).
+
+    def add_analogy(self, descent: Descent, model: InflectionClass, name: str="", description: str="", index: int | None=None,
+                    scope: Scope | None=None) -> Analogy:
+        """Add an Analogy to a link: the Entries in its Scope move into the parent's `model` Class and inflect by its rules.
+
+        It goes on the end, or at `index` in the order. It starts Regular, so it takes every Entry of the model's Part of Speech,
+        unless `scope` is given (see set_scope). The daughter doesn't change until it's Recalculated.
+
+        :raises ValueError: If the link isn't in this Project, or the Class or Scope isn't the parent's.
+        """
+        self._check_class(descent, model)
+        change = Analogy(self._new_id(), model, name, description)
+        self._insert(descent, change, index)
+        if scope is not None:
+            self.set_scope(change, scope)
+        return change
+
+    def set_analogy_model(self, change: Analogy, model: InflectionClass):
+        """Give an Analogy another model Class. It keeps its ID, place, name, description, Scope, and enabled flag.
+
+        :raises ValueError: If the Change isn't on a link in this Project, or the Class isn't its parent's.
+        """
+        self._check_class(self.descent_of(change), model)
+        change._model = model
+
+    def add_class_merge(self, descent: Descent, merged: InflectionClass, into: InflectionClass, name: str="", description: str="",
+                        index: int | None=None) -> InflectionClassMerge:
+        """Add an Inflection Class Merge to a link: the parent's `merged` Class falls together with `into`, which its Entries move into.
+
+        It goes on the end, or at `index` in the order. The daughter doesn't change until it's Recalculated.
+
+        :raises ValueError: If the link isn't in this Project, a Class isn't the parent's, or they can't merge (see analogy.check_merge).
+        """
+        self._check_class(descent, merged)
+        self._check_class(descent, into)
+        change = InflectionClassMerge(self._new_id(), merged, into, name, description)
+        self._insert(descent, change, index)
+        return change
+
+    def set_class_merge(self, change: InflectionClassMerge, merged: InflectionClass, into: InflectionClass):
+        """Change which Classes a merge merges. It keeps its ID, place, name, description, and enabled flag.
+
+        :raises ValueError: If the Change isn't on a link in this Project, a Class isn't its parent's, or they can't merge.
+        """
+        descent = self.descent_of(change)
+        self._check_class(descent, merged)
+        self._check_class(descent, into)
+        check_merge(merged, into)
+        change._merged, change._into = merged, into
+
+    def _check_class(self, descent: Descent, inflection_class: InflectionClass):
+        parent = self.parent_of(descent)
+        if parent.grammar.get_inflection_class(inflection_class.id) is not inflection_class:
+            raise ValueError(f"A Change can only name {parent.name}'s Inflection Classes")
+
+    # Category Changes (#118): adding or removing a Grammatical Category or a Value. See category_change.py for the notation.
+
+    def read_category_notation(self, descent: Descent, notation: str, index: int | None=None) -> CategoryEdit:
+        """Read Category Change notation, like +Value Number: dual (DU), for the place `index` in a link's order, or the end, without adding it.
+
+        Names are read against the Grammar just before that place, so it can name a Value an earlier Change adds.
+
+        :raises NotationError: If the notation can't be read, or names something that isn't there by then. The message says what's wrong.
+        :raises ValueError: If the link isn't in this Project.
+        """
+        self._check_descent(descent)
+        return read_category_notation(notation, self.evolve_language(descent, until=index).grammar, self.parent_of(descent).grammar)
+
+    def add_category_change(self, descent: Descent, notation: str | CategoryEdit, name: str="", description: str="",
+                            index: int | None=None) -> CategoryChange:
+        """Add a Change that adds or removes a Grammatical Category or Value, from its notation or a CategoryEdit, on the end or at `index`.
+
+        Only a daughter's first link carries its Grammar (see grammar_link), so on any other link it does nothing to the daughter.
+        The daughter doesn't change until it's Recalculated.
+
+        :raises NotationError: If the notation can't be read there. Nothing's added then.
+        :raises ValueError: If the link isn't in this Project.
+        """
+        edit = self.read_category_notation(descent, notation, index) if isinstance(notation, str) else notation
+        change = CategoryChange(self._new_id(), edit, name, description)
+        self._insert(descent, change, index)
+        return change
+
+    def set_category_notation(self, change: CategoryChange, notation: str | CategoryEdit):
+        """Rewrite a Category Change, read at its place in the order. It keeps its ID, place, name, description, and enabled flag.
+
+        :raises NotationError: If the notation can't be read there. The Change stays as it was then.
+        :raises ValueError: If the Change isn't on a link in this Project.
+        """
+        descent = self.descent_of(change)
+        if isinstance(notation, str):
+            live = self.changes(descent)
+            notation = self.read_category_notation(descent, notation, live.index(change) if change in live else None)
+        change.edit = notation
+
+    def preview_grammar(self, descent: Descent, candidate: LanguageChange, index: int | None=None) -> tuple[LanguageDraft, LanguageDraft]:
+        """The whole Language just before `index` in a link's order (or at the end), and what `candidate` makes of it, even if it's turned off.
+
+        This is how a Change that only changes the Grammar is previewed, since preview_change only looks at Entries' Forms. Nothing changes.
+
+        :raises ValueError: If the link isn't in this Project.
+        """
+        before = self.evolve_language(descent, until=index)
+        return before, candidate.run_language(before)
+
+    # Reanalysis (#122): redrawing a parent word's Morpheme boundaries. See reanalysis.py.
+
+    def add_reanalysis(self, descent: Descent, entry: Entry, boundaries: Iterable[int], parts: Iterable[ReanalysedPart] | None=None,
+                       name: str="", description: str="", index: int | None=None) -> ReanalysisChange:
+        """Add a Reanalysis to a link: it redraws the Morpheme boundaries of one of the parent's words (see reanalysis.py).
+
+        The boundaries are counted in Phonemes along the word's Form where the Change goes, which is what the link's Changes before it make
+        of it (reanalysis_form gives it). There's one part for each piece between them. Without `parts`, each piece keeps the old Morpheme
+        it lines up with, or becomes a new one (see reanalysis.default_parts). It goes on the end, or at `index` in the order.
+        The daughter doesn't change until it's Recalculated.
+
+        :raises ValueError: If the link isn't in this Project, the Entry isn't one of the parent's words, the boundaries don't fit,
+            or a part keeps a Morpheme that isn't one of the parent's Roots or Affixes. Nothing's added then.
+        """
+        form = self.reanalysis_form(descent, entry, index)
+        change = ReanalysisChange(self._new_id(), entry.id, form, boundaries, self._reanalysed_parts(descent, entry, form, boundaries, parts),
+                                  name, description)
+        self._insert(descent, change, index)
+        return change
+
+    def set_reanalysis(self, change: ReanalysisChange, boundaries: Iterable[int], parts: Iterable[ReanalysedPart] | None=None,
+                       entry: Entry | None=None):
+        """Draw a Reanalysis's boundaries again, on its word's Form where it is now, or on another word's. See add_reanalysis.
+
+        It keeps its ID, place, name, description, Scope, and enabled flag. A new Morpheme it made before keeps its ID if it's still at the
+        same place among the parts.
+
+        :raises ValueError: If the Change isn't on a link in this Project, or the new boundaries or parts don't fit. It stays as it was then.
+        """
+        descent = self.descent_of(change)
+        parent = self.parent_of(descent)
+        word = entry if entry is not None else parent.lexicon.get(change.entry_id)
+        if word is None:
+            raise ValueError(f"The word Reanalysis {change.id} redraws isn't in {parent.name}'s Lexicon any more, so pick another")
+        live = self.changes(descent)
+        form = self.reanalysis_form(descent, word, live.index(change) if change in live else None)
+        boundaries = tuple(boundaries)
+        new = ReanalysisChange(change.id, word.id, form, boundaries, self._reanalysed_parts(descent, word, form, boundaries, parts))
+        change._entry_id, change._form, change._boundaries, change._parts = new.entry_id, new.form, new.boundaries, new.parts
+
+    def reanalysis_form(self, descent: Descent, entry: Entry, index: int | None=None) -> Form:
+        """A parent word's Form where a Reanalysis at `index` would go (the end with None): what the enabled Changes before it make of it.
+
+        :raises ValueError: If the link isn't in this Project, or the Entry isn't one of the parent's words.
+        """
+        parent = self.parent_of(descent)
+        if parent.lexicon.get(entry.id) is not entry:
+            raise ValueError(f"/{entry.form}/ isn't in {parent.name}'s Lexicon, so a Reanalysis on this link can't redraw it")
+        if not entry.is_word:
+            raise ValueError(f"/{entry.form}/ is a {entry.morpheme_role}, so it has no breakdown to redraw. Pick a word")
+        return self.evolve(descent, entry, until=index).form
+
+    def _reanalysed_parts(self, descent: Descent, entry: Entry, form: Form, boundaries: Iterable[int], parts: Iterable[ReanalysedPart] | None
+                          ) -> list[ReanalysedPart]:
+        # The parts of a Reanalysis, checked against the parent, or the default ones.
+        parent = self.parent_of(descent)
+        boundaries = tuple(boundaries)
+        if parts is None:
+            return default_parts(parent.lexicon, entry, form, boundaries)
+        parts = list(parts)
+        for part in parts:
+            morpheme = parent.lexicon.get(part.morpheme_id) if part.morpheme_id is not None else None
+            if part.morpheme_id is not None and (morpheme is None or not morpheme.is_morpheme):
+                raise ValueError(f"A part can only keep one of {parent.name}'s Roots or Affixes")
+        return parts
+
     def set_scope(self, change: LanguageChange, scope: Scope):
         """Change which Entries a Change applies to. See Scope for how Regular and Sporadic Scopes and their filters work.
 
@@ -450,6 +655,79 @@ class Descents:
         if tags is not None and any(t not in tags for t in scope.tags):
             raise ValueError("A Change can only filter by this Project's Tags")
         change._scope = scope
+
+    # Fusion (#123): two Affixes used together merge into one. See fusion.py.
+
+    def add_fusion(self, descent: Descent, first: Entry, second: Entry, name: str="", description: str="", index: int | None=None,
+                   form: Form | str | None=None, gloss: str="") -> FusionChange:
+        """Add a Fusion to a link: the parent's Affixes `first` and `second`, written in that order in a word, merge into one.
+
+        `form` gives the fused Affix's Form, as a Form or IPA text in the parent's Phonemes, instead of joining the two Affixes' Forms,
+        and `gloss` its Gloss instead of its Values' abbreviations. It goes on the end, or at `index`. The daughter doesn't change until it's Recalculated.
+
+        :raises ValueError: If the link isn't in this Project, or the Affixes aren't two different prefixes or suffixes in the parent's Lexicon.
+        """
+        self._check_fusion(descent, first, second)
+        change = FusionChange(self._new_id(), first, second, name, description, form=self._fusion_form(descent, form), gloss=gloss)
+        self._insert(descent, change, index)
+        return change
+
+    def set_fusion(self, change: FusionChange, first: Entry, second: Entry, form: Form | str | None=None, gloss: str=""):
+        """Change which Affixes a Fusion merges, and the fused Affix's Form and Gloss. It keeps its ID, place, name, and Scope.
+
+        :raises ValueError: If the Change isn't on a link in this Project, or the Affixes can't fuse. The Change stays as it was then.
+        """
+        descent = self.descent_of(change)
+        self._check_fusion(descent, first, second)
+        fused = FusionChange(change.id, first, second, form=self._fusion_form(descent, form), gloss=gloss)
+        change._first, change._second, change._form, change._gloss = fused.first, fused.second, fused.form, fused.gloss
+
+    def fusion_candidates(self, descent: Descent) -> list[tuple[Entry, Entry]]:
+        """The pairs of the parent's Affixes that it uses together, which a Fusion can merge, in the order they're written in a word."""
+        return fusion_candidates(self.parent_of(descent))
+
+    def made_by(self, etymon: Etymon) -> LanguageChange | None:
+        """The Change that made an inherited Entry with this Etymon on its link, like a Fusion's fused Affix, or None for one from a parent Entry.
+
+        Such an Entry has no parent Entry, so its Etymon names the Change instead, whose ID is never an Entry's.
+        """
+        descent = self._links.get(etymon.descent_id) if etymon.kind is EtymonKind.INHERITED and etymon.descent_id is not None else None
+        return next((c for c in descent._changes if c.id == etymon.earlier_entry_id), None) if descent is not None else None
+
+    def fused_affixes(self, daughter: "Language") -> list[FusedAffix]:
+        """The daughter's fused Affixes as its last Recalculation made them, in Lexicon order, each with its Fusion and the Values it marks.
+
+        :raises ValueError: If the Language isn't in the Project.
+        """
+        self._check(daughter)
+        grammar = daughter.grammar
+        fused: list[FusedAffix] = []
+        for entry in daughter.lexicon:
+            change = next((c for e in entry.etymons if isinstance(c := self.made_by(e), FusionChange)), None)
+            if isinstance(change, FusionChange):
+                fused.append(FusedAffix(change, entry, tuple(frozenset(r.value_ids) for r in grammar.rules_attaching(entry))))
+        return fused
+
+    def _check_fusion(self, descent: Descent, first: Entry, second: Entry):
+        parent = self.parent_of(descent)
+        if first not in parent.lexicon or second not in parent.lexicon:
+            raise ValueError(f"A Fusion can only merge Affixes in {parent.name}'s Lexicon")
+        if (problem := fusion_problem(first, second)) is not None:
+            raise ValueError(problem)
+
+    def _fusion_form(self, descent: Descent, form: Form | str | None) -> Form | None:
+        if isinstance(form, str):
+            return Form.parse(form, self.parent_of(descent).inventory.symbols) if form.strip() else None
+        return form
+
+    def _made_content(self, descent: Descent, earlier_id: int, until: int | None=None,
+                      kept: "Mapping[int, tuple[Form, int]] | None"=None) -> EntryContent | None:
+        # What the link makes of an Entry one of its Changes made, like a fused Affix. It has no parent Entry to evolve on its own,
+        # so it comes out of the whole Language's pass. None if no Change on the link has that ID, or it made nothing this time.
+        if not any(c.id == earlier_id for c in descent._changes):
+            return None
+        draft = self.evolve_language(descent, until, kept).entry(earlier_id)
+        return EntryContent(draft.form, draft.definitions) if draft is not None else None
 
     def remove_change(self, change: LanguageChange):
         """Take a Change off its link. Its ID is never handed out again.
@@ -797,6 +1075,9 @@ class Descents:
         Word Order, and Morphological Type, as the Changes left them, with Grammar Exceptions on top (see inherited_grammar.carry_grammar_down).
         Each inherited Entry gets the parent Entry's Morpheme role, and the daughter's Part of Speech and Inflection Class for the parent Entry's ones
         (see inherited_paradigms.carry_grammar).
+        A Change like Analogy can move an Entry into another of the parent's Classes on the way (analogy.py), and then it gets that one's.
+        Each inherited word gets the parent word's Morpheme breakdown, as the daughter's Entries inherited from those Morphemes, unless a Reanalysis
+        redrew it. The new Morphemes a Reanalysis splits off are Entries the Change makes, found again by the Change each time (see reanalysis.py).
         Then the Changes run on every cell of the parent Entry's Paradigm too, and each cell that comes out different from what
         the daughter's own rules make is kept as an Irregular Form with origin Recalculation, like foot and feet (ADR 0002).
         Those are replaced each time, while hand-made ones are left alone (see inherited_paradigms.recalculate_irregular_forms).
@@ -812,8 +1093,9 @@ class Descents:
         and listed in the report's `texts` (see carried_texts.carry_texts).
 
         It goes in steps, each a method of its own: evolve each link's parent Language (evolve_language), rebuild the Entries
-        (_recalculate_entries), drop what came from parent Entries that are gone (_drop_orphans), carry the Grammar (_recalculate_grammar),
-        give the Entries their Grammar from it (_carry_entry_grammar), recalculate the Paradigms (_recalculate_paradigms),
+        (_recalculate_entries), drop what came from parent Entries that are gone (_drop_orphans), make the Entries Changes make
+        (reanalysis.recalculate_made_morphemes), carry the Grammar (_recalculate_grammar), give the Entries their Grammar from it
+        (_carry_entry_grammar), give the words their breakdowns (reanalysis.carry_breakdowns), recalculate the Paradigms (_recalculate_paradigms),
         update followed Borrowings, carry the Texts (carried_texts.carry_texts), and store the fingerprints.
 
         :raises ValueError: If the Language isn't in the Project.
@@ -823,6 +1105,8 @@ class Descents:
         # Each Entry's Form before this Recalculation, for the report.
         old_forms = {entry.id: entry.form for entry in lexicon}
         old_definitions = {entry.id: EntryContent.of(entry).definitions for entry in lexicon}
+        # And each one's Morpheme breakdown, so the report can say which words a Reanalysis redrew (#125 uses it for carried Texts).
+        old_breakdowns = {entry.id: entry.morpheme_ids for entry in lexicon}
         # First, run each link's Changes on its whole parent, putting on the Forms Exceptions keep at Stages as it goes.
         states = {descent.id: self.evolve_language(descent, kept=self._stage_forms(descent)) for descent in self.links_into(daughter)}
         problems = [problem for state in states.values() for problem in state.problems]
@@ -831,16 +1115,34 @@ class Descents:
         inherited, added, changed = self._recalculate_entries(daughter, states, made)
         removed = self._drop_orphans(daughter, made, changed)
         changed = [entry for entry in changed if entry not in removed]
+        # The Entries Changes made, like the Morphemes a Reanalysis splits off, keyed by their Change (reanalysis.py).
+        made_morphemes = recalculate_made_morphemes(daughter, states)
+        added += made_morphemes.added
+        changed += [entry for entry in made_morphemes.changed if entry not in changed]
+        removed += made_morphemes.removed
+        changed = [entry for entry in changed if entry not in made_morphemes.removed]
         # Exceptions for Entries that are gone now go with them.
         for descent in self.links_into(daughter):
             descent._exceptions = {e.entry_id: e for e in self.exceptions(descent)}
         # Then the Grammar, whose rules attach the Entries just made as their Affixes, and the Entries' own Grammar from it.
+        # Note each Entry's Inflection Class first, since carrying the Grammar takes Entries out of a Class that goes, like one a merge took.
+        classes_before = {entry.id: daughter.grammar.inflection_class_of(entry) for _, _, entry in inherited}
         carried, grammar = self._recalculate_grammar(daughter, states, inherited)
-        for entry in self._carry_entry_grammar(daughter, inherited, carried):
+        # The Classes Changes like Analogy moved Entries into.
+        moved = self._moved_classes(states)
+        regrouped = self._carry_entry_grammar(daughter, inherited, carried, moved)
+        regrouped += [entry for _, _, entry in inherited if daughter.grammar.inflection_class_of(entry) is not classes_before[entry.id]]
+        for entry in regrouped:
             if entry not in changed and entry not in added:
                 changed.append(entry)
-        irregular = self._recalculate_paradigms(daughter, inherited, carried)
+        # Then each word's Morpheme breakdown, now that every Morpheme has its role: the parent's, or the one a Reanalysis redrew.
+        for entry in carry_breakdowns(self, daughter, states, inherited, made_morphemes.by_key):
+            if entry not in changed and entry not in added:
+                changed.append(entry)
+        irregular = self._recalculate_paradigms(daughter, inherited, carried, states)
         changed += [entry for entry in follow_source.update_followed_borrowings(self, daughter) if entry not in changed]
+        # The words whose breakdown changed, from before to now, like one a Reanalysis redrew.
+        breakdowns = tuple(entry for entry in lexicon if entry.id in old_breakdowns and entry.morpheme_ids != old_breakdowns[entry.id])
         # Carried Texts go last, once every word they point at has its Form, Grammar, and Irregular Forms.
         texts = carry_texts(self, daughter)
         # The daughter's up to date with each link now. Nothing above touches the parents, so this is what it read.
@@ -852,7 +1154,8 @@ class Descents:
         return RecalculationReport(tuple(added), tuple(changed), tuple(removed), *irregular,
                                    problems=tuple(problems), old_forms={entry.id: old_forms[entry.id] for entry in changed}, competing=competing,
                                    grammar_added=grammar.added, grammar_changed=grammar.changed, grammar_removed=grammar.removed,
-                                   grammar_settings_changed=grammar.settings_changed, definitions_changed=meanings, texts=texts,
+                                   grammar_settings_changed=grammar.settings_changed, texts=texts, definitions_changed=meanings,
+                                   breakdowns=breakdowns, old_breakdowns={entry.id: old_breakdowns[entry.id] for entry in breakdowns},
                                    old_definitions={entry.id: old_definitions[entry.id] for entry in meanings})
 
     def _made_entries(self, daughter: "Language") -> dict[tuple[int, int], Entry]:
@@ -928,7 +1231,23 @@ class Descents:
         descent._grammar_exceptions = {key: e for key, e in descent._grammar_exceptions.items() if key in live or key[0] in SETTINGS}
         return carried, changes
 
-    def _carry_entry_grammar(self, daughter: "Language", inherited: "list[tuple[Descent, Entry, Entry]]", carried: CarriedGrammar | None) -> list[Entry]:
+    def _moved_classes(self, states: Mapping[int, LanguageDraft]) -> dict[tuple[int, int], InflectionClass]:
+        # The parent's Class each Entry inflects by once a link's Changes moved it into another (analogy.py), by the link and the parent Entry.
+        moved: dict[tuple[int, int], InflectionClass] = {}
+        for descent_id, state in states.items():
+            grammar = self.parent_of(self._links[descent_id]).grammar
+            for draft in state.entries:
+                key = draft.inflection_class_key
+                # Only the parent's own Classes can be moved into for now.
+                if key is None or key[1] != 0:
+                    continue
+                inflection_class = grammar.get_inflection_class(key[0])
+                if inflection_class is not None and inflection_class is not grammar.inflection_class_of(draft.earlier):
+                    moved[(descent_id, draft.earlier.id)] = inflection_class
+        return moved
+
+    def _carry_entry_grammar(self, daughter: "Language", inherited: "list[tuple[Descent, Entry, Entry]]", carried: CarriedGrammar | None,
+                             moved: Mapping[tuple[int, int], InflectionClass] | None=None) -> list[Entry]:
         # Give each inherited Entry its Morpheme role, Part of Speech, and Inflection Class. Gives the ones that changed.
         # Down the Grammar link they're the records carried from the parent Entry's ones, and down any other link the ones with the same names.
         grammar_link = self.grammar_link(daughter)
@@ -943,25 +1262,32 @@ class Descents:
             done.add(entry.id)
             by_origin = descent is grammar_link and carried is not None
             if carry_grammar(self.parent_of(descent).grammar, daughter.grammar, earlier, entry,
-                             parts if by_origin else None, classes if by_origin else None):
+                             parts if by_origin else None, classes if by_origin else None, (moved or {}).get((descent.id, earlier.id))):
                 changed.append(entry)
         return changed
 
-    def _recalculate_paradigms(self, daughter: "Language", inherited: "list[tuple[Descent, Entry, Entry]]", carried: CarriedGrammar | None=None
+    def _recalculate_paradigms(self, daughter: "Language", inherited: "list[tuple[Descent, Entry, Entry]]", carried: CarriedGrammar | None=None,
+                               states: "Mapping[int, LanguageDraft] | None"=None
                                ) -> tuple[tuple[IrregularForm, ...], tuple[IrregularForm, ...], tuple[IrregularForm, ...]]:
         # The daughter's Inflection rules attach its own inherited Affixes, so this waits until every Entry has its new Form.
         # Down the Grammar link, cells are matched up by where their Values came from (`carried`), and down any other by name.
+        # A Leveling in `states` (each link's evolved Language) starts the cells it leveled from what it made of them (see leveling.py),
+        # and an Entry an Analogy or merge moved into another Class has its parent cells made by that Class's rules (see analogy.py).
         added: list[IrregularForm] = []
         changed: list[IrregularForm] = []
         removed: list[IrregularForm] = []
         done: set[int] = set()
         grammar_link = self.grammar_link(daughter)
         values = carried.parent_values() if carried is not None else None
+        moved = self._moved_classes(states) if states is not None else {}
         for descent, earlier, entry in inherited:
             # An Entry inherited down two links takes its Paradigm from the first one, or from the one whose Form was picked.
             if entry.id in done:
                 continue
             done.add(entry.id)
+            # An Entry a Change made, like a fused Affix, has no parent Paradigm to evolve.
+            if earlier not in self.parent_of(descent).lexicon:
+                continue
             exception = descent._exceptions.get(entry.id)
             picked = self._picked_link(entry, exception.form) if exception is not None and exception.form is not None else None
             if picked is not None:
@@ -975,8 +1301,13 @@ class Descents:
                 evolve = lambda form: Form(())
             else:
                 evolve = lambda form, descent=descent, earlier=earlier: self.evolve(descent, earlier, form).form
+            # Leveling (#120): a Sporadic one that names the Entry takes off its hand-made ones too, and the cells start from what it made.
+            leveled = leveled_of(states, descent, earlier) if states is not None and (exception is None or exception.form is None or picked) else None
+            if leveled is not None and leveled.hand_made:
+                removed += clear_hand_made(daughter.grammar, entry)
             result = recalculate_irregular_forms(self.parent_of(descent).grammar, daughter.grammar, earlier, entry, evolve,
-                                                 values if descent is grammar_link else None)
+                                                 values if descent is grammar_link else None, cell_evolver(self, descent, earlier, leveled),
+                                                 moved.get((descent.id, earlier.id)))
             added += result.added
             changed += result.changed
             removed += result.removed
@@ -1299,16 +1630,17 @@ class Descents:
         """What Recalculation would make of an inherited Entry without its Exception, from its parent Entry as it is now.
 
         With `stage`, a Stage on the Entry's link, it's the Form at that Stage instead of the end.
-        None if the Entry isn't inherited, or its parent Entry is gone. Nothing in the daughter changes.
+        None if the Entry isn't inherited, or its parent Entry is gone. An Entry a Change on the link made, like a fused Affix,
+        is what the link makes of it (see made_by). Nothing in the daughter changes.
         """
         found = self._inherited_from(entry)
         if found is None:
             return None
         descent, earlier_id = found
         earlier = self.parent_of(descent).lexicon.get(earlier_id)
-        if earlier is None:
-            return None
         until = stage.position if stage is not None and any(s is stage for s in descent._stages) else None
+        if earlier is None:
+            return self._made_content(descent, earlier_id, until)
         draft = self.evolve(descent, earlier, until=until)
         return EntryContent(draft.form, draft.definitions)
 
@@ -1362,11 +1694,12 @@ class Descents:
             return None
         descent, earlier_id = found
         earlier = self.parent_of(descent).lexicon.get(earlier_id)
+        exception = descent._exceptions.get(entry.id)
         if earlier is None:
-            return None
+            made = self._made_content(descent, earlier_id, kept=self._stage_forms(descent))
+            return exception.apply(made) if exception is not None and made is not None else made
         draft = self._evolve_inherited(descent, earlier, entry)
         content = EntryContent(draft.form, draft.definitions)
-        exception = descent._exceptions.get(entry.id)
         return exception.apply(content) if exception is not None else content
 
     def earlier_entry(self, etymon: Etymon) -> "tuple[Language, Entry] | None":

@@ -8,14 +8,19 @@ import hashlib
 from collections.abc import Iterator
 from typing import TYPE_CHECKING
 
+import analogy
+from category_change import CategoryChange
 from competing_forms import ancestor_ids
+from fusion import FusionChange
 from grammar import Grammar, ParadigmCell
 from grammar_draft import GrammarDraft
 from language_change import Scope
+from leveling import Leveling
 from lexicon import Entry, EtymonKind
 from phoneme_classes import PhonemeClass
 from phonology import Phoneme
 from semantic_change import SemanticChange
+from reanalysis import ReanalysisChange
 from sound_change import SoundChange
 from sound_context import ContextSide
 from texts import Token, WordToken
@@ -77,6 +82,10 @@ def link_inputs(descents: "Descents", descent: "Descent") -> Iterator[object]:
         yield from grammar_inputs(GrammarDraft.of(parent.grammar))
         for grammar_exception in descents.grammar_exceptions(descent):
             yield from grammar_exception_inputs(grammar_exception)
+    elif any(isinstance(change, Leveling) for change in changes):
+        # A Leveling inflects the parent's Entries by the parent's rules partway along the link (#120). The Grammar link has them already.
+        yield ("leveling",)
+        yield from grammar_inputs(GrammarDraft.of(parent.grammar))
     yield from daughter_inputs(descents, descent)
     yield from text_inputs(descents, descent)
 
@@ -94,10 +103,25 @@ def change_inputs(change: "LanguageChange", parent: "Language") -> Iterator[obje
         definition = change.definition
         yield ("semantic", int(change.semantic_kind), change.position, definition.glosses, definition.terms, definition.description,
                repr(definition.concept_reference), change.keeps_concept_reference)
+    # Analogy and Inflection Class Merge name the parent's Inflection Classes.
+    yield from analogy.fingerprint_inputs(change, parent)
+    if isinstance(change, CategoryChange):
+        # It follows its Category or Value by key, which the notation's names don't show.
+        yield ("category-change", *change.fingerprint_inputs())
+    if isinstance(change, FusionChange):
+        # The notation has the Affixes' Forms, but not which Entries they are, and only the Form it's given.
+        yield ("fusion", change.first.id, change.second.id, None if change.form is None else change.form.phonemes, change.gloss)
+    if isinstance(change, ReanalysisChange):
+        # The notation only has the Forms, so the word and what each part is go in too.
+        parts = tuple((p.morpheme_id, int(p.role), None if p.affix_type is None else int(p.affix_type), p.glosses) for p in change.parts)
+        yield ("reanalysis", change.entry_id, change.boundaries, parts)
 
 def entry_inputs(entry: Entry) -> Iterator[object]:
     """What one parent Entry adds to its link's fingerprint: what Recalculation copies or evolves from it."""
     yield ("entry", entry.id, entry.form.phonemes)
+    # Recalculation carries a word's Morpheme breakdown. Only words that have one add it, so other links' fingerprints stay the same.
+    if entry.morpheme_ids:
+        yield ("morphemes", entry.morpheme_ids)
     for definition in entry.definitions:
         yield ("definition", definition.glosses, definition.terms, definition.description, repr(definition.concept_reference))
 

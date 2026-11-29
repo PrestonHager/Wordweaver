@@ -12,13 +12,14 @@ from grammar import Grammar, InflectionClass, IrregularForm, IrregularOrigin, Pa
 from lexicon import Entry, Form, MorphemeRole
 
 def carry_grammar(parent: Grammar, daughter: Grammar, earlier: Entry, entry: Entry, parts_of_speech: Mapping[int, PartOfSpeech] | None=None,
-                  inflection_classes: Mapping[int, InflectionClass] | None=None) -> bool:
+                  inflection_classes: Mapping[int, InflectionClass] | None=None, moved_to: InflectionClass | None=None) -> bool:
     """Give an inherited Entry the Morpheme role, Part of Speech, and Inflection Class of the parent Entry it came from, and say whether that changed it.
 
     `parts_of_speech` and `inflection_classes` give the daughter's record for each of the parent's, by the parent's ID, when the Entry came down
     the link that carries the Grammar. Without them, they're the daughter Grammar's ones with the same names, ignoring case.
     One the daughter doesn't have is left off: no Part of Speech, or the default Inflection Class.
     An Entry other words in the daughter are built from stays a Morpheme, even if the parent Entry became a word.
+    `moved_to` is the parent's Class the link's Changes moved the Entry into, like with Analogy, which it gets the daughter's record for instead.
     """
     lexicon = daughter._lexicon
     before = (entry.morpheme_role, entry.affix_type, entry.part_of_speech_id, entry.inflection_class_id)
@@ -32,6 +33,8 @@ def carry_grammar(parent: Grammar, daughter: Grammar, earlier: Entry, entry: Ent
     lexicon._set_part_of_speech(entry, part_of_speech.id if part_of_speech is not None else None)
     inflection_class = None
     earlier_class = parent.inflection_class_of(earlier)
+    if moved_to is not None and earlier_class is not None and moved_to.part_of_speech_id == earlier_class.part_of_speech_id:
+        earlier_class = moved_to
     if part_of_speech is not None and earlier_class is not None:
         if inflection_classes is not None:
             inflection_class = inflection_classes.get(earlier_class.id)
@@ -50,7 +53,9 @@ class IrregularFormChanges:
     removed: tuple[IrregularForm, ...] = ()
 
 def recalculate_irregular_forms(parent: Grammar, daughter: Grammar, earlier: Entry, entry: Entry,
-                                evolve: Callable[[Form], Form], values: Mapping[int, Value] | None=None) -> IrregularFormChanges:
+                                evolve: Callable[[Form], Form], values: Mapping[int, Value] | None=None,
+                                evolve_cell: Callable[[ParadigmCell], Form] | None=None, moved_to: InflectionClass | None=None
+                                ) -> IrregularFormChanges:
     """Evolve every cell of the parent Entry's Paradigm, and keep the ones the daughter's own rules don't make as Irregular Forms.
 
     `evolve` runs the link's Changes on one cell's Form. `values` gives the daughter's Value for each of the parent's, by the parent's ID,
@@ -61,16 +66,19 @@ def recalculate_irregular_forms(parent: Grammar, daughter: Grammar, earlier: Ent
     has no parent cell any more, or isn't in the daughter's Paradigm at all.
     Hand-made Irregular Forms and Suppletion are the user's, so a cell with one is left alone.
     A cell that evolves into nothing is left regular, since an Irregular Form needs a Form.
+    `evolve_cell`, when given, evolves each parent cell in place of `evolve`, like after a Leveling (see leveling.cell_evolver).
     The one cell of a Paradigm with no Categories is the Entry's own Form, so it's never irregular.
+    `moved_to` is the parent's Class the link's Changes moved the Entry into, like with Analogy. The parent's cells are then made by its rules,
+    as if the parent Entry had been in it all along, so the new pattern only gives Irregular Forms where the Changes make it irregular.
     """
     # Cells are keyed by the daughter's Value IDs, or by names without `values`.
     earlier_cells: dict[frozenset[int] | frozenset[tuple[str, str]], ParadigmCell]
     if values is not None:
         # A parent cell with a Value the daughter doesn't have, like one an Exception removed, has no daughter cell.
-        earlier_cells = {frozenset(values[v.id].id for v in cell.values): cell for cell in parent.paradigm(earlier)
+        earlier_cells = {frozenset(values[v.id].id for v in cell.values): cell for cell in parent.paradigm(earlier, as_class=moved_to)
                          if cell.values and all(v.id in values for v in cell.values)}
     else:
-        earlier_cells = {_names(parent, cell): cell for cell in parent.paradigm(earlier) if cell.values}
+        earlier_cells = {_names(parent, cell): cell for cell in parent.paradigm(earlier, as_class=moved_to) if cell.values}
     old = {frozenset(f.value_ids): f for f in daughter.irregular_forms_of(entry) if f.origin is IrregularOrigin.RECALCULATION}
     added, changed = [], []
     for cell in daughter.paradigm(entry):
@@ -82,7 +90,7 @@ def recalculate_irregular_forms(parent: Grammar, daughter: Grammar, earlier: Ent
         if earlier_cell is None:
             continue
         regular = cell.regular_form if cell.irregular is not None and cell.regular_form is not None else cell.form
-        form = evolve(earlier_cell.form)
+        form = evolve_cell(earlier_cell) if evolve_cell is not None else evolve(earlier_cell.form)
         if form == regular or not form.phonemes:
             continue
         irregular = old.pop(key, None)

@@ -107,8 +107,10 @@ class TestSemanticChangesUI(unittest.TestCase):
         self.assertIs(dialog.selected, change)
         self.assertTrue(dialog.notation_input.isReadOnly())
         self.assertEqual(dialog.notation_input.text(), "Definition 1 → 'dog'")
-        self.assertFalse(dialog.builder_button.isVisible())
-        self.assertTrue(dialog.edit_semantic_button.isVisible())
+        # Build becomes Edit, which opens its editor, and Preview stays on, since it changes Entries.
+        self.assertEqual(dialog.builder_button.text(), "Edit")
+        self.assertTrue(dialog.builder_button.isEnabled())
+        self.assertTrue(dialog.preview_button.isEnabled())
         self.assertTrue(dialog.save_button.isEnabled())
         # Save keeps the name and description, like for a Sound Change.
         dialog.name_input.setText("Dog drift")
@@ -117,8 +119,7 @@ class TestSemanticChangesUI(unittest.TestCase):
         self.assertEqual(change.definition.glosses, ("dog",))
         dialog.list.setCurrentRow(1)
         self.assertFalse(dialog.notation_input.isReadOnly())
-        self.assertTrue(dialog.builder_button.isVisible())
-        self.assertFalse(dialog.edit_semantic_button.isVisible())
+        self.assertEqual(dialog.builder_button.text(), "Build")
         dialog.close()
 
     def test_edit_opens_the_picked_change(self):
@@ -132,7 +133,7 @@ class TestSemanticChangesUI(unittest.TestCase):
             editor.accept()
             return editor.result()
         with self.answering(dialog, edit):
-            dialog.edit_semantic_button.click()
+            dialog.builder_button.click()
         self.assertEqual(change.definition.glosses, ("canine",))
         self.assertIn("canine", dialog.list.item(0).text())  # pyright: ignore[reportOptionalMemberAccess]
 

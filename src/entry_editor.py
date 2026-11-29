@@ -10,6 +10,7 @@ from PyQt6.QtWidgets import (QBoxLayout, QCheckBox, QComboBox, QDialog, QDialogB
 from concepticon import concepticon_lookup
 from descent import Descents
 from descent_exception import EntryContent, EntryException
+from reanalysis import made_by_text
 from etymon_dialog import AddEtymonDialog, borrowing_text
 from intermediate_stage import IntermediateStage
 from lexicon import AffixType, ConceptReference, Definition, Entry, Etymon, EtymonKind, Form, FormCheck, MorphemeRole, check_form
@@ -127,6 +128,11 @@ def etymon_text(etymon: Etymon, descents: Descents | None, following: bool=True)
         return f"{how} Entry {etymon.earlier_entry_id}"
     # A detached one says so, since Recalculation doesn't follow it any more.
     detached = " (detached)" if etymon.is_detached else ""
+    made = descents.made_by(etymon)
+    if made is not None:
+        # A Change on the link made the Entry, like a Fusion's fused Affix, so there's no earlier Entry to name.
+        parent = descents.parent_of(descents.descent_of(made)).name
+        return f"Made by {made.name or str(made.kind.name).capitalize()} on the link from {parent}: {made.notation}"
     found = descents.earlier_entry(etymon)
     if found is None:
         # The earlier Entry was removed. For an inherited Etymon down a link, the next Recalculation will catch up.
@@ -541,6 +547,13 @@ class EntryEditor(QDialog):
             self.exception_label = label(text, "muted", self)
             self.exception_label.setWordWrap(True)
             form_layout.addRow("Exception:", self.exception_label)
+        # A Morpheme a Change made, like a part a Reanalysis split off, is remade by Recalculation, so say where its Form and Glosses come from.
+        made = made_by_text(descents, entry) if entry is not None and descents is not None else None
+        if made is not None:
+            made_label = label(f"It was {made}, so Recalculating remakes its Form, Glosses, and role from that Change. "
+                               "Edit the Change to change them. Its other fields stay as you set them.", "muted", self)
+            made_label.setWordWrap(True)
+            form_layout.addRow("Made by:", made_label)
         # With Intermediate Stages on the link, the Exception can go at one of them instead of the end.
         # Then the Form here is the Form at that Stage, and the Changes after it still run on it when you Recalculate.
         self.stage_picker = None

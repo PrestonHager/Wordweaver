@@ -8,11 +8,10 @@ from os import path
 
 sys.path.append(path.abspath(path.join(path.dirname(__file__), '../src')))
 
-from language_change import ChangeKind
 from lexicon import Form
 from semantic_change import SemanticKind
 from sound_change import NotationError, SoundChange
-from sound_change_catalog import CatalogEntry, catalog, read_catalog
+from sound_change_catalog import SEMANTIC, SOUND, CatalogEntry, catalog, read_catalog
 from suprasegmentals import Suprasegmentals
 from wordweaver_project import LanguageKind, Project
 
@@ -20,6 +19,13 @@ from wordweaver_project import LanguageKind, Project
 KINDS = ["Assimilation", "Dissimilation", "Lenition", "Fortition", "Elision", "Apocope", "Syncope", "Aphaeresis", "Epenthesis",
          "Metathesis", "Palatalization", "Merger", "Split", "Chain shift", "Monophthongization", "Diphthongization",
          "Compensatory lengthening", "Tonogenesis"]
+# The other kinds of Change in the catalog (spec #23), after the Sound Changes.
+OTHER_KINDS = ["Leveling", "Category innovation", "Category loss", "Value innovation", "Value loss", "Fusion", "Reanalysis", "Analogy",
+               "Inflection Class Merge", "Broadening", "Narrowing", "Amelioration", "Pejoration", "Metaphor", "Metonymy"]
+
+def sound_entries() -> list[CatalogEntry]:
+    # The other kinds, like Leveling, have no Sound Change template.
+    return catalog()
 
 class CatalogTestCase(unittest.TestCase):
     def setUp(self):
@@ -38,10 +44,7 @@ class CatalogTestCase(unittest.TestCase):
         self.temp_dir.cleanup()
 
     def entry(self, name: str) -> CatalogEntry:
-        return next(entry for entry in catalog() if entry.name == name)
-
-    def sound_entries(self) -> list[CatalogEntry]:
-        return catalog(ChangeKind.SOUND)
+        return next(entry for entry in catalog(None) if entry.name == name)
 
     def write(self, data) -> str:
         file = path.join(self.temp_dir.name, "catalog.json")
@@ -51,15 +54,18 @@ class CatalogTestCase(unittest.TestCase):
 
 class TestCatalog(CatalogTestCase):
     def test_covers_every_kind_with_a_name_and_plain_description(self):
-        entries = self.sound_entries()
-        self.assertEqual([entry.name for entry in entries], KINDS)
+        # catalog() gives the Sound Changes, and catalog(None) every kind.
+        entries = catalog(None)
+        self.assertEqual([entry.name for entry in entries], KINDS + OTHER_KINDS)
+        self.assertEqual([entry.name for entry in sound_entries()], KINDS)
         for entry in entries:
             self.assertTrue(entry.description, entry.name)
-            self.assertTrue(entry.changes, entry.name)
+            self.assertTrue(entry.template, entry.name)
         self.assertEqual(self.entry("Lenition").title, "Lenition: a sound softens")
 
     def test_every_template_parses_as_a_sound_change(self):
-        for entry in self.sound_entries():
+        # Category Changes are in the catalog too, and test_category_changes checks theirs.
+        for entry in sound_entries():
             for notation in entry.changes:
                 with self.subTest(entry=entry.name, notation=notation):
                     rule = self.descents.read_notation(self.link, notation)
@@ -67,7 +73,7 @@ class TestCatalog(CatalogTestCase):
 
     def test_every_example_comes_out_of_its_template(self):
         # Each example is a Form before and after the template's Changes, so the catalog teaches what it does.
-        for entry in self.sound_entries():
+        for entry in sound_entries():
             with self.subTest(entry=entry.name):
                 self.assertIsNotNone(entry.example)
                 assert entry.example is not None
@@ -82,17 +88,17 @@ class TestCatalog(CatalogTestCase):
     def test_catalog_is_read_once_and_copied(self):
         entries = catalog()
         entries.clear()
-        self.assertEqual(len(catalog()), len(KINDS) + len(SemanticKind))
+        self.assertEqual(len(sound_entries()), len(KINDS))
 
     def test_every_semantic_kind_is_in_the_same_catalog(self):
         # The six named kinds of Semantic Change come after the Sound Changes, each with its technical name and plain description.
-        entries = catalog(ChangeKind.SEMANTIC)
+        entries = catalog(SEMANTIC)
         self.assertEqual([entry.name for entry in entries], ["Broadening", "Narrowing", "Amelioration", "Pejoration", "Metaphor", "Metonymy"])
         self.assertEqual([entry.semantic_kind for entry in entries], list(SemanticKind))
-        self.assertEqual(catalog()[len(KINDS):], entries)
+        self.assertEqual(catalog(None)[-len(SemanticKind):], entries)
         for entry in entries:
             with self.subTest(entry=entry.name):
-                self.assertIs(entry.kind, ChangeKind.SEMANTIC)
+                self.assertEqual(entry.kind, SEMANTIC)
                 self.assertTrue(entry.description)
                 self.assertEqual(entry.changes, ())
                 assert entry.semantic_kind is not None
@@ -119,6 +125,7 @@ class TestAddingFromTheCatalog(CatalogTestCase):
 
     def test_added_change_is_ready_to_edit(self):
         [change] = self.entry("Lenition").add_to(self.descents, self.link)
+        assert isinstance(change, SoundChange)
         self.descents.set_notation(change, "t > d / V_V")
         self.assertEqual((change.notation, change.name), ("t > d / V_V", "Lenition"))
         self.proto.lexicon.add("ata", ["that"])
@@ -182,20 +189,24 @@ class TestCatalogData(CatalogTestCase):
             {"entries": [{"name": "Lenition", "description": "a sound softens", "changes": ["p > b"], "example": "apa"}]},
             {"entries": [{"name": "Lenition", "description": "a sound softens", "changes": ["p > b"], "example": ["apa"]}]},
             {"entries": [{"name": "Lenition", "description": "a sound softens", "changes": ["p > b"], "note": 3}]},
+            {"entries": [{"name": "Lenition", "description": "a sound softens", "changes": ["p > b"], "kind": "telepathy"}]},
         ]
         for data in bad:
             with self.subTest(data=data), self.assertRaises(ValueError):
                 read_catalog(self.write(data))
 
     def test_semantic_entries_are_named_for_their_kind(self):
-        file = self.write({"entries": [{"name": " broadening ", "kind": "semantic", "description": "wider", "example": ["a", "b"], "note": " n "}]})
+        file = self.write({"entries": [{"name": " broadening ", "kind": "semantic", "description": "wider", "example": ["a", "b"], "note": " n ",
+                                        "template": " the meaning "}]})
         [entry] = read_catalog(file)
-        self.assertEqual(entry, CatalogEntry("broadening", "wider", (), ("a", "b"), "n", SemanticKind.BROADENING))
+        self.assertEqual(entry, CatalogEntry("broadening", "wider", (), ("a", "b"), "n", SEMANTIC, "the meaning"))
+        self.assertIs(entry.semantic_kind, SemanticKind.BROADENING)
         bad = [
-            {"entries": [{"name": "Drift", "kind": "semantic", "description": "a meaning drifts"}]},
-            {"entries": [{"name": "Narrowing", "kind": "semantic"}]},
-            {"entries": [{"name": "Narrowing", "kind": "semantic", "description": "narrower", "example": "meat"}]},
-            {"entries": [{"name": "Narrowing", "kind": "semantic", "description": "narrower", "note": 3}]},
+            {"entries": [{"name": "Drift", "kind": "semantic", "description": "a meaning drifts", "template": "t"}]},
+            {"entries": [{"name": "Narrowing", "kind": "semantic", "template": "t"}]},
+            {"entries": [{"name": "Narrowing", "kind": "semantic", "description": "narrower"}]},
+            {"entries": [{"name": "Narrowing", "kind": "semantic", "description": "narrower", "template": "t", "example": "meat"}]},
+            {"entries": [{"name": "Narrowing", "kind": "semantic", "description": "narrower", "template": "t", "note": 3}]},
         ]
         for data in bad:
             with self.subTest(data=data), self.assertRaises(ValueError):

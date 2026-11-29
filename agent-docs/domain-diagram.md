@@ -23,9 +23,35 @@ classDiagram
     SemanticChange --|> LanguageChange
     GrammaticalChange --|> LanguageChange
     SyntacticChange --|> LanguageChange
+    Fusion --|> GrammaticalChange
+    Fusion ..> Affix : merges two of the parent's into one new
+    Fusion ..> InflectionClass : one rule for both Values in each that uses them together
+    Etymon ..> Fusion : names it for the fused Affix
+    SoundChangeCatalog ..> Fusion : lists
+    Reanalysis --|> GrammaticalChange
+    Reanalysis ..> Entry : redraws a word's Morpheme boundaries
+    Reanalysis ..> MadeMorpheme : makes the new parts
+    Recalculation ..> MadeMorpheme : remakes from its Change
+    Detach ..> MadeMorpheme : makes the daughter's own
+    class MadeMorpheme["made Morpheme"]
     SoundChange ..> Form : rewrites
     SoundChange ..> PhonemeClass : contexts from the parent
     SoundChangeCatalog ..> SoundChange : templates for
+    Leveling --|> GrammaticalChange
+    Leveling ..> IrregularForm : takes Recalculated ones off, in its Scope
+    Leveling ..> Paradigm : makes regular partway along the link
+    SoundChangeCatalog ..> Leveling : lists
+    Analogy --|> GrammaticalChange
+    InflectionClassMerge --|> GrammaticalChange
+    Analogy ..> InflectionClass : moves Entries into the model
+    InflectionClassMerge ..> InflectionClass : folds one into another
+    CategoryChange --|> GrammaticalChange
+    CategoryChange ..> GrammaticalCategory : adds or removes
+    CategoryChange ..> Value : adds or removes
+    SoundChangeCatalog ..> CategoryChange : templates for
+    SoundChangeCatalog ..> Analogy : lists
+    SoundChangeCatalog ..> InflectionClassMerge : lists
+    Leveling ..> Analogy : levels to the Class it moved into
     SoundChangeCatalog ..> SemanticChange : lists the six kinds of
     SemanticChange ..> Definition : replaces one, in the user's words
     SemanticChange ..> ConceptReference : clears, keeps, or links
