@@ -11,6 +11,8 @@ from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QCompleter, QHBoxLayo
 from entry_spelling import EntrySpellingRule
 from lexicon import Entry
 from orthography import Orthography
+from glyphs import Glyphs
+from script_text import ScriptWriter, WrittenTextDelegate, set_written
 from scripts_page import script_font
 from theme import theme
 from widgets import Button, Card, label
@@ -33,6 +35,8 @@ class EntryRulesCard(Card):
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
+        # The Project's Glyphs, which the page sets, so spellings are drawn with them.
+        self.glyphs: Glyphs | None = None
         self.language: Language | None = None
         self.orthography: Orthography | None = None
 
@@ -53,6 +57,8 @@ class EntryRulesCard(Card):
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.table.setMinimumHeight(140)
+        # The spellings are drawn with the Script's Glyphs.
+        self.table.setItemDelegate(WrittenTextDelegate(self.table))
         vertical = self.table.verticalHeader()
         if vertical is not None:
             vertical.hide()
@@ -126,6 +132,7 @@ class EntryRulesCard(Card):
     def _fill_table(self, language: Language, orthography: Orthography):
         picked = self.picked()
         font = script_font(orthography.script)
+        writer = ScriptWriter(self.glyphs)
         danger = QBrush(QColor(theme.color("danger")))
         rules = orthography.entry_rules
         self.table.blockSignals(True)
@@ -136,7 +143,8 @@ class EntryRulesCard(Card):
             entry_item.setData(Qt.ItemDataRole.UserRole, rule.id)
             self.table.setItem(row, 0, entry_item)
             graphemes = orthography.graphemes_of(rule)
-            shown = QTableWidgetItem("".join(g.text for g in graphemes if g is not None and g.text is not None))
+            shown = QTableWidgetItem()
+            set_written(shown, (writer.graphemes(graphemes, orthography.script),))
             shown.setFont(font)
             self.table.setItem(row, 1, shown)
             names = QTableWidgetItem(" + ".join(g.name if g is not None else REMOVED_GRAPHEME for g in graphemes))

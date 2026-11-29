@@ -14,6 +14,9 @@ from conventions_card import ConventionsCard
 from entry_rules_card import EntryRulesCard
 from lexicon import Form
 from orthography import Orthography, SpelledPiece, SpellingRule, SpellingUnit, WritingSystemType
+from glyphs import Glyphs
+from script_fonts import script_fonts, set_text_font
+from script_text import ScriptWriter, WrittenTextDelegate, set_written
 from scripts_page import script_font
 from sound_context import Context
 from spelling_reader import Candidate, TextReading
@@ -243,6 +246,8 @@ class OrthographyCard(Card):
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
+        # The Project's Glyphs, which the page sets, so spellings are drawn with them.
+        self.glyphs: Glyphs | None = None
         self.language: Language | None = None
         self.orthography: Orthography | None = None
 
@@ -283,6 +288,8 @@ class OrthographyCard(Card):
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.table.setMinimumHeight(200)
+        # The spellings are drawn with the Script's Glyphs.
+        self.table.setItemDelegate(WrittenTextDelegate(self.table))
         vertical = self.table.verticalHeader()
         if vertical is not None:
             vertical.hide()
@@ -384,6 +391,7 @@ class OrthographyCard(Card):
     def _fill_table(self, orthography: Orthography):
         picked = self.picked()
         font = script_font(orthography.script)
+        writer = ScriptWriter(self.glyphs)
         muted = QBrush(QColor(theme.color("muted")))
         danger = QBrush(QColor(theme.color("danger")))
         rules = orthography.rules
@@ -394,9 +402,9 @@ class OrthographyCard(Card):
             phonemes.setData(Qt.ItemDataRole.UserRole, rule.id)
             self.table.setItem(row, 0, phonemes)
             graphemes = orthography.graphemes_of(rule)
-            spelled = "".join(g.text for g in graphemes if g is not None and g.text is not None)
-            shown = QTableWidgetItem(spelled if graphemes else ("(inherent vowel)" if rule.unit is SpellingUnit.VOWEL_MARK else "(not written)"))
+            shown = QTableWidgetItem("(inherent vowel)" if rule.unit is SpellingUnit.VOWEL_MARK else "(not written)")
             if graphemes:
+                set_written(shown, (writer.graphemes(graphemes, orthography.script),))
                 shown.setFont(font)
             else:
                 shown.setForeground(muted)
@@ -551,6 +559,8 @@ class GapCard(Card):
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
+        # The Project's Glyphs, which the page sets, so spellings are drawn with them.
+        self.glyphs: Glyphs | None = None
         title_row = QHBoxLayout()
         title_row.addWidget(label("GAPS", "section", self))
         self.count = label("0", "badge")
@@ -562,6 +572,7 @@ class GapCard(Card):
         self.content.addWidget(self.summary)
         self.list = QListWidget(self)
         self.list.setObjectName("EntryList")
+        self.list.setItemDelegate(WrittenTextDelegate(self.list, "text"))
         self.list.setMinimumHeight(80)
         self.list.setMaximumHeight(220)
         self.content.addWidget(self.list)
@@ -571,6 +582,7 @@ class GapCard(Card):
         if language is None or orthography is None:
             return
         gaps = language.spelling_gaps(orthography)
+        writer = ScriptWriter(self.glyphs)
         for gap in gaps:
             # A syllable the rules spelled, but that has no block, needs a Grapheme in the Script rather than a rule.
             no_block = set(gap.spelling.missing_blocks)
@@ -580,7 +592,8 @@ class GapCard(Card):
                 reasons.append(f"no rule for {', '.join(no_rule)}")
             if no_block:
                 reasons.append(f"no block for {', '.join(_block_notation(piece) for piece in gap.spelling.gaps if piece.is_missing_block)}")
-            item = QListWidgetItem(f"/{gap.entry.form}/  {gap.spelling.text()}    {'; '.join(reasons)}", self.list)
+            item = QListWidgetItem(self.list)
+            set_written(item, (f"/{gap.entry.form}/  ", writer.write(gap.spelling.text(), orthography.script), f"    {'; '.join(reasons)}"))
             item.setData(Qt.ItemDataRole.UserRole, gap.entry.id)
         missing_blocks = set(symbol for gap in gaps for symbol in gap.spelling.missing_blocks)
         missing = list(dict.fromkeys(symbol for gap in gaps for symbol in gap.missing if symbol not in missing_blocks))
@@ -603,6 +616,8 @@ class ReadBackCard(Card):
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
+        # The Project's Glyphs, which the page sets, so spellings are drawn with them.
+        self.glyphs: Glyphs | None = None
         self.language: Language | None = None
         self.orthography: Orthography | None = None
         self.reading: TextReading | None = None
@@ -626,6 +641,7 @@ class ReadBackCard(Card):
         self.content.addWidget(self.summary)
         self.list = QListWidget(self)
         self.list.setObjectName("EntryList")
+        self.list.setItemDelegate(WrittenTextDelegate(self.list, "text"))
         self.list.setMinimumHeight(80)
         self.list.setMaximumHeight(320)
         self.list.hide()
@@ -637,7 +653,8 @@ class ReadBackCard(Card):
         self.language = language
         self.orthography = orthography
         if orthography is not None:
-            self.text_input.setFont(script_font(orthography.script, READ_POINT_SIZE))
+            # A line edit can only show text, so drawn Graphemes come from the Glyphs loaded as a font.
+            set_text_font(self.text_input, script_fonts.with_glyphs(script_font(orthography.script, READ_POINT_SIZE), self.glyphs, orthography.script))
         if self.text_input.text().strip():
             self.read()
         else:
@@ -661,8 +678,10 @@ class ReadBackCard(Card):
         muted = QBrush(QColor(theme.color("muted")))
         danger = QBrush(QColor(theme.color("danger")))
         font = script_font(self.orthography.script, READ_POINT_SIZE)
+        writer = ScriptWriter(self.glyphs)
         for word in reading.words:
-            heading = QListWidgetItem(f"⟨{word.text}⟩", self.list)
+            heading = QListWidgetItem(self.list)
+            set_written(heading, ("⟨", writer.write(word.text, self.orthography.script), "⟩"))
             heading.setFont(font)
             if word.failure is not None:
                 item = QListWidgetItem(f"    {word.failure.message}", self.list)
@@ -763,6 +782,10 @@ class OrthographyPage(QWidget):
     def set_language(self, project: Project | None, language: Language | None):
         self.project = project
         self.language = language
+        # Spellings are drawn with the Project's Glyphs on every card.
+        glyphs = project.glyphs if project is not None else None
+        for card in (self.orthography_card, self.entry_rules_card, self.conventions_card, self.gap_card, self.read_card):
+            card.glyphs = glyphs
         self.list_card.set_language(project, language)
         self._update_header()
         # Start on the primary Orthography, so there's something to look at.

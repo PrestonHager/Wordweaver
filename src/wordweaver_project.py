@@ -6,6 +6,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import replace
 from enum import IntEnum
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from analogy import Analogy, InflectionClassMerge
 from allophones import AllophoneRule, AllophoneRules
@@ -37,15 +38,20 @@ from syllable_context import SuprasegmentalEdit, SyllableConditions, ToneTest
 from spelling_reader import TextReading
 from phonotactics import ConstraintAtom, ConstraintMode, IPAFeature, Phonotactics, StressRule, Syllable, SyllablePart, SyllablePosition, SyllableStructure, Violation, parse_notation
 from suprasegmentals import Suprasegmentals
+from texts import PunctuationToken, Sentence, Text, Texts, Token, UnknownWordToken, WordToken
 from keyboard import KEYS, Key, KeyboardLayout, Layer, key as keyboard_key
 from keyboard_suggestion import KeyboardSuggestion, fill_suggested
-from texts import PunctuationToken, Sentence, Text, Texts, Token, UnknownWordToken, WordToken
 from tags import Tag, Tags
 from word_order_shift import WordOrderShift
-from glyphs import Glyph, Glyphs, Outline, check_fitted_count, outline_from_deltas, outline_to_deltas
+from glyphs import DEFAULT_ADVANCE_WIDTH, Glyph, Glyphs, Outline, check_advance_width, check_fitted_count, outline_from_deltas, outline_to_deltas
+from guide_lines import DEFAULT_GUIDE_LINES, GuideLines
 from freehand import FreehandDrawing, drawing_from_deltas, drawing_to_deltas, strokes_to_deltas
-from writing import Component, ComponentPlacement, ComponentRole, Grapheme, Script, Scripts, WritingDirection, check_code_point, is_private_use
+from writing import DEFAULT_FONT_VERSION, FULL_SCALE, Component, FontVersion, ComponentPlacement, ComponentRole, Grapheme, Script, Scripts, WritingDirection, check_code_point, is_private_use
 from wwformat import ChunkType, CorruptFileError, FileContents, NewerVersionError, ProjectFileError, StringTable, UnknownChunkError, pb
+
+if TYPE_CHECKING:
+    # font_export needs fontTools, which is only loaded once a font is exported.
+    from font_export import ExportedFont
 
 DEFAULT_GLOSS_LANGUAGE = "en"
 
@@ -435,6 +441,16 @@ class Project:
             raise ValueError(f"Language {language.id} isn't in this Project")
         return export_csv(language.lexicon, self.tags)
 
+    def export_font(self, script: Script) -> "ExportedFont":
+        """Return a Script exported as an OpenType font, with its name, version, and install instructions. See font_export.
+
+        :raises ValueError: If the Script isn't in this Project.
+        """
+        if script not in self._scripts:
+            raise ValueError(f"Script {script.id} isn't in this Project")
+        from font_export import export_font
+        return export_font(self._glyphs, script)
+
     def _untag_everywhere(self, tag: Tag):
         for language in self._languages:
             for entry in language.lexicon.tagged(tag):
@@ -528,24 +544,35 @@ class Project:
         for tag in self.tags:
             contents.add_record(ChunkType.TAGS, pb.Tag(id=tag.id, name=strings.index(tag.name)))
         for script in self._scripts:
+            guides = script.guide_lines
+            version = script.export_font_version
             contents.add_record(ChunkType.SCRIPTS, pb.Script(
                 id=script.id, name=strings.index(script.name), font=strings.index(script.font),
-                direction=int(script.direction)))  # pyright: ignore[reportArgumentType]  WritingDirection has the proto enum's values.
+                # The default font name and version are left out too, so a Script that never set them saves the same as before.
+                export_font_name=strings.index(script.export_font_name),
+                **({} if version == DEFAULT_FONT_VERSION else dict(export_font_version_major=version.major, export_font_version_minor=version.minor)),
+                direction=int(script.direction),  # pyright: ignore[reportArgumentType]  WritingDirection has the proto enum's values.
+                # The default guide lines are left out, so a Script that never changed them saves the same as before.
+                **({} if guides == DEFAULT_GUIDE_LINES else dict(
+                    x_height=guides.x_height, cap_height=guides.cap_height, ascender=guides.ascender, descender=guides.descender))))
+            # The code point is left out when there isn't one, so it loads back as None.
             for position, grapheme in enumerate(script.graphemes):
                 contents.add_record(ChunkType.GRAPHEMES, pb.Grapheme(
                     id=grapheme.id, script_id=script.id, name=strings.index(grapheme.name),
                     code_point=grapheme.code_point, position=position,
-                    components=[pb.Component(grapheme_id=c.grapheme_id, role=int(c.role), placement=int(c.placement))  # pyright: ignore[reportArgumentType]  The enums have the proto enums' values.
-                                for c in grapheme.components]))
+                    components=[_save_component(c) for c in grapheme.components]))
             # A Keyboard Layout with nothing in it isn't saved, so Scripts without one don't grow the file.
             layout = script.keyboard_layout
             if not layout.is_empty:
                 contents.add_record(ChunkType.KEYBOARD_LAYOUTS, pb.KeyboardLayout(
                     id=script.id, name=strings.index(layout.custom_name), keys=_save_key_mappings(layout, strings)))
-        for glyph in self._glyphs:
+        # A composed Glyph is saved without contours, since it's built from its Components' Glyphs when it's loaded.
+        for glyph in self._glyphs._stored():
             contents.add_record(ChunkType.GLYPHS, pb.Glyph(
                 id=glyph.id, grapheme_id=glyph.grapheme_id,
-                contours=[pb.GlyphContour(kinds=kinds, deltas=deltas) for kinds, deltas in outline_to_deltas(glyph.outline)]))  # pyright: ignore[reportArgumentType]  PointKind has the proto enum's values.
+                advance_width=None if glyph.advance_width == DEFAULT_ADVANCE_WIDTH else glyph.advance_width,
+                composed=glyph.is_composed,
+                contours=[] if glyph.is_composed else [pb.GlyphContour(kinds=kinds, deltas=deltas) for kinds, deltas in outline_to_deltas(glyph.outline)]))  # pyright: ignore[reportArgumentType]  PointKind has the proto enum's values.
             if glyph.drawing is not None:
                 # The drawing shares its Glyph's ID, since a Glyph has at most one.
                 contents.add_record(ChunkType.FREEHAND_DRAWINGS, pb.FreehandDrawing(  # pyright: ignore[reportAttributeAccessIssue]  Generated protobuf module.
@@ -1652,6 +1679,8 @@ def _load_scripts(project: "Project", contents: FileContents):
         # A direction from a newer version that we don't know about falls back to left to right.
         direction = WritingDirection(record.direction) if record.direction in WritingDirection._value2member_map_ else WritingDirection.LEFT_TO_RIGHT
         script = Script(record.id, name, project._new_id, direction, strings[record.font])
+        script.guide_lines = _load_guide_lines(record)
+        _load_export_font(script, record, strings)
         project.scripts._restore(script)
         scripts[record.id] = script
     # The records come in ID order, so sorting by position keeps ID order for ties.
@@ -1684,7 +1713,13 @@ def _load_scripts(project: "Project", contents: FileContents):
             role = ComponentRole(component.role) if component.role in ComponentRole._value2member_map_ else ComponentRole.SHAPE
             placement = (ComponentPlacement(component.placement) if component.placement in ComponentPlacement._value2member_map_
                          else ComponentPlacement.LEFT)
-            grapheme._components.append(Component(component.grapheme_id, role, placement))
+            # Scales left out are the normal size.
+            scale = (component.x_scale if component.HasField("x_scale") else FULL_SCALE,
+                     component.y_scale if component.HasField("y_scale") else FULL_SCALE)
+            try:
+                grapheme._components.append(Component(component.grapheme_id, role, placement, (component.x_offset, component.y_offset), scale))
+            except ValueError as e:
+                raise CorruptFileError(f"Grapheme {record.id} has a Component moved or scaled too far") from e
     for script in scripts.values():
         for grapheme in script:
             if script.contains(grapheme, grapheme):
@@ -1707,19 +1742,57 @@ def _load_glyphs(project: "Project", contents: FileContents):
         grapheme = project.scripts.grapheme(record.grapheme_id)
         if grapheme is None:
             raise CorruptFileError(f"Glyph {record.id} belongs to a Grapheme that isn't in the file")
-        if grapheme.has_glyph:
+        if grapheme._glyph is not None:
             raise CorruptFileError(f"Glyph {record.id} belongs to a Grapheme that already has one")
-        try:
-            outline = outline_from_deltas((contour.kinds, contour.deltas) for contour in record.contours)
-        except ValueError as e:
-            raise CorruptFileError(f"Glyph {record.id} has an outline that isn't valid") from e
-        project.glyphs._restore(record.id, grapheme, outline)
+        outline: Outline | None = None
+        if record.composed:
+            # A composed Glyph is built from the Components, so it can't have contours of its own.
+            if record.contours:
+                raise CorruptFileError(f"Glyph {record.id} is composed but has contours of its own")
+        else:
+            try:
+                outline = outline_from_deltas((contour.kinds, contour.deltas) for contour in record.contours)
+            except ValueError as e:
+                raise CorruptFileError(f"Glyph {record.id} has an outline that isn't valid") from e
+        advance_width = DEFAULT_ADVANCE_WIDTH
+        if record.HasField("advance_width"):
+            try:
+                advance_width = check_advance_width(record.advance_width)
+            except ValueError as e:
+                raise CorruptFileError(f"Glyph {record.id} has a width that isn't valid") from e
+        project.glyphs._restore(record.id, grapheme, outline, advance_width)
     _load_freehand_drawings(project, contents)
+
+def _save_component(component: Component) -> pb.Component:  # pyright: ignore[reportAttributeAccessIssue]  Generated protobuf module.
+    # Defaults are left out, so a Component that was never moved or scaled saves the same bytes as before.
+    x_scale, y_scale = component.scale
+    return pb.Component(grapheme_id=component.grapheme_id, role=int(component.role), placement=int(component.placement),  # pyright: ignore[reportArgumentType]  The enums have the proto enums' values.
+                        x_offset=component.offset[0], y_offset=component.offset[1],
+                        x_scale=None if x_scale == FULL_SCALE else x_scale, y_scale=None if y_scale == FULL_SCALE else y_scale)
+
+def _load_guide_lines(record) -> GuideLines:
+    # Each guide height that's left out keeps its default, so Scripts from before guide lines get the defaults.
+    heights = {name: getattr(record, name) for name in ("x_height", "cap_height", "ascender", "descender") if record.HasField(name)}
+    try:
+        return DEFAULT_GUIDE_LINES.changed(**heights)
+    except ValueError as e:
+        raise CorruptFileError(f"Script {record.id} has guide lines that aren't valid") from e
+
+def _load_export_font(script: Script, record, strings: StringTable):
+    # The exported font's name and version. Left out, they're the defaults: named after the Script, version 1.000.
+    try:
+        script.export_font_name = strings[record.export_font_name]
+        if record.HasField("export_font_version_major") or record.HasField("export_font_version_minor"):
+            script.export_font_version = FontVersion(record.export_font_version_major if record.HasField("export_font_version_major") else 1,
+                                                     record.export_font_version_minor)
+    except ValueError as e:
+        raise CorruptFileError(f"Script {record.id} has an exported font name or version that isn't valid") from e
 
 def _load_freehand_drawings(project: "Project", contents: FileContents):
     # Put back each Freehand Glyph's drawing. The chunk is ancillary, so a drawing that doesn't fit its Glyph is dropped
     # instead of refusing the file: the Glyph keeps its outline, it just can't be refitted.
-    glyphs = {glyph.id: glyph for glyph in project.glyphs}
+    # A composed Glyph isn't drawn, so it can't have a drawing.
+    glyphs = {glyph.id: glyph for glyph in project.glyphs._stored() if not glyph.is_composed}
     for record in contents.records(ChunkType.FREEHAND_DRAWINGS):
         glyph = glyphs.get(record.id)
         if glyph is None:

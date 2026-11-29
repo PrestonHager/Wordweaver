@@ -157,6 +157,22 @@ class TestBlockComposition(unittest.TestCase):
         self.assertEqual(spelling.graphemes, (self.blocks["가"], self.blocks["나"]))
         self.assertEqual(spelling.missing_blocks, ())
 
+    def test_composed_blocks_are_drawn_from_their_components_glyphs(self):
+        # With every jamo drawn, a block is drawn from its Components (#132), and the spelling views draw it (#133).
+        from glyphs import Contour, Outline, Point
+        from script_text import DrawnGlyph, ScriptWriter
+        hangul = self.hangul()
+        square = Outline((Contour((Point(100, 0), Point(400, 0), Point(400, 300), Point(100, 300))),))
+        for jamo in self.jamo.values():
+            self.project.glyphs.set_outline(jamo, square)
+        block = self.blocks["가"]
+        self.assertTrue(block.has_glyph)
+        self.assertTrue(self.project.glyphs.get(block).is_composed)  # pyright: ignore[reportOptionalMemberAccess]  None would fail the test anyway.
+        written = ScriptWriter(self.project.glyphs).write(self.spell(hangul, "kana").text(), self.script)
+        self.assertEqual(len(written.runs), 2)
+        self.assertTrue(all(isinstance(run, DrawnGlyph) for run in written.runs))
+        self.assertEqual(written.runs[0].outline, self.project.glyphs.outline(block))  # pyright: ignore[reportAttributeAccessIssue]  It's a DrawnGlyph.
+
     def test_roles_dont_matter(self):
         hangul = self.hangul()
         self.script.change_component(self.blocks["가"], 0, role=1)  # pyright: ignore[reportArgumentType]  A Semantic Component, as a number.

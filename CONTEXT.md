@@ -340,7 +340,18 @@ _Avoid_: Letter, character, glyph
 **Glyph**:
 The drawn shape of a Grapheme, made of closed outlines of straight lines and Bézier curves on a 1000-unit em grid.
 A Grapheme has at most one.
+A Grapheme with a Glyph still has its code point, so text and fonts can refer to it, but it's drawn from its Glyph wherever the app shows it.
 _Avoid_: Grapheme, icon
+
+**Glyph Metrics**:
+How a Glyph is spaced in text: its **Advance Width**, how far along the next Glyph starts, and its left and right **Side Bearings**, the gaps between the shape and the start and end of that width.
+Only the Advance Width is kept, and the Side Bearings come from where the shape is.
+_Avoid_: Kerning (that's spacing between particular pairs), padding
+
+**Guide Lines**:
+The heights a Script's Glyphs line up on: the baseline at 0, x-height, cap height, ascender, and descender.
+Each Script has its own.
+_Avoid_: Vertical metrics (fine for fonts), rulers
 
 **Freehand Glyph**:
 A Glyph the user draws by hand, which the app fits to smooth curves.
@@ -360,8 +371,19 @@ _Avoid_: Brush stroke, line (fine in casual talk; the editor's tool is just call
 **Component**:
 A Grapheme used as part of a bigger Grapheme in the same Script, like a jamo in a Hangul block or a radical in a Chinese character.
 A **Semantic Component** hints at meaning, a **Phonetic Component** hints at sound, and any other Component is just shape.
-Each one has a placement, like left, above, or inside, and a Grapheme can't contain itself, even through other Components.
+Each one has a placement, like left, above, or inside, which can be fine-tuned by moving and scaling it, and a Grapheme can't contain itself, even through other Components.
 _Avoid_: Particle (that's a Part of Speech), radical, stroke
+
+**Composed Glyph**:
+The Glyph of a Grapheme built from Components, made from its Components' Glyphs set by their placements.
+It follows them, so changing a Component's Glyph changes every Grapheme built from it, and it only shows once every Component has a Glyph.
+A Glyph drawn by hand for a composed Grapheme is used instead, and stops it following its Components until it's cleared.
+_Avoid_: Composite (fine for fonts), ligature (that joins separate Graphemes)
+
+**Script Font**:
+A Script exported as an OpenType font, with each Grapheme that has a Glyph on its code point, so the Script can be used in other apps.
+It has the name and version set on the Script, which default to the Script's name and 1.000.
+_Avoid_: Font (on its own, that's the font a Script is shown in), typeface
 
 **Orthography**:
 A Language's conventions for writing its Forms in a Script, including Spelling Rules, punctuation, capitalization, and word breaks.

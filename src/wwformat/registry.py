@@ -51,7 +51,7 @@ class ChunkType(IntEnum):
     GLYPHS = 83
     # The raw drawings of Freehand Glyphs are ancillary: without them a Glyph still has its outline, it just can't be refitted.
     FREEHAND_DRAWINGS = 88
-    # 93-97 are for Keyboard Layouts (spec #24).
+    # 93-97 of those are for Keyboard Layouts.
     KEYBOARD_LAYOUTS = 93
     # 103 to 109 are held for the computed daughter Grammar (ADR 0005).
     GRAMMAR_EXCEPTIONS = 103

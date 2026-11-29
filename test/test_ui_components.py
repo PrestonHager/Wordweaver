@@ -12,6 +12,8 @@ from unittest import mock
 
 from PyQt6.QtWidgets import QApplication, QMessageBox
 
+from glyphs import Contour, Outline, Point
+
 from main import App
 from theme import theme
 from wordweaver_project import Project
@@ -153,6 +155,53 @@ class TestComponentsCard(unittest.TestCase):
                 self.assertEqual(card.table.item(0, 1).text(), self.tree.name)  # pyright: ignore[reportOptionalMemberAccess]  None would fail the test anyway.
                 self.assertEqual(card.table.item(0, 2).text(), "Semantic Component")  # pyright: ignore[reportOptionalMemberAccess]  None would fail the test anyway.
             finally:
+                window.project = None
+                window.deleteLater()
+
+class TestComponentsWithGlyphs(unittest.TestCase):
+    """The Scripts page with Glyphs (#128, #129), Components (#101), and automatic code points (#134) together."""
+
+    def setUp(self):
+        self.project = Project("Test Project")
+        self.script = self.project.scripts.add("Runes")
+        # Neither has a code point typed in, so both get automatic Private Use ones.
+        self.stem = self.script.add_grapheme(name="stem")
+        self.rune = self.script.add_grapheme(name="rune")
+        self.script.add_component(self.rune, self.stem)
+        square = Outline((Contour((Point(100, 0), Point(400, 0), Point(400, 300), Point(100, 300))),))
+        self.project.glyphs.set_outline(self.stem, square)
+        self.project.glyphs.set_advance_width(self.stem, 500)
+
+    def test_page_shows_glyphs_components_and_code_points(self):
+        for mode in ("light", "dark"):
+            with self.subTest(mode=mode):
+                theme.mode = mode
+                theme.apply(app)
+                window = App(self.project)
+                window.nav_buttons["scripts"].click()
+                card = window.scripts_page.script_card
+                table = card.table
+                # The drawn Grapheme is drawn from its Glyph, and keeps its automatic code point.
+                self.assertFalse(table.item(0, 0).icon().isNull())  # pyright: ignore[reportOptionalMemberAccess]  The row is there.
+                self.assertEqual(table.item(0, 2).text(), "U+E000  Private Use")  # pyright: ignore[reportOptionalMemberAccess]  The row is there.
+                # The one built from it is drawn from its composed Glyph too (#132), and Built from shows its Component by name.
+                self.assertEqual(table.item(1, 0).text(), "")  # pyright: ignore[reportOptionalMemberAccess]  The row is there.
+                self.assertFalse(table.item(1, 0).icon().isNull())  # pyright: ignore[reportOptionalMemberAccess]  The row is there.
+                self.assertEqual(table.item(1, 2).text(), "U+E001  Private Use")  # pyright: ignore[reportOptionalMemberAccess]  The row is there.
+                self.assertEqual(table.item(1, 3).text(), "stem")  # pyright: ignore[reportOptionalMemberAccess]  The row is there.
+                # The Glyph preview has both, spaced by their widths, so there's no text preview left to show.
+                self.assertFalse(card.glyph_preview.isHidden())
+                self.assertEqual(len(card.glyph_preview._glyphs), 2)
+                self.assertEqual([glyph[1] for glyph in card.glyph_preview._glyphs], [500, 1000])
+                self.assertTrue(card.preview.isHidden())
+                # The Components card draws the drawn Component from its Glyph, not as its Private Use code point.
+                table.selectRow(1)
+                components = window.scripts_page.components_card
+                self.assertEqual(components.table.item(0, 0).text(), "")  # pyright: ignore[reportOptionalMemberAccess]  The row is there.
+                self.assertFalse(components.table.item(0, 0).icon().isNull())  # pyright: ignore[reportOptionalMemberAccess]  The row is there.
+                self.assertEqual(components.table.item(0, 1).text(), "stem")  # pyright: ignore[reportOptionalMemberAccess]  The row is there.
+                table.selectRow(0)
+                self.assertEqual(components.used_in.text(), "Used in rune.")
                 window.project = None
                 window.deleteLater()
 

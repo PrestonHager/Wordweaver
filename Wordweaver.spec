@@ -1,10 +1,12 @@
 # -*- mode: python ; coding: utf-8 -*-
-from PyInstaller.utils.hooks import collect_data_files
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 datas = [('src/icons/', 'icons/'), ('VERSION', '.'), ('src/default.wwproj', '.'), ('src/concept_lists/', 'concept_lists/'), ('src/sound_change_catalog.json', '.')]
 datas += collect_data_files('ipapy')
 # wn reads its schema and download index from package files when you first search for a sense.
 datas += collect_data_files('wn')
+# Font export (font_export.py) is only imported once a font is exported, and fontTools loads each font table's module by name.
+hiddenimports = ['font_export', 'pathops'] + collect_submodules('fontTools.ttLib.tables')
 
 
 a = Analysis(
@@ -12,7 +14,7 @@ a = Analysis(
     pathex=[],
     binaries=[],
     datas=datas,
-    hiddenimports=[],
+    hiddenimports=hiddenimports,
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],

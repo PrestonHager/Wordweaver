@@ -10,9 +10,11 @@ from PyQt6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFrame, QH
                              QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from interlinear import interlinear_gloss
+from glyphs import Glyphs
 from interlinear_view import InterlinearView
 from lexicon import Form
 from orthography import Orthography
+from script_text import ScriptWriter, WrittenText, WrittenTextDelegate, set_written
 from texts import ResolvedToken, Sentence, SpelledSentence, Text, UnknownWordToken, WordToken, join_tokens
 from theme import theme
 from widgets import Button, Card, EmptyState, PageHeader, label
@@ -210,6 +212,8 @@ class TextCard(Card):
         self.project: Project | None = None
         self.language: Language | None = None
         self.text: Text | None = None
+        # The Project's Glyphs, which the page sets, so spelled Sentences are drawn with them.
+        self.glyphs: Glyphs | None = None
 
         # First, the title and which Orthography to show the Sentences in.
         title_row = QHBoxLayout()
@@ -245,6 +249,7 @@ class TextCard(Card):
         self.list.setObjectName("EntryList")
         self.list.setMinimumHeight(140)
         self.list.setWordWrap(True)
+        self.list.setItemDelegate(WrittenTextDelegate(self.list, "text"))
         self.list.currentItemChanged.connect(self._on_sentence_picked)
         self.content.addWidget(self.list)
         buttons = QHBoxLayout()
@@ -308,6 +313,7 @@ class TextCard(Card):
         self.words.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.words.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.words.setMinimumHeight(140)
+        self.words.setItemDelegate(WrittenTextDelegate(self.words))
         vertical = self.words.verticalHeader()
         if vertical is not None:
             vertical.hide()
@@ -446,20 +452,24 @@ class TextCard(Card):
         picked = self.picked()
         orthography = self.orthography()
         font = text_font(self.list, orthography)
+        writer = ScriptWriter(self.glyphs)
         danger = QBrush(QColor(theme.color("danger")))
         self.list.blockSignals(True)
         self.list.clear()
         for number, sentence in enumerate(self.text.sentences, start=1):
             spelled = self.spelled(sentence)
-            line = spelled.text() or "(no words yet)"
-            text = f"{number}. {line}"
+            line = spelled.text()
+            # The Sentence is drawn with its Script's Glyphs.
+            parts: list[str | WrittenText] = [f"{number}. ", writer.write(line, orthography.script) if line and orthography is not None else line or "(no words yet)"]
+            text = ""
             if sentence.translation:
                 text += f"\n    ‘{sentence.translation}’"
             warnings = warnings_of(spelled)
             text += "".join(f"\n    ⚠ {warning}" for warning in warnings)
             if sentence.is_hand_edited:
                 text += f"\n    ✎ {EDITED_NOTE}"
-            item = QListWidgetItem(text, self.list)
+            item = QListWidgetItem(self.list)
+            set_written(item, parts + [text])
             item.setData(Qt.ItemDataRole.UserRole, sentence.id)
             if font is not None:
                 item.setFont(font)
@@ -479,7 +489,7 @@ class TextCard(Card):
             self.interlinear.show_gloss(None)
             return
         orthography = self.orthography()
-        self.interlinear.show_gloss(interlinear_gloss(self.language, sentence, orthography), text_font(self.interlinear, orthography))
+        self.interlinear.show_gloss(interlinear_gloss(self.language, sentence, orthography), text_font(self.interlinear, orthography), ScriptWriter(self.glyphs))
 
     def _fill_words(self):
         sentence = self.picked()
@@ -489,6 +499,7 @@ class TextCard(Card):
         danger = QBrush(QColor(theme.color("danger")))
         orthography = self.orthography()
         font = text_font(self.words, orthography)
+        writer = ScriptWriter(self.glyphs)
         picked_row = self._picked_word_row()
         self.words.blockSignals(True)
         self.words.setRowCount(len(words))
@@ -496,6 +507,8 @@ class TextCard(Card):
             resolved = spelled.resolved
             entry = resolved.entry
             word = QTableWidgetItem(spelled.text)
+            if orthography is not None:
+                set_written(word, (writer.write(spelled.text, orthography.script),))
             word.setData(Qt.ItemDataRole.UserRole, tokens.index(spelled))
             if font is not None:
                 word.setFont(font)
@@ -726,6 +739,7 @@ class TextsPage(QWidget):
         self.project = project
         self.language = language
         self.text_card.project = project
+        self.text_card.glyphs = project.glyphs if project is not None else None
         self.list_card.set_language(language)
         self._update_header()
         texts = list(language.texts) if language is not None else []
