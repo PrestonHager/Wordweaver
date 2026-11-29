@@ -293,6 +293,7 @@ A Change that's turned off keeps its place in the order, and Recalculation skips
 A Language Change that alters Phonemes in Forms, like "/p/ becomes /f/ between vowels".
 It's written in the usual notation, `p > f / V_V`: the sounds that change, what they become, and a context.
 Its Phoneme Classes are the parent Language's, and it changes every match in a Form at once.
+You can type the notation or build it by answering plain questions (what changes, what it becomes, what comes before and after), which writes the same notation.
 _Avoid_: Sound rule, transformation
 
 **Intermediate Stage**:
