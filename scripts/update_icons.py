@@ -18,6 +18,7 @@ ICONS = [
     "audio-lines",
     "book-open",
     "book-type",
+    "brush",
     "check",
     "chevron-down",
     "clipboard-paste",

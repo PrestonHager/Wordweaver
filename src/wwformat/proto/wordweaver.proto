@@ -552,6 +552,15 @@ message FreehandShape {
   repeated sint32 deltas = 1;
 }
 
+// One pen stroke of a freehand drawing, as it was drawn: the points along its centre line, and its width.
+message FreehandStroke {
+  // The x and then the y of each point, like FreehandShape.deltas. The changes carry on from the last point of the
+  // drawing's last shape (or from 0, 0 if it has none), and from one stroke to the next.
+  repeated sint32 deltas = 1;
+  // How wide the pen is, in em units.
+  uint32 width = 2;
+}
+
 // What was drawn by hand for a Freehand Glyph, kept so it can be refitted with another Smoothness (see ADR 0003).
 // A Glyph has at most one, so it shares the Glyph's ID. The Glyph's outline is saved in GLYPHS as usual, so a reader that
 // skips this chunk still has the Glyph, just not the drawing.
@@ -561,6 +570,11 @@ message FreehandDrawing {
   // From 0 to 100.
   uint32 smoothness = 2;
   repeated FreehandShape shapes = 3;
+  // 4-9 are free.
+  repeated FreehandStroke strokes = 10;
+  // How many contours the strokes were fitted to, after the shapes' one each. It's saved so the Glyph's contours still line up
+  // with the drawing if a later version fits strokes differently.
+  uint32 stroke_contours = 11;
 }
 
 // Chunk FREEHAND_DRAWINGS. Ancillary.

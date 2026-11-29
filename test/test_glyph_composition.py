@@ -268,6 +268,18 @@ class TestComposedGlyphs(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.glyphs.refit(self.grove, 50)
 
+    def test_a_freehand_part(self):
+        # A part's fitted outline is used like any other. The composed Glyph has no drawing of its own, and refitting the part recomposes it.
+        drawing = FreehandDrawing((((100, 100), (900, 100), (900, 700), (100, 700)),))
+        self.glyphs.fit_drawing(self.tree, drawing)
+        glyph = self.glyphs.get(self.grove)
+        assert glyph is not None
+        self.assertIsNone(glyph.drawing)
+        self.assertEqual(len(glyph.outline.contours), 2)
+        before = glyph.outline
+        self.glyphs.set_side_bearings(self.tree, left=300)
+        self.assertNotEqual(self.glyphs.outline(self.grove), before)
+
     def test_removing_the_override(self):
         self.glyphs.set_outline(self.tree, FULL)
         self.glyphs.set_outline(self.grove, box(0, 0, 10, 10))

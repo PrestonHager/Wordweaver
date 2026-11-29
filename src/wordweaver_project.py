@@ -17,9 +17,9 @@ from sound_context import WORD_BOUNDARY, Context, ContextSide
 from phonotactics import ConstraintAtom, ConstraintMode, IPAFeature, Phonotactics, StressRule, Syllable, SyllablePart, SyllablePosition, SyllableStructure, Violation, parse_notation
 from suprasegmentals import Suprasegmentals
 from tags import Tag, Tags
-from glyphs import DEFAULT_ADVANCE_WIDTH, Glyph, Glyphs, Outline, check_advance_width, outline_from_deltas, outline_to_deltas
+from glyphs import DEFAULT_ADVANCE_WIDTH, Glyph, Glyphs, Outline, check_advance_width, check_fitted_count, outline_from_deltas, outline_to_deltas
 from guide_lines import DEFAULT_GUIDE_LINES, GuideLines
-from freehand import FreehandDrawing, drawing_from_deltas, drawing_to_deltas
+from freehand import FreehandDrawing, drawing_from_deltas, drawing_to_deltas, strokes_to_deltas
 from writing import FULL_SCALE, Component, ComponentPlacement, ComponentRole, Grapheme, Script, Scripts, WritingDirection, check_code_point, is_private_use
 from wwformat import ChunkType, CorruptFileError, FileContents, NewerVersionError, ProjectFileError, StringTable, UnknownChunkError, pb
 
@@ -398,7 +398,9 @@ class Project:
                 # The drawing shares its Glyph's ID, since a Glyph has at most one.
                 contents.add_record(ChunkType.FREEHAND_DRAWINGS, pb.FreehandDrawing(  # pyright: ignore[reportAttributeAccessIssue]  Generated protobuf module.
                     id=glyph.id, smoothness=glyph.drawing.smoothness,
-                    shapes=[pb.FreehandShape(deltas=deltas) for deltas in drawing_to_deltas(glyph.drawing)]))  # pyright: ignore[reportAttributeAccessIssue]  Generated protobuf module.
+                    shapes=[pb.FreehandShape(deltas=deltas) for deltas in drawing_to_deltas(glyph.drawing)],  # pyright: ignore[reportAttributeAccessIssue]  Generated protobuf module.
+                    strokes=[pb.FreehandStroke(deltas=deltas, width=width) for deltas, width in strokes_to_deltas(glyph.drawing)],  # pyright: ignore[reportAttributeAccessIssue]  Generated protobuf module.
+                    stroke_contours=glyph.fitted_count - len(glyph.drawing.shapes)))
         for language in self._languages:
             suprasegmentals = language.suprasegmentals
             contents.add_record(ChunkType.LANGUAGES, pb.Language(
@@ -891,11 +893,14 @@ def _load_freehand_drawings(project: "Project", contents: FileContents):
         if glyph is None:
             continue
         try:
-            drawing = drawing_from_deltas((shape.deltas for shape in record.shapes), record.smoothness)
+            drawing = drawing_from_deltas((shape.deltas for shape in record.shapes), record.smoothness,
+                                          ((stroke.deltas, stroke.width) for stroke in record.strokes))
+            fitted_count = len(drawing.shapes) + record.stroke_contours
+            check_fitted_count(drawing, fitted_count)
         except ValueError:
             continue
-        if len(glyph.outline.contours) >= len(drawing.shapes):
-            project.glyphs._restore_drawing(glyph, drawing)
+        if len(glyph.outline.contours) >= fitted_count:
+            project.glyphs._restore_drawing(glyph, drawing, fitted_count)
 
 def _load_irregular_forms(project: "Project", contents: FileContents):
     # Put back each Entry's Irregular Forms, once the Entries and Values they point at are loaded.

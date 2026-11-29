@@ -258,6 +258,11 @@ _Avoid_: Handwritten glyph, handwriting (that sounds like handwriting recognitio
 How much small wobble in a Freehand Glyph gets ignored when it's fitted to curves.
 _Avoid_: Tolerance, precision
 
+**Pen Stroke**:
+One line of a Freehand Glyph drawn like writing with a round pen: its centre line is fitted with the Glyph's Smoothness, then swept as wide as its **Stroke Width**, with round ends and joins.
+Pen Strokes that overlap are joined into one outline, so overlaps stay filled.
+_Avoid_: Brush stroke, line (fine in casual talk; the editor's tool is just called Stroke)
+
 **Component**:
 A Grapheme used as part of a bigger Grapheme in the same Script, like a jamo in a Hangul block or a radical in a Chinese character.
 A **Semantic Component** hints at meaning, a **Phonetic Component** hints at sound, and any other Component is just shape.

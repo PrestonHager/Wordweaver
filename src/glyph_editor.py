@@ -28,6 +28,8 @@ class Tool(Enum):
     SELECT = "select"
     # Draw a closed shape by hand, which is fitted to curves (see freehand_editor.py).
     FREEHAND = "freehand"
+    # Draw a pen stroke with a width, which is fitted and swept into an outline (see freehand_editor.py).
+    STROKE = "stroke"
 
 def _clamp(value: float) -> int:
     return max(MIN_COORDINATE, min(MAX_COORDINATE, round(value)))
