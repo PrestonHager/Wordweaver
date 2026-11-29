@@ -603,7 +603,7 @@ class Project:
             role = MorphemeRole(record.morpheme_role) if record.morpheme_role in MorphemeRole._value2member_map_ else MorphemeRole.WORD
             affix_type = None
             if role is MorphemeRole.AFFIX:
-                # Likewise an attachment type we don't know about falls back to a suffix.
+                # Likewise an Affix Type we don't know about falls back to a suffix.
                 affix_type = AffixType(record.affix_type) if record.affix_type in AffixType._value2member_map_ else AffixType.SUFFIX
             entry = Entry(record.id, form, definitions[record.id], record.tag_ids, part_of_speech_id,
                           morpheme_role=role, affix_type=affix_type, morpheme_ids=record.morpheme_ids,
@@ -792,7 +792,7 @@ def _side_from_record(record: pb.ContextSide, phonemes: dict[int, Phoneme], clas
     return None
 
 def _load_infix_position(record, language: Language, affix_type: AffixType | None) -> InfixPosition | None:
-    # Only infixes have a position. Files from before infix positions leave it out, and so does an edge from a newer version.
+    # Only infixes have a position. Files from before Infix Positions leave it out, and so does an edge from a newer version.
     if affix_type is not AffixType.INFIX or record.infix_edge not in InfixEdge._value2member_map_:
         return None
     if not any(c.id == record.infix_class_id for c in language.classes):

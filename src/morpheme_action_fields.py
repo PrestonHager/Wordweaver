@@ -14,7 +14,7 @@ from widgets import label
 from wordweaver_project import Language
 
 def action_text(grammar: Grammar, rule: InflectionRule | DerivationRule, gloss: bool=True) -> str:
-    """Write a rule's Morpheme action short, like -nes  ‘NMLZ’  / Vowel _ for an Affix, or i → a / _ŋ for a Root change."""
+    """Write a rule's Morpheme action short, like -nes  ‘NMLZ’  / Vowel _ for an Affix, or i → a / _ ŋ for a Root change."""
     if rule.is_root_change:
         return root_change_notation(rule)
     affix = grammar.affix_of(rule)

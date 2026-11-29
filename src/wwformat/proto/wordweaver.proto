@@ -175,7 +175,7 @@ message Entry {
   // The Derivation rule this Entry was made with. 0 means it wasn't, or the rule was removed.
   uint64 derivation_rule_id = 11;
   // Where an infix goes into the Root, like after the first sound in a Phoneme Class. Only set on infixes.
-  // NONE means it doesn't have a position yet, and so do files from before infix positions.
+  // NONE means it doesn't have a position yet, and so do files from before Infix Positions.
   InfixEdge infix_edge = 12;
   // The ID of the Phoneme Class the infix goes by, in the same Language.
   uint64 infix_class_id = 13;
@@ -368,7 +368,7 @@ message InflectionClassTable {
 message InflectionRule {
   uint64 id = 1;
   uint64 inflection_class_id = 2;
-  // The Values it marks. More than one makes it a fusional ending.
+  // The Values it marks. More than one makes it a fusional Affix.
   repeated uint64 value_ids = 3;
   // The Affix Entry it attaches, in the same Language.
   uint64 affix_id = 4;

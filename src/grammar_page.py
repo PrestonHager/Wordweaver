@@ -536,7 +536,7 @@ class InflectionRulesCard(Card):
         title_row.addStretch()
         self.content.addLayout(title_row)
         how_to = label("Pick the Values a rule marks and the Affix it attaches, or the sound it changes in the Root, like i → a for sing and sang. "
-                       "Rules run from the top down, so suffixes stack in this order. Tick two Values for a fusional ending. "
+                       "Rules run from the top down, so suffixes stack in this order. Tick two Values for a fusional Affix. "
                        "Rules that mark the same Values are alternatives, and the first whose condition fits is used.", "muted", self)
         how_to.setWordWrap(True)
         self.content.addWidget(how_to)
@@ -705,7 +705,7 @@ class InflectionRulesCard(Card):
         self.count.setText(str(len(rules)))
 
     def _describe(self, rule: InflectionRule) -> str:
-        # Show the Values the way a gloss would, like PST.PL, then the action, like -tum or i → a / _ŋ.
+        # Show the Values the way a gloss would, like PST.PL, then the action, like -tum or i → a / _ ŋ.
         assert self.language is not None
         grammar = self.language.grammar
         values = ".".join(v.abbreviation or v.name for v in grammar.values_of_rule(rule))
@@ -1051,7 +1051,7 @@ class DerivationRulesCard(Card):
         title_row.addStretch()
         self.content.addLayout(title_row)
         how_to = label("A rule makes a new Entry from an existing one, like -ness turning an adjective into a noun, "
-                       "or a sound change like i → o for sing and song. Use Derive on the Lexicon page to apply one.", "muted", self)
+                       "or a Root change like i → o for sing and song. Use Derive on the Lexicon page to apply one.", "muted", self)
         how_to.setWordWrap(True)
         self.content.addWidget(how_to)
         self.no_parts = label("Add a Part of Speech above to give it Derivation rules.", "muted", self)

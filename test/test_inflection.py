@@ -125,7 +125,7 @@ class TestInflection(unittest.TestCase):
         self.assertEqual(str(self.grammar.paradigm(self.walk).cell([self.plural, self.past]).form), "maegel")
 
     def test_fusional_affix_marks_two_values(self):
-        # One ending means "past plural" together, and only goes on cells with both.
+        # One Affix means "past plural" together, and only goes on cells with both.
         verb_class = self.grammar.default_inflection_class(self.verb)
         rule = self.grammar.add_inflection_rule(verb_class, [self.past, self.plural], self.affix("tum", "PST.PL"))
         self.assertEqual(self.grammar.values_of_rule(rule), [self.plural, self.past])

@@ -60,7 +60,7 @@ class TestDerivationActionsUI(unittest.TestCase):
     def test_add_and_edit_a_root_change_rule(self):
         grammar = self.language.grammar
         fields = self.card.action_fields
-        # First, add i → o / _ŋ.
+        # First, add i → o / _ ŋ.
         fields.action_picker.setCurrentIndex(fields.action_picker.findData(int(InflectionAction.ROOT_CHANGE)))
         fields.change_from_picker.setCurrentIndex(fields.change_from_picker.findData("i"))
         fields.change_to_picker.setCurrentIndex(fields.change_to_picker.findData("o"))
@@ -68,7 +68,7 @@ class TestDerivationActionsUI(unittest.TestCase):
         self.card.add_rule()
         (rule,) = grammar.derivation_rules
         self.assertTrue(rule.is_root_change)
-        self.assertEqual(self.card.list.item(0).text(), "verb → noun    i → o / _ŋ")  # pyright: ignore[reportOptionalMemberAccess]
+        self.assertEqual(self.card.list.item(0).text(), "verb → noun    i → o / _ ŋ")  # pyright: ignore[reportOptionalMemberAccess]
         self.assertEqual(str(grammar.derived_form(self.sing, rule)), "soŋ")
         # Picking the rule again shows its change.
         self.card.list.setCurrentItem(None)

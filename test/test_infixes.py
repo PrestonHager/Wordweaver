@@ -131,7 +131,7 @@ class TestInfixes(unittest.TestCase):
         self.assertEqual(self.actor_form(self.sulat), "sulat")
         # Derivation says why instead, since there's no later rule to fall back on.
         rule = self.grammar.add_derivation_rule(self.verb, self.noun, self.um)
-        with self.assertRaisesRegex(ValueError, "no infix position"):
+        with self.assertRaisesRegex(ValueError, "no Infix Position"):
             self.grammar.derived_form(self.sulat, rule)
         self.grammar.set_infix_position(self.um, InfixEdge.AFTER_FIRST, self.consonant)
         with self.assertRaisesRegex(ValueError, "after the first Consonant"):
@@ -196,7 +196,7 @@ class TestInfixes(unittest.TestCase):
         self.assertEqual(language.grammar.infix_class_of(um).name, "Liquid")  # pyright: ignore[reportOptionalMemberAccess]
 
     def test_old_files_load_without_a_position(self):
-        # Files from before infix positions leave both fields out.
+        # Files from before Infix Positions leave both fields out.
         self.project.save(self.file)
         contents = FileContents.read(self.file)
         for record in contents._records[ChunkType.ENTRIES].values():

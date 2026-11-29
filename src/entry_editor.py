@@ -174,7 +174,7 @@ class MorphemePicker(QDialog):
         super().accept()
 
 class MorphemeFields(QWidget):
-    """The Entry editor's Morpheme role, the Affix attachment type, where an infix goes or a circumfix splits, and for a word the Morphemes it's built from.
+    """The Entry editor's Morpheme role, the Affix Type, where an infix goes or a circumfix splits, and for a word the Morphemes it's built from.
 
     Like the rest of the editor, nothing here changes the Lexicon. EntryEditor.accept writes it all at once.
     """
@@ -284,7 +284,7 @@ class MorphemeFields(QWidget):
         return self.affix_type_picker.currentData() if self.role() is MorphemeRole.AFFIX else None
 
     def infix_position(self) -> tuple[InfixEdge, PhonemeClass] | None:
-        """The picked infix position, or None if the Entry isn't going to be an infix."""
+        """The picked Infix Position, or None if the Entry isn't going to be an infix."""
         if self.affix_type() is not AffixType.INFIX:
             return None
         phoneme_class = next((c for c in self.language.classes if c.id == self.infix_class_picker.currentData()), None)

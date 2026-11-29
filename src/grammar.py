@@ -192,7 +192,7 @@ class _MorphemeRule:
 class InflectionRule(_MorphemeRule):
     """Marks one or more Values by attaching an Affix Entry, like -ta for past plural, or by changing a sound in the Root, like i → a.
 
-    A rule with several Values is a fusional ending: it only applies to cells that have all of them.
+    A rule with several Values is a fusional Affix: it only applies to cells that have all of them.
     A rule can have a condition on the sounds next to where its Affix goes, so an Affix can have different shapes after a vowel or a consonant.
     """
 
@@ -968,7 +968,7 @@ class Grammar:
 
     def add_root_change_rule(self, inflection_class: InflectionClass, values: Iterable[Value], change_from: Phoneme | str,
                              change_to: Phoneme | str | None, index: int | None=None, condition: Context | None=None) -> InflectionRule:
-        """Add a rule that changes a sound in the Root for cells with all of `values`, like i → a / _ŋ for sing and sang.
+        """Add a rule that changes a sound in the Root for cells with all of `values`, like i → a / _ ŋ for sing and sang.
 
         `change_from` and `change_to` are Phonemes or their IPA symbols, and a `change_to` of None deletes the sound.
         The condition is the A_B, where the _ is the sound that changes. See _change_root for how it applies.
@@ -995,7 +995,7 @@ class Grammar:
     def can_attach(self, affix: Entry | None) -> bool:
         """Check a Morpheme action can attach an Entry right now, which is any Affix.
 
-        An infix can be attached even without an infix position, and a circumfix without a split, but then they never fit a Form. See _place_affix.
+        An infix can be attached even without an Infix Position, and a circumfix without a split, but then they never fit a Form. See _place_affix.
         """
         return affix is not None and affix.is_affix
 
@@ -1102,7 +1102,7 @@ class Grammar:
         if affix.affix_type is AffixType.CIRCUMFIX:
             return self._place_circumfix(affix, condition, stem)
         # First, find the spot the Affix goes, which is the _ of its condition.
-        # A prefix goes on the front, a suffix on the end, and an infix inside the Root, by its infix position.
+        # A prefix goes on the front, a suffix on the end, and an infix inside the Root, by its Infix Position.
         match affix.affix_type:
             case AffixType.PREFIX:
                 spot = 0
@@ -1172,9 +1172,9 @@ class Grammar:
             self._lexicon._set_infix_position(entry, None)
             return
         if entry.affix_type is not AffixType.INFIX:
-            raise ValueError(f"/{entry.form}/ isn't an infix, so it can't have an infix position")
+            raise ValueError(f"/{entry.form}/ isn't an infix, so it can't have an Infix Position")
         if phoneme_class is None:
-            raise ValueError("An infix position needs a Phoneme Class to go by, like Consonant")
+            raise ValueError("An Infix Position needs a Phoneme Class to go by, like Consonant")
         if not any(c is phoneme_class for c in self._classes):
             raise ValueError(f"The Phoneme Class {phoneme_class.name} isn't in this Language")
         self._lexicon._set_infix_position(entry, InfixPosition(InfixEdge(edge), phoneme_class.id))
@@ -1187,7 +1187,7 @@ class Grammar:
         return next((c for c in self._classes if c.id == position.phoneme_class_id), None)
 
     def infix_position_text(self, entry: Entry) -> str:
-        """Write where an infix goes, like "after the first Consonant". It's empty if the Entry has no infix position."""
+        """Write where an infix goes, like "after the first Consonant". It's empty if the Entry has no Infix Position."""
         position = entry.infix_position
         if position is None:
             return ""
@@ -1211,7 +1211,7 @@ class Grammar:
         - Only the Root's sounds change, but the context reads the whole Form built so far.
           That way a suffix put on by an earlier rule can trigger it, like umlaut, but the suffix's own sounds never change.
         - It only fills its slot when it matches somewhere. If it doesn't, a later rule for the same Values gets a turn,
-          so i → a / _ŋ and then a plain -d suffix gives sang and walked, the same as two shapes of an Affix.
+          so i → a / _ ŋ and then a plain -d suffix gives sang and walked, the same as two shapes of an Affix.
         """
         if action.change_from is None:
             return None
@@ -1477,7 +1477,7 @@ class Grammar:
         assert affix is not None
         if affix.affix_type is AffixType.INFIX and self._infix_spot(affix, _Stem.of(entry.form)) is None:
             where = self.infix_position_text(affix)
-            why = f"which goes {where}" if where else "since it has no infix position yet"
+            why = f"which goes {where}" if where else "since it has no Infix Position yet"
             raise ValueError(f"/{entry.form}/ has nowhere to put the infix <{affix.form}>, {why}")
         if affix.affix_type is AffixType.CIRCUMFIX and affix.circumfix_split is None:
             raise ValueError(f"The circumfix /{affix.form}/ isn't split into a front and back part yet, so it can't be attached")
@@ -1620,17 +1620,13 @@ def _value_key(values: Iterable["Value | int"]) -> frozenset[int]:
     return frozenset(v if isinstance(v, int) else v.id for v in values)
 
 def root_change_notation(rule: InflectionRule | DerivationRule) -> str:
-    """Write a Root change like i → a / _ŋ, with ∅ for a deletion. The context is left off when it matches anywhere."""
+    """Write a Root change like i → a / _ ŋ, with ∅ for a deletion. The context is left off when it matches anywhere."""
     source = rule.change_from.symbol if rule.change_from is not None else "?"
     target = rule.change_to.symbol if rule.change_to is not None else "∅"
     text = f"{source} → {target}"
     if rule.condition.is_empty:
         return text
-    # Phonemes and # sit right next to the _, like _ŋ, but a Class name gets a space so it still reads, like Vowel _.
-    before, after = rule.condition.before, rule.condition.after
-    left = "" if before is None else f"{before.name} " if isinstance(before, PhonemeClass) else str(before)
-    right = "" if after is None else f" {after.name}" if isinstance(after, PhonemeClass) else str(after)
-    return f"{text} / {left}_{right}"
+    return f"{text} / {rule.condition}"
 
 @dataclass(frozen=True)
 class _Stem:

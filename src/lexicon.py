@@ -544,10 +544,10 @@ class Lexicon:
         role = MorphemeRole(role)
         if role is MorphemeRole.AFFIX:
             if affix_type is None:
-                raise ValueError("An Affix needs an attachment type, like prefix or suffix")
+                raise ValueError("An Affix needs an Affix Type, like prefix or suffix")
             affix_type = AffixType(affix_type)
         elif affix_type is not None:
-            raise ValueError(f"Only an Affix has an attachment type, not a {role}")
+            raise ValueError(f"Only an Affix has an Affix Type, not a {role}")
         if role is not MorphemeRole.WORD and entry._morpheme_ids:
             raise ValueError(f"Entry {entry.id} is built from Morphemes, so it can't be a {role} until they're cleared")
         if role is MorphemeRole.WORD:
