@@ -18,6 +18,11 @@ A Language can have any number of parents and daughters, like a creole with two 
   Only Languages that wouldn't make a loop, like a Language descending from its own daughter, are offered.
 - A daughter's card says which Languages it descends from, and has a **Recalculate** button.
 
+Once one Language descends from another, the Overview also shows a **Family** graph under the cards.
+It has a box for every Language in the Project, with its name and Language Kind, and an arrow from each parent to each daughter.
+Parents are drawn above their daughters, and a Language with several parents, like a creole, appears once, below all of them.
+The Language you're editing is highlighted, hovering over a box says which Languages it descends from, and clicking a box opens that Language's Lexicon.
+
 Recalculating a daughter fills its Lexicon with inherited Entries, one for each Entry in its parents, with the same Form and Definitions.
 It only happens when you press Recalculate, so editing a parent never changes a daughter behind your back.
 Recalculating again updates the inherited Entries from their parents, adds new ones, and removes the ones whose parent Entry is gone.

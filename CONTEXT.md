@@ -16,6 +16,7 @@ _Avoid_: Conlang (fine in casual talk, but not as a model name), project
 **Descent**:
 The link from a parent Language to a daughter Language that evolved from it.
 A Language can have any number of parents and daughters.
+A Project's Descent links make a family tree, or a graph when a Language has more than one parent.
 _Avoid_: Inheritance (as a Language-level link), child, fork
 
 **Language Kind**:
