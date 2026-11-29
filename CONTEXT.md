@@ -303,6 +303,7 @@ Its Phoneme Classes are the parent Language's, and it changes every match in a F
 Its context can also name a syllable position or a Suprasegmental in braces, like `k > x / {Coda}` or `V > ə / {unstressed}`,
 and it can give or take away a Suprasegmental, like `V > {tone ˩} / _b`.
 For those, Forms are split into syllables with the parent's Syllable Structures, and a Form that can't be split is skipped and reported.
+You can type the notation or build it by answering plain questions (what changes, what it becomes, what comes before and after), which writes the same notation.
 _Avoid_: Sound rule, transformation
 
 **Sound Change Catalog**:

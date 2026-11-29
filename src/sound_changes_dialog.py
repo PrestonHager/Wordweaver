@@ -10,6 +10,7 @@ from descent import Descent
 from language_change import REGULAR, LanguageChange, Scope
 from scope_dialog import ScopeDialog, scope_text
 from sound_change import NotationError, SoundChange
+from sound_change_builder import SoundChangeBuilder
 from theme import theme
 from sound_change_catalog import CatalogEntry
 from sound_change_catalog_dialog import SoundChangeCatalogDialog
@@ -137,6 +138,10 @@ class SoundChangesDialog(QDialog):
         self.save_button = Button("Save Changes", "save", parent=self)
         self.save_button.clicked.connect(self.save_change)
         buttons.addWidget(self.save_button)
+        self.builder_button = Button("Build", "wand-sparkles", tooltip="Build a Change by answering plain questions, no notation needed",
+                                     parent=self)
+        self.builder_button.clicked.connect(self.open_builder)
+        buttons.addWidget(self.builder_button)
         self.up_button = Button(icon="arrow-up", tooltip="Run this Change earlier", parent=self)
         self.up_button.clicked.connect(lambda: self.move_change(-1))
         buttons.addWidget(self.up_button)
@@ -238,6 +243,17 @@ class SoundChangesDialog(QDialog):
             return
         self.project.descents.set_scope(self.selected, scope)
         self._refresh(self.selected)
+
+    def open_builder(self):
+        """Build a Change in plain language, starting from the picked Change or what's in the notation box, and save it."""
+        link = self.link
+        if link is None:
+            return
+        builder = SoundChangeBuilder(self.project, link, self.notation_input.text(), self)
+        if builder.exec() == QDialog.DialogCode.Accepted and builder.rule() is not None:
+            self.notation_input.setText(builder.notation())
+            self.save_change()
+        builder.deleteLater()
 
     def remove_change(self):
         if self.selected is None:
