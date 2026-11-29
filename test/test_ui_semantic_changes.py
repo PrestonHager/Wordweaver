@@ -79,7 +79,8 @@ class TestSemanticChangesUI(unittest.TestCase):
     def test_the_semantic_menu_lists_each_kind_with_its_plain_description(self):
         dialog = self.changes_dialog()
         texts = [action.text() for action in dialog.semantic_menu.actions()]
-        self.assertEqual(texts, [kind_text(kind) for kind in SemanticKind])
+        # The six named kinds, then the two for Polysemy after a separator (test_ui_polysemy.py).
+        self.assertEqual(texts[:len(SemanticKind)], [kind_text(kind) for kind in SemanticKind])
         self.assertEqual(texts[0], "Broadening: a word's meaning gets wider")
         self.assertIs(dialog.semantic_button.menu(), dialog.semantic_menu)
 

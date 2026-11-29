@@ -347,6 +347,23 @@ To change its kind or Definition later, pick it and press **Edit**, or double-cl
 
 If you edit an inherited Entry's Definitions by hand, the edit is kept as an Exception and wins over every Semantic Change, wherever the Exception is attached.
 
+Splitting and merging meanings
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+A word with several meanings can come apart: English *flour* and *flower* were once one word.
+Two more kinds at the bottom of the **Semantic** menu, and the catalog, work on a Polysemous Entry's Definitions:
+
+- **Semantic split**: a word with several meanings becomes separate words.
+  Pick the Entry, then, for each of its Definitions, whether it **Stays** or goes to **New Entry 1**, **New Entry 2**, and so on.
+  Only Entries with two Definitions or more where the split goes are listed. The Entry keeps the Definitions that stay, and has to keep at least one.
+  After Recalculating, each new Entry has the same Form and is inherited from the same parent Entry, so its history shows,
+  and the Changes after the split run on each one on its own: a later Semantic Change on *Definition 2* only reaches an Entry that still has one.
+  You can edit a new Entry by hand like any inherited Entry, and the edit is kept as an Exception. Carried Texts keep using the Entry that was split.
+- **Semantic merger**: two of a word's meanings become one. Pick the two Definitions by number.
+  The merged Definition has both of their Glosses. Entries with fewer Definitions are left alone, so press **Scope** to narrow it, or leave it for every word.
+
+If a Change before a split leaves the Entry too few Definitions, the split is skipped, Recalculating says so, and its new Entries are removed.
+
 Irregular Forms from history
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

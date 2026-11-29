@@ -444,7 +444,7 @@ class Descents:
         """
         change = SemanticSplit(self._new_id(), entry.id, groups, SPLIT_NAME if name is None else name,
                                kind_description(ChangeKind.SEMANTIC_SPLIT) if about is None else about)
-        self._check_split(descent, entry, change, index)
+        self.check_split(descent, entry, change, index)
         self._insert(descent, change, index)
         return change
 
@@ -461,7 +461,7 @@ class Descents:
             raise ValueError(f"The Entry split {change.id} splits isn't in {self.parent_of(descent).name}'s Lexicon any more, so pick another")
         new = SemanticSplit(change.id, word.id, groups)
         live = self.changes(descent)
-        self._check_split(descent, word, new, live.index(change) if change in live else None)
+        self.check_split(descent, word, new, live.index(change) if change in live else None)
         change._entry_id, change._groups = new.entry_id, new.groups
 
     def split_definitions(self, descent: Descent, entry: Entry, index: int | None=None) -> tuple[DefinitionContent, ...]:
@@ -474,7 +474,11 @@ class Descents:
             raise ValueError(f"/{entry.form}/ isn't in {parent.name}'s Lexicon, so a split on this link can't split it")
         return self.evolve(descent, entry, until=index).definitions
 
-    def _check_split(self, descent: Descent, entry: Entry, change: SemanticSplit, index: int | None):
+    def check_split(self, descent: Descent, entry: Entry, change: SemanticSplit, index: int | None=None):
+        """Check that a split fits a parent Entry's Definitions where it would go, at `index` (the end with None).
+
+        :raises ValueError: If it doesn't, saying why.
+        """
         problem = change.problem(Draft(entry, entry.form, (), self.split_definitions(descent, entry, index)))
         if problem is not None:
             raise ValueError(problem)

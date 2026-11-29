@@ -7,8 +7,10 @@ from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QDialogButto
 
 from change_preview_dialog import PreviewDialog, TraceDialog
 from descent import Descent
-from language_change import REGULAR, LanguageChange, Scope
+from language_change import REGULAR, ChangeKind, LanguageChange, Scope
 from scope_dialog import ScopeDialog, scope_text
+from polysemy import SemanticMerger, SemanticSplit
+from polysemy_dialog import MergerDialog, SplitDialog, polysemy_text
 from semantic_change import SemanticChange, SemanticKind
 from semantic_change_dialog import SemanticChangeDialog, kind_text
 from sound_change import NotationError, SoundChange
@@ -52,6 +54,9 @@ class ChangeList(QListWidget):
         """The IDs of the Changes, in the order the list shows them."""
         items = (self.item(row) for row in range(self.count()))
         return [item.data(Qt.ItemDataRole.UserRole) for item in items if item is not None]
+
+# The Changes edited in their own editor from the Semantic menu, not in notation.
+SEMANTIC_TYPES = (SemanticChange, SemanticSplit, SemanticMerger)
 
 class SoundChangesDialog(QDialog):
     """Lists the Sound Changes on the links into a daughter Language and lets you add, edit, remove, reorder, and turn them off.
@@ -120,6 +125,12 @@ class SoundChangesDialog(QDialog):
             action = self.semantic_menu.addAction(kind_text(kind))
             if action is not None:
                 action.triggered.connect(lambda checked=False, kind=kind: self.add_semantic(kind))
+        # Then the two for Polysemy, which split a word's meanings into separate Entries or merge two of them (polysemy.py).
+        self.semantic_menu.addSeparator()
+        for change_kind in (ChangeKind.SEMANTIC_SPLIT, ChangeKind.SEMANTIC_MERGER):
+            action = self.semantic_menu.addAction(polysemy_text(change_kind))
+            if action is not None:
+                action.triggered.connect(lambda checked=False, change_kind=change_kind: self.add_polysemy(change_kind))
         self.semantic_button.setMenu(self.semantic_menu)
         notation_row.addWidget(self.semantic_button)
         layout.addLayout(notation_row)
@@ -228,6 +239,9 @@ class SoundChangesDialog(QDialog):
         if entry.semantic_kind is not None:
             self.add_semantic(entry.semantic_kind)
             return
+        if entry.kind in (ChangeKind.SEMANTIC_SPLIT, ChangeKind.SEMANTIC_MERGER):
+            self.add_polysemy(entry.kind)
+            return
         try:
             added = entry.add_to(self.project.descents, link)
         except NotationError as e:
@@ -252,9 +266,29 @@ class SoundChangesDialog(QDialog):
         if dialog is not None and dialog.exec() == QDialog.DialogCode.Accepted and dialog.change is not None:
             self._refresh(dialog.change)
 
+    def polysemy_dialog(self, kind: ChangeKind, change: SemanticSplit | SemanticMerger | None=None) -> SplitDialog | MergerDialog | None:
+        """The editor for a split or merger on the link, or for a new one of `kind`, which goes on the end. None if there's no link."""
+        link = self.link
+        if link is None:
+            return None
+        if kind is ChangeKind.SEMANTIC_SPLIT:
+            return SplitDialog(self.project, link, change if isinstance(change, SemanticSplit) else None, parent=self)
+        return MergerDialog(self.project, link, change if isinstance(change, SemanticMerger) else None, parent=self)
+
+    def add_polysemy(self, kind: ChangeKind):
+        """Pick the Definitions of a new split or merger in its editor, and add it to the link if it's OK'd."""
+        dialog = self.polysemy_dialog(kind)
+        if dialog is not None and dialog.exec() == QDialog.DialogCode.Accepted and dialog.change is not None:
+            self._refresh(dialog.change)
+
     def edit_semantic(self):
-        """Open the picked Semantic Change in its editor, and save it if it's OK'd."""
+        """Open the picked Semantic Change, split, or merger in its editor, and save it if it's OK'd."""
         change = self.selected
+        if isinstance(change, (SemanticSplit, SemanticMerger)):
+            dialog = self.polysemy_dialog(change.kind, change)
+            if dialog is not None and dialog.exec() == QDialog.DialogCode.Accepted:
+                self._refresh(change)
+            return
         if not isinstance(change, SemanticChange):
             return
         dialog = self.semantic_dialog(change)
@@ -264,7 +298,7 @@ class SoundChangesDialog(QDialog):
     def save_change(self):
         """Save the form into the picked Change, or add a new one if none is picked."""
         change = self.selected
-        if isinstance(change, SemanticChange):
+        if isinstance(change, SEMANTIC_TYPES):
             # Its notation comes from its new Definition, which its editor changes, so only the name and description are saved here.
             change.name = self.name_input.text()
             change.description = self.description_input.text()
@@ -354,8 +388,9 @@ class SoundChangesDialog(QDialog):
         text = self.notation_input.text()
         if link is None:
             return
-        if isinstance(self.selected, SemanticChange):
-            title = f"{self.selected.semantic_kind.title} {self.selected.notation}"
+        if isinstance(self.selected, SEMANTIC_TYPES):
+            kind = self.selected.semantic_kind.title if isinstance(self.selected, SemanticChange) else self.selected.name
+            title = f"{kind} {self.selected.notation}"
             PreviewDialog(self.project, link, title, self.project.descents.preview_change(self.selected), self).exec()
             return
         if not text.strip():
@@ -438,9 +473,9 @@ class SoundChangesDialog(QDialog):
         self.notation_input.blockSignals(False)
         self.name_input.setText(change.name if change is not None else "")
         self.description_input.setText(change.description if change is not None else "")
-        self.save_button.setEnabled(isinstance(change, (SoundChange, SemanticChange)))
-        # A Semantic Change's notation is written from its new Definition, so it's edited in its own editor, not typed.
-        semantic = isinstance(change, SemanticChange)
+        self.save_button.setEnabled(isinstance(change, (SoundChange, *SEMANTIC_TYPES)))
+        # A Semantic Change's notation is written from its new Definition, so it's edited in its own editor, not typed. A split's or merger's too.
+        semantic = isinstance(change, SEMANTIC_TYPES)
         self.notation_input.setReadOnly(semantic)
         self.builder_button.setVisible(not semantic)
         self.edit_semantic_button.setVisible(semantic)
