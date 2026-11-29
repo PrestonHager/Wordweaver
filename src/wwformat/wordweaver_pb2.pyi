@@ -566,6 +566,20 @@ class GraphemeTable(_message.Message):
     def __init__(self, records: _Optional[_Iterable[_Union[Grapheme, _Mapping]]] = ...) -> None: ...
 
 class KeyMapping(_message.Message):
+    __slots__ = ("key", "layer", "grapheme_id", "dead", "dead_key_results")
+    KEY_FIELD_NUMBER: _ClassVar[int]
+    LAYER_FIELD_NUMBER: _ClassVar[int]
+    GRAPHEME_ID_FIELD_NUMBER: _ClassVar[int]
+    DEAD_FIELD_NUMBER: _ClassVar[int]
+    DEAD_KEY_RESULTS_FIELD_NUMBER: _ClassVar[int]
+    key: int
+    layer: KeyboardLayer
+    grapheme_id: int
+    dead: bool
+    dead_key_results: _containers.RepeatedCompositeFieldContainer[DeadKeyResult]
+    def __init__(self, key: _Optional[int] = ..., layer: _Optional[_Union[KeyboardLayer, str]] = ..., grapheme_id: _Optional[int] = ..., dead: _Optional[bool] = ..., dead_key_results: _Optional[_Iterable[_Union[DeadKeyResult, _Mapping]]] = ...) -> None: ...
+
+class DeadKeyResult(_message.Message):
     __slots__ = ("key", "layer", "grapheme_id")
     KEY_FIELD_NUMBER: _ClassVar[int]
     LAYER_FIELD_NUMBER: _ClassVar[int]

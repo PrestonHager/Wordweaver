@@ -8,7 +8,7 @@ import zlib
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from keyboard import KEYS, Key, KeyboardLayout, Layer
+from keyboard import KEYS, DeadKey, Key, KeyboardLayout, Layer
 
 @dataclass(frozen=True)
 class KeyboardExport:
@@ -16,6 +16,10 @@ class KeyboardExport:
     file_name: str
     data: bytes
     instructions: str
+    # Files that go with it, saved next to it: (file name, bytes). Linux's dead keys need their own file.
+    extra_files: tuple[tuple[str, bytes], ...] = ()
+    # Things the format can't do that the layout asks for, like a dead key it had to leave out, to show the user.
+    warnings: tuple[str, ...] = ()
 
 @dataclass(frozen=True)
 class KeyboardFormat:
@@ -29,6 +33,65 @@ def file_stem(name: str) -> str:
     """A Keyboard Layout's name, made safe to use as a file name on every system."""
     stem = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', " ", name).strip(" .")
     return re.sub(r"\s+", " ", stem) or "Keyboard Layout"
+
+def _spot_name(key: Key, layer: Layer) -> str:
+    return f"{key.label} on {layer}"
+
+def _dead_key_results(layout: KeyboardLayout, dead: DeadKey, warnings: list[str]) -> list[tuple[Key, Layer, str, str]]:
+    # Each result of a dead key as (following key, layer, what the following key types, what it types after the dead key).
+    # A following key that types nothing can't be pressed after it in any format, so it's left out.
+    results = []
+    for result in dead.results:
+        text = layout.output(result.key, result.layer)
+        if not text:
+            warnings.append(f"{_spot_name(result.key, result.layer)} types nothing, so it can't be pressed after the dead key "
+                            f"{_spot_name(dead.key, dead.layer)} and was left out.")
+            continue
+        results.append((result.key, result.layer, text, result.grapheme.text or ""))
+    return results
+
+@dataclass
+class _DeadKeyTable:
+    # A dead key as formats see it when they go by text instead of by key: Windows and Linux.
+    text: str
+    # The dead keys typing this text, as "Q on Base", since two dead keys typing the same text share one table.
+    spots: list[str]
+    names: list[str]
+    # What each following text becomes after it.
+    results: dict[str, str]
+
+def _dead_key_tables(layout: KeyboardLayout, warnings: list[str], bmp_only: bool = False) -> tuple[list[_DeadKeyTable], set[tuple[Key, Layer]]]:
+    """Group the dead keys by the text they type, with their results by the text the following key types.
+
+    Windows and Linux look dead keys up by text, not by key, so two following keys that type the same text can't
+    have different results there. The first one, in key then layer order, wins, and the rest are warned about.
+    With bmp_only, which is for Windows, dead keys and results outside the Basic Multilingual Plane are left out too.
+    Gives the tables and the dead keys that made it into one.
+    """
+    tables: dict[str, _DeadKeyTable] = {}
+    kept: set[tuple[Key, Layer]] = set()
+    for dead in layout.dead_keys():
+        text = layout.output(dead.key, dead.layer) or ""
+        spot = _spot_name(dead.key, dead.layer)
+        if bmp_only and _utf16_length(text) != 1:
+            warnings.append(f"The dead key {spot} types U+{ord(text[0]):04X}, which is outside the Basic Multilingual Plane, so it's "
+                            "a normal key here. Windows dead keys can only type characters up to U+FFFF.")
+            continue
+        grapheme = layout.grapheme_at(dead.key, dead.layer)
+        table = tables.setdefault(text, _DeadKeyTable(text, [], [], {}))
+        table.spots.append(spot)
+        table.names.append(grapheme.name if grapheme is not None else text)
+        kept.add((dead.key, dead.layer))
+        for key, layer, follower, result in _dead_key_results(layout, dead, warnings):
+            if bmp_only and (_utf16_length(follower) != 1 or _utf16_length(result) != 1):
+                warnings.append(f"{_spot_name(key, layer)} after the dead key {spot} was left out, since Windows dead keys can only "
+                                "use characters up to U+FFFF.")
+            elif follower not in table.results:
+                table.results[follower] = result
+            elif table.results[follower] != result:
+                warnings.append(f"{_spot_name(key, layer)} types the same as an earlier key, so after the dead key {spot} "
+                                "it types that key's result instead of its own.")
+    return list(tables.values()), kept
 
 # macOS (.keylayout)
 #
@@ -89,20 +152,65 @@ def _mac_control_output(key: Key) -> str:
         return chr(ord(key.us) - ord("a") + 1)
     return key.us
 
+def _mac_id(key: Key, layer: Layer) -> str:
+    # An action's id, and with "dead " in front, a dead key's state. They're XML names, so they can't start with a digit.
+    return f"{key.name}_{int(layer)}"
+
+def _mac_actions(layout: KeyboardLayout, warnings: list[str]) -> tuple[dict[tuple[Key, Layer], list[str]], list[str]]:
+    """The actions for dead keys (TN2056): each dead key's action moves to its own state, and each following key's action
+    types its result in that state. A dead key followed by space types its own text, the way it does on Windows.
+    Gives each key and layer's action lines, and the terminators, which are what a dead key types when the next key has no result.
+    """
+    dead_keys = layout.dead_keys()
+    whens: dict[tuple[Key, Layer], list[str]] = {}
+    terminators = []
+    for dead in dead_keys:
+        state = "dead " + _mac_id(dead.key, dead.layer)
+        text = layout.output(dead.key, dead.layer) or ""
+        terminators.append(f'    <when state="{state}" output="{_xml_text(text)}"/>')
+        whens.setdefault((dead.key, dead.layer), [])
+        followed = set()
+        for key, layer, _, result in _dead_key_results(layout, dead, warnings):
+            whens.setdefault((key, layer), []).append(f'      <when state="{state}" output="{_xml_text(result)}"/>')
+            followed.add((key, layer))
+        for key in KEYS:
+            for layer in Layer:
+                if (key, layer) not in followed and layout.output(key, layer) == " ":
+                    whens.setdefault((key, layer), []).append(f'      <when state="{state}" output="{_xml_text(text)}"/>')
+    actions = {}
+    for (key, layer), lines in whens.items():
+        if layout.is_dead(key, layer):
+            first = f'      <when state="none" next="dead {_mac_id(key, layer)}"/>'
+        else:
+            first = f'      <when state="none" output="{_xml_text(layout.output(key, layer) or "")}"/>'
+        actions[(key, layer)] = [first] + lines
+    return actions, terminators
+
 def export_keylayout(layout: KeyboardLayout) -> KeyboardExport:
     """Write a Keyboard Layout as a macOS .keylayout file, the XML format Apple describes in TN2056."""
     name = layout.name
+    warnings: list[str] = []
+    actions, terminators = _mac_actions(layout, warnings)
     key_maps: list[dict[int, str]] = []
+    # The keys whose keyMap entry runs an action instead of typing its output: index to virtual key code to action id.
+    key_actions: list[dict[int, str]] = []
     for layer, _ in _MAC_MAPS:
         outputs = dict(_MAC_SPECIAL_KEYS)
+        layer_actions = {}
         for key in KEYS:
             text = layout.output(key, layer)
             if text:
                 outputs[key.mac_code] = text
+            if (key, layer) in actions:
+                layer_actions[key.mac_code] = _mac_id(key, layer)
         key_maps.append(outputs)
+        key_actions.append(layer_actions)
     key_maps.append({**_MAC_SPECIAL_KEYS, **{key.mac_code: key.us for key in KEYS}})
     key_maps.append({**_MAC_SPECIAL_KEYS, **{key.mac_code: _mac_control_output(key) for key in KEYS}})
-    maxout = max(_utf16_length(text) for outputs in key_maps for text in outputs.values())
+    key_actions += [{}, {}]
+    # Terminators are what dead keys type, which the keyMaps already count, but results aren't on any key.
+    results = [r.grapheme.text or "" for dead in layout.dead_keys() for r in dead.results]
+    maxout = max([_utf16_length(text) for outputs in key_maps for text in outputs.values()] + [_utf16_length(r) for r in results])
 
     selects = [modifiers for _, modifiers in _MAC_MAPS] + [_MAC_COMMAND, _MAC_CONTROL]
     lines = [
@@ -125,11 +233,22 @@ def export_keylayout(layout: KeyboardLayout) -> KeyboardExport:
     lines += ["  </modifierMap>", '  <keyMapSet id="Keys">']
     for index, outputs in enumerate(key_maps):
         lines.append(f'    <keyMap index="{index}">')
-        lines.extend(f'      <key code="{code}" output="{_xml_text(outputs[code])}"/>' for code in sorted(outputs))
+        for code in sorted(set(outputs) | set(key_actions[index])):
+            if code in key_actions[index]:
+                lines.append(f'      <key code="{code}" action="{key_actions[index][code]}"/>')
+            else:
+                lines.append(f'      <key code="{code}" output="{_xml_text(outputs[code])}"/>')
         lines.append("    </keyMap>")
-    lines += ["  </keyMapSet>", "</keyboard>", ""]
+    lines.append("  </keyMapSet>")
+    if actions:
+        lines.append("  <actions>")
+        order = {k: n for n, k in enumerate(KEYS)}
+        for (key, layer) in sorted(actions, key=lambda spot: (order[spot[0]], spot[1])):
+            lines += [f'    <action id="{_mac_id(key, layer)}">'] + actions[(key, layer)] + ["    </action>"]
+        lines += ["  </actions>", "  <terminators>"] + terminators + ["  </terminators>"]
+    lines += ["</keyboard>", ""]
     stem = file_stem(name)
-    return KeyboardExport(f"{stem}.keylayout", "\n".join(lines).encode("utf-8"), _mac_instructions(stem, name))
+    return KeyboardExport(f"{stem}.keylayout", "\n".join(lines).encode("utf-8"), _mac_instructions(stem, name), warnings=tuple(warnings))
 
 def _mac_instructions(stem: str, name: str) -> str:
     return (f"To install {name} on a Mac:\n"
@@ -283,6 +402,8 @@ def export_klc(layout: KeyboardLayout) -> KeyboardExport:
     lines += ["", "LAYOUT\t\t;an extra '@' at the end is a dead key", "",
               "//SC\tVK_\t\tCap\t" + "\t".join(str(state) for state, _, _ in _KLC_SHIFT_STATES),
               "//--\t----\t\t----\t" + "\t".join("----" for _ in _KLC_SHIFT_STATES), ""]
+    warnings: list[str] = []
+    dead_tables, dead_spots = _dead_key_tables(layout, warnings, bmp_only=True)
     ligatures = []
     # The keypad's decimal point, which every Windows layout lists, goes in scan code order with the rest.
     rows = [(0x53, "53\tDECIMAL\t\t0\t002e\t002e\t-1\t-1\t-1")]
@@ -295,7 +416,8 @@ def export_klc(layout: KeyboardLayout) -> KeyboardExport:
             if not units:
                 cells.append("-1")
             elif len(units) == 1:
-                cells.append(units[0])
+                # An "@" after it makes it a dead key, which its DEADKEY section below goes with.
+                cells.append(units[0] + ("@" if layer is not None and (key, layer) in dead_spots else ""))
             else:
                 # A surrogate pair, which only fits in a ligature.
                 cells.append("%%")
@@ -306,12 +428,24 @@ def export_klc(layout: KeyboardLayout) -> KeyboardExport:
     lines += [row for _, row in sorted(rows)] + [""]
     if ligatures:
         lines += ["LIGATURE", "", "//VK_\tMod#\tChar0\tChar1", "//----\t\t----\t----\t----", ""] + ligatures + [""]
+    # Each dead key's character gets a DEADKEY section: the character a following key types, then what it becomes.
+    # Space gives the dead key's own character, like on Windows' own layouts.
+    for table in dead_tables:
+        lines += [f"DEADKEY\t{_utf16_units(table.text)[0]}", ""]
+        results = dict(table.results)
+        results.setdefault(" ", table.text)
+        for follower, result in results.items():
+            lines.append(f"{_utf16_units(follower)[0]}\t{_utf16_units(result)[0]}")
+        lines.append("")
     lines += _KLC_KEY_NAMES.split("\n")
+    if dead_tables:
+        # The names Windows shows for the dead keys, which are their Graphemes' names.
+        lines += ["KEYNAME_DEAD", ""] + [f"{_utf16_units(t.text)[0]}\t{_klc_string(' / '.join(t.names))}" for t in dead_tables] + [""]
     lines += ["DESCRIPTIONS", "", f"0409\t{name.replace(chr(10), ' ')}", "",
               "LANGUAGENAMES", "", "0409\tEnglish (United States)", "", "ENDKBD", ""]
     data = b"\xff\xfe" + "\r\n".join(lines).encode("utf-16-le")
     stem = file_stem(name)
-    return KeyboardExport(f"{stem}.klc", data, _klc_instructions(stem, name))
+    return KeyboardExport(f"{stem}.klc", data, _klc_instructions(stem, name), warnings=tuple(warnings))
 
 def _klc_instructions(stem: str, name: str) -> str:
     return (f"To install {name} on Windows:\n"
@@ -364,15 +498,66 @@ def export_xkb(layout: KeyboardLayout) -> KeyboardExport:
         # FOUR_LEVEL ignores Caps Lock, like the .keylayout and .klc, since most Scripts have no case.
         lines.append(f'    key <{key.name}> {{ type[Group1] = "FOUR_LEVEL", [ {symbols} ] }};')
     lines += ["", '    include "level3(ralt_switch)"', "};", ""]
-    return KeyboardExport(layout_name, "\n".join(lines).encode("utf-8"), _xkb_instructions(layout_name, name))
+    warnings: list[str] = []
+    compose = export_xcompose(layout, warnings)
+    extra_files = ((xcompose_file_name(name), compose),) if compose else ()
+    return KeyboardExport(layout_name, "\n".join(lines).encode("utf-8"), _xkb_instructions(layout_name, name, bool(compose)),
+                          extra_files, tuple(warnings))
 
-def _xkb_instructions(layout_name: str, name: str) -> str:
+def xcompose_file_name(name: str) -> str:
+    """The name of the XCompose file that holds a layout's dead keys for Linux, like "tengwar.XCompose"."""
+    return f"{xkb_layout_name(name)}.XCompose"
+
+def _xcompose_string(text: str) -> str:
+    return '"' + text.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+def export_xcompose(layout: KeyboardLayout, warnings: list[str] | None = None) -> bytes:
+    """Write a Keyboard Layout's dead keys as an XCompose file, or b"" if it has none.
+
+    XKB can only make a key dead with the few dead keysyms it has, like dead_acute, not with any character.
+    Compose sequences can start with any keysym though, and an input method that reads ~/.XCompose then waits
+    after it, the way a dead key does. So the dead key types its own character in the symbols file, and here every
+    key after it gets a sequence: its result, or the dead key's character then its own, like on Windows and macOS.
+    """
+    warnings = warnings if warnings is not None else []
+    tables, _ = _dead_key_tables(layout, warnings)
+    if not tables:
+        return b""
+    # Everything the layout types, for the keys without a result.
+    typed = []
+    for key in KEYS:
+        for layer in Layer:
+            text = layout.output(key, layer)
+            if text and text not in typed:
+                typed.append(text)
+    lines = [
+        f"# Made with Wordweaver. The dead keys of {layout.name.replace(chr(10), ' ')}.",
+        "# Copy it to ~/.XCompose, or add these lines to yours, then log out and back in.",
+        "# The include keeps the usual compose sequences of your language working.",
+        'include "%L"',
+    ]
+    for table in tables:
+        lines += ["", f"# The dead key {' and '.join(table.spots)}: {' / '.join(table.names)}"]
+        results = dict(table.results)
+        results.setdefault(" ", table.text)
+        for text in typed:
+            results.setdefault(text, table.text + text)
+        for follower, result in results.items():
+            lines.append(f"<{_xkb_keysym(table.text)}> <{_xkb_keysym(follower)}> : {_xcompose_string(result)}")
+    lines.append("")
+    return "\n".join(lines).encode("utf-8")
+
+def _xkb_instructions(layout_name: str, name: str, has_dead_keys: bool = False) -> str:
+    dead_keys = (f"4. Its dead keys are in {layout_name}.XCompose. Copy it to ~/.XCompose, or add its lines to the end of the one "
+                 "you have, then log out and back in. Apps that don't read ~/.XCompose type a dead key's own character straight away.\n"
+                 if has_dead_keys else "")
     return (f"To install {name} on Linux:\n"
             f"1. Copy {layout_name} into the XKB symbols folder: sudo cp {layout_name} /usr/share/X11/xkb/symbols/\n"
             f"   On Wayland you can copy it into ~/.config/xkb/symbols/ instead, which needs no sudo.\n"
             f"2. To type with it now on X11, run setxkbmap {layout_name}. Run setxkbmap us to go back.\n"
             f"3. On GNOME, add it to your input sources with: gsettings set org.gnome.desktop.input-sources sources "
             f"\"[('xkb', 'us'), ('xkb', '{layout_name}')]\", then log out and back in. Switch with Super+Space.\n"
+            f"{dead_keys}"
             "Your Script's font needs to be installed too, so the characters show up. "
             "AltGr is the right Alt key.")
 
@@ -382,4 +567,5 @@ XKB = KeyboardFormat("Linux (XKB)", "", export_xkb)
 KEYBOARD_FORMATS: tuple[KeyboardFormat, ...] = (KLC, KEYLAYOUT, XKB)
 
 __all__ = ["KEYBOARD_FORMATS", "KEYLAYOUT", "KLC", "XKB", "KeyboardExport", "KeyboardFormat", "export_keylayout", "export_klc",
-           "export_xkb", "file_stem", "klc_dll_name", "mac_keyboard_id", "xkb_layout_name"]
+           "export_xcompose", "export_xkb", "file_stem", "klc_dll_name", "mac_keyboard_id", "xcompose_file_name",
+           "xkb_layout_name"]

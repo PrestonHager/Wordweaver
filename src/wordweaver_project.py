@@ -16,7 +16,7 @@ from phonology import Phoneme, PhonemeInventory
 from sound_context import WORD_BOUNDARY, Context, ContextSide
 from phonotactics import ConstraintAtom, ConstraintMode, IPAFeature, Phonotactics, StressRule, Syllable, SyllablePart, SyllablePosition, SyllableStructure, Violation, parse_notation
 from suprasegmentals import Suprasegmentals
-from keyboard import Layer, key as keyboard_key
+from keyboard import KEYS, Key, KeyboardLayout, Layer, key as keyboard_key
 from tags import Tag, Tags
 from writing import Grapheme, Script, Scripts, WritingDirection, check_code_point, is_private_use
 from wwformat import ChunkType, CorruptFileError, FileContents, NewerVersionError, ProjectFileError, StringTable, UnknownChunkError, pb
@@ -376,9 +376,7 @@ class Project:
             layout = script.keyboard_layout
             if not layout.is_empty:
                 contents.add_record(ChunkType.KEYBOARD_LAYOUTS, pb.KeyboardLayout(
-                    id=script.id, name=strings.index(layout.custom_name),
-                    keys=[pb.KeyMapping(key=strings.index(m.key.name), layer=int(m.layer), grapheme_id=m.grapheme.id)  # pyright: ignore[reportArgumentType]  Layer has the proto enum's values.
-                          for m in layout.mappings()]))
+                    id=script.id, name=strings.index(layout.custom_name), keys=_save_key_mappings(layout, strings)))
         for language in self._languages:
             suprasegmentals = language.suprasegmentals
             contents.add_record(ChunkType.LANGUAGES, pb.Language(
@@ -803,18 +801,63 @@ def _load_keyboard_layouts(scripts: dict[int, Script], contents: FileContents):
             raise CorruptFileError(f"Keyboard Layout {record.id} belongs to a Script that isn't in the file")
         layout = script.keyboard_layout
         layout.name = strings[record.name]
+        seen = set()
         for mapping in record.keys:
-            try:
-                key = keyboard_key(strings[mapping.key])
-                layer = Layer(mapping.layer)
-            except (KeyError, ValueError) as e:
-                raise CorruptFileError(f"Keyboard Layout {record.id} has a key or layer that isn't valid") from e
-            grapheme = script.get_grapheme(mapping.grapheme_id)
-            if grapheme is None:
-                raise CorruptFileError(f"Keyboard Layout {record.id} types a Grapheme that isn't in its Script")
-            if layout.grapheme_at(key, layer) is not None:
+            key, layer, grapheme = _load_key_spot(record.id, script, strings, mapping)
+            if (key, layer) in seen:
                 raise CorruptFileError(f"Keyboard Layout {record.id} maps {key.name} on the {layer} layer twice")
-            layout.map(key, layer, grapheme)
+            seen.add((key, layer))
+            # Only a dead key can be saved without a Grapheme, and only a dead key has results.
+            if grapheme is None and not mapping.dead:
+                raise CorruptFileError(f"Keyboard Layout {record.id} saves {key.name} on the {layer} layer with nothing on it")
+            if mapping.dead_key_results and not mapping.dead:
+                raise CorruptFileError(f"Keyboard Layout {record.id} has results for {key.name} on the {layer} layer, which isn't a dead key")
+            if grapheme is not None:
+                layout.map(key, layer, grapheme)
+            if not mapping.dead:
+                continue
+            try:
+                layout.set_dead(key, layer)
+            except ValueError as e:
+                raise CorruptFileError(f"Keyboard Layout {record.id} has a dead key that types nothing") from e
+            followers = set()
+            for result in mapping.dead_key_results:
+                follower, follower_layer, result_grapheme = _load_key_spot(record.id, script, strings, result)
+                if result_grapheme is None:
+                    raise CorruptFileError(f"Keyboard Layout {record.id} has a dead key result with no Grapheme")
+                if (follower, follower_layer) in followers:
+                    raise CorruptFileError(f"Keyboard Layout {record.id} has two results for {follower.name} on the {follower_layer} layer "
+                                           f"after the same dead key")
+                followers.add((follower, follower_layer))
+                layout.set_dead_result(key, layer, follower, follower_layer, result_grapheme)
+
+def _load_key_spot(layout_id: int, script: Script, strings: StringTable,
+                   mapping: "pb.KeyMapping | pb.DeadKeyResult") -> tuple[Key, Layer, Grapheme | None]:
+    # A saved key, layer, and Grapheme, which is None if it's left out.
+    try:
+        key, layer = keyboard_key(strings[mapping.key]), Layer(mapping.layer)
+    except (KeyError, ValueError) as e:
+        raise CorruptFileError(f"Keyboard Layout {layout_id} has a key or layer that isn't valid") from e
+    grapheme = script.get_grapheme(mapping.grapheme_id) if mapping.grapheme_id else None
+    if mapping.grapheme_id and grapheme is None:
+        raise CorruptFileError(f"Keyboard Layout {layout_id} types a Grapheme that isn't in its Script")
+    return key, layer, grapheme
+
+def _save_key_mappings(layout: KeyboardLayout, strings: StringTable) -> list[pb.KeyMapping]:
+    # One KeyMapping for each key that's mapped or dead, in key then layer order. A dead key that isn't mapped has no Grapheme.
+    dead_keys = {(d.key, d.layer): d for d in layout.dead_keys()}
+    spots = {(m.key, m.layer): m.grapheme.id for m in layout.mappings()}
+    for spot in dead_keys:
+        spots.setdefault(spot, 0)
+    order = {k: n for n, k in enumerate(KEYS)}
+    records = []
+    for (key, layer), grapheme_id in sorted(spots.items(), key=lambda item: (order[item[0][0]], item[0][1])):
+        dead = dead_keys.get((key, layer))
+        records.append(pb.KeyMapping(
+            key=strings.index(key.name), layer=int(layer), grapheme_id=grapheme_id, dead=dead is not None,  # pyright: ignore[reportArgumentType]  Layer has the proto enum's values.
+            dead_key_results=[pb.DeadKeyResult(key=strings.index(r.key.name), layer=int(r.layer), grapheme_id=r.grapheme.id)  # pyright: ignore[reportArgumentType]  Same here.
+                              for r in (dead.results if dead is not None else ())]))
+    return records
 
 def _load_irregular_forms(project: "Project", contents: FileContents):
     # Put back each Entry's Irregular Forms, once the Entries and Values they point at are loaded.

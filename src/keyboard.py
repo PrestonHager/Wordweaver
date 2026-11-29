@@ -101,20 +101,46 @@ class KeyMapping:
     layer: Layer
     grapheme: "Grapheme"
 
+@dataclass(frozen=True)
+class DeadKeyResult:
+    """What one following key, on one layer, types instead when it's pressed right after a dead key."""
+    key: Key
+    layer: Layer
+    grapheme: "Grapheme"
+
+@dataclass(frozen=True)
+class DeadKey:
+    """A key on a layer that types nothing at first, and waits to see which key comes next.
+
+    If the next key has a result, that's typed instead of either key. Otherwise the dead key's own text is typed,
+    then the next key's. Its own text, what output() gives for it, is also what it types followed by space.
+    """
+    key: Key
+    layer: Layer
+    results: tuple[DeadKeyResult, ...]
+
+    def result(self, key: Key | str, layer: Layer) -> "Grapheme | None":
+        """The Grapheme a following key types after this dead key, or None if it has no result."""
+        name = key if isinstance(key, str) else key.name
+        return next((r.grapheme for r in self.results if r.key.name == name and r.layer == layer), None)
+
 class KeyboardLayout:
     """A mapping from physical keys to Graphemes, so a Script can be typed outside the app.
 
     Each Script has one. Every key has four layers (see Layer), and each can type one of the Script's Graphemes.
     Keys that aren't mapped keep typing what they do on a US QWERTY keyboard, so digits, punctuation, and space
     still work, and type nothing on the AltGr layers.
+
+    A key on a layer can also be a dead key (see DeadKey), as long as it types something.
     """
-    # NOTE: dead keys (#138) will be another thing a key can do, next to typing a Grapheme.
 
     def __init__(self, script: "Script"):
         # Made by its Script, and saved under the Script's ID.
         self._script = script
         self._name = ""
         self._keys: dict[tuple[Key, Layer], "Grapheme"] = {}
+        # Each dead key, with the Grapheme each following key and layer types after it.
+        self._dead: dict[tuple[Key, Layer], dict[tuple[Key, Layer], "Grapheme"]] = {}
 
     @property
     def script(self) -> "Script":
@@ -147,15 +173,78 @@ class KeyboardLayout:
         self._keys[(key, Layer(layer))] = grapheme
 
     def unmap(self, key: Key | str, layer: Layer):
-        """Make a key on a layer go back to what it types on a US keyboard. Nothing happens if it wasn't mapped.
+        """Make a key on a layer go back to what it types on a US keyboard, and stop it being a dead key.
+        Nothing happens if it wasn't mapped.
 
         :raises KeyError: If there's no such key.
         """
-        self._keys.pop((self._key(key), Layer(layer)), None)
+        spot = (self._key(key), Layer(layer))
+        self._keys.pop(spot, None)
+        self._dead.pop(spot, None)
 
     def clear(self):
-        """Unmap every key on every layer."""
+        """Unmap every key on every layer, and remove every dead key."""
         self._keys.clear()
+        self._dead.clear()
+
+    def set_dead(self, key: Key | str, layer: Layer, dead: bool = True):
+        """Make a key on a layer a dead key, or a normal one again. A normal one forgets its results.
+        A dead key's own text is what it types now, whether that's a Grapheme or what a US keyboard types.
+
+        :raises KeyError: If there's no such key.
+        :raises ValueError: If it should be dead but types nothing, since then it has nothing to type on its own.
+        """
+        spot = (self._key(key), Layer(layer))
+        if not dead:
+            self._dead.pop(spot, None)
+        elif spot not in self._dead:
+            if not self.output(*spot):
+                raise ValueError(f"{spot[0].label} types nothing on {spot[1]}, so it can't be a dead key")
+            self._dead[spot] = {}
+
+    def is_dead(self, key: Key | str, layer: Layer) -> bool:
+        """Whether a key on a layer is a dead key.
+
+        :raises KeyError: If there's no such key.
+        """
+        return (self._key(key), Layer(layer)) in self._dead
+
+    def set_dead_result(self, dead_key: Key | str, dead_layer: Layer, key: Key | str, layer: Layer, grapheme: "Grapheme | None"):
+        """Make a key on a layer type a Grapheme when it's pressed right after a dead key, replacing what it typed
+        after it before. None takes the result away, so the dead key's own text and then the key's are typed.
+
+        :raises KeyError: If there's no such key, or the Grapheme isn't in this layout's Script.
+        :raises ValueError: If the dead key isn't one.
+        """
+        dead = (self._key(dead_key), Layer(dead_layer))
+        follower = (self._key(key), Layer(layer))
+        if dead not in self._dead:
+            raise ValueError(f"{dead[0].label} on {dead[1]} isn't a dead key")
+        if grapheme is None:
+            self._dead[dead].pop(follower, None)
+            return
+        if self._script.get_grapheme(grapheme.id) is not grapheme:
+            raise KeyError(f"{grapheme.name} isn't in {self._script.name}")
+        self._dead[dead][follower] = grapheme
+
+    def dead_key(self, key: Key | str, layer: Layer) -> DeadKey | None:
+        """A dead key with its results, in key then layer order, or None if the key isn't a dead key on that layer.
+
+        :raises KeyError: If there's no such key.
+        """
+        spot = (self._key(key), Layer(layer))
+        results = self._dead.get(spot)
+        if results is None:
+            return None
+        order = {k: n for n, k in enumerate(KEYS)}
+        ordered = sorted(results.items(), key=lambda item: (order[item[0][0]], item[0][1]))
+        return DeadKey(spot[0], spot[1], tuple(DeadKeyResult(k, l, g) for (k, l), g in ordered))
+
+    def dead_keys(self) -> list[DeadKey]:
+        """Every dead key, in key then layer order."""
+        order = {k: n for n, k in enumerate(KEYS)}
+        spots = sorted(self._dead, key=lambda spot: (order[spot[0]], spot[1]))
+        return [dead for spot in spots if (dead := self.dead_key(*spot)) is not None]
 
     def grapheme_at(self, key: Key | str, layer: Layer) -> "Grapheme | None":
         """The Grapheme a key types on a layer, or None if it isn't mapped.
@@ -189,7 +278,7 @@ class KeyboardLayout:
     @property
     def is_empty(self) -> bool:
         """Whether nothing is mapped and it has no name of its own, so there's nothing to save."""
-        return not self._keys and not self._name
+        return not self._keys and not self._dead and not self._name
 
     @staticmethod
     def _key(key: Key | str) -> Key:
@@ -199,6 +288,12 @@ class KeyboardLayout:
         # A removed Grapheme can't be typed anymore, so its keys go back to what they typed before.
         for spot in [spot for spot, g in self._keys.items() if g is grapheme]:
             del self._keys[spot]
+        # It can't be typed after a dead key either, and a dead key that now types nothing stops being one.
+        for spot, results in list(self._dead.items()):
+            for follower in [follower for follower, g in results.items() if g is grapheme]:
+                del results[follower]
+            if not self.output(*spot):
+                del self._dead[spot]
 
     def __iter__(self) -> Iterator[KeyMapping]:
         return iter(self.mappings())
@@ -207,6 +302,6 @@ class KeyboardLayout:
         return len(self._keys)
 
     def __repr__(self) -> str:
-        return f"<KeyboardLayout {self.name!r}: {len(self._keys)} keys mapped>"
+        return f"<KeyboardLayout {self.name!r}: {len(self._keys)} keys mapped, {len(self._dead)} dead keys>"
 
-__all__ = ["KEYS", "KEY_ROWS", "LAYER_NAMES", "Key", "KeyMapping", "KeyboardLayout", "Layer", "key"]
+__all__ = ["KEYS", "KEY_ROWS", "LAYER_NAMES", "DeadKey", "DeadKeyResult", "Key", "KeyMapping", "KeyboardLayout", "Layer", "key"]

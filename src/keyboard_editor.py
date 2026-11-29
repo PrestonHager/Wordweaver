@@ -3,6 +3,8 @@
 # The Keyboard Layout editor: a keyboard to put a Script's Graphemes on, one modifier layer at a time,
 # and the buttons to export it for other systems. It sits on the Scripts page, under the Script it types.
 
+from pathlib import Path
+
 from PyQt6.QtCore import QRectF, QSize, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QPainter, QPaintEvent, QPen
 from PyQt6.QtWidgets import (QAbstractButton, QButtonGroup, QComboBox, QFileDialog, QHBoxLayout, QLineEdit, QMessageBox, QVBoxLayout,
@@ -39,7 +41,7 @@ class KeyCap(QAbstractButton):
     """One key on the drawn keyboard: its US label in the corner and what it types in the middle.
 
     A key with a Grapheme shows it in the Script's font. One without shows what it types on a US keyboard, faded.
-    Keys like Tab and Shift are drawn without a key behind them, and can't be picked.
+    A dead key has a dot in its top-right corner. Keys like Tab and Shift are drawn without a key behind them, and can't be picked.
     """
 
     def __init__(self, key: Key | None, caption: str, width: float, parent: QWidget | None = None):
@@ -48,6 +50,7 @@ class KeyCap(QAbstractButton):
         self.caption = caption
         self.output = ""
         self.mapped = False
+        self.dead = False
         self.output_font = QFont()
         self.setFixedSize(QSize(round(width * KEY_UNIT + (width - 1) * KEY_GAP), KEY_UNIT + 8))
         self.setCheckable(key is not None)
@@ -57,9 +60,10 @@ class KeyCap(QAbstractButton):
             if key.iso_only:
                 self.setToolTip("Only ISO keyboards have this key, between left Shift and Z")
 
-    def show_output(self, output: str | None, mapped: bool, font: QFont):
+    def show_output(self, output: str | None, mapped: bool, font: QFont, dead: bool = False):
         self.output = output or ""
         self.mapped = mapped
+        self.dead = dead
         self.output_font = font
         self.update()
 
@@ -83,6 +87,10 @@ class KeyCap(QAbstractButton):
         painter.setFont(small)
         painter.setPen(QColor(theme.color("muted")))
         painter.drawText(rect.adjusted(5, 3, -4, -3), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop, self.caption)
+        if self.dead:
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(theme.color("accent")))
+            painter.drawEllipse(QRectF(rect.right() - 10, rect.top() + 5, 5, 5))
         # Then what it types, in the middle.
         if self.output.strip():
             painter.setFont(self.output_font if self.mapped else self.font())
@@ -94,7 +102,11 @@ class KeyCap(QAbstractButton):
         return self.size()
 
 class KeyboardLayoutCard(Card):
-    """A Script's Keyboard Layout: pick a layer and a key, put a Grapheme on it, and export it."""
+    """A Script's Keyboard Layout: pick a layer and a key, put a Grapheme on it, and export it.
+
+    A picked key can be made a dead key. Then Following Keys turns the keyboard into what each key types right after it,
+    until Done turns it back.
+    """
 
     changed = pyqtSignal()  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
 
@@ -102,6 +114,8 @@ class KeyboardLayoutCard(Card):
         super().__init__(parent)
         self.script: Script | None = None
         self.layer = Layer.BASE
+        # The dead key whose following keys the keyboard shows, or None when it shows what keys type on their own.
+        self.dead_spot: tuple[Key, Layer] | None = None
 
         # First, the title and a short how-to.
         title_row = QHBoxLayout()
@@ -139,6 +153,19 @@ class KeyboardLayoutCard(Card):
             name_row.addWidget(button)
         self.content.addLayout(name_row)
 
+        # While a dead key's following keys are shown, a line says so, with a button to go back.
+        self.dead_banner = QWidget(self)
+        banner_row = QHBoxLayout(self.dead_banner)
+        banner_row.setContentsMargins(0, 0, 0, 0)
+        self.dead_label = label("", "muted", self.dead_banner)
+        self.dead_label.setWordWrap(True)
+        banner_row.addWidget(self.dead_label, 1)
+        self.done_button = Button("Done", "check", tooltip="Go back to what keys type on their own", parent=self.dead_banner)
+        self.done_button.clicked.connect(self.stop_following_keys)
+        banner_row.addWidget(self.done_button)
+        self.dead_banner.setVisible(False)
+        self.content.addWidget(self.dead_banner)
+
         # Now the keyboard, a row at a time.
         self.keyboard = QWidget(self)
         rows = QVBoxLayout(self.keyboard)
@@ -175,6 +202,17 @@ class KeyboardLayoutCard(Card):
         self.clear_button = Button("Clear Key", "x", tooltip="Make this key type what it does on a US keyboard again", parent=self)
         self.clear_button.clicked.connect(self.clear_key)
         picked_row.addWidget(self.clear_button)
+        self.dead_button = Button("Dead Key", parent=self)
+        self.dead_button.setCheckable(True)
+        # Like the layer buttons, so it shows when it's on.
+        self.dead_button.setProperty("variant", "nav")
+        self.dead_button.setToolTip("A dead key types nothing at first. The key after it types something else, "
+                                    "or, if it has nothing set, both keys type what they usually do.")
+        self.dead_button.clicked.connect(self._on_dead_toggled)
+        picked_row.addWidget(self.dead_button)
+        self.following_button = Button("Following Keys", "keyboard", tooltip="Set what keys type right after this dead key", parent=self)
+        self.following_button.clicked.connect(self.show_following_keys)
+        picked_row.addWidget(self.following_button)
         self.content.addLayout(picked_row)
 
         # Last, the exports. Each format gets a button.
@@ -201,6 +239,7 @@ class KeyboardLayoutCard(Card):
         # A different Script starts on the base layer with no key picked.
         if script is not self.script:
             self.script = script
+            self.dead_spot = None
             self._uncheck_keys()
             self.set_layer(Layer.BASE)
         self.refresh()
@@ -224,21 +263,54 @@ class KeyboardLayoutCard(Card):
             cap.setChecked(False)
         self.key_group.setExclusive(True)
 
+    def show_following_keys(self):
+        """Show what each key types right after the picked dead key, so they can be set."""
+        layout, key = self.keyboard_layout, self.picked_key()
+        if layout is None or key is None or not layout.is_dead(key, self.layer):
+            return
+        self.dead_spot = (key, self.layer)
+        self._uncheck_keys()
+        self.refresh()
+
+    def stop_following_keys(self):
+        """Go back to what keys type on their own, with the dead key picked again."""
+        spot, self.dead_spot = self.dead_spot, None
+        if spot is not None:
+            self.key_caps[spot[0].name].setChecked(True)
+            self.set_layer(spot[1])
+        self.refresh()
+
     def refresh(self):
         layout = self.keyboard_layout
         if layout is None or self.script is None:
             return
+        # A dead key that stopped being one, like when its Grapheme was removed, has no following keys to show.
+        if self.dead_spot is not None and not layout.is_dead(*self.dead_spot):
+            self.dead_spot = None
         self.name_input.setText(layout.custom_name)
         self.name_input.setPlaceholderText(self.script.name)
         self.count.setText(str(len(layout)))
         font = _font(self.script, 15)
+        dead = layout.dead_key(*self.dead_spot) if self.dead_spot is not None else None
+        self.dead_banner.setVisible(dead is not None)
+        if dead is not None:
+            self.dead_label.setText(f"Showing what keys type after the dead key {dead.key.label} on {dead.layer}. "
+                                    "Pick a key and what it types after it.")
         for name, cap in self.key_caps.items():
+            if dead is not None:
+                result = dead.result(name, self.layer)
+                cap.show_output(result.text if result is not None else layout.output(name, self.layer), result is not None, font,
+                                (cap.key, self.layer) == self.dead_spot)
+                cap.setToolTip(f"After the dead key: {result.name}, {result.notation}" if result is not None else "")
+                continue
             grapheme = layout.grapheme_at(name, self.layer)
-            cap.show_output(layout.output(name, self.layer), grapheme is not None, font)
-            cap.setToolTip(f"{grapheme.name}, {grapheme.notation}" if grapheme is not None else
-                           ("Only ISO keyboards have this key, between left Shift and Z" if cap.key is not None and cap.key.iso_only else ""))
+            is_dead = layout.is_dead(name, self.layer)
+            cap.show_output(layout.output(name, self.layer), grapheme is not None, font, is_dead)
+            tip = f"{grapheme.name}, {grapheme.notation}" if grapheme is not None else \
+                ("Only ISO keyboards have this key, between left Shift and Z" if cap.key is not None and cap.key.iso_only else "")
+            cap.setToolTip(f"{tip} (dead key)".strip() if is_dead else tip)
         for button in self.export_buttons.values():
-            button.setEnabled(len(layout) > 0)
+            button.setEnabled(len(layout) > 0 or bool(layout.dead_keys()))
         self._fill_picker()
 
     def _fill_picker(self):
@@ -247,10 +319,24 @@ class KeyboardLayoutCard(Card):
         self.grapheme_picker.clear()
         self.grapheme_picker.setEnabled(layout is not None and key is not None)
         self.clear_button.setEnabled(False)
+        following = self.dead_spot is not None
+        self.dead_button.setVisible(not following)
+        self.following_button.setVisible(not following)
+        self.dead_button.setEnabled(False)
+        self.dead_button.setChecked(False)
+        self.following_button.setEnabled(False)
         if layout is None or key is None or self.script is None:
             self.picked_label.setText("Pick a key")
             self.grapheme_picker.blockSignals(False)
             return
+        if self.dead_spot is not None:
+            self._fill_following_picker(layout, key)
+            self.grapheme_picker.blockSignals(False)
+            return
+        is_dead = layout.is_dead(key, self.layer)
+        self.dead_button.setChecked(is_dead)
+        self.dead_button.setEnabled(is_dead or bool(layout.output(key, self.layer)))
+        self.following_button.setEnabled(is_dead)
         self.picked_label.setText(f"{key.label} on {self.layer}")
         fallback = key.us_output(self.layer)
         self.grapheme_picker.addItem(f"Nothing, so it types {fallback!r}" if fallback and fallback.strip() else
@@ -262,12 +348,53 @@ class KeyboardLayoutCard(Card):
         self.clear_button.setEnabled(current is not None)
         self.grapheme_picker.blockSignals(False)
 
+    def _fill_following_picker(self, layout: KeyboardLayout, key: Key):
+        # What a following key types after the dead key: nothing set, so both type their own, or a Grapheme.
+        assert self.script is not None and self.dead_spot is not None
+        self.picked_label.setText(f"After {self.dead_spot[0].label}, {key.label} on {self.layer}")
+        follower = layout.output(key, self.layer)
+
+        def describe(spot_key: Key, layer: Layer) -> str:
+            # A Grapheme by its name, since its character may not show in the list's font, and anything else as it is.
+            grapheme = layout.grapheme_at(spot_key, layer)
+            return grapheme.name if grapheme is not None else repr(layout.output(spot_key, layer) or "")
+        self.grapheme_picker.addItem(f"Nothing, so it types {describe(*self.dead_spot)}, then {describe(key, self.layer)}"
+                                     if follower else "Nothing", None)
+        for grapheme in self.script:
+            self.grapheme_picker.addItem(f"{grapheme.text or ''}    {grapheme.name}  {grapheme.notation}", grapheme.id)
+        dead = layout.dead_key(*self.dead_spot)
+        current = dead.result(key, self.layer) if dead is not None else None
+        self.grapheme_picker.setCurrentIndex(max(self.grapheme_picker.findData(current.id), 0) if current is not None else 0)
+        # A key that types nothing can't be pressed after a dead key in any format.
+        self.grapheme_picker.setEnabled(bool(follower) or current is not None)
+        self.grapheme_picker.setToolTip("" if follower else "This key types nothing on this layer, so it can't follow a dead key")
+        self.clear_button.setEnabled(current is not None)
+
+    def _on_dead_toggled(self, checked: bool):
+        layout, key = self.keyboard_layout, self.picked_key()
+        if layout is None or key is None or layout.is_dead(key, self.layer) == checked:
+            return
+        try:
+            layout.set_dead(key, self.layer, checked)
+        except ValueError as e:
+            QMessageBox.warning(self, "Couldn't Make a Dead Key", str(e))
+        self.refresh()
+        self.changed.emit()
+
     def _on_grapheme_picked(self, index: int):
         layout, key = self.keyboard_layout, self.picked_key()
         if layout is None or key is None or self.script is None or index < 0:
             return
         grapheme_id = self.grapheme_picker.itemData(index)
         grapheme = self.script.get_grapheme(grapheme_id) if grapheme_id is not None else None
+        if self.dead_spot is not None:
+            dead = layout.dead_key(*self.dead_spot)
+            if dead is None or grapheme is dead.result(key, self.layer):
+                return
+            layout.set_dead_result(*self.dead_spot, key, self.layer, grapheme)
+            self.refresh()
+            self.changed.emit()
+            return
         if grapheme is layout.grapheme_at(key, self.layer):
             return
         if grapheme is None:
@@ -279,7 +406,17 @@ class KeyboardLayoutCard(Card):
 
     def clear_key(self):
         layout, key = self.keyboard_layout, self.picked_key()
-        if layout is None or key is None or layout.grapheme_at(key, self.layer) is None:
+        if layout is None or key is None:
+            return
+        if self.dead_spot is not None:
+            dead = layout.dead_key(*self.dead_spot)
+            if dead is None or dead.result(key, self.layer) is None:
+                return
+            layout.set_dead_result(*self.dead_spot, key, self.layer, None)
+            self.refresh()
+            self.changed.emit()
+            return
+        if layout.grapheme_at(key, self.layer) is None:
             return
         layout.unmap(key, self.layer)
         self.refresh()
@@ -302,12 +439,19 @@ class KeyboardLayoutCard(Card):
                                               f"{keyboard_format.name} (*{keyboard_format.extension});;All Files (*)")
         if not file:
             return
+        # Files that go with it, like Linux's dead keys, are saved next to it.
+        extra_files = [(Path(file).with_name(name), data) for name, data in exported.extra_files]
         try:
             with open(file, "wb") as f:
                 f.write(exported.data)
+            for extra_file, data in extra_files:
+                extra_file.write_bytes(data)
         except OSError as e:
             QMessageBox.warning(self, "Couldn't Export Keyboard Layout", str(e))
             return
-        QMessageBox.information(self, "Keyboard Layout Exported", f"Saved {layout.name} to {file}.\n\n{exported.instructions}")
+        saved = f"Saved {layout.name} to {file}" + "".join(f", and {extra_file.name} next to it" for extra_file, _ in extra_files) + "."
+        warnings = ("\n\nSome of it can't be exported for this system:\n" + "\n".join(f"• {w}" for w in exported.warnings)
+                    if exported.warnings else "")
+        QMessageBox.information(self, "Keyboard Layout Exported", f"{saved}{warnings}\n\n{exported.instructions}")
 
 __all__ = ["KeyCap", "KeyboardLayoutCard"]

@@ -168,5 +168,99 @@ class TestKeyboardLayoutEditor(unittest.TestCase):
                 self.assertTrue(Path(file).read_bytes().startswith(start))
                 self.assertIn(instruction, information.call_args.args[2])
 
+    def test_make_a_dead_key_and_set_following_keys(self):
+        calma = self.script.add_grapheme(name="calma")
+        self.card.refresh()
+        layout = self.script.keyboard_layout
+        # Nothing's picked, so a key can't be made dead yet.
+        self.assertFalse(self.card.dead_button.isEnabled())
+        self.assertFalse(self.card.following_button.isEnabled())
+        self.put("AC01", self.tinco)
+        self.assertTrue(self.card.dead_button.isEnabled())
+        self.assertFalse(self.card.following_button.isEnabled())
+        self.card.dead_button.click()
+        self.assertTrue(layout.is_dead("AC01", Layer.BASE))
+        self.assertTrue(self.card.key_caps["AC01"].dead)
+        self.assertIn("dead key", self.card.key_caps["AC01"].toolTip())
+        self.assertTrue(self.project.is_dirty)
+        # Following Keys shows what keys type after it. Q has nothing set yet, so it types both.
+        self.card.following_button.click()
+        self.assertEqual(self.card.dead_spot, (key("AC01"), Layer.BASE))
+        self.assertFalse(self.card.dead_banner.isHidden())
+        self.assertIn("after the dead key A on Base", self.card.dead_label.text())
+        self.assertTrue(self.card.dead_button.isHidden())
+        self.assertIsNone(self.card.picked_key())
+        self.card.key_caps["AD01"].click()
+        self.assertEqual(self.card.picked_label.text(), "After A, Q on Base")
+        self.assertEqual(self.card.grapheme_picker.itemText(0), "Nothing, so it types tinco, then 'q'")
+        self.put("AD01", calma)
+        self.assertIs(layout.dead_key("AC01", Layer.BASE).result("AD01", Layer.BASE), calma)  # pyright: ignore[reportOptionalMemberAccess]  None would fail the test anyway.
+        cap = self.card.key_caps["AD01"]
+        self.assertEqual((cap.output, cap.mapped), (calma.text, True))
+        # Layers work for following keys too, and keys that type nothing can't follow it.
+        self.card.set_layer(Layer.SHIFT)
+        self.put("AD02", self.parma)
+        self.assertIs(layout.dead_key("AC01", Layer.BASE).result("AD02", Layer.SHIFT), self.parma)  # pyright: ignore[reportOptionalMemberAccess]  None would fail the test anyway.
+        self.card.set_layer(Layer.ALTGR)
+        self.card.key_caps["AD03"].click()
+        self.assertFalse(self.card.grapheme_picker.isEnabled())
+        # Clear Key takes a result away.
+        self.card.set_layer(Layer.SHIFT)
+        self.card.key_caps["AD02"].click()
+        self.assertTrue(self.card.clear_button.isEnabled())
+        self.card.clear_button.click()
+        self.assertIsNone(layout.dead_key("AC01", Layer.BASE).result("AD02", Layer.SHIFT))  # pyright: ignore[reportOptionalMemberAccess]  None would fail the test anyway.
+        # Done goes back, with the dead key picked again on its own layer.
+        self.card.done_button.click()
+        self.assertIsNone(self.card.dead_spot)
+        self.assertTrue(self.card.dead_banner.isHidden())
+        self.assertEqual((self.card.picked_key(), self.card.layer), (key("AC01"), Layer.BASE))
+        # The keyboard shows what keys type on their own again.
+        self.assertEqual(self.card.key_caps["AD01"].output, "q")
+        # Unpressing Dead Key makes it a normal key again.
+        self.assertTrue(self.card.dead_button.isChecked())
+        self.card.dead_button.click()
+        self.assertFalse(layout.is_dead("AC01", Layer.BASE))
+        self.assertFalse(self.card.key_caps["AC01"].dead)
+
+    def test_keys_that_type_nothing_cant_be_dead(self):
+        self.card.set_layer(Layer.ALTGR)
+        self.card.key_caps["AD01"].click()
+        self.assertFalse(self.card.dead_button.isEnabled())
+
+    def test_following_keys_close_when_the_dead_key_goes(self):
+        self.card.set_layer(Layer.ALTGR)
+        self.put("AD01", self.tinco)
+        self.card.dead_button.click()
+        self.card.following_button.click()
+        self.assertIsNotNone(self.card.dead_spot)
+        # Removing its Grapheme leaves it typing nothing on AltGr, so it stops being dead.
+        self.script.remove_grapheme(self.tinco)
+        self.card.refresh()
+        self.assertIsNone(self.card.dead_spot)
+        self.assertTrue(self.card.dead_banner.isHidden())
+
+    def test_export_xkb_with_dead_keys_saves_the_xcompose_too(self):
+        self.put("AC01", self.tinco)
+        self.card.dead_button.click()
+        self.card.following_button.click()
+        self.put("AD01", self.parma)
+        file = os.path.join(self.temp_dir.name, "tengwar")
+        with mock.patch.object(QFileDialog, "getSaveFileName", return_value=(file, "")), \
+                mock.patch.object(QMessageBox, "information") as information:
+            self.card.export_buttons[""].click()
+        compose = Path(self.temp_dir.name, "tengwar.XCompose").read_text(encoding="utf-8")
+        self.assertIn('<UE000> <U0071> : "\ue001"', compose)
+        self.assertIn("tengwar.XCompose next to it", information.call_args.args[2])
+        # Windows can't use characters past U+FFFF in dead keys, and says so.
+        far = self.script.add_grapheme(0xF0000, "far")
+        self.script.keyboard_layout.set_dead_result("AC01", Layer.BASE, "AD02", Layer.BASE, far)
+        file = os.path.join(self.temp_dir.name, "Tengwar.klc")
+        with mock.patch.object(QFileDialog, "getSaveFileName", return_value=(file, "")), \
+                mock.patch.object(QMessageBox, "information") as information:
+            self.card.export_buttons[".klc"].click()
+        self.assertIn("can't be exported for this system", information.call_args.args[2])
+        self.assertIn("W on Base after the dead key A on Base was left out", information.call_args.args[2])
+
 if __name__ == "__main__":
     unittest.main()

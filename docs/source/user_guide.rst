@@ -62,6 +62,30 @@ Removing a Grapheme takes it off every key it was on.
 
 The **Name** is what the layout is called once it's installed. Leave it empty to use the Script's name.
 
+Dead keys
+"""""""""
+
+A dead key types nothing when you press it. Instead it changes what the next key types, so you can type a mark, like an abugida vowel sign, before the Grapheme it goes with.
+
+1. Pick a key and a layer, and give the key a Grapheme if you like. It doesn't need one: an unmapped key can be dead too, as long as it types something on that layer.
+2. Click **Dead Key**. The key gets a dot in its corner.
+3. Click **Following Keys**. The keyboard now shows what each key types right after the dead key.
+4. Pick a key, on any layer, and pick the Grapheme it should type after the dead key. **Clear Key** takes it away again.
+5. Click **Done** to go back.
+
+A key you don't set types the dead key's own Grapheme and then its own, the same as without the dead key, and the space bar types just the dead key's own Grapheme.
+Click **Dead Key** again to make it a normal key. That forgets what its following keys type.
+Taking a dead key's Grapheme away, with **Clear Key** or **Nothing**, makes it a normal key too.
+
+Each system handles dead keys a little differently:
+
+* **macOS** can do everything.
+* **Windows** dead keys can only use characters up to U+FFFF, so a dead key, a following key, or a result in Supplementary Private Use Area-A (U+F0000 and up) is left out.
+  Windows also goes by what a following key types, not which key it is, so two keys that type the same Grapheme get the same result.
+* **Linux** has no dead keys for any character, so they're saved in a second file, an XCompose file, next to the XKB file. It has the same "same Grapheme, same result" rule as Windows.
+
+When an export has to leave something out, Wordweaver says what after you save it.
+
 Exporting for macOS
 """""""""""""""""""
 
@@ -107,3 +131,10 @@ It's an XKB symbols file, named after the layout in lowercase, like ``tengwar``,
    then log out and back in. Switch layouts with **Super+Space**.
 
 AltGr is the right Alt key. The layout won't show up in your desktop's list of layouts, since that list only has the ones Linux ships with.
+
+If the layout has dead keys, Wordweaver saves them next to the XKB file as an XCompose file, like ``tengwar.XCompose``:
+
+4. Copy it to ``~/.XCompose``, or add its lines to the end of the one you have, then log out and back in.
+
+Most apps read ``~/.XCompose``, on both X11 and Wayland. An app that doesn't types a dead key's own Grapheme straight away.
+The file starts with ``include "%L"``, so the compose sequences your language already has keep working.
