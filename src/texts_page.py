@@ -6,7 +6,7 @@
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QBrush, QColor, QFont
-from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QFrame, QHBoxLayout, QHeaderView, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
+from PyQt6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFrame, QHBoxLayout, QHeaderView, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
                              QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from interlinear import interlinear_gloss
@@ -22,6 +22,9 @@ from writing import WritingDirection
 # The view picker's choice for showing Sentences in IPA, without an Orthography.
 IPA_VIEW = "IPA"
 UNKNOWN_TIP = "This word isn't in the Lexicon yet. Pick it below to coin it as a new Entry."
+CARRY_TIP = ("Rebuild this Text in each daughter Language when it's Recalculated, with its words in the daughter's Forms. "
+             "Unticking it leaves the daughters' copies as Texts of their own.")
+EDITED_NOTE = "Edited by hand, so Recalculating keeps it"
 STALE_TIP = "This word's Values don't pick a cell of its Paradigm any more, so it shows the Entry's own Form."
 
 def _plural(count: int, noun: str) -> str:
@@ -204,6 +207,7 @@ class TextCard(Card):
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
+        self.project: Project | None = None
         self.language: Language | None = None
         self.text: Text | None = None
 
@@ -219,6 +223,16 @@ class TextCard(Card):
         self.view_picker.currentIndexChanged.connect(self._on_view_picked)
         title_row.addWidget(self.view_picker)
         self.content.addLayout(title_row)
+
+        # Whether it's carried into the daughters, and where a carried copy came from.
+        self.carry_box = QCheckBox("Carry into daughter Languages", self)
+        self.carry_box.setToolTip(CARRY_TIP)
+        self.carry_box.toggled.connect(self.set_carried)
+        self.content.addWidget(self.carry_box)
+        self.carried_note = label("", "muted", self)
+        self.carried_note.setWordWrap(True)
+        self.carried_note.hide()
+        self.content.addWidget(self.carried_note)
 
         # Then the Sentences.
         sentences_title = QHBoxLayout()
@@ -246,6 +260,10 @@ class TextCard(Card):
         self.remove_button = Button("Remove", "trash-2", "danger", parent=self)
         self.remove_button.clicked.connect(self.remove_sentence)
         buttons.addWidget(self.remove_button)
+        self.rebuild_button = Button("Rebuild", "refresh-cw", tooltip="Stop keeping your edits to the picked Sentence, "
+                                     "so the next Recalculation rebuilds it from the parent's", parent=self)
+        self.rebuild_button.clicked.connect(self.rebuild_sentence)
+        buttons.addWidget(self.rebuild_button)
         buttons.addStretch()
         self.content.addLayout(buttons)
 
@@ -358,9 +376,49 @@ class TextCard(Card):
         if self.text is None or self.language is None:
             return
         self.title.setText(self.text.name)
+        self._fill_carried()
         self._fill_view_picker()
         self._fill_list()
         self._fill_words()
+
+    def _fill_carried(self):
+        assert self.text is not None and self.language is not None
+        self.carry_box.blockSignals(True)
+        self.carry_box.setChecked(self.text.carried)
+        self.carry_box.blockSignals(False)
+        note = self.carried_note_text()
+        self.carried_note.setText(note or "")
+        self.carried_note.setVisible(note is not None)
+        self.rebuild_button.setVisible(self.text.carried_from is not None)
+
+    def carried_note_text(self) -> str | None:
+        """Where a carried copy comes from, like "Carried from Story in Proto-Test…", or None for a Text of the Language's own."""
+        if self.text is None or self.language is None or self.text.carried_from is None:
+            return None
+        source = None
+        if self.project is not None:
+            source = next(((text, parent) for parent in self.project.descents.parents(self.language)
+                           if (text := parent.texts.get(self.text.carried_from)) is not None), None)
+        if source is None:
+            return ("Carried from a Text that's gone from its parent. "
+                    f"Recalculating {self.language.name} makes this Text its own, keeping its Sentences.")
+        text, parent = source
+        return (f"Carried from {text.name} in {parent.name}. Recalculating {self.language.name} rebuilds its Sentences from the parent's, "
+                "but keeps the ones you edit here and the ones you add.")
+
+    def set_carried(self, carried: bool):
+        if self.text is None or self.language is None:
+            return
+        self.language.texts.set_carried(self.text, carried)
+        self.changed.emit()
+
+    def rebuild_sentence(self):
+        picked = self.picked()
+        if picked is None or self.text is None:
+            return
+        self.text.rebuild_sentence(picked)
+        self._fill_list()
+        self.changed.emit()
 
     def _fill_view_picker(self):
         # The Orthographies can change on their page, so refill the picker each time, keeping the choice.
@@ -399,6 +457,8 @@ class TextCard(Card):
                 text += f"\n    ‘{sentence.translation}’"
             warnings = warnings_of(spelled)
             text += "".join(f"\n    ⚠ {warning}" for warning in warnings)
+            if sentence.is_hand_edited:
+                text += f"\n    ✎ {EDITED_NOTE}"
             item = QListWidgetItem(text, self.list)
             item.setData(Qt.ItemDataRole.UserRole, sentence.id)
             if font is not None:
@@ -472,6 +532,7 @@ class TextCard(Card):
         sentences = self.text.sentences if self.text is not None else []
         self.update_button.setEnabled(picked is not None)
         self.remove_button.setEnabled(picked is not None)
+        self.rebuild_button.setEnabled(picked is not None and picked.is_hand_edited)
         self.up_button.setEnabled(picked is not None and sentences.index(picked) > 0)
         self.down_button.setEnabled(picked is not None and sentences.index(picked) < len(sentences) - 1)
 
@@ -664,6 +725,7 @@ class TextsPage(QWidget):
     def set_language(self, project: Project | None, language: Language | None):
         self.project = project
         self.language = language
+        self.text_card.project = project
         self.list_card.set_language(language)
         self._update_header()
         texts = list(language.texts) if language is not None else []
@@ -705,4 +767,4 @@ class TextsPage(QWidget):
         self.list_card.refresh()
         self.changed.emit()
 
-__all__ = ["IPA_VIEW", "TextCard", "TextListCard", "TextsPage", "warnings_of"]
+__all__ = ["CARRY_TIP", "EDITED_NOTE", "IPA_VIEW", "TextCard", "TextListCard", "TextsPage", "warnings_of"]
