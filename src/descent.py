@@ -4,10 +4,11 @@
 # and Recalculating a daughter from its parents through them (ADR 0001).
 # Intermediate Stages and Exceptions hang off these links in later versions.
 
-from collections.abc import Callable, Iterable, Iterator
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from descent_fingerprint import fingerprint
 from language_change import Draft, LanguageChange, Scope
 from lexicon import Entry, Etymon, EtymonKind, Form
 from sound_change import SoundChange, SoundRule, parse_notation
@@ -32,10 +33,20 @@ class Descent:
         self._daughter_id = daughter_id
         # Every Change on the link, in order, even ones that stopped counting. Descents.changes leaves those out.
         self._changes: list[LanguageChange] = []
+        # The fingerprint of what the link read at its last Recalculation (see descent_fingerprint.py), or None if it's never run.
+        self._fingerprint: bytes | None = None
 
     @property
     def id(self) -> int:
         return self._id
+
+    @property
+    def fingerprint(self) -> bytes | None:
+        """The fingerprint of the parent's Entries and the link's Changes at the last Recalculation, or None if it's never been Recalculated.
+
+        Descents.is_link_out_of_date compares it with the fingerprint they have now.
+        """
+        return self._fingerprint
 
     @property
     def parent_id(self) -> int:
@@ -54,13 +65,25 @@ class Descent:
 class RecalculationReport:
     """What one Recalculation did to a daughter's Lexicon.
 
-    `added` has the inherited Entries that are new, `changed` the ones whose Form or Definitions changed,
+    `added` has the inherited Entries that are new, `changed` the ones whose Form, Definitions, or Etymons changed,
     and `removed` the ones taken out because the parent Entry they came from is gone.
-    Each list is in the order Recalculation got to them.
+    Each list is in the order Recalculation got to them. `old_form` gives a changed Entry's Form from before.
     """
     added: tuple[Entry, ...] = ()
     changed: tuple[Entry, ...] = ()
     removed: tuple[Entry, ...] = ()
+    # Each changed Entry's Form from before Recalculation, by Entry ID.
+    old_forms: Mapping[int, Form] = field(default_factory=dict, compare=False, repr=False)
+
+    def old_form(self, entry: Entry) -> Form | None:
+        """The Form an Entry had before Recalculation: a changed Entry's old Form, or a removed Entry's last one. None for an added Entry."""
+        if entry in self.removed:
+            return entry.form
+        return self.old_forms.get(entry.id)
+
+    def new_form(self, entry: Entry) -> Form | None:
+        """The Form an Entry has after Recalculation, or None for a removed Entry."""
+        return None if entry in self.removed else entry.form
 
     @property
     def is_empty(self) -> bool:
@@ -130,6 +153,32 @@ class Descents:
     def can_link(self, parent: "Language", daughter: "Language") -> bool:
         """Whether `link` would accept this parent and daughter."""
         return self._link_problem(parent, daughter) is None
+
+    def fingerprint(self, descent: Descent) -> bytes:
+        """The fingerprint of everything the link's Recalculation would read now. See descent_fingerprint.link_inputs.
+
+        :raises ValueError: If the link isn't in this Project.
+        """
+        self._check_descent(descent)
+        return fingerprint(self, descent)
+
+    def is_link_out_of_date(self, descent: Descent) -> bool:
+        """Whether the parent's Entries or the link's Changes changed since the link was last Recalculated, or it never has been.
+
+        :raises ValueError: If the link isn't in this Project.
+        """
+        return descent.fingerprint != self.fingerprint(descent)
+
+    def out_of_date_links(self, daughter: "Language") -> list[Descent]:
+        """The links into a daughter that changed since it was last Recalculated, oldest first."""
+        return [descent for descent in self.links_into(daughter) if self.is_link_out_of_date(descent)]
+
+    def is_out_of_date(self, language: "Language") -> bool:
+        """Whether a daughter should be Recalculated, since a parent's Entries or the Changes on a link into it changed since the last time.
+
+        A Language with no parents is never out of date. Nothing changes in the daughter until it's Recalculated (ADR 0001).
+        """
+        return any(self.is_link_out_of_date(descent) for descent in self.links_into(language))
 
     def possible_parents(self, daughter: "Language") -> "list[Language]":
         """Every Language that could be linked as another parent of `daughter`, in Project order."""
@@ -388,6 +437,8 @@ class Descents:
                     made.setdefault((etymon.descent_id, etymon.earlier_entry_id), entry)
         # Then walk each parent's Lexicon, updating the Entries that are there and adding the ones that aren't.
         added, changed, removed = [], [], []
+        # Each Entry's Form before this Recalculation, for the report.
+        old_forms = {entry.id: entry.form for entry in lexicon}
         for descent in self.links_into(daughter):
             for earlier in self.parent_of(descent).lexicon:
                 entry = made.pop((descent.id, earlier.id), None)
@@ -397,6 +448,8 @@ class Descents:
                     added.append(lexicon._add_copy(earlier, [etymon], form))
                 elif lexicon._copy_into(entry, earlier, form) and entry not in changed:
                     changed.append(entry)
+            # The daughter's up to date with this link now. Nothing above touches the parent, so this is what it read.
+            descent._fingerprint = fingerprint(self, descent)
         # Whatever's left came from a parent Entry that's gone, so it loses that Etymon.
         for (descent_id, earlier_id), entry in made.items():
             etymons = [e for e in entry.etymons if not (e.descent_id == descent_id and e.earlier_entry_id == earlier_id)]
@@ -409,7 +462,7 @@ class Descents:
                 lexicon.remove(entry, unlink=True)
                 removed.append(entry)
         changed = [entry for entry in changed if entry not in removed]
-        return RecalculationReport(tuple(added), tuple(changed), tuple(removed))
+        return RecalculationReport(tuple(added), tuple(changed), tuple(removed), {entry.id: old_forms[entry.id] for entry in changed})
 
     def earlier_entry(self, etymon: Etymon) -> "tuple[Language, Entry] | None":
         """Find an Etymon's earlier Entry and the Language it's in, or None if it was removed."""

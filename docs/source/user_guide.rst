@@ -32,6 +32,26 @@ For now, hand edits to an inherited Entry are overwritten the next time you Reca
 
 Each inherited Entry lists its Etymon, the parent Entry it came from, under the Lexicon list and in the Entry editor, like *Inherited from Proto-Test: /kata/ 'dog'*.
 
+Out-of-date daughters
+~~~~~~~~~~~~~~~~~~~~~
+
+A daughter is **out of date** when something it inherits from has changed since you last Recalculated it.
+Its card on the Overview shows an *Out of date* badge, and its **Recalculate** button stands out.
+Hover over the badge to see which parents changed.
+
+These make a daughter out of date:
+
+- adding, removing, or editing an Entry in a parent, its Form or its Definitions;
+- adding, editing, moving, removing, or turning off a Sound Change on a link into it;
+- changing which Phonemes are in a Phoneme Class that one of those Sound Changes uses.
+
+Things Recalculation doesn't use, like a parent Entry's Tags or a Sound Change's name, don't count.
+A new daughter is out of date until it's first Recalculated, and so is one in a Project saved by an older version of Wordweaver.
+Recalculating a daughter can make its own daughters out of date in turn.
+
+After you Recalculate, a report lists the Entries that were added, changed, and removed, with each one's Form before and after.
+If nothing changed, the status bar just says the daughter was already up to date.
+
 Sound Changes
 ~~~~~~~~~~~~~
 

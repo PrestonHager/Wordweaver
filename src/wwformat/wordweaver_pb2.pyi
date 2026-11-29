@@ -537,14 +537,16 @@ class DerivationRuleTable(_message.Message):
     def __init__(self, records: _Optional[_Iterable[_Union[DerivationRule, _Mapping]]] = ...) -> None: ...
 
 class Descent(_message.Message):
-    __slots__ = ("id", "parent_language_id", "daughter_language_id")
+    __slots__ = ("id", "parent_language_id", "daughter_language_id", "fingerprint")
     ID_FIELD_NUMBER: _ClassVar[int]
     PARENT_LANGUAGE_ID_FIELD_NUMBER: _ClassVar[int]
     DAUGHTER_LANGUAGE_ID_FIELD_NUMBER: _ClassVar[int]
+    FINGERPRINT_FIELD_NUMBER: _ClassVar[int]
     id: int
     parent_language_id: int
     daughter_language_id: int
-    def __init__(self, id: _Optional[int] = ..., parent_language_id: _Optional[int] = ..., daughter_language_id: _Optional[int] = ...) -> None: ...
+    fingerprint: bytes
+    def __init__(self, id: _Optional[int] = ..., parent_language_id: _Optional[int] = ..., daughter_language_id: _Optional[int] = ..., fingerprint: _Optional[bytes] = ...) -> None: ...
 
 class DescentTable(_message.Message):
     __slots__ = ("records",)

@@ -521,7 +521,8 @@ class Project:
                     feature=int(constraint.feature),
                 ))
         for descent in self._descents:
-            contents.add_record(ChunkType.DESCENTS, pb.Descent(id=descent.id, parent_language_id=descent.parent_id, daughter_language_id=descent.daughter_id))
+            contents.add_record(ChunkType.DESCENTS, pb.Descent(id=descent.id, parent_language_id=descent.parent_id, daughter_language_id=descent.daughter_id,
+                                                                fingerprint=descent.fingerprint or b""))
             # Only the Changes that still count are saved, like Allophone Rules.
             for position, change in enumerate(self._descents.changes(descent)):
                 contents.add_record(ChunkType.LANGUAGE_CHANGES, _change_to_record(change, descent, self._descents, position, strings))
@@ -802,7 +803,10 @@ def _load_descents(project: "Project", contents: FileContents, languages: dict[i
         problem = project._descents._link_problem(parent, daughter)
         if problem is not None:
             raise CorruptFileError(f"Descent {record.id} can't be loaded: {problem}")
-        project._descents._restore(Descent(record.id, parent.id, daughter.id))
+        descent = Descent(record.id, parent.id, daughter.id)
+        # Any fingerprint is fine to load. One that doesn't match just means the daughter shows as out of date.
+        descent._fingerprint = record.fingerprint or None
+        project._descents._restore(descent)
 
 def _load_etymons(project: "Project", contents: FileContents):
     # Put back each Entry's Etymons, once every Entry is loaded, in their order on the Entry.
