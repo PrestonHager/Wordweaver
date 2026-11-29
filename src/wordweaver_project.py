@@ -20,7 +20,7 @@ from tags import Tag, Tags
 from glyphs import DEFAULT_ADVANCE_WIDTH, Glyph, Glyphs, Outline, check_advance_width, check_fitted_count, outline_from_deltas, outline_to_deltas
 from guide_lines import DEFAULT_GUIDE_LINES, GuideLines
 from freehand import FreehandDrawing, drawing_from_deltas, drawing_to_deltas, strokes_to_deltas
-from writing import Component, ComponentPlacement, ComponentRole, Grapheme, Script, Scripts, WritingDirection, check_code_point, is_private_use
+from writing import FULL_SCALE, Component, ComponentPlacement, ComponentRole, Grapheme, Script, Scripts, WritingDirection, check_code_point, is_private_use
 from wwformat import ChunkType, CorruptFileError, FileContents, NewerVersionError, ProjectFileError, StringTable, UnknownChunkError, pb
 
 DEFAULT_GLOSS_LANGUAGE = "en"
@@ -386,13 +386,14 @@ class Project:
                 contents.add_record(ChunkType.GRAPHEMES, pb.Grapheme(
                     id=grapheme.id, script_id=script.id, name=strings.index(grapheme.name),
                     code_point=grapheme.code_point, position=position,
-                    components=[pb.Component(grapheme_id=c.grapheme_id, role=int(c.role), placement=int(c.placement))  # pyright: ignore[reportArgumentType]  The enums have the proto enums' values.
-                                for c in grapheme.components]))
-        for glyph in self._glyphs:
+                    components=[_save_component(c) for c in grapheme.components]))
+        # A composed Glyph is saved without contours, since it's built from its Components' Glyphs when it's loaded.
+        for glyph in self._glyphs._stored():
             contents.add_record(ChunkType.GLYPHS, pb.Glyph(
                 id=glyph.id, grapheme_id=glyph.grapheme_id,
                 advance_width=None if glyph.advance_width == DEFAULT_ADVANCE_WIDTH else glyph.advance_width,
-                contours=[pb.GlyphContour(kinds=kinds, deltas=deltas) for kinds, deltas in outline_to_deltas(glyph.outline)]))  # pyright: ignore[reportArgumentType]  PointKind has the proto enum's values.
+                composed=glyph.is_composed,
+                contours=[] if glyph.is_composed else [pb.GlyphContour(kinds=kinds, deltas=deltas) for kinds, deltas in outline_to_deltas(glyph.outline)]))  # pyright: ignore[reportArgumentType]  PointKind has the proto enum's values.
             if glyph.drawing is not None:
                 # The drawing shares its Glyph's ID, since a Glyph has at most one.
                 contents.add_record(ChunkType.FREEHAND_DRAWINGS, pb.FreehandDrawing(  # pyright: ignore[reportAttributeAccessIssue]  Generated protobuf module.
@@ -818,7 +819,13 @@ def _load_scripts(project: "Project", contents: FileContents):
             role = ComponentRole(component.role) if component.role in ComponentRole._value2member_map_ else ComponentRole.SHAPE
             placement = (ComponentPlacement(component.placement) if component.placement in ComponentPlacement._value2member_map_
                          else ComponentPlacement.LEFT)
-            grapheme._components.append(Component(component.grapheme_id, role, placement))
+            # Scales left out are the normal size.
+            scale = (component.x_scale if component.HasField("x_scale") else FULL_SCALE,
+                     component.y_scale if component.HasField("y_scale") else FULL_SCALE)
+            try:
+                grapheme._components.append(Component(component.grapheme_id, role, placement, (component.x_offset, component.y_offset), scale))
+            except ValueError as e:
+                raise CorruptFileError(f"Grapheme {record.id} has a Component moved or scaled too far") from e
     for script in scripts.values():
         for grapheme in script:
             if script.contains(grapheme, grapheme):
@@ -840,12 +847,18 @@ def _load_glyphs(project: "Project", contents: FileContents):
         grapheme = project.scripts.grapheme(record.grapheme_id)
         if grapheme is None:
             raise CorruptFileError(f"Glyph {record.id} belongs to a Grapheme that isn't in the file")
-        if grapheme.has_glyph:
+        if grapheme._glyph is not None:
             raise CorruptFileError(f"Glyph {record.id} belongs to a Grapheme that already has one")
-        try:
-            outline = outline_from_deltas((contour.kinds, contour.deltas) for contour in record.contours)
-        except ValueError as e:
-            raise CorruptFileError(f"Glyph {record.id} has an outline that isn't valid") from e
+        outline: Outline | None = None
+        if record.composed:
+            # A composed Glyph is built from the Components, so it can't have contours of its own.
+            if record.contours:
+                raise CorruptFileError(f"Glyph {record.id} is composed but has contours of its own")
+        else:
+            try:
+                outline = outline_from_deltas((contour.kinds, contour.deltas) for contour in record.contours)
+            except ValueError as e:
+                raise CorruptFileError(f"Glyph {record.id} has an outline that isn't valid") from e
         advance_width = DEFAULT_ADVANCE_WIDTH
         if record.HasField("advance_width"):
             try:
@@ -854,6 +867,13 @@ def _load_glyphs(project: "Project", contents: FileContents):
                 raise CorruptFileError(f"Glyph {record.id} has a width that isn't valid") from e
         project.glyphs._restore(record.id, grapheme, outline, advance_width)
     _load_freehand_drawings(project, contents)
+
+def _save_component(component: Component) -> pb.Component:  # pyright: ignore[reportAttributeAccessIssue]  Generated protobuf module.
+    # Defaults are left out, so a Component that was never moved or scaled saves the same bytes as before.
+    x_scale, y_scale = component.scale
+    return pb.Component(grapheme_id=component.grapheme_id, role=int(component.role), placement=int(component.placement),  # pyright: ignore[reportArgumentType]  The enums have the proto enums' values.
+                        x_offset=component.offset[0], y_offset=component.offset[1],
+                        x_scale=None if x_scale == FULL_SCALE else x_scale, y_scale=None if y_scale == FULL_SCALE else y_scale)
 
 def _load_guide_lines(record) -> GuideLines:
     # Each guide height that's left out keeps its default, so Scripts from before guide lines get the defaults.
@@ -866,7 +886,8 @@ def _load_guide_lines(record) -> GuideLines:
 def _load_freehand_drawings(project: "Project", contents: FileContents):
     # Put back each Freehand Glyph's drawing. The chunk is ancillary, so a drawing that doesn't fit its Glyph is dropped
     # instead of refusing the file: the Glyph keeps its outline, it just can't be refitted.
-    glyphs = {glyph.id: glyph for glyph in project.glyphs}
+    # A composed Glyph isn't drawn, so it can't have a drawing.
+    glyphs = {glyph.id: glyph for glyph in project.glyphs._stored() if not glyph.is_composed}
     for record in contents.records(ChunkType.FREEHAND_DRAWINGS):
         glyph = glyphs.get(record.id)
         if glyph is None:

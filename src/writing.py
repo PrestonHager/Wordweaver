@@ -7,7 +7,7 @@
 
 import unicodedata
 from collections.abc import Callable, Iterable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import IntEnum
 from typing import TYPE_CHECKING
 
@@ -23,6 +23,14 @@ MAX_CODE_POINT = 0x10FFFF
 # They're in the order automatic code points fill them: the Basic Multilingual Plane's first,
 # then Supplementary Private Use Area-A, then -B.
 PRIVATE_USE_AREAS = ((0xE000, 0xF8FF), (0xF0000, 0xFFFFD), (0x100000, 0x10FFFD))
+
+# A Component's scale is in thousandths, so 1000 is its normal size and 500 is half.
+FULL_SCALE = 1000
+# How small and how big a Component can be scaled: from a thousandth up to ten times.
+MIN_SCALE = 1
+MAX_SCALE = 10 * FULL_SCALE
+# How far a Component can be moved, in em units. It's what a Glyph coordinate can hold.
+MAX_OFFSET = 32767
 
 class WritingDirection(IntEnum):
     """Which way a Script's text runs."""
@@ -80,11 +88,28 @@ class Component:
     grapheme_id: int
     role: ComponentRole = ComponentRole.SHAPE
     placement: ComponentPlacement = ComponentPlacement.LEFT
+    # How it's moved and scaled from where its placement puts it in a composed Glyph (see glyph_composition.py).
+    # The offset is in em units. The scale is in thousandths (FULL_SCALE is its normal size), across and up,
+    # around the middle of the spot its placement gives it.
+    offset: tuple[int, int] = (0, 0)
+    scale: tuple[int, int] = (FULL_SCALE, FULL_SCALE)
 
     def __post_init__(self):
         # Check them, and make sure they're the enums even if plain numbers were given.
         object.__setattr__(self, "role", ComponentRole(self.role))
         object.__setattr__(self, "placement", ComponentPlacement(self.placement))
+        offset, scale = tuple(self.offset), tuple(self.scale)
+        if len(offset) != 2 or any(not isinstance(v, int) or isinstance(v, bool) or not -MAX_OFFSET - 1 <= v <= MAX_OFFSET for v in offset):
+            raise ValueError("A Component's offset has to be two whole numbers of em units that fit in 16 bits")
+        if len(scale) != 2 or any(not isinstance(v, int) or isinstance(v, bool) or not MIN_SCALE <= v <= MAX_SCALE for v in scale):
+            raise ValueError("A Component's scale has to be two whole numbers of thousandths, from 1 up to 10000")
+        object.__setattr__(self, "offset", offset)
+        object.__setattr__(self, "scale", scale)
+
+    @property
+    def is_adjusted(self) -> bool:
+        """Whether it's been moved or scaled from where its placement puts it."""
+        return self.offset != (0, 0) or self.scale != (FULL_SCALE, FULL_SCALE)
 
 def is_private_use(code_point: int) -> bool:
     """Whether a code point is in one of Unicode's Private Use Areas."""
@@ -194,8 +219,11 @@ class Grapheme:
         self._name = name
         self._code_point = code_point
         # Set and cleared by the Project's Glyphs (see glyphs.py), so the Glyph goes when the Grapheme does.
+        # For a composed Grapheme it's only there once it has a width or a drawn override (see glyphs.py).
         self._glyph: "Glyph | None" = None
         self._components: list[Component] = list(components)
+        # The Script it's in, set by the Script, so it can find its Components to tell whether it has a composed Glyph.
+        self._script: "Script | None" = None
 
     @property
     def id(self) -> int:
@@ -230,13 +258,30 @@ class Grapheme:
 
     @property
     def has_glyph(self) -> bool:
-        """Whether the Grapheme has a drawn Glyph. Get it from the Project's Glyphs."""
-        return self._glyph is not None
+        """Whether the Grapheme is drawn from a Glyph. Get it from the Project's Glyphs.
+
+        That's its own drawn Glyph, or for a composed Grapheme, the Glyph built from its Components once every one of them has a Glyph.
+        """
+        return self._has_glyph(frozenset())
+
+    def _has_glyph(self, seen: frozenset[int]) -> bool:
+        glyph = self._glyph
+        if glyph is not None and not glyph.is_composed:
+            return True
+        # Scripts don't let a Grapheme contain itself, but `seen` makes sure a loop can't recurse forever anyway.
+        if not self._components or self._script is None or self._id in seen:
+            return False
+        seen = seen | {self._id}
+        for component in self._components:
+            part = self._script.get_grapheme(component.grapheme_id)
+            if part is None or not part._has_glyph(seen):
+                return False
+        return True
 
     @property
     def is_displayable(self) -> bool:
         """Whether the Grapheme can be shown, either from its code point or from its Glyph."""
-        return self._code_point is not None or self._glyph is not None
+        return self._code_point is not None or self.has_glyph
 
     @property
     def is_private_use(self) -> bool:
@@ -352,6 +397,7 @@ class Script:
         if code_point is None:
             code_point = self._assigner.next()
         grapheme = Grapheme(self._new_id(), self.id, name, code_point)
+        grapheme._script = self
         self._graphemes.append(grapheme)
         return grapheme
 
@@ -404,6 +450,7 @@ class Script:
         self._check(grapheme)
         users = self.graphemes_using(grapheme)
         self._graphemes.remove(grapheme)
+        grapheme._script = None
         for user in users:
             user._components = [c for c in user._components if c.grapheme_id != grapheme.id]
         return users
@@ -449,15 +496,21 @@ class Script:
         grapheme._components = components
 
     def change_component(self, grapheme: Grapheme, index: int, role: ComponentRole | None = None,
-                         placement: ComponentPlacement | None = None) -> Component:
-        """Give one of a Grapheme's Components a new role or placement. Leave either out to keep it.
+                         placement: ComponentPlacement | None = None, offset: tuple[int, int] | None = None,
+                         scale: tuple[int, int] | None = None) -> Component:
+        """Give one of a Grapheme's Components a new role, placement, offset, or scale. Leave any out to keep it.
+
+        The offset and scale move and size it in the composed Glyph, from where its placement puts it (see Component).
 
         :raises KeyError: If the Grapheme isn't in this Script.
         :raises IndexError: If it doesn't have a Component at that index.
+        :raises ValueError: If the offset or scale isn't valid. Nothing changes then.
         """
         self._check(grapheme)
         old = grapheme._components[self._check_index(grapheme, index)]
-        component = Component(old.grapheme_id, old.role if role is None else role, old.placement if placement is None else placement)
+        changes = {name: value for name, value in (("role", role), ("placement", placement), ("offset", offset), ("scale", scale))
+                   if value is not None}
+        component = replace(old, **changes)
         grapheme._components[index] = component
         return component
 
@@ -559,6 +612,7 @@ class Script:
 
     def _restore(self, grapheme: Grapheme):
         # Put back a Grapheme loaded from a file, keeping its ID. They come back in their saved order.
+        grapheme._script = self
         self._graphemes.append(grapheme)
 
     def _assign_missing_code_points(self):
@@ -681,5 +735,5 @@ class Scripts:
     def __contains__(self, script: Script) -> bool:
         return self.get(script.id) is script
 
-__all__ = ["Component", "ComponentPlacement", "ComponentRole", "Grapheme", "MAX_CODE_POINT", "PRESETS", "PRIVATE_USE_AREAS", "PrivateUseAssigner", "Script", "ScriptPreset", "Scripts", "WritingDirection",
+__all__ = ["Component", "FULL_SCALE", "MAX_OFFSET", "MAX_SCALE", "MIN_SCALE", "ComponentPlacement", "ComponentRole", "Grapheme", "MAX_CODE_POINT", "PRESETS", "PRIVATE_USE_AREAS", "PrivateUseAssigner", "Script", "ScriptPreset", "Scripts", "WritingDirection",
            "check_code_point", "code_point_notation", "default_grapheme_name", "is_private_use", "parse_code_point"]

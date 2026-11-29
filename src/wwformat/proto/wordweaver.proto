@@ -477,6 +477,13 @@ message Component {
   uint64 grapheme_id = 1;
   ComponentRole role = 2;
   ComponentPlacement placement = 3;
+  // Fields 4-9 are for composed Glyphs (spec #24).
+  // How far it's moved in the composed Glyph from where its placement puts it, in em units.
+  sint32 x_offset = 4;
+  sint32 y_offset = 5;
+  // How much it's scaled across and up, in thousandths, around the middle of its spot. Left out means 1000, its normal size.
+  optional uint32 x_scale = 6;
+  optional uint32 y_scale = 7;
 }
 
 // One written symbol in a Script.
@@ -528,6 +535,9 @@ message Glyph {
   // How far, in em units, the next Glyph starts from the start of this one. Left out means 1000, the em square.
   // The side bearings aren't saved, since they come from where the outline is.
   optional uint32 advance_width = 4;
+  // True for a composed Grapheme's Glyph that's built from its Components' Glyphs, which has no contours of its own.
+  // It's only saved to keep its width. A composed Grapheme's Glyph with contours is an override drawn for it.
+  bool composed = 5;
 }
 
 // Chunk GLYPHS.

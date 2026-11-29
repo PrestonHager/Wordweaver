@@ -8,6 +8,7 @@ from PyQt6.QtGui import QBrush, QColor, QFont, QFontDatabase, QIcon
 from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QFrame, QHBoxLayout, QHeaderView, QLineEdit, QListWidget, QListWidgetItem,
                              QMessageBox, QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
+from composed_glyph_editor import ComposedGlyphEditor
 from freehand_editor import FreehandGlyphEditor
 from glyph_editor import glyph_pixmap
 from glyph_run import GlyphRunView, drawn_glyphs
@@ -20,6 +21,7 @@ from writing import PRESETS, ComponentPlacement, ComponentRole, Grapheme, Script
 NOT_DISPLAYABLE = "—"
 NOT_DISPLAYABLE_TIP = "Not displayable yet. Give this Grapheme a code point, or draw its Glyph."
 GLYPH_TIP = "Drawn from its Glyph. Double-click it, or click Draw Glyph, to change it."
+COMPOSED_TIP = "Built from its Components' Glyphs, so it changes when they do. Double-click it, or click Draw Glyph, to move and scale them."
 # How big Graphemes are drawn in the table and the preview.
 GRAPHEME_POINT_SIZE = 18
 # How big a Glyph's em square is drawn in the table, in pixels.
@@ -395,7 +397,8 @@ class ScriptCard(Card):
                 # The picked row is the accent color, so the Glyph switches to the text that goes on it.
                 icon.addPixmap(glyph_pixmap(outline, GLYPH_ICON_SIZE, "accent_text"), QIcon.Mode.Selected)
                 shown.setIcon(icon)
-                shown.setToolTip(GLYPH_TIP)
+                composed = grapheme.is_composed and glyphs is not None and not glyphs.has_override(grapheme)
+                shown.setToolTip(COMPOSED_TIP if composed else GLYPH_TIP)
             else:
                 shown = QTableWidgetItem(grapheme.text if grapheme.text is not None else NOT_DISPLAYABLE)
                 shown.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -451,6 +454,11 @@ class ScriptCard(Card):
         self.update_button.setEnabled(picked is not None)
         self.remove_button.setEnabled(picked is not None)
         self.glyph_button.setEnabled(picked is not None and self.project is not None)
+        # A composed Grapheme opens the composed Glyph editor, where its Components are moved and scaled.
+        composed = picked is not None and picked.is_composed
+        self.glyph_button.setText("Compose Glyph" if composed else "Draw Glyph")
+        self.glyph_button.setToolTip("Move and scale the Components the picked Grapheme's Glyph is built from" if composed
+                                     else "Draw the picked Grapheme's shape with Bézier tools")
 
     def _show_error(self, message: str | None):
         self.error.setText(message or "")
@@ -512,9 +520,19 @@ class ScriptCard(Card):
             self.changed.emit()
 
     def edit_glyph(self):
-        """Open the picked Grapheme's Glyph in the Glyph editor."""
+        """Open the picked Grapheme's Glyph in the Glyph editor, or in the composed Glyph editor if it's built from Components."""
         picked = self.picked()
         if picked is None or self.project is None:
+            return
+        if picked.is_composed:
+            result = ComposedGlyphEditor(self.project, picked, self).exec()
+            if result == QDialog.DialogCode.Rejected:
+                return
+            # Drawing by hand saves the composed editor's changes first, so they're kept whatever the Glyph editor does.
+            if result == ComposedGlyphEditor.DRAW_BY_HAND:
+                FreehandGlyphEditor(self.project, picked, self).exec()
+            self.refresh()
+            self.changed.emit()
             return
         editor = FreehandGlyphEditor(self.project, picked, self)
         if editor.exec() != QDialog.DialogCode.Accepted:
@@ -628,6 +646,11 @@ class ComponentsCard(Card):
         self.error.hide()
         self.content.addWidget(self.error)
 
+        # How its Glyph is built from them.
+        self.glyph_note = label("", "muted", self)
+        self.glyph_note.setWordWrap(True)
+        self.content.addWidget(self.glyph_note)
+
         # And its family: the Graphemes it's a Component of.
         self.used_in = label("", "muted", self)
         self.used_in.setWordWrap(True)
@@ -676,9 +699,23 @@ class ComponentsCard(Card):
             self.table.selectRow(picked)
         self.table.blockSignals(False)
         self.count.setText(str(len(grapheme.components)))
+        self.glyph_note.setText(self._glyph_note(grapheme))
+        self.glyph_note.setVisible(grapheme.is_composed)
         users = script.graphemes_using(grapheme)
         self.used_in.setText(f"Used in {_names(users)}." if users else "Not a Component of any other Grapheme yet.")
         self._update_buttons()
+
+    def _glyph_note(self, grapheme: Grapheme) -> str:
+        # Whether its Glyph is built from its Components' Glyphs yet, and what's left to draw.
+        if self.project is None or not grapheme.is_composed:
+            return ""
+        glyphs = self.project.glyphs
+        if glyphs.has_override(grapheme):
+            return "Its Glyph is drawn by hand, so it doesn't follow these Components. Clear it in Compose Glyph to build it from them again."
+        missing = glyphs.composition(grapheme).missing
+        if missing:
+            return f"Its Glyph is built from these Components' Glyphs once they're all drawn. Still to draw: {_names(missing)}."
+        return "Its Glyph is built from these Components' Glyphs, and changes when they do. Use Compose Glyph to move and scale them."
 
     def _fill_parts(self, script: Script, grapheme: Grapheme):
         # Every Grapheme in the Script except the ones that would make a loop.

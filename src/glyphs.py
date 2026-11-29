@@ -6,19 +6,22 @@
 #
 # The Project's Glyphs collection is the one place outlines are set and read, so later specs can grow it
 # (fitting Freehand Glyphs, composing Glyphs from Components) without callers changing.
+# A composed Grapheme's Glyph is built from its Components' Glyphs whenever it's asked for (see glyph_composition.py),
+# unless an override has been drawn for it.
 
 import math
 from collections.abc import Callable, Iterable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import IntEnum
 from typing import TYPE_CHECKING
 
 from guide_lines import DEFAULT_GUIDE_LINES
-from writing import Grapheme, Scripts
+from writing import Component, Grapheme, Script, Scripts
 
 if TYPE_CHECKING:
-    # freehand.py builds on the outlines here, so it's imported where it's used.
+    # freehand.py and glyph_composition.py build on the outlines here, so they're imported where they're used.
     from freehand import FreehandDrawing
+    from glyph_composition import Composition
 
 # How many units tall the em square is.
 EM = 1000
@@ -319,16 +322,24 @@ class Glyph:
     A Freehand Glyph also keeps the drawing it was fitted from. Its outline starts with the contours fitted from the drawing
     (fitted_count of them): one for each of the drawing's shapes, in order, then the ones its pen strokes were fitted to.
     They may have been fixed up by hand since, and the outline can have more contours after them drawn with the Bézier tools.
+
+    A composed Glyph has no outline of its own: it's built from its Grapheme's Components' Glyphs each time its outline is read,
+    so it always follows them. A Glyph drawn for a composed Grapheme is an override, and doesn't follow them.
     """
 
-    def __init__(self, id: int, grapheme_id: int, outline: Outline, advance_width: int = DEFAULT_ADVANCE_WIDTH,
-                 drawing: "FreehandDrawing | None" = None, fitted_count: int = 0):
+    def __init__(self, id: int, grapheme_id: int, outline: Outline | None, advance_width: int = DEFAULT_ADVANCE_WIDTH,
+                 drawing: "FreehandDrawing | None" = None, fitted_count: int = 0, compose: Callable[[], Outline] | None = None):
+        """
+        :param outline: Its own outline, or None for a composed Glyph.
+        :param compose: Builds a composed Glyph's outline.
+        """
         # Glyphs are made and changed by the Project's Glyphs, which hands out the ID.
         self._id = id
         self._grapheme_id = grapheme_id
         self._outline = outline
         self._advance_width = advance_width
         self._drawing = drawing
+        self._compose = compose
         self._fitted_count = fitted_count if drawing is not None else 0
 
     @property
@@ -341,7 +352,15 @@ class Glyph:
 
     @property
     def outline(self) -> Outline:
-        return self._outline
+        """Its shape. A composed Glyph's is built from its Components' Glyphs as they are now."""
+        if self._outline is not None:
+            return self._outline
+        return self._compose() if self._compose is not None else Outline()
+
+    @property
+    def is_composed(self) -> bool:
+        """Whether it's built from its Grapheme's Components' Glyphs, instead of being drawn."""
+        return self._outline is None
 
     @property
     def advance_width(self) -> int:
@@ -351,12 +370,12 @@ class Glyph:
     @property
     def left_side_bearing(self) -> int:
         """The gap from x = 0 to the left edge of the shape. It's 0 for a blank Glyph."""
-        return side_bearings(self._outline, self._advance_width)[0]
+        return side_bearings(self.outline, self._advance_width)[0]
 
     @property
     def right_side_bearing(self) -> int:
         """The gap from the right edge of the shape to the advance width. It's the whole width for a blank Glyph."""
-        return side_bearings(self._outline, self._advance_width)[1]
+        return side_bearings(self.outline, self._advance_width)[1]
 
     @property
     def drawing(self) -> "FreehandDrawing | None":
@@ -376,12 +395,18 @@ class Glyph:
         return self._fitted_count
 
     def __repr__(self) -> str:
-        return f"<Glyph {self.id} of Grapheme {self.grapheme_id}: {len(self._outline.contours)} contours>"
+        what = "composed" if self.is_composed else "drawn"
+        return f"<Glyph {self.id} of Grapheme {self.grapheme_id}, {what}: {len(self.outline.contours)} contours>"
 
 class Glyphs:
     """The Project's Glyphs. Set and get a Grapheme's outline here.
 
     A Glyph goes with its Grapheme, so removing the Grapheme (or its Script) removes its Glyph too.
+
+    A composed Grapheme (one with Components) has a composed Glyph once every one of its Components has a Glyph.
+    It's built from them each time it's read, so it follows any change to them, or to the Components' placements, offsets, and scales.
+    Setting an outline for a composed Grapheme draws an override, which stops it following them until clear_override.
+    A composed Glyph that's never been given a width doesn't need saving, so it takes its Grapheme's ID, which no other Glyph can have.
     """
 
     def __init__(self, new_id: Callable[[], int], scripts: Scripts):
@@ -404,6 +429,8 @@ class Glyphs:
         :raises KeyError: If the Grapheme isn't in this Project.
         :raises TypeError: If it isn't an Outline, or the drawing isn't a FreehandDrawing.
         :raises ValueError: If the outline has fewer contours than were fitted, or fitted_count doesn't fit the drawing.
+
+        For a composed Grapheme, this draws an override, which keeps the composed Glyph's width.
         """
         from freehand import FreehandDrawing
         self._check(grapheme)
@@ -444,11 +471,17 @@ class Glyphs:
         Changing the right side bearing changes the width. A blank Glyph has no shape to move, so only its right side bearing,
         which is its whole width, can change.
 
+        A composed Glyph moves by moving every one of its Components by the same amount.
+
         :raises KeyError: If the Grapheme isn't in this Project or doesn't have a Glyph.
         :raises ValueError: If that would move the shape off the em grid or make the width less than 0. Nothing changes then.
         """
         glyph = self._glyph_of(grapheme)
         outline, width = with_side_bearings(glyph.outline, glyph.advance_width, left, right)
+        if glyph.is_composed:
+            self._move_components(grapheme, side_bearings(outline, width)[0] - glyph.left_side_bearing)
+            glyph._advance_width = width
+            return glyph
         drawing = glyph._drawing
         if drawing is not None:
             # A Freehand Glyph's drawing moves with its contours, so refitting puts the shapes where they are now.
@@ -458,12 +491,66 @@ class Glyphs:
         glyph._outline, glyph._advance_width, glyph._drawing = outline, width, drawing
         return glyph
 
-    def _glyph_of(self, grapheme: Grapheme) -> Glyph:
-        self._check(grapheme)
-        if grapheme._glyph is None:
-            raise KeyError(f"Grapheme {grapheme.id} doesn't have a Glyph")
-        return grapheme._glyph
+    def _move_components(self, grapheme: Grapheme, dx: int):
+        # Move every Component sideways, checking them all first so nothing changes if one can't move.
+        if not dx:
+            return
+        script = self._script_of(grapheme)
+        moved = [replace(c, offset=(c.offset[0] + dx, c.offset[1])) for c in grapheme.components]
+        for index, component in enumerate(moved):
+            script.change_component(grapheme, index, offset=component.offset)
 
+    def _glyph_of(self, grapheme: Grapheme) -> Glyph:
+        # The Glyph to change. A composed Glyph that was only made up when read is kept from now on, so it can hold its width.
+        glyph = self.get(grapheme)
+        if glyph is None:
+            raise KeyError(f"Grapheme {grapheme.id} doesn't have a Glyph")
+        if glyph.is_composed and grapheme._glyph is not glyph:
+            grapheme._glyph = glyph
+        return glyph
+
+    def composition(self, grapheme: Grapheme, components: list[Component] | None = None) -> "Composition":
+        """How a Grapheme's Glyph is built from its Components' Glyphs: where each one goes, and which don't have a Glyph yet.
+
+        It's worked out even when the Grapheme has an override, or isn't complete yet. A Grapheme without Components has no parts.
+
+        :param components: Components to compose instead of the Grapheme's own, like ones being edited that aren't saved yet.
+        :raises KeyError: If the Grapheme isn't in this Project.
+        """
+        from glyph_composition import compose
+        return compose(grapheme, self._script_of(grapheme), self.get, components)
+
+    def has_override(self, grapheme: Grapheme) -> bool:
+        """Whether a composed Grapheme has a Glyph drawn for it, which stops it following its Components."""
+        glyph = grapheme._glyph
+        return grapheme.is_composed and glyph is not None and not glyph.is_composed
+
+    def clear_override(self, grapheme: Grapheme) -> Glyph | None:
+        """Throw away the override drawn for a composed Grapheme, so its Glyph follows its Components again. It keeps its width.
+
+        :returns: The composed Glyph, or None if some Components don't have a Glyph yet.
+        :raises KeyError: If the Grapheme isn't in this Project.
+        :raises ValueError: If the Grapheme isn't composed, so there's nothing to follow. Use remove to take its Glyph away.
+        """
+        self._check(grapheme)
+        if not grapheme.is_composed:
+            raise ValueError(f"{grapheme.name} isn't built from Components, so its Glyph can't follow them")
+        glyph = grapheme._glyph
+        if glyph is not None:
+            glyph._outline = None
+            glyph._drawing = None
+            glyph._fitted_count = 0
+            glyph._compose = self._composer(grapheme)
+        return self.get(grapheme)
+
+    def _composer(self, grapheme: Grapheme) -> Callable[[], Outline]:
+        return lambda: self.composition(grapheme).outline
+
+    def _script_of(self, grapheme: Grapheme) -> Script:
+        self._check(grapheme)
+        script = self._scripts.get(grapheme.script_id)
+        assert script is not None
+        return script
     def fit_drawing(self, grapheme: Grapheme, drawing: "FreehandDrawing", smoothness: int | None = None) -> Glyph:
         """Make a Grapheme a Freehand Glyph: fit a freehand drawing at a Smoothness, and keep the drawing so it can be refitted.
 
@@ -493,16 +580,28 @@ class Glyphs:
         return self.fit_drawing(grapheme, drawing, smoothness)
 
     def outline(self, grapheme: Grapheme) -> Outline | None:
-        """The Grapheme's outline, or None if it doesn't have a Glyph."""
+        """The Grapheme's outline, or None if it doesn't have a Glyph. A composed Grapheme's is composed now, from its Components' Glyphs."""
         glyph = self.get(grapheme)
         return glyph.outline if glyph is not None else None
 
     def get(self, grapheme: Grapheme) -> Glyph | None:
-        """The Grapheme's Glyph, or None if it doesn't have one."""
-        return grapheme._glyph
+        """The Grapheme's Glyph, or None if it doesn't have one.
+
+        A composed Grapheme without an override has a composed Glyph once every one of its Components has a Glyph.
+        """
+        glyph = grapheme._glyph
+        if glyph is not None and not glyph.is_composed:
+            return glyph
+        if not grapheme.has_glyph:
+            return None
+        if glyph is None:
+            glyph = Glyph(grapheme.id, grapheme.id, None, compose=self._composer(grapheme))
+        return glyph
 
     def remove(self, grapheme: Grapheme):
         """Take away a Grapheme's Glyph, if it has one. Its ID is never handed out again.
+
+        A composed Grapheme loses its override and its width, and goes back to a composed Glyph that follows its Components.
 
         :raises KeyError: If the Grapheme isn't in this Project.
         """
@@ -513,9 +612,9 @@ class Glyphs:
         if self._scripts.grapheme(grapheme.id) is not grapheme:
             raise KeyError(f"Grapheme {grapheme.id} isn't in this Project")
 
-    def _restore(self, id: int, grapheme: Grapheme, outline: Outline, advance_width: int = DEFAULT_ADVANCE_WIDTH):
-        # Put back a Glyph loaded from a file, keeping its ID.
-        grapheme._glyph = Glyph(id, grapheme.id, outline, advance_width)
+    def _restore(self, id: int, grapheme: Grapheme, outline: Outline | None, advance_width: int = DEFAULT_ADVANCE_WIDTH):
+        # Put back a Glyph loaded from a file, keeping its ID. Without an outline, it's a composed Glyph.
+        grapheme._glyph = Glyph(id, grapheme.id, outline, advance_width=advance_width, compose=self._composer(grapheme))
 
     def _restore_drawing(self, glyph: Glyph, drawing: "FreehandDrawing", fitted_count: int):
         # Put back a Freehand Glyph's drawing loaded from a file, and how many of its contours were fitted from it.
@@ -523,8 +622,13 @@ class Glyphs:
         glyph._fitted_count = fitted_count
 
     def __iter__(self) -> Iterator[Glyph]:
-        """Every Glyph in the Project, in Script and Grapheme order."""
-        return iter([g._glyph for script in self._scripts for g in script if g._glyph is not None])
+        """Every Glyph in the Project, composed ones too, in Script and Grapheme order."""
+        found = (self.get(g) for script in self._scripts for g in script)
+        return iter([glyph for glyph in found if glyph is not None])
+
+    def _stored(self) -> list[Glyph]:
+        # The Glyphs that are saved: every drawn one, and the composed ones that hold a width.
+        return [g._glyph for script in self._scripts for g in script if g._glyph is not None]
 
     def __len__(self) -> int:
         return len(list(iter(self)))

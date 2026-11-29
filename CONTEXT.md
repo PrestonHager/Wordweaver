@@ -266,8 +266,14 @@ _Avoid_: Brush stroke, line (fine in casual talk; the editor's tool is just call
 **Component**:
 A Grapheme used as part of a bigger Grapheme in the same Script, like a jamo in a Hangul block or a radical in a Chinese character.
 A **Semantic Component** hints at meaning, a **Phonetic Component** hints at sound, and any other Component is just shape.
-Each one has a placement, like left, above, or inside, and a Grapheme can't contain itself, even through other Components.
+Each one has a placement, like left, above, or inside, which can be fine-tuned by moving and scaling it, and a Grapheme can't contain itself, even through other Components.
 _Avoid_: Particle (that's a Part of Speech), radical, stroke
+
+**Composed Glyph**:
+The Glyph of a Grapheme built from Components, made from its Components' Glyphs set by their placements.
+It follows them, so changing a Component's Glyph changes every Grapheme built from it, and it only shows once every Component has a Glyph.
+A Glyph drawn by hand for a composed Grapheme is used instead, and stops it following its Components until it's cleared.
+_Avoid_: Composite (fine for fonts), ligature (that joins separate Graphemes)
 
 **Orthography**:
 A Language's conventions for writing its Forms in a Script, including spelling, punctuation, capitalization, and word breaks.
