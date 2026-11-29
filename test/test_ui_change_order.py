@@ -1,6 +1,6 @@
 # test/test_ui_change_order.py
 #
-# Dragging Sound Changes into a new order and turning them off and on in the Sound Changes dialog (#75).
+# Dragging Sound Changes into a new order and turning them off and on on the Sound Changes page (#75).
 
 import os
 import sys
@@ -15,7 +15,7 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import QAbstractItemView, QApplication, QListWidgetItem
 
-from sound_changes_dialog import SoundChangesDialog
+from sound_changes_page import SoundChangesPage
 from theme import theme
 from wordweaver_project import Project
 
@@ -34,24 +34,24 @@ class TestChangeOrderUI(unittest.TestCase):
         self.link = self.project.descents.links_into(self.daughter)[0]
         self.front = self.project.descents.add_sound_change(self.link, "a > e")
         self.palatal = self.project.descents.add_sound_change(self.link, "k > s / _e")
-        self.dialogs: list[SoundChangesDialog] = []
+        self.dialogs: list[SoundChangesPage] = []
 
     def tearDown(self):
         theme.mode = "light"
         for dialog in self.dialogs:
             dialog.deleteLater()
 
-    def dialog(self) -> SoundChangesDialog:
-        dialog = SoundChangesDialog(self.project, self.daughter)
+    def dialog(self) -> SoundChangesPage:
+        dialog = SoundChangesPage(self.project, self.daughter)
         self.dialogs.append(dialog)
         return dialog
 
-    def item(self, dialog: SoundChangesDialog, row: int) -> QListWidgetItem:
+    def item(self, dialog: SoundChangesPage, row: int) -> QListWidgetItem:
         item = dialog.list.item(row)
         assert item is not None
         return item
 
-    def texts(self, dialog: SoundChangesDialog) -> list[str]:
+    def texts(self, dialog: SoundChangesPage) -> list[str]:
         return [self.item(dialog, row).text() for row in range(dialog.list.count())]
 
     def daughter_forms(self) -> list[str]:

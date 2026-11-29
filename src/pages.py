@@ -143,7 +143,7 @@ class LanguageCard(Card):
         self.detach_button = None
         if parents:
             links = QHBoxLayout()
-            self.changes_button = Button("Changes", "pencil", variant="ghost", tooltip="Add and edit the Sound Changes from its parents", parent=self)
+            self.changes_button = Button("Changes", "git-compare-arrows", variant="ghost", tooltip="Open the Sound Changes from its parents", parent=self)
             self.changes_button.clicked.connect(lambda: page.changes_requested.emit(language))
             links.addWidget(self.changes_button)
             self.stages_button = Button("Stages", "milestone", variant="ghost", tooltip="Name points between its Changes and see the Lexicon there", parent=self)

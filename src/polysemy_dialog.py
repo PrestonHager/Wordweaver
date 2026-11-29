@@ -1,6 +1,6 @@
 # polysemy_dialog.py
 #
-# The editors for the two Semantic Changes for Polysemy (polysemy.py), opened from the Changes dialog's Semantic menu:
+# The editors for the two Semantic Changes for Polysemy (polysemy.py), opened from the Sound Changes page's Semantic menu:
 # a split, where you pick a Polysemous Entry and which new Entry each of its Definitions goes to, and a merger, where you pick two Definitions.
 
 from PyQt6.QtCore import QSize
@@ -210,7 +210,7 @@ class SplitDialog(_PolysemyDialog):
 class MergerDialog(_PolysemyDialog):
     """Adds a Semantic merger to a link, or edits one: pick the two Definitions, by number, that become one.
 
-    The Scope is picked in the Changes dialog, like for any Change, so a new one starts Regular, and Entries with fewer Definitions are left alone.
+    The Scope is picked on the Sound Changes page, like for any Change, so a new one starts Regular, and Entries with fewer Definitions are left alone.
     OK saves it into the Project and keeps it in `change`.
     """
 

@@ -207,7 +207,7 @@ class GrammarPreviewDialog(QDialog):
 
     def __init__(self, title: str, before: LanguageDraft, after: LanguageDraft, parent: QWidget | None=None, available: QSize | None=None):
         super().__init__(parent)
-        # The Stages dialog lists a Stage's Grammar the same way. It imports the Changes dialog, which imports this one, so it's imported here.
+        # The Stages dialog lists a Stage's Grammar the same way. It imports the Sound Changes page, which imports this one, so it's imported here.
         from stages_dialog import stage_grammar_rows
         self.setWindowTitle(f"Preview {title}")
         body = QWidget(self)

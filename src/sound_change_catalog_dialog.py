@@ -9,7 +9,7 @@ from widgets import Button, DialogBody, available_size, fit_to_screen, label
 class SoundChangeCatalogDialog(QDialog):
     """Lists the Change catalog, each kind of change with its technical name and plain description side by side.
 
-    Picking one and pressing Add gives back that entry in `picked`. The Sound Changes dialog adds its template to the link,
+    Picking one and pressing Add gives back that entry in `picked`. The Sound Changes page adds its template to the link,
     or opens a Semantic Change's editor, since you write its new Definition.
     """
 
