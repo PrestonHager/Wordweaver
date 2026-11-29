@@ -25,6 +25,8 @@ class Tool(Enum):
     PEN = "pen"
     # Drag points and handles to move them.
     SELECT = "select"
+    # Draw a closed shape by hand, which is fitted to curves (see freehand_editor.py).
+    FREEHAND = "freehand"
 
 def _clamp(value: float) -> int:
     return max(MIN_COORDINATE, min(MAX_COORDINATE, round(value)))
@@ -520,7 +522,7 @@ class GlyphEditor(QDialog):
         self.project = project
         self.grapheme = grapheme
         self.setWindowTitle(f"Glyph for {grapheme.name}")
-        self.drawing = GlyphDrawing(project.glyphs.outline(grapheme))
+        self.drawing = self._new_drawing()
         outer = QVBoxLayout(self)
 
         # First, the tools: the pen and the pointer, then what to make the picked segment.
@@ -547,9 +549,10 @@ class GlyphEditor(QDialog):
         self.clear_button.clicked.connect(self.clear)
         tools.addWidget(self.clear_button)
         outer.addLayout(tools)
+        self.tools = tools
 
         # Then the canvas, and what's picked on it.
-        self.canvas = GlyphCanvas(self.drawing, self)
+        self.canvas = self._new_canvas()
         self.canvas.changed.connect(self._update)
         outer.addWidget(self.canvas, 1)
         self.status = label("", "muted", self)
@@ -563,6 +566,13 @@ class GlyphEditor(QDialog):
         outer.addWidget(self.buttons)
         # A Glyph with something in it opens on the pointer, so it's ready to fix up. A blank one opens on the pen.
         self.set_tool(Tool.SELECT if self.drawing.contours else Tool.PEN)
+
+    def _new_drawing(self) -> GlyphDrawing:
+        # What's edited. A subclass can edit more than the outline (see freehand_editor.py).
+        return GlyphDrawing(self.project.glyphs.outline(self.grapheme))
+
+    def _new_canvas(self) -> GlyphCanvas:
+        return GlyphCanvas(self.drawing, self)
 
     def set_tool(self, tool: Tool):
         self.canvas.set_tool(tool)

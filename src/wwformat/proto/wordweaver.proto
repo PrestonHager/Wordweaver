@@ -491,6 +491,29 @@ message GlyphTable {
   repeated Glyph records = 1;
 }
 
+// One closed shape of a freehand drawing, as it was drawn.
+message FreehandShape {
+  // The x and then the y of each point, on the em grid with y up, as the change from the point before it.
+  // The changes carry on from one shape to the next, and the drawing's first point is from 0, 0.
+  repeated sint32 deltas = 1;
+}
+
+// What was drawn by hand for a Freehand Glyph, kept so it can be refitted with another Smoothness (see ADR 0003).
+// A Glyph has at most one, so it shares the Glyph's ID. The Glyph's outline is saved in GLYPHS as usual, so a reader that
+// skips this chunk still has the Glyph, just not the drawing.
+message FreehandDrawing {
+  // The ID of the Glyph it was fitted for.
+  uint64 id = 1;
+  // From 0 to 100.
+  uint32 smoothness = 2;
+  repeated FreehandShape shapes = 3;
+}
+
+// Chunk FREEHAND_DRAWINGS. Ancillary.
+message FreehandDrawingTable {
+  repeated FreehandDrawing records = 1;
+}
+
 // Chunk PATCH. One save's worth of changes, applied on top of everything before it.
 // Patches are generic: they replace whole messages and point at records by table and ID.
 message Patch {

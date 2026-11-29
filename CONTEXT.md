@@ -239,6 +239,7 @@ _Avoid_: Grapheme, icon
 **Freehand Glyph**:
 A Glyph the user draws by hand, which the app fits to smooth curves.
 It can be drawn as pen strokes with a width, or as closed shapes.
+It keeps the original drawing, so it can be refitted with another Smoothness, and its fitted outline can still be fixed with the Bézier tools.
 _Avoid_: Handwritten glyph, handwriting (that sounds like handwriting recognition), sketch
 
 **Smoothness**:

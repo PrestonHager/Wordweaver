@@ -585,6 +585,28 @@ class GlyphTable(_message.Message):
     records: _containers.RepeatedCompositeFieldContainer[Glyph]
     def __init__(self, records: _Optional[_Iterable[_Union[Glyph, _Mapping]]] = ...) -> None: ...
 
+class FreehandShape(_message.Message):
+    __slots__ = ("deltas",)
+    DELTAS_FIELD_NUMBER: _ClassVar[int]
+    deltas: _containers.RepeatedScalarFieldContainer[int]
+    def __init__(self, deltas: _Optional[_Iterable[int]] = ...) -> None: ...
+
+class FreehandDrawing(_message.Message):
+    __slots__ = ("id", "smoothness", "shapes")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    SMOOTHNESS_FIELD_NUMBER: _ClassVar[int]
+    SHAPES_FIELD_NUMBER: _ClassVar[int]
+    id: int
+    smoothness: int
+    shapes: _containers.RepeatedCompositeFieldContainer[FreehandShape]
+    def __init__(self, id: _Optional[int] = ..., smoothness: _Optional[int] = ..., shapes: _Optional[_Iterable[_Union[FreehandShape, _Mapping]]] = ...) -> None: ...
+
+class FreehandDrawingTable(_message.Message):
+    __slots__ = ("records",)
+    RECORDS_FIELD_NUMBER: _ClassVar[int]
+    records: _containers.RepeatedCompositeFieldContainer[FreehandDrawing]
+    def __init__(self, records: _Optional[_Iterable[_Union[FreehandDrawing, _Mapping]]] = ...) -> None: ...
+
 class Patch(_message.Message):
     __slots__ = ("strings", "singles", "upserts", "deletes")
     STRINGS_FIELD_NUMBER: _ClassVar[int]

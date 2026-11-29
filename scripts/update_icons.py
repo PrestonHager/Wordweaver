@@ -27,6 +27,7 @@ ICONS = [
     "file-plus",
     "folder-open",
     "info",
+    "lasso",
     "layout-dashboard",
     "log-out",
     "minus",

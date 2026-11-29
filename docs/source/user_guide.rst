@@ -59,3 +59,19 @@ Draw each shape as a closed outline:
 
 Shapes inside other shapes are cut out as holes, like the middle of an "o".
 Click **Save** to keep the Glyph. Saving an empty drawing takes the Glyph away.
+
+Drawing freehand
+""""""""""""""""
+
+You can also draw a Glyph by hand, with a mouse or a pen tablet, and the app fits it to smooth curves for you.
+Pick **Freehand** and draw a closed shape on the em square. When you let go, the shape is closed and fitted to curves.
+Sharp turns stay as corners, and everything between them is smoothed.
+Draw more shapes the same way. A shape inside another is cut out as a hole, just like with the Pen.
+
+The **Smoothness** dial under the canvas sets how much small wobble in your drawing is ignored.
+Turn it up for cleaner shapes with fewer curves, or down to follow your hand more closely.
+The fitted shapes change as you turn it, so you can pick the amount that looks right.
+
+Wordweaver keeps your original drawing with the Glyph, so you can open it later and turn the dial again without redrawing.
+To fix one spot, use **Select** and the segment buttons on the fitted shapes, like any other Glyph.
+Turning the dial again fits the drawing from scratch, which replaces fixes like these, but it leaves shapes drawn with the Pen alone.
