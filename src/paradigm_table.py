@@ -10,9 +10,12 @@ from PyQt6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, Q
 
 from entry_editor import morpheme_notation
 from grammar import Grammar, IrregularOrigin, Paradigm, ParadigmCell, root_change_notation
+from glyphs import Glyphs
 from icons import icon, pixmap
 from lexicon import Entry, Form
+from orthography import Orthography
 from phonotactics import Phonotactics
+from script_text import ScriptWriter, WrittenTextDelegate, set_written
 from theme import theme
 from widgets import Button, DialogBody, fit_to_screen, label
 
@@ -25,6 +28,7 @@ class ParadigmTable(QTableWidget):
     and cells that break the Phonotactics get a warning icon, plus the warning colors if they're regular.
     When the Language has no usable Syllable Structures, every Form would break them, so the cells aren't warned
     and `notice` says why instead. Put `notice` above the table wherever it's shown.
+    With an Orthography, each Form is spelled next to it, drawn with the Script's Glyphs.
     """
 
     # Sent when an Irregular Form is set or cleared from the table.
@@ -44,6 +48,10 @@ class ParadigmTable(QTableWidget):
         # How to work the Paradigm out again after an Irregular Form changes. The Lexicon page sets it to Language.paradigm,
         # so the cells get their Phonotactics check too.
         self.paradigm_of: Callable[[Entry], Paradigm] | None = None
+        # The Orthography to spell the cells in, which the Lexicon page sets to the Language's primary one, and the Glyphs to draw them with.
+        self.orthography: Orthography | None = None
+        self.glyphs: Glyphs | None = None
+        self.setItemDelegate(WrittenTextDelegate(self))
         # The Language's Phonotactics, so we can tell when there are no Syllable Structures to check the Forms with.
         self.phonotactics: Phonotactics | None = None
         self.notice = ParadigmNotice("This Language has no usable Syllable Structures yet, so these Forms aren't checked against the "
@@ -79,11 +87,17 @@ class ParadigmTable(QTableWidget):
         self.setHorizontalHeaderLabels([v.name for v in columns] if columns else ["Form"])
         self.setVerticalHeaderLabels([" · ".join(v.name for v in row) or str(paradigm.entry.form) for row in rows])
         # Then fill in each cell's Form, with the rules that built it as a tooltip.
+        writer = ScriptWriter(self.glyphs)
         for r, row in enumerate(rows):
             for c, column in enumerate(columns or [None]):
                 values = list(row) + ([column] if column is not None else [])
                 cell = paradigm.cell(values)
                 item = QTableWidgetItem(f"/{cell.form}/" if cell.form else "(no Form yet)")
+                if cell.form and self.orthography is not None:
+                    # The Entry's own Form is spelled as the Entry, so its Entry Rule is used.
+                    entry = paradigm.entry
+                    spelling = self.orthography.spell(entry if cell.form == entry.form else cell.form)
+                    set_written(item, (f"/{cell.form}/  ⟨", writer.write(spelling.text(), self.orthography.script), "⟩"))
                 tooltip = self._tooltip(cell, grammar)
                 if tooltip:
                     item.setToolTip(tooltip)

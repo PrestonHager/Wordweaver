@@ -8,14 +8,13 @@ import unicodedata
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 
+from conventions import OPENING_PUNCTUATION
 from grammar import Grammar, ParadigmCell, Value
 from lexicon import Entry, Form, Lexicon
 from orthography import GAP_MARK, Orthographies, Orthography, Spelling
 
 # Shown for a word whose Form is still empty.
 NO_FORM = "…"
-# Punctuation that opens, so it sits against the word after it, not the one before.
-OPENING_PUNCTUATION = frozenset("([{¿¡«‹“‘„‚")
 
 @dataclass(frozen=True)
 class WordToken:
@@ -113,9 +112,23 @@ class SpelledSentence:
         return not self.gaps and not self.unknown
 
     def text(self) -> str:
-        """The Sentence as one line. Words are split by spaces, and punctuation sits against its word."""
-        # NOTE: the Orthography's punctuation, capitalization, and word-break conventions (#105) go here.
-        return join_tokens((t.text, t.resolved.is_punctuation) for t in self.tokens)
+        """The Sentence as one line, and punctuation sits against its word.
+
+        In IPA, words are split by spaces. In an Orthography, its conventions decide the capitals, how each mark
+        is written, and what goes between words.
+        """
+        pieces = [(t.text, t.resolved.is_punctuation) for t in self.tokens]
+        if self.orthography is None:
+            return join_tokens(pieces)
+        return self.orthography.conventions.write(pieces)
+
+    def written(self) -> tuple[str, ...]:
+        """Each token's text as it's written in the line, one per token: with the Orthography's capitalization and
+        punctuation Graphemes applied, unlike SpelledToken.text. In IPA it's the same as each SpelledToken.text."""
+        pieces = [(t.text, t.resolved.is_punctuation) for t in self.tokens]
+        if self.orthography is None:
+            return tuple(text for text, _ in pieces)
+        return tuple(self.orthography.conventions.written(pieces))
 
     def __str__(self) -> str:
         return self.text()
