@@ -523,6 +523,25 @@ message SpellingRuleTable {
   repeated SpellingRule records = 1;
 }
 
+// An Entry-level Spelling Rule: a whole Entry written with Graphemes, like a logogram (#99).
+// It wins over the sound-level rules. An Orthography has at most one per Entry, and the Entry is in its Language.
+// They're in their own chunk rather than in SpellingRule, so an older version refuses the file instead of failing on a rule with no Phonemes.
+message EntrySpellingRule {
+  uint64 id = 1;
+  uint64 orthography_id = 2;
+  uint64 entry_id = 3;
+  // The Graphemes it writes, in order. There's always at least one.
+  // An ID that isn't in the Orthography's Script is a Grapheme that was removed, so the rule is broken.
+  repeated uint64 grapheme_ids = 4;
+  // The order they were added in. It doesn't change spelling.
+  uint32 position = 5;
+}
+
+// Chunk ENTRY_SPELLING_RULES.
+message EntrySpellingRuleTable {
+  repeated EntrySpellingRule records = 1;
+}
+
 // Chunk PATCH. One save's worth of changes, applied on top of everything before it.
 // Patches are generic: they replace whole messages and point at records by table and ID.
 message Patch {

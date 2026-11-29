@@ -136,6 +136,9 @@ classDiagram
     SpellingRule "1" --> "1" Context : applies in
     SpellingRule "1" --> "1" SpellingUnit : phonemes, syllable, or vowel mark
     Orthography ..> Phonotactics : splits Forms into syllables with
+    Orthography "1" *-- "*" EntrySpellingRule : one per Entry
+    EntrySpellingRule ..> Entry : spells as a whole
+    EntrySpellingRule ..> Grapheme : writes
     Orthography ..> Form : spells
     Orthography ..> SpellingGap : reports
     SpellingGap ..> Form : can't fully spell

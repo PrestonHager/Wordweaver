@@ -261,6 +261,8 @@ A rule can also write no Graphemes, so its Phonemes are left out, which is how a
 Rules are tried longest match first, so a digraph rule beats single-Phoneme rules.
 Of rules for the same Phonemes, the one with the more specific context wins, then the earlier one.
 A rule's unit says what it matches: Phonemes anywhere, a **Syllable** (tried first at the start of each syllable, for syllabaries), or a **Vowel Mark**.
+An **Entry-level** Spelling Rule writes a whole Entry with Graphemes instead, like a logogram, and always wins over the sound-level ones.
+A word built from Morphemes that all have Entry-level rules is written with theirs.
 _Avoid_: Mapping, transliteration rule
 
 **Vowel Mark**:
@@ -270,6 +272,7 @@ _Avoid_: Matra (that's Devanagari's own word), diacritic
 
 **Spelling Gap**:
 A Form an Orthography can't fully spell, because some of its Phonemes, or syllables, have no Spelling Rule.
+In a logography, it's an Entry with no Entry-level rule.
 _Avoid_: Missing spelling, error
 
 **Writing System Type**:
