@@ -35,6 +35,8 @@ class ChunkType(IntEnum):
     # 63-81 are for Scripts, Orthographies, and Texts (spec #22).
     SCRIPTS = 63
     GRAPHEMES = 65
+    # 93-97 are for Keyboard Layouts (spec #24).
+    KEYBOARD_LAYOUTS = 93
     # Patches sit at the top of the one-byte range so record tables can keep counting up from the bottom.
     # The container needs to know it too, to drop a cut-off patch.
     PATCH = PATCH_TYPE_ID
@@ -70,6 +72,7 @@ RECORD_TABLES = {
     ChunkType.DERIVATION_RULES: pb.DerivationRuleTable,
     ChunkType.SCRIPTS: pb.ScriptTable,
     ChunkType.GRAPHEMES: pb.GraphemeTable,
+    ChunkType.KEYBOARD_LAYOUTS: pb.KeyboardLayoutTable,
 }
 
 def record_class(table: ChunkType) -> type[Message]:

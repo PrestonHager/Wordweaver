@@ -131,7 +131,8 @@ classDiagram
     Orthography "*" --> "1" Script : writes with
     Orthography "1" --> "1" WritingSystemType
     Orthography ..> Form : spells
-    KeyboardLayout ..> Script : types
+    Script "1" *-- "1" KeyboardLayout
+    KeyboardLayout ..> Grapheme : maps keys to
     Language "1" *-- "*" Text
     Text "1" *-- "*" Sentence
     Sentence "1" o-- "*" Morpheme

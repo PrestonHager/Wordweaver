@@ -16,6 +16,7 @@ from phonology import Phoneme, PhonemeInventory
 from sound_context import WORD_BOUNDARY, Context, ContextSide
 from phonotactics import ConstraintAtom, ConstraintMode, IPAFeature, Phonotactics, StressRule, Syllable, SyllablePart, SyllablePosition, SyllableStructure, Violation, parse_notation
 from suprasegmentals import Suprasegmentals
+from keyboard import Layer, key as keyboard_key
 from tags import Tag, Tags
 from writing import Grapheme, Script, Scripts, WritingDirection, check_code_point, is_private_use
 from wwformat import ChunkType, CorruptFileError, FileContents, NewerVersionError, ProjectFileError, StringTable, UnknownChunkError, pb
@@ -371,6 +372,13 @@ class Project:
                 contents.add_record(ChunkType.GRAPHEMES, pb.Grapheme(
                     id=grapheme.id, script_id=script.id, name=strings.index(grapheme.name),
                     code_point=grapheme.code_point, position=position))
+            # A Keyboard Layout with nothing in it isn't saved, so Scripts without one don't grow the file.
+            layout = script.keyboard_layout
+            if not layout.is_empty:
+                contents.add_record(ChunkType.KEYBOARD_LAYOUTS, pb.KeyboardLayout(
+                    id=script.id, name=strings.index(layout.custom_name),
+                    keys=[pb.KeyMapping(key=strings.index(m.key.name), layer=int(m.layer), grapheme_id=m.grapheme.id)  # pyright: ignore[reportArgumentType]  Layer has the proto enum's values.
+                          for m in layout.mappings()]))
         for language in self._languages:
             suprasegmentals = language.suprasegmentals
             contents.add_record(ChunkType.LANGUAGES, pb.Language(
@@ -775,6 +783,7 @@ def _load_scripts(project: "Project", contents: FileContents):
         if not name:
             raise CorruptFileError(f"Grapheme {record.id} doesn't have a name")
         script._restore(Grapheme(record.id, script.id, name, code_point))
+    _load_keyboard_layouts(scripts, contents)
     # Then carry on handing out automatic code points after the last one, which gives the Graphemes
     # from older files that don't have a code point theirs.
     last = contents.get(ChunkType.PROJECT).last_private_use_code_point or None
@@ -784,6 +793,28 @@ def _load_scripts(project: "Project", contents: FileContents):
         project.scripts._restore_private_use(last)
     except ValueError as e:
         raise CorruptFileError("There aren't enough Private Use Area code points for the Graphemes without one") from e
+
+def _load_keyboard_layouts(scripts: dict[int, Script], contents: FileContents):
+    # Put back each Script's Keyboard Layout, once its Graphemes are loaded. Files from before them have none.
+    strings = contents.strings
+    for record in contents.records(ChunkType.KEYBOARD_LAYOUTS):
+        script = scripts.get(record.id)
+        if script is None:
+            raise CorruptFileError(f"Keyboard Layout {record.id} belongs to a Script that isn't in the file")
+        layout = script.keyboard_layout
+        layout.name = strings[record.name]
+        for mapping in record.keys:
+            try:
+                key = keyboard_key(strings[mapping.key])
+                layer = Layer(mapping.layer)
+            except (KeyError, ValueError) as e:
+                raise CorruptFileError(f"Keyboard Layout {record.id} has a key or layer that isn't valid") from e
+            grapheme = script.get_grapheme(mapping.grapheme_id)
+            if grapheme is None:
+                raise CorruptFileError(f"Keyboard Layout {record.id} types a Grapheme that isn't in its Script")
+            if layout.grapheme_at(key, layer) is not None:
+                raise CorruptFileError(f"Keyboard Layout {record.id} maps {key.name} on the {layer} layer twice")
+            layout.map(key, layer, grapheme)
 
 def _load_irregular_forms(project: "Project", contents: FileContents):
     # Put back each Entry's Irregular Forms, once the Entries and Values they point at are loaded.

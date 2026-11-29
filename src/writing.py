@@ -9,6 +9,8 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from enum import IntEnum
 
+from keyboard import KeyboardLayout
+
 # The highest code point Unicode has.
 MAX_CODE_POINT = 0x10FFFF
 
@@ -218,6 +220,7 @@ class Script:
         self.font = font
         # In the order the user sees them, like alphabetical order.
         self._graphemes: list[Grapheme] = []
+        self._keyboard_layout = KeyboardLayout(self)
 
     @property
     def id(self) -> int:
@@ -247,6 +250,11 @@ class Script:
     @property
     def graphemes(self) -> list[Grapheme]:
         return list(self._graphemes)
+
+    @property
+    def keyboard_layout(self) -> KeyboardLayout:
+        """Which key types which of the Script's Graphemes, so it can be typed outside the app. Every Script has one."""
+        return self._keyboard_layout
 
     def add_grapheme(self, code_point: int | str | None = None, name: str | None = None) -> Grapheme:
         """Add a Grapheme to the end of the Script.
@@ -305,12 +313,13 @@ class Script:
         grapheme._code_point = code_point
 
     def remove_grapheme(self, grapheme: Grapheme):
-        """Remove a Grapheme. Its ID is never handed out again.
+        """Remove a Grapheme. Its ID is never handed out again, and the keys that typed it are unmapped.
 
         :raises KeyError: If the Grapheme isn't in this Script.
         """
         self._check(grapheme)
         self._graphemes.remove(grapheme)
+        self._keyboard_layout._forget(grapheme)
 
     def move_grapheme(self, grapheme: Grapheme, index: int):
         """Move a Grapheme to a new place in the Script's order.

@@ -261,6 +261,10 @@ _Avoid_: Script type
 
 **Keyboard Layout**:
 A mapping from physical keys to Graphemes, so the user can type a Script outside the app.
+Each Script has one, and it maps a key position on one of four modifier layers (base, Shift, AltGr, and Shift+AltGr) to a Grapheme.
+Key positions come from one physical model, the ISO/ANSI scan positions, which every export format shares.
+Unmapped keys keep typing what they do on a US keyboard.
+_Avoid_: Keymap, keyboard (on its own)
 
 ## Texts
 

@@ -82,6 +82,13 @@ class WritingDirection(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     WRITING_DIRECTION_LEFT_TO_RIGHT: _ClassVar[WritingDirection]
     WRITING_DIRECTION_RIGHT_TO_LEFT: _ClassVar[WritingDirection]
     WRITING_DIRECTION_TOP_TO_BOTTOM: _ClassVar[WritingDirection]
+
+class KeyboardLayer(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    KEYBOARD_LAYER_BASE: _ClassVar[KeyboardLayer]
+    KEYBOARD_LAYER_SHIFT: _ClassVar[KeyboardLayer]
+    KEYBOARD_LAYER_ALTGR: _ClassVar[KeyboardLayer]
+    KEYBOARD_LAYER_SHIFT_ALTGR: _ClassVar[KeyboardLayer]
 LANGUAGE_KIND_LANGUAGE: LanguageKind
 LANGUAGE_KIND_PROTO_LANGUAGE: LanguageKind
 LANGUAGE_KIND_DIALECT: LanguageKind
@@ -125,6 +132,10 @@ IRREGULAR_ORIGIN_SUPPLETION: IrregularOrigin
 WRITING_DIRECTION_LEFT_TO_RIGHT: WritingDirection
 WRITING_DIRECTION_RIGHT_TO_LEFT: WritingDirection
 WRITING_DIRECTION_TOP_TO_BOTTOM: WritingDirection
+KEYBOARD_LAYER_BASE: KeyboardLayer
+KEYBOARD_LAYER_SHIFT: KeyboardLayer
+KEYBOARD_LAYER_ALTGR: KeyboardLayer
+KEYBOARD_LAYER_SHIFT_ALTGR: KeyboardLayer
 
 class StringTable(_message.Message):
     __slots__ = ("strings",)
@@ -553,6 +564,32 @@ class GraphemeTable(_message.Message):
     RECORDS_FIELD_NUMBER: _ClassVar[int]
     records: _containers.RepeatedCompositeFieldContainer[Grapheme]
     def __init__(self, records: _Optional[_Iterable[_Union[Grapheme, _Mapping]]] = ...) -> None: ...
+
+class KeyMapping(_message.Message):
+    __slots__ = ("key", "layer", "grapheme_id")
+    KEY_FIELD_NUMBER: _ClassVar[int]
+    LAYER_FIELD_NUMBER: _ClassVar[int]
+    GRAPHEME_ID_FIELD_NUMBER: _ClassVar[int]
+    key: int
+    layer: KeyboardLayer
+    grapheme_id: int
+    def __init__(self, key: _Optional[int] = ..., layer: _Optional[_Union[KeyboardLayer, str]] = ..., grapheme_id: _Optional[int] = ...) -> None: ...
+
+class KeyboardLayout(_message.Message):
+    __slots__ = ("id", "name", "keys")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    KEYS_FIELD_NUMBER: _ClassVar[int]
+    id: int
+    name: int
+    keys: _containers.RepeatedCompositeFieldContainer[KeyMapping]
+    def __init__(self, id: _Optional[int] = ..., name: _Optional[int] = ..., keys: _Optional[_Iterable[_Union[KeyMapping, _Mapping]]] = ...) -> None: ...
+
+class KeyboardLayoutTable(_message.Message):
+    __slots__ = ("records",)
+    RECORDS_FIELD_NUMBER: _ClassVar[int]
+    records: _containers.RepeatedCompositeFieldContainer[KeyboardLayout]
+    def __init__(self, records: _Optional[_Iterable[_Union[KeyboardLayout, _Mapping]]] = ...) -> None: ...
 
 class Patch(_message.Message):
     __slots__ = ("strings", "singles", "upserts", "deletes")

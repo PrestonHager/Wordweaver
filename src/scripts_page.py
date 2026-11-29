@@ -7,6 +7,7 @@ from PyQt6.QtGui import QBrush, QColor, QFont, QFontDatabase
 from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QFrame, QHBoxLayout, QHeaderView, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
                              QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
+from keyboard_editor import KeyboardLayoutCard
 from theme import theme
 from widgets import Button, Card, EmptyState, PageHeader, label
 from wordweaver_project import Project
@@ -489,6 +490,9 @@ class ScriptsPage(QWidget):
         self.script_card = ScriptCard(body)
         self.script_card.changed.connect(self._on_script_changed)
         layout.addWidget(self.script_card)
+        self.keyboard_card = KeyboardLayoutCard(body)
+        self.keyboard_card.changed.connect(self.changed.emit)
+        layout.addWidget(self.keyboard_card)
         self.empty = EmptyState("pen-tool", "Pick a Script", "Pick a Script above to see its Graphemes, or add one.", body)
         layout.addWidget(self.empty)
         layout.addStretch()
@@ -510,6 +514,8 @@ class ScriptsPage(QWidget):
     def _show_script(self, script: Script | None):
         self.script_card.set_script(script)
         self.script_card.setVisible(script is not None)
+        self.keyboard_card.set_script(script)
+        self.keyboard_card.setVisible(script is not None)
         self.empty.setVisible(script is None)
 
     def _on_list_changed(self):
@@ -519,8 +525,9 @@ class ScriptsPage(QWidget):
         self.changed.emit()
 
     def _on_script_changed(self):
-        # The list shows how many Graphemes each Script has.
+        # The list shows how many Graphemes each Script has, and the keyboard shows them.
         self.list_card.refresh()
+        self.keyboard_card.refresh()
         self.changed.emit()
 
 __all__ = ["ScriptCard", "ScriptListCard", "ScriptsPage", "script_font"]
