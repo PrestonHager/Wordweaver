@@ -542,6 +542,53 @@ message EntrySpellingRuleTable {
   repeated EntrySpellingRule records = 1;
 }
 
+// A passage written in one Language, made of Sentences.
+// A Language's Texts are kept in `position` order, then ID order for any ties.
+// Fields 5-9 are held for carrying a Text into daughter Languages (#107).
+message Text {
+  uint64 id = 1;
+  uint64 language_id = 2;
+  uint32 name = 3;
+  uint32 position = 4;
+}
+
+// Chunk TEXTS.
+message TextTable {
+  repeated Text records = 1;
+}
+
+// A word in a Sentence: an Entry, and the Values of the Paradigm cell it uses. No Values is the Entry's own Form.
+message WordToken {
+  uint64 entry_id = 1;
+  repeated uint64 value_ids = 2;
+}
+
+// One token of a Sentence. Exactly one of these is set.
+message SentenceToken {
+  oneof kind {
+    WordToken word = 1;
+    // A punctuation mark, as the text to show.
+    uint32 punctuation = 2;
+    // A word that isn't in the Lexicon yet, as it was typed.
+    uint32 unknown_word = 3;
+  }
+}
+
+// One Sentence of a Text: its tokens and a free translation.
+// A Text's Sentences are kept in `position` order, then ID order for any ties.
+message Sentence {
+  uint64 id = 1;
+  uint64 text_id = 2;
+  repeated SentenceToken tokens = 3;
+  uint32 translation = 4;
+  uint32 position = 5;
+}
+
+// Chunk SENTENCES.
+message SentenceTable {
+  repeated Sentence records = 1;
+}
+
 // Chunk PATCH. One save's worth of changes, applied on top of everything before it.
 // Patches are generic: they replace whole messages and point at records by table and ID.
 message Patch {
