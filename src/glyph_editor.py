@@ -13,12 +13,15 @@ from PyQt6.QtWidgets import QDialog, QDialogButtonBox, QHBoxLayout, QSizePolicy,
 from glyphs import ASCENDER, DEFAULT_ADVANCE_WIDTH, EM, MAX_COORDINATE, MIN_COORDINATE, Contour, Outline, Point, PointKind, Segment, SegmentKind
 from guide_lines import DEFAULT_GUIDE_LINES
 from theme import theme
+from undo_history import UndoControls
 from widgets import Button, label
 from wordweaver_project import Project
 from writing import Grapheme
 
 # A point in the drawing: which closed contour, and which point in it.
 PointRef = tuple[int, int]
+# Everything a GlyphDrawing has drawn, as frozen values, so it can be compared and put back for undo (see GlyphDrawing.snapshot).
+DrawingSnapshot = tuple
 
 class Tool(Enum):
     """What the mouse does on the canvas."""
@@ -260,6 +263,20 @@ class GlyphDrawing:
         first = self.open[0]
         return ((first.x - x) ** 2 + (first.y - y) ** 2) ** 0.5 <= reach
 
+    # Undo and redo.
+
+    def snapshot(self) -> DrawingSnapshot:
+        """What's drawn, as frozen values, to put back with restore. What's picked isn't in it, since picking isn't a change."""
+        return (tuple(self.contours), tuple(self.open), self._out_handle, self._first_in_handle)
+
+    def restore(self, snapshot: DrawingSnapshot):
+        """Put back what was drawn when the snapshot was taken. The picked point stays picked if it's still there."""
+        contours, open_points, self._out_handle, self._first_in_handle = snapshot
+        self.contours, self.open = list(contours), list(open_points)
+        selected = self.selected
+        if selected is not None and not (selected[0] < len(self.contours) and selected[1] < len(self.contours[selected[0]].points)):
+            self.selected = None
+
     def _start_index(self, contour_index: int, number: int) -> int:
         return [i for i, point in enumerate(self.contours[contour_index].points) if point.is_on_curve][number]
 
@@ -341,6 +358,11 @@ class GlyphCanvas(QWidget):
     def sizeHint(self) -> QSize:
         return QSize(520, 520)
 
+    @property
+    def is_dragging(self) -> bool:
+        """Whether the mouse is partway through a drag. The drag is recorded for undo when it lets go, as one step."""
+        return self._dragging is not None
+
     def set_tool(self, tool: Tool):
         # Picking another tool finishes the contour the pen was drawing.
         if tool is not Tool.PEN and self.drawing.is_drawing:
@@ -407,8 +429,12 @@ class GlyphCanvas(QWidget):
         self.changed.emit()
 
     def mouseReleaseEvent(self, a0: QMouseEvent | None):
+        dragged = self._dragging is not None
         self._dragging = None
         self._press = None
+        if dragged:
+            # The drag is over, so it's one step to undo.
+            self.changed.emit()
 
     def keyPressEvent(self, a0: QKeyEvent | None):
         if a0 is None:
@@ -542,6 +568,9 @@ class GlyphEditor(QDialog):
             button.clicked.connect(lambda _=False, kind=kind: self.set_segment_kind(kind))
             tools.addWidget(button)
         tools.addStretch()
+        self.undo = UndoControls(self._snapshot, self._restore, self)
+        self.undo.add_to(tools)
+        tools.addSpacing(12)
         self.remove_point_button = Button(icon="trash-2", variant="danger", tooltip="Remove the picked point (Delete)", parent=self)
         self.remove_point_button.clicked.connect(self.remove_point)
         tools.addWidget(self.remove_point_button)
@@ -571,6 +600,7 @@ class GlyphEditor(QDialog):
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
         outer.addWidget(self.buttons)
+        self.undo.take_keys_from_fields(self.metrics)
         # A Glyph with something in it opens on the pointer, so it's ready to fix up. A blank one opens on the pen.
         self.set_tool(Tool.SELECT if self.drawing.contours else Tool.PEN)
 
@@ -606,7 +636,31 @@ class GlyphEditor(QDialog):
         self.canvas.update()
         self._update()
 
+    # Undo and redo.
+
+    def _is_dragging(self) -> bool:
+        # Whether something's partway through a drag, so the change isn't a step to undo yet.
+        return self.canvas.is_dragging
+
+    def _snapshot(self) -> tuple:
+        # Everything Cancel would throw away: the drawing, and the spacing and guide lines.
+        return (self.drawing.snapshot(), self.metrics.advance_width, self.metrics.guide_lines)
+
+    def _restore(self, snapshot: object):
+        assert isinstance(snapshot, tuple)
+        drawing, advance_width, guide_lines = snapshot
+        self.drawing.restore(drawing)
+        self.metrics.show_metrics(advance_width, guide_lines)
+        # Undoing back into a shape the pen was drawing carries on drawing it.
+        if self.drawing.is_drawing:
+            self.set_tool(Tool.PEN)
+        self.canvas.update()
+        self._update()
+
     def _update(self):
+        # Every change comes through here, so it's recorded for undo.
+        if not self._is_dragging():
+            self.undo.record()
         drawing = self.drawing
         selected = drawing.selected
         for button in (self.line_button, self.quadratic_button, self.cubic_button, self.remove_point_button):

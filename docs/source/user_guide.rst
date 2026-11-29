@@ -848,6 +848,12 @@ Draw each shape as a closed outline:
 Shapes inside other shapes are cut out as holes, like the middle of an "o".
 Click **Save** to keep the Glyph. Saving an empty drawing takes the Glyph away.
 
+Made a mistake? Click **Undo** in the toolbar, or press Ctrl+Z, to take back the last change, and **Redo**, Ctrl+Shift+Z or Ctrl+Y, to put it back.
+Every change is a step: adding, moving, or removing points, changing a segment, drawing a freehand shape or stroke,
+turning a dial, and changing the spacing or guide lines. A whole drag is one step, so one wrong drag is one undo.
+Undoing while the Pen is partway through a shape takes off its last point.
+The history lasts until you close the editor. **Cancel** still throws away every change, and **Save** keeps the drawing as it is now.
+
 Drawing freehand
 ^^^^^^^^^^^^^^^^
 
@@ -943,6 +949,7 @@ To adjust it, pick the composed Grapheme and click **Compose Glyph**, or double-
 Pick a Component in the list or on the canvas, then drag it, or change **Move right**, **Move up**, **Width**, and **Height**.
 The dotted box is the spot its placement gives it, and **Reset** puts it back.
 **Glyph width** sets how far along the next Glyph starts.
+**Undo** and **Redo** work here too, with the same keys as in the Glyph editor, and a whole drag is one step.
 
 If a composed Glyph needs a touch that moving and scaling can't give it, click **Draw by hand**.
 The Glyph editor opens with the composed Glyph to start from, and once you save, that drawing is used instead.
