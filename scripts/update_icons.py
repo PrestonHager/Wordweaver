@@ -29,6 +29,7 @@ ICONS = [
     "git-merge",
     "import",
     "info",
+    "languages",
     "layout-dashboard",
     "log-out",
     "moon",

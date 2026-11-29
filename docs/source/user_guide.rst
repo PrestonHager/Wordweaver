@@ -48,3 +48,27 @@ When the Form can't be made to fit, the dialog says so and shows what it still b
 
 The Loanword gets the source word's Definitions, and its Etymon says where it came from, like *Borrowed as a Loanword from Lender: /kat/ 'cat'*.
 Recalculating doesn't change Loanwords, even when a daughter borrows from its own parent.
+
+Calques
+~~~~~~~
+
+A Calque, or loan translation, borrows a word's meaning but builds it from the borrowing Language's own Morphemes, the way English *skyscraper* became French *gratte-ciel* ("scrapes-sky").
+On the Lexicon page, press **Calque**, pick the Language and the word, then press **Add Morpheme…** to pick each of your Language's Roots and Affixes in order.
+Only Entries whose Morpheme role is Root or Affix can be picked, so set that in the Entry editor first.
+
+The Form starts as the Morphemes' Forms joined together, and you can change it before you make the Calque, for example to add a linking vowel.
+It's checked against the Phonotactics as you type.
+The Calque gets the source word's Definitions, the Morphemes as its Morpheme breakdown, and an Etymon like *Borrowed as a Calque from Lender: /skaiskreipa/ 'skyscraper'*.
+Like Loanwords, Recalculating doesn't change Calques.
+
+Several Etymons
+~~~~~~~~~~~~~~~
+
+An Entry can have more than one Etymon, for compounds and blends that came from several words, like a *television* built from a word for "far" in one Language and a word for "sight" in another.
+In the Entry editor, the **Etymons** row lists where the Entry came from.
+Press **Add Etymon…**, pick whether it came as a Loanword or a Calque, and pick the word.
+Press **Remove** to take one off. An Entry with no Etymons left is a Coinage.
+The changes are saved when you press OK, and new Etymons go after the ones already there.
+
+Inherited Etymons come from Recalculating, so they can't be added or removed by hand.
+You can still add a borrowed Etymon to an inherited Entry, and Recalculating keeps it.

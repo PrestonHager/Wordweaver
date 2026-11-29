@@ -95,6 +95,7 @@ classDiagram
     Calque --|> Borrowing
     Loanword ..> Phonotactics : Form adapted to
     Loanword ..> PhonemeInventory : sounds swapped into
+    Calque ..> Morpheme : built from the borrower's
     WordGenerator ..> Form : coins
     Entry ..> Morpheme : is or is built from
     Root --|> Morpheme
