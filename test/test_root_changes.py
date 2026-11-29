@@ -66,7 +66,7 @@ class TestRootChanges(unittest.TestCase):
         self.assertEqual(ablaut.change_from, self.language.inventory.get("i"))
         self.assertEqual(ablaut.change_to, self.language.inventory.get("a"))
         self.assertIsNone(self.grammar.affix_of(ablaut))
-        self.assertEqual(root_change_notation(ablaut), "i → a / _ŋ")
+        self.assertEqual(root_change_notation(ablaut), "i → a / _ ŋ")
         self.assertEqual(self.form(self.sing, self.present, self.singular), "siŋ")
         self.assertEqual(self.form(self.sing, self.past, self.singular), "saŋ")
         self.assertEqual(self.grammar.paradigm(self.sing).cell([self.past, self.singular]).rules, (ablaut,))
@@ -117,7 +117,7 @@ class TestRootChanges(unittest.TestCase):
         same = self.verb_entry("same", "seem")
         drop = self.grammar.add_root_change_rule(self.verbs, [self.past], "e", None, condition=Context(None, WORD_BOUNDARY))
         self.grammar.add_inflection_rule(self.verbs, [self.plural], self.affix("en", "PL"))
-        self.assertEqual(root_change_notation(drop), "e → ∅ / _#")
+        self.assertEqual(root_change_notation(drop), "e → ∅ / _ #")
         self.assertIsNone(drop.change_to)
         self.assertEqual(self.form(same, self.past, self.singular), "sam")
         self.assertEqual(self.form(same, self.past, self.plural), "samen")
@@ -136,7 +136,7 @@ class TestRootChanges(unittest.TestCase):
         self.assertIs(ablaut.action, InflectionAction.AFFIX)
         self.assertIsNone(ablaut.change_from)
         self.assertIs(self.grammar.affix_of(ablaut), suffix)
-        # It keeps its _ŋ condition, which never fits the end of a word, so -d wins until that's taken off.
+        # It keeps its _ ŋ condition, which never fits the end of a word, so -d wins until that's taken off.
         self.assertEqual(self.form(self.sing, self.past, self.singular), "siŋd")
         self.grammar.set_inflection_condition(ablaut, None)
         self.assertEqual(self.form(self.sing, self.past, self.singular), "siŋt")

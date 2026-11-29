@@ -80,10 +80,10 @@ To run the application, use the `main.py` file:
 python src/main.py
 ```
 
-To run the tests, use the `unittest` module. For example, to run the tests in the `test` directory:
+To run the tests, use the `unittest` module. Run them as the `test` package (`-t .`), so `test/__init__.py` loads and frees each test's widgets; without it the UI tests get slower and slower:
 
 ```bash
-python -m unittest discover test
+python -m unittest discover -s test -t .
 ```
 
 To lint the code, use `pylint`. It may need to be installed using `pip install pylint` if it is not already installed. Activate it using the following:
