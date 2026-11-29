@@ -1,6 +1,6 @@
 # test/test_ui_fusion.py
 #
-# Adding and editing a Fusion in the Sound Changes dialog, and how a fused Affix shows in the Entry editor (#123).
+# Adding and editing a Fusion on the Sound Changes page, and how a fused Affix shows in the Entry editor (#123).
 
 import os
 import sys
@@ -13,7 +13,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.append(str(Path(__file__).resolve().parent.parent / "src"))
 
 from PyQt6.QtCore import QSize
-from PyQt6.QtWidgets import QApplication, QDialog
+from PyQt6.QtWidgets import QApplication, QDialog, QWidget
 
 from category_change_dialog import GrammarPreviewDialog
 from reanalysis import made_by_text
@@ -21,7 +21,7 @@ from fusion import FusionChange
 from fusion_dialog import FusionDialog
 from lexicon import AffixType, MorphemeRole
 from sound_change_catalog_dialog import SoundChangeCatalogDialog
-from sound_changes_dialog import SoundChangesDialog
+from sound_changes_page import SoundChangesPage
 from theme import theme
 from wordweaver_project import Project
 
@@ -49,7 +49,7 @@ class TestFusionUI(unittest.TestCase):
         grammar.add_inflection_rule(verbs, [plural], self.pi)
         self.daughter = self.project.add_daughter(self.proto, "Test")
         self.link = self.project.descents.links_into(self.daughter)[0]
-        self.dialogs: list[QDialog] = []
+        self.dialogs: list[QWidget] = []
 
     def tearDown(self):
         for dialog in self.dialogs:
@@ -60,8 +60,8 @@ class TestFusionUI(unittest.TestCase):
         self.proto.lexicon.set_morpheme_role(entry, MorphemeRole.AFFIX, affix_type)
         return entry
 
-    def changes_dialog(self) -> SoundChangesDialog:
-        dialog = SoundChangesDialog(self.project, self.daughter, available=QSize(100000, 100000))
+    def changes_dialog(self) -> SoundChangesPage:
+        dialog = SoundChangesPage(self.project, self.daughter)
         self.dialogs.append(dialog)
         return dialog
 

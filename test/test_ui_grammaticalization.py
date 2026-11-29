@@ -1,6 +1,6 @@
 # test/test_ui_grammaticalization.py
 #
-# Grammaticalization (#119) in the Changes dialog: typed as notation, built by picking the word, previewed as Grammar, and added from the catalog.
+# Grammaticalization (#119) on the Sound Changes page: typed as notation, built by picking the word, previewed as Grammar, and added from the catalog.
 
 import os
 import sys
@@ -12,7 +12,7 @@ from unittest import mock
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.append(str(Path(__file__).resolve().parent.parent / "src"))
 
-from PyQt6.QtWidgets import QApplication, QDialog, QDialogButtonBox
+from PyQt6.QtWidgets import QApplication, QDialog, QDialogButtonBox, QWidget
 
 from category_change_dialog import GrammarPreviewDialog
 from grammaticalization import GrammaticalizationChange
@@ -20,7 +20,7 @@ from grammaticalization_dialog import NEW_VALUE, GrammaticalizationBuilder, prev
 from language_change import ChangeKind
 from lexicon import AffixType, MorphemeRole
 from sound_change_catalog import catalog
-from sound_changes_dialog import SoundChangesDialog
+from sound_changes_page import SoundChangesPage
 from stages_dialog import stage_grammar_rows
 from theme import theme
 from wordweaver_project import Project
@@ -49,18 +49,18 @@ class GrammaticalizationUITestCase(unittest.TestCase):
         self.daughter = self.project.add_daughter(self.proto, "Test")
         self.descents = self.project.descents
         self.link = self.descents.links_into(self.daughter)[0]
-        self.widgets: list[QDialog] = []
+        self.widgets: list[QWidget] = []
 
     def tearDown(self):
         for widget in self.widgets:
             widget.deleteLater()
 
-    def keep[T: QDialog](self, widget: T) -> T:
+    def keep[T: QWidget](self, widget: T) -> T:
         self.widgets.append(widget)
         return widget
 
-    def dialog(self) -> SoundChangesDialog:
-        return self.keep(SoundChangesDialog(self.project, self.daughter))
+    def dialog(self) -> SoundChangesPage:
+        return self.keep(SoundChangesPage(self.project, self.daughter))
 
 class TestTyping(GrammaticalizationUITestCase):
     def test_adding_and_saving_from_the_notation_box(self):

@@ -13,7 +13,7 @@ from unittest import mock
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QApplication, QMessageBox
 
-from concepticon import ConcepticonSenses
+from concepticon import ConcepticonSenses, concept_lists
 from derive_dialog import DeriveDialog
 from main import App
 from lexicon import AffixType, ConceptReference, ConceptSource, Form, MorphemeRole
@@ -261,8 +261,10 @@ class TestApp(unittest.TestCase):
             page.concepts = ConcepticonSenses(Path(folder) / "concepticon.tsv")
             # Baroni's list has TABLE twice, as "desk" and "table", which used to count as already linked.
             pick = lambda parent, title, text, names, *args: (next(name for name in names if name.startswith("Concrete Nouns")), True)
-            with mock.patch("main.QInputDialog.getItem", side_effect=pick), mock.patch("main.QMessageBox.information") as information:
-                self.window.seed_from_concept_list()
+            # The File menu seeds through the Lexicon page, and opens it.
+            with mock.patch("lexicon_page.QInputDialog.getItem", side_effect=pick), mock.patch("lexicon_page.QMessageBox.information") as information:
+                self.window.menu_actions["seed"].trigger()
+            self.assertIs(self.window.pages.currentWidget(), page)
             message = information.call_args.args[2]
             self.assertTrue(message.startswith("Added 148 Entries from Concrete Nouns 200."))
             self.assertNotIn("Skipped", message)
@@ -280,6 +282,41 @@ class TestApp(unittest.TestCase):
             item = next(page.lexicon_list.item(row) for row in range(page.lexicon_list.count()) if "/pa/" in page.lexicon_list.item(row).text())
             self.assertIn("1. water  2. boiled water  ⇢ concepticon:3362", item.text())
             self.assertIn("Definition 2's Concept Reference: concepticon:3362. Concepticon isn't downloaded, so only the ID is shown.", item.toolTip())
+
+    def test_seed_button_on_the_lexicon_page_links_every_definition(self):
+        # The whole flow from the Lexicon page: seed the Swadesh 100 without the Concepticon table, then check the page and the editor.
+        concept_list = next(c for c in concept_lists() if c.id == "Swadesh-1955-100")
+        with tempfile.TemporaryDirectory() as folder:
+            self.window.nav_buttons["lexicon"].click()
+            page = self.window.lexicon_page
+            page.concepts = ConcepticonSenses(Path(folder) / "concepticon.tsv")
+            self.assertEqual((page.seed_button.text(), page.seed_button.accessibleName()), ("Seed…", "Seed from Concept List…"))
+            self.assertTrue(page.seed_button.toolTip().startswith("Seed from Concept List"))
+            # Cancelling the list picker adds nothing.
+            with mock.patch("lexicon_page.QInputDialog.getItem", return_value=("", False)), mock.patch("lexicon_page.QMessageBox.information") as information:
+                page.seed_button.click()
+            self.assertEqual((len(self.language.lexicon), information.called), (0, False))
+            pick = lambda parent, title, text, names, *args: (next(name for name in names if name.startswith("Swadesh 100")), True)
+            with mock.patch("lexicon_page.QInputDialog.getItem", side_effect=pick) as get_item, mock.patch("lexicon_page.QMessageBox.information") as information:
+                page.seed_button.click()
+            self.assertIn("Testish", get_item.call_args.args[2])
+            self.assertTrue(information.call_args.args[2].startswith("Added 100 Entries from Swadesh 100 (1955)."))
+            self.assertTrue(page.unfinished_filter.isChecked())
+            # Every Entry on the page names the concept its Definition links to.
+            self.assertEqual([page.lexicon_list.item(row).text() for row in range(page.lexicon_list.count())],
+                             [f"(no Form yet)  {concept.seed_gloss}  ⇢ {concept.gloss}" for concept in concept_list])
+            # And the Entry editor shows the same concept on each one's Definition, with its definition and ID.
+            shown = []
+            with mock.patch("lexicon_page.EntryEditor.exec", new=lambda editor: shown.append(editor.reference_label.text()) or 0):
+                for row in range(page.lexicon_list.count()):
+                    page.lexicon_list.setCurrentRow(row)
+                    page.edit_entry()
+            self.assertEqual(shown, [f"{concept.gloss}: {concept.definition}\nconcepticon:{concept.id}" for concept in concept_list])
+            # Seeding again from the button finds them all linked.
+            with mock.patch("lexicon_page.QInputDialog.getItem", side_effect=pick), mock.patch("lexicon_page.QMessageBox.information") as information:
+                page.seed_button.click()
+            self.assertTrue(information.call_args.args[2].startswith("Every concept in Swadesh 100 (1955) is already linked"))
+            self.assertEqual(len(self.language.lexicon), 100)
 
     def test_lexicon_lists_entries_that_break_the_phonotactics(self):
         self.language.inventory.set_symbols(["p", "t", "a"])

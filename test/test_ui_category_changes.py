@@ -1,6 +1,6 @@
 # test/test_ui_category_changes.py
 #
-# Category Changes (#118) in the Changes dialog: typed as notation, built by picking, previewed as Grammar, and added from the catalog.
+# Category Changes (#118) on the Sound Changes page: typed as notation, built by picking, previewed as Grammar, and added from the catalog.
 
 import os
 import sys
@@ -13,14 +13,14 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.append(str(Path(__file__).resolve().parent.parent / "src"))
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QApplication, QDialog, QDialogButtonBox
+from PyQt6.QtWidgets import QApplication, QDialog, QDialogButtonBox, QWidget
 
 from category_change import CategoryChange
 from category_change_dialog import CategoryChangeBuilder, GrammarPreviewDialog, grammar_difference
 from language_change import ChangeKind
 from lexicon import AffixType, MorphemeRole
 from sound_change_catalog import catalog
-from sound_changes_dialog import SoundChangesDialog
+from sound_changes_page import SoundChangesPage
 from theme import theme
 from wordweaver_project import Project
 
@@ -47,18 +47,18 @@ class CategoryChangesUITestCase(unittest.TestCase):
         self.daughter = self.project.add_daughter(self.proto, "Test")
         self.descents = self.project.descents
         self.link = self.descents.links_into(self.daughter)[0]
-        self.widgets: list[QDialog] = []
+        self.widgets: list[QWidget] = []
 
     def tearDown(self):
         for widget in self.widgets:
             widget.deleteLater()
 
-    def keep[T: QDialog](self, widget: T) -> T:
+    def keep[T: QWidget](self, widget: T) -> T:
         self.widgets.append(widget)
         return widget
 
-    def dialog(self) -> SoundChangesDialog:
-        return self.keep(SoundChangesDialog(self.project, self.daughter))
+    def dialog(self) -> SoundChangesPage:
+        return self.keep(SoundChangesPage(self.project, self.daughter))
 
 class TestTypingCategoryChanges(CategoryChangesUITestCase):
     def test_adding_one_from_the_notation_box(self):

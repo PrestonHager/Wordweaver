@@ -7,7 +7,7 @@ from PyQt6.QtCore import QSize
 from PyQt6.QtWidgets import QComboBox, QDialog, QDialogButtonBox, QLineEdit, QListWidget, QVBoxLayout, QWidget
 
 from shared_ancestor import SharedAncestor, suggested_name, suggestion_text
-from sound_changes_dialog import change_text
+from sound_changes_page import change_text
 from widgets import Button, DialogBody, fit_to_screen, label
 from wordweaver_project import Language, Project
 

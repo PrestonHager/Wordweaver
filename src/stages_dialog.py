@@ -13,7 +13,7 @@ from icons import icon, pixmap
 from intermediate_stage import IntermediateStage
 from language_change import LanguageDraft
 from promote import PromotionPlan, promotion_plan
-from sound_changes_dialog import change_text
+from sound_changes_page import change_text
 from theme import theme
 from widgets import Button, DialogBody, fit_to_screen, label
 from wordweaver_project import Language, Project

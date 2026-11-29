@@ -22,7 +22,7 @@ class FusionDialog(QDialog):
     """Picks the two Affixes a Fusion merges, in the order they're written in a word, and optionally the fused Affix's Form and Gloss.
 
     It starts from `change` when editing one, or else from the first pair of Affixes the parent's Inflection rules use together.
-    OK only closes it when the Affixes can fuse. The Sound Changes dialog reads the picks and saves them.
+    OK only closes it when the Affixes can fuse. The Sound Changes page reads the picks and saves them.
     """
 
     def __init__(self, project: Project, link: Descent, change: FusionChange | None=None, parent: QWidget | None=None,
