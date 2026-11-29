@@ -1,7 +1,7 @@
 # Domain Diagram
 
 How the terms in `CONTEXT.md` relate to each other.
-It's split into four diagrams by area, because one big diagram is too much for Mermaid to lay out.
+It's split into diagrams by area, because one big diagram is too much for Mermaid to lay out.
 Class names are the glossary terms with the spaces removed.
 
 Update this whenever `CONTEXT.md` changes.
@@ -28,9 +28,33 @@ classDiagram
     Fusion ..> InflectionClass : one rule for both Values in each that uses them together
     Etymon ..> Fusion : names it for the fused Affix
     SoundChangeCatalog ..> Fusion : lists
+    Reanalysis --|> GrammaticalChange
+    Reanalysis ..> Entry : redraws a word's Morpheme boundaries
+    Reanalysis ..> MadeMorpheme : makes the new parts
+    Recalculation ..> MadeMorpheme : remakes from its Change
+    Detach ..> MadeMorpheme : makes the daughter's own
+    class MadeMorpheme["made Morpheme"]
     SoundChange ..> Form : rewrites
     SoundChange ..> PhonemeClass : contexts from the parent
     SoundChangeCatalog ..> SoundChange : templates for
+    Leveling --|> GrammaticalChange
+    Leveling ..> IrregularForm : takes Recalculated ones off, in its Scope
+    Leveling ..> Paradigm : makes regular partway along the link
+    SoundChangeCatalog ..> Leveling : lists
+    Analogy --|> GrammaticalChange
+    InflectionClassMerge --|> GrammaticalChange
+    Analogy ..> InflectionClass : moves Entries into the model
+    InflectionClassMerge ..> InflectionClass : folds one into another
+    CategoryChange --|> GrammaticalChange
+    CategoryChange ..> GrammaticalCategory : adds or removes
+    CategoryChange ..> Value : adds or removes
+    SoundChangeCatalog ..> CategoryChange : templates for
+    SoundChangeCatalog ..> Analogy : lists
+    SoundChangeCatalog ..> InflectionClassMerge : lists
+    Leveling ..> Analogy : levels to the Class it moved into
+    SoundChangeCatalog ..> SemanticChange : lists the six kinds of
+    SemanticChange ..> Definition : replaces one, in the user's words
+    SemanticChange ..> ConceptReference : clears, keeps, or links
     Preview ..> LanguageChange : without and with
     Preview ..> Entry : lists changed
     Trace ..> Entry : follows one
@@ -120,7 +144,7 @@ classDiagram
     WordGenerator ..> PhonemeFrequency : weighs by
 ```
 
-## Words and grammar
+## Words
 
 ```mermaid
 classDiagram
@@ -144,26 +168,61 @@ classDiagram
     Recalculation ..> Loanword : updates one that follows its source
     Calque ..> Morpheme : built from the borrower's
     WordGenerator ..> Form : coins
-    Entry ..> Morpheme : is or is built from
-    Root --|> Morpheme
-    Affix --|> Morpheme
-    Entry "*" --> "0..1" PartOfSpeech
-    Entry "*" --> "0..1" InflectionClass
     Entry "*" --> "*" Tag
     ConceptList ..> Lexicon : seeds unfinished Entries
     ConceptList ..> ConceptReference : links each seeded Entry
-    InflectionClass "1" *-- "*" Inflection
-    Language "1" *-- "*" GrammaticalCategory
+    Entry ..> Morpheme : is or is built from, in order
+    Root --|> Morpheme
+    Affix --|> Morpheme
+    Affix "*" --> "1" AffixType : prefix, suffix, infix, circumfix
+    Affix "1" --> "0..1" InfixPosition : an infix has one
+    InfixPosition ..> PhonemeClass : goes next to the first or last of
+    Affix "1" --> "0..1" CircumfixParts : a circumfix splits into
+```
+
+## Grammar
+
+```mermaid
+classDiagram
+    direction LR
+    Language "1" *-- "1" Grammar
+    Grammar "1" *-- "*" PartOfSpeech
+    Grammar "1" *-- "*" GrammaticalCategory
+    Grammar "1" *-- "*" DerivationRule
+    Grammar "1" --> "1" WordOrder
+    Grammar "1" --> "1" MorphologicalType
+    MorphologicalTypeHint ..> MorphologicalType : says the Grammar no longer fits
     GrammaticalCategory "1" *-- "*" Value
-    Inflection ..> Value : marks
-    Inflection ..> Paradigm : fills
+    GrammaticalCategory "*" --> "*" PartOfSpeech : applies to
+    PartOfSpeech "1" *-- "1..*" InflectionClass
+    PartOfSpeech "1" --> "1" DefaultInflectionClass : one of its Classes
+    DefaultInflectionClass --|> InflectionClass
+    InflectionClass "1" *-- "*" InflectionRule : ordered
+    Entry "*" --> "0..1" PartOfSpeech
+    Entry "*" --> "0..1" InflectionClass : the default if none
+    InflectionRule "*" --> "1..*" Value : marks
+    InflectionRule "1" *-- "1" MorphemeAction
+    DerivationRule "*" --> "1" PartOfSpeech : from
+    DerivationRule "*" --> "1" PartOfSpeech : to
+    DerivationRule "1" *-- "1" MorphemeAction
+    MorphemeAction ..> Affix : attaches
+    MorphemeAction ..> RootChange : or makes
+    MorphemeAction "1" --> "0..1" Condition : A _ B
+    RootChange ..> Root : changes a sound in
+    Condition ..> PhonemeClass : can name
+    Condition ..> Phoneme : can name
+    Derivation ..> DerivationRule : applies
+    Derivation ..> Entry : makes new
+    Entry "*" --> "0..1" Entry : derived from
+    Entry "*" --> "0..1" DerivationRule : derived by
+    Entry "1" --> "1" Paradigm : generated, not stored
+    Paradigm ..> Value : one cell per mix of
+    InflectionRule ..> Paradigm : fills cells of
     Entry "1" *-- "*" IrregularForm : stored Paradigm cells
     IrregularForm ..> Paradigm : replaces a cell of
     Suppletion --|> IrregularForm
-    Derivation ..> Entry : makes new
-    Language "1" --> "1" WordOrder
-    Language "1" --> "1" MorphologicalType
-    MorphologicalTypeHint ..> MorphologicalType : says the Grammar no longer fits
+    Suppletion "*" --> "1" Root : built from
+    Phonotactics ..> Paradigm : checks each cell, warns
 ```
 
 ## Writing and texts

@@ -10,9 +10,11 @@ from PyQt6.QtWidgets import (QBoxLayout, QCheckBox, QComboBox, QDialog, QDialogB
 from concepticon import concepticon_lookup
 from descent import Descents
 from descent_exception import EntryContent, EntryException
+from reanalysis import made_by_text
 from etymon_dialog import AddEtymonDialog, borrowing_text
 from intermediate_stage import IntermediateStage
-from lexicon import AffixType, ConceptReference, Definition, Entry, Etymon, EtymonKind, Form, FormCheck, MorphemeRole, check_form
+from lexicon import AffixType, ConceptReference, Definition, Entry, Etymon, EtymonKind, Form, FormCheck, InfixEdge, MorphemeRole, check_form
+from phoneme_classes import PhonemeClass
 from sense_picker import SensePicker
 from senses import Sense, SenseLookup, lookup_for
 from tag_widgets import TagPicker
@@ -101,15 +103,38 @@ def morpheme_notation(entry: Entry) -> str:
         case AffixType.INFIX:
             return f"<{form}>"
         case AffixType.CIRCUMFIX:
-            return f"{form} (circumfix)"
+            return circumfix_notation(entry.form, entry.circumfix_split)
     return form
 
+def circumfix_notation(form: Form, split: int | None) -> str:
+    """A circumfix's two parts with a gap for what goes between them, like ge-…-t. An unsplit one says so, like get (not split)."""
+    if split is None:
+        return f"{form or '?'} (not split)"
+    sounds = form.phonemes
+    return f"{''.join(sounds[:split])}-…-{''.join(sounds[split:])}"
+
 def breakdown_text(morphemes: list[Entry]) -> str:
-    """A word's Morphemes as two lines: their Forms, then their first Glosses, like "un- + sun + -s" over "not-sun-PL"."""
+    """A word's Morphemes as two lines: their Forms, then their first Glosses, like "un- + sun + -s" over "not-sun-PL".
+
+    An infix's Gloss goes in angle brackets with no hyphen, the Leipzig way, like "sulat + <um>" over "write<AV>".
+    A circumfix wraps the Morphemes listed before it, so its Gloss goes on both sides of theirs, like "spiel + ge-…-t" over "PTCP-play-PTCP".
+    """
     if not morphemes:
         return ""
     forms = " + ".join(morpheme_notation(m) for m in morphemes)
-    glosses = "-".join(m.glosses[0] if m.glosses else "?" for m in morphemes)
+    glosses = ""
+    # The hyphens only go between the Morphemes that aren't infixes.
+    joined = False
+    for morpheme in morphemes:
+        gloss = morpheme.glosses[0] if morpheme.glosses else "?"
+        if morpheme.affix_type is AffixType.INFIX:
+            glosses += f"<{gloss}>"
+        elif morpheme.affix_type is AffixType.CIRCUMFIX:
+            glosses = f"{gloss}-{glosses}-{gloss}" if joined else gloss
+            joined = True
+        else:
+            glosses += f"-{gloss}" if joined else gloss
+            joined = True
     return f"{forms}\n{glosses}"
 
 # Goes after a Loanword that follows its source.
@@ -352,7 +377,7 @@ class MorphemePicker(QDialog):
         super().accept()
 
 class MorphemeFields(QWidget):
-    """The Entry editor's Morpheme role, the Affix attachment type, and for a word the Morphemes it's built from.
+    """The Entry editor's Morpheme role, the Affix Type, where an infix goes or a circumfix splits, and for a word the Morphemes it's built from.
 
     Like the rest of the editor, nothing here changes the Lexicon. EntryEditor.accept writes it all at once.
     """
@@ -377,6 +402,41 @@ class MorphemeFields(QWidget):
         role_row.addWidget(self.affix_type_picker)
         role_row.addStretch()
         layout.addLayout(role_row)
+
+        # An infix also says where it goes into the Root, like after the first Consonant, so this part only shows for one.
+        self.infix_row = QWidget(self)
+        infix_layout = QHBoxLayout(self.infix_row)
+        infix_layout.setContentsMargins(0, 0, 0, 0)
+        infix_layout.addWidget(label("Goes", "muted", self.infix_row))
+        self.infix_edge_picker = QComboBox(self.infix_row)
+        self.infix_edge_picker.setToolTip("Which side of which matching sound in the Root the infix goes on")
+        for edge in InfixEdge:
+            self.infix_edge_picker.addItem(str(edge), edge)
+        infix_layout.addWidget(self.infix_edge_picker)
+        self.infix_class_picker = QComboBox(self.infix_row)
+        self.infix_class_picker.setToolTip("The Phoneme Class of the sound the infix goes next to")
+        for phoneme_class in language.classes:
+            self.infix_class_picker.addItem(phoneme_class.name, phoneme_class.id)
+        infix_layout.addWidget(self.infix_class_picker)
+        infix_layout.addStretch()
+        layout.addWidget(self.infix_row)
+
+        # A circumfix says where its Form splits into a front and back part, like /get/ as ge-…-t, so this part only shows for one.
+        # The choices come from the Form, so the editor hands it over with update_form whenever it changes.
+        self.circumfix_row = QWidget(self)
+        circumfix_layout = QVBoxLayout(self.circumfix_row)
+        circumfix_layout.setContentsMargins(0, 0, 0, 0)
+        split_row = QHBoxLayout()
+        split_row.addWidget(label("Splits as", "muted", self.circumfix_row))
+        self.circumfix_split_picker = QComboBox(self.circumfix_row)
+        self.circumfix_split_picker.setToolTip("The front part goes before the Form it attaches to, and the back part after it")
+        split_row.addWidget(self.circumfix_split_picker)
+        split_row.addStretch()
+        circumfix_layout.addLayout(split_row)
+        self.circumfix_hint = label("", "muted", self.circumfix_row)
+        self.circumfix_hint.setWordWrap(True)
+        circumfix_layout.addWidget(self.circumfix_hint)
+        layout.addWidget(self.circumfix_row)
 
         # Only a word is built from Morphemes, so this part hides for Roots and Affixes.
         self.built_from = QWidget(self)
@@ -405,7 +465,18 @@ class MorphemeFields(QWidget):
                 self.affix_type_picker.setCurrentIndex(self.affix_type_picker.findData(entry.affix_type))
         else:
             self.affix_type_picker.setCurrentIndex(self.affix_type_picker.findData(AffixType.SUFFIX))
+        # A new infix starts after the first Consonant, the first default Class, which covers things like Tagalog <um>.
+        position = entry.infix_position if entry is not None else None
+        if position is not None:
+            self.infix_edge_picker.setCurrentIndex(self.infix_edge_picker.findData(position.edge))
+            self.infix_class_picker.setCurrentIndex(max(self.infix_class_picker.findData(position.phoneme_class_id), 0))
+        # A circumfix starts on its own split, or not split, like one from a file made before circumfixes had parts.
+        self._form = Form()
+        self._picked_split = entry.circumfix_split if entry is not None else None
+        self.update_form(str(entry.form) if entry is not None else "")
+        self.circumfix_split_picker.currentIndexChanged.connect(self._on_split_picked)
         self.role_picker.currentIndexChanged.connect(self._update_visibility)
+        self.affix_type_picker.currentIndexChanged.connect(self._update_visibility)
         self._update_visibility()
         self._refresh_list(0)
 
@@ -414,6 +485,47 @@ class MorphemeFields(QWidget):
 
     def affix_type(self) -> AffixType | None:
         return self.affix_type_picker.currentData() if self.role() is MorphemeRole.AFFIX else None
+
+    def infix_position(self) -> tuple[InfixEdge, PhonemeClass] | None:
+        """The picked Infix Position, or None if the Entry isn't going to be an infix."""
+        if self.affix_type() is not AffixType.INFIX:
+            return None
+        phoneme_class = next((c for c in self.language.classes if c.id == self.infix_class_picker.currentData()), None)
+        return (self.infix_edge_picker.currentData(), phoneme_class) if phoneme_class is not None else None
+
+    def circumfix_split(self) -> int | None:
+        """The picked circumfix split, or None if the Entry isn't going to be a circumfix or isn't split."""
+        if self.affix_type() is not AffixType.CIRCUMFIX:
+            return None
+        return self.circumfix_split_picker.currentData()
+
+    def update_form(self, text: str):
+        """Offer every way to split the Form being typed, keeping the picked split if it still fits."""
+        self._form = Form.parse(text, self.language.inventory.symbols)
+        sounds = len(self._form.phonemes)
+        picker = self.circumfix_split_picker
+        picker.blockSignals(True)
+        picker.clear()
+        picker.addItem("(not split)", None)
+        for split in range(1, sounds):
+            picker.addItem(circumfix_notation(self._form, split), split)
+        picker.setCurrentIndex(max(picker.findData(self._picked_split), 0) if self._picked_split is not None else 0)
+        picker.blockSignals(False)
+        self._update_circumfix_hint()
+
+    def _on_split_picked(self):
+        self._picked_split = self.circumfix_split_picker.currentData()
+        self._update_circumfix_hint()
+
+    def _update_circumfix_hint(self):
+        # An unsplit circumfix is flagged, since no rule can attach it until it's split.
+        if len(self._form.phonemes) < 2:
+            text = "A circumfix needs at least two sounds, one for each part."
+        elif self.circumfix_split_picker.currentData() is None:
+            text = "Pick where the Form splits. Rules can't attach a circumfix until it's split."
+        else:
+            text = "The front part goes before the Form it attaches to, and the back part after it."
+        self.circumfix_hint.setText(text)
 
     def morphemes(self) -> list[Entry]:
         """The picked Morphemes, or none if the Entry isn't going to be a word."""
@@ -448,6 +560,8 @@ class MorphemeFields(QWidget):
     def _update_visibility(self):
         role = self.role()
         self.affix_type_picker.setVisible(role is MorphemeRole.AFFIX)
+        self.infix_row.setVisible(self.affix_type() is AffixType.INFIX)
+        self.circumfix_row.setVisible(self.affix_type() is AffixType.CIRCUMFIX)
         self.built_from.setVisible(role is MorphemeRole.WORD)
 
     def _refresh_list(self, row: int):
@@ -529,6 +643,7 @@ class EntryEditor(QDialog):
             self.tag_picker = TagPicker(language.lexicon.tags, entry, self)
             form_layout.addRow("Tags:", self.tag_picker)
         self.morpheme_fields = MorphemeFields(language, entry, self)
+        self.form_input.textChanged.connect(self.morpheme_fields.update_form)
         form_layout.addRow("Morpheme:", self.morpheme_fields)
         # Where the Entry came from. Borrowings can be added and removed, but Recalculation sets the inherited ones.
         # Without the Descent links there's nothing to add from, so a Coinage doesn't get the row at all then.
@@ -546,6 +661,13 @@ class EntryEditor(QDialog):
             self.exception_label = label(text, "muted", self)
             self.exception_label.setWordWrap(True)
             form_layout.addRow("Exception:", self.exception_label)
+        # A Morpheme a Change made, like a part a Reanalysis split off, is remade by Recalculation, so say where its Form and Glosses come from.
+        made = made_by_text(descents, entry) if entry is not None and descents is not None else None
+        if made is not None:
+            made_label = label(f"It was {made}, so Recalculating remakes its Form, Glosses, and role from that Change. "
+                               "Edit the Change to change them. Its other fields stay as you set them.", "muted", self)
+            made_label.setWordWrap(True)
+            form_layout.addRow("Made by:", made_label)
         # With Intermediate Stages on the link, the Exception can go at one of them instead of the end.
         # Then the Form here is the Form at that Stage, and the Changes after it still run on it when you Recalculate.
         self.stage_picker = None
@@ -823,9 +945,16 @@ class EntryEditor(QDialog):
             if self.entry.is_word:
                 lexicon.set_morphemes(self.entry, [])
             lexicon.set_morpheme_role(self.entry, role, self.morpheme_fields.affix_type())
+        grammar = self.language.grammar
+        # An infix also gets its position. Anything else already dropped it with its role.
+        infix_position = self.morpheme_fields.infix_position()
+        if infix_position is not None:
+            grammar.set_infix_position(self.entry, *infix_position)
+        # And a circumfix gets its split, which the picker only offers where it leaves a sound in each part.
+        if self.entry.affix_type is AffixType.CIRCUMFIX:
+            lexicon.set_circumfix_split(self.entry, self.morpheme_fields.circumfix_split())
         # Then set the Part of Speech, and finally put on just the checked Tags.
         part_of_speech_id = self.part_of_speech_picker.currentData()
-        grammar = self.language.grammar
         grammar.set_part_of_speech(self.entry, grammar.get_part_of_speech(part_of_speech_id) if part_of_speech_id is not None else None)
         # The Class goes after the Part of Speech, since a new Part of Speech puts it back on the default.
         inflection_class_id = self.inflection_class_picker.currentData()
@@ -901,5 +1030,5 @@ class HomophoneWarning(QDialog):
         self.opened = self.matches[max(self.match_list.currentRow(), 0)]
         self.reject()
 
-__all__ = ["FOLLOWS_SOURCE_TEXT", "EntryEditor", "EtymonFields", "FormWarnings", "HomophoneWarning", "MorphemeFields", "MorphemePicker", "breakdown_text", "etymon_text", "exception_text",
-           "morpheme_item_text", "morpheme_notation"]
+__all__ = ["FOLLOWS_SOURCE_TEXT", "EntryEditor", "EtymonFields", "FormWarnings", "HomophoneWarning", "MorphemeFields", "MorphemePicker", "breakdown_text", "circumfix_notation",
+           "etymon_text", "exception_text", "morpheme_item_text", "morpheme_notation"]

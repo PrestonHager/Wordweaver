@@ -1,12 +1,14 @@
 # recalculation_report_dialog.py
 #
 # What one Recalculation did to a daughter: the Entries it added, changed, and removed, with their old and new Forms,
-# and the inherited Grammar records it added, changed, and removed (ADR 0005).
+# and the inherited Grammar records it added, changed, and removed (ADR 0005), and the Entries whose Definitions changed.
 
 from PyQt6.QtCore import QSize
 from PyQt6.QtWidgets import QDialog, QDialogButtonBox, QHeaderView, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget
 
+from change_preview_dialog import meaning_text
 from descent import RecalculationReport
+from descent_exception import EntryContent
 from grammar import Grammar, GrammaticalCategory, InflectionClass, InflectionRule, PartOfSpeech, Value
 from grammar_exception import GrammarRecordKind
 from inherited_grammar import GrammarRecord
@@ -32,6 +34,9 @@ def report_summary(daughter: Language, report: RecalculationReport) -> str:
     grammar = (len(report.grammar_added), len(report.grammar_changed) + len(report.grammar_settings_changed), len(report.grammar_removed))
     if any(grammar):
         message += " Grammar: {} new, {} changed, {} removed.".format(*grammar)
+    if report.definitions_changed:
+        count = len(report.definitions_changed)
+        message += f" {count} {'Entry means' if count == 1 else 'Entries mean'} something new."
     if report.texts:
         count = len(report.texts)
         message += f" {count} carried {'Text' if count == 1 else 'Texts'} rebuilt."
@@ -88,6 +93,11 @@ def report_rows(report: RecalculationReport) -> list[tuple[str, list[tuple[str, 
     groups = (("Added", report.added), ("Changed", report.changed), ("Removed", report.removed))
     return [(name, [_row(report, entry) for entry in entries]) for name, entries in groups if entries]
 
+def meaning_rows(report: RecalculationReport) -> list[tuple[str, str, str]]:
+    """The Entries whose Definitions changed, like after a Semantic Change: each one's Form, and its Glosses before and after."""
+    return [(_form_text(entry.form), meaning_text(report.old_definitions.get(entry.id, ())), meaning_text(EntryContent.of(entry).definitions))
+            for entry in report.definitions_changed]
+
 def _row(report: RecalculationReport, entry: Entry) -> tuple[str, str, str]:
     return "; ".join(entry.glosses) or "(no Gloss)", _form_text(report.old_form(entry)), _form_text(report.new_form(entry))
 
@@ -132,6 +142,14 @@ class RecalculationReportDialog(QDialog):
             for row in rows:
                 QTreeWidgetItem(group, list(row))
             group.setExpanded(True)
+        # Then the Entries that mean something new, with their Glosses before and after.
+        meanings = meaning_rows(report)
+        if meanings:
+            group = QTreeWidgetItem(self.tree, [f"Meaning changed ({len(meanings)})"])
+            group.setFirstColumnSpanned(True)
+            for row in meanings:
+                QTreeWidgetItem(group, list(row))
+            group.setExpanded(True)
         # Then the inherited Grammar, which has no Forms, so each row spans the columns.
         for name, texts in grammar_rows(report, daughter.grammar):
             group = QTreeWidgetItem(self.tree, [f"{name} ({len(texts)})"])
@@ -151,4 +169,4 @@ class RecalculationReportDialog(QDialog):
         self.setMinimumWidth(460)
         fit_to_screen(self, self.body, available=available)
 
-__all__ = ["RecalculationReportDialog", "grammar_record_text", "grammar_rows", "report_rows", "report_summary", "type_hint_text"]
+__all__ = ["RecalculationReportDialog", "grammar_record_text", "grammar_rows", "meaning_rows", "report_rows", "report_summary", "type_hint_text"]

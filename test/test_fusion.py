@@ -15,7 +15,7 @@ from grammar_exception import GrammarContent
 from descent_exception import EntryContent
 from language_change import ChangeKind, Scope
 from lexicon import AffixType, Form, MorphemeRole
-from sound_change_catalog import catalog
+from sound_change_catalog import FUSION, catalog
 from sound_context import Context
 from wordweaver_project import CorruptFileError, LanguageKind, Project
 from wwformat import ChunkType, FileContents
@@ -104,6 +104,16 @@ class TestFusion(FusionTestCase):
         # The two Affixes still come down, since the cells with only one of the Values use them.
         self.assertEqual(str(self.inherited(self.ta).form), "ta")
         self.assertEqual(str(self.inherited(self.pi).form), "pi")
+
+    def test_the_fused_affixes_say_what_they_stand_for(self):
+        self.assertEqual(self.descents.fused_affixes(self.daughter), [])
+        change = self.fuse()
+        self.descents.recalculate(self.daughter)
+        [fused] = self.descents.fused_affixes(self.daughter)
+        grammar = self.daughter.grammar
+        values = {v.abbreviation: v.id for c in grammar.categories for v in c.values}
+        self.assertEqual((fused.change, fused.affix, fused.value_ids), (change, self.fused_affix(change), (frozenset({values["PST"], values["PL"]}),)))
+        self.assertEqual((fused.change.first, fused.change.second), (self.ta, self.pi))
 
     def test_fusion_turns_an_agglutinative_paradigm_fusional(self):
         self.descents.recalculate(self.daughter)
@@ -362,7 +372,7 @@ class TestFusion(FusionTestCase):
 
     def test_it_is_in_the_catalog(self):
         [entry] = [e for e in catalog(None) if e.name == "Fusion"]
-        self.assertEqual(entry.kind, "fusion")
+        self.assertEqual(entry.kind, FUSION)
         self.assertTrue(entry.description)
         self.assertEqual(entry.template, "-ta + -pi > -tapi")
         self.assertNotIn(entry, catalog())

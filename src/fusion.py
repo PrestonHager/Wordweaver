@@ -7,7 +7,7 @@
 
 import itertools
 from collections.abc import Iterable
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from grammar import InflectionAction
@@ -187,6 +187,18 @@ def _without(rule: RuleDraft, partners: Iterable[RuleDraft], grammar: GrammarDra
             narrowed.append((*rule.value_keys, *combination))
     return narrowed
 
+@dataclass(frozen=True)
+class FusedAffix:
+    """A daughter's fused Affix after Recalculation, and what it stands for, so later work like carried Texts (#125) can swap it in.
+
+    `change` is the Fusion, whose `first` and `second` are the parent's Affixes it merges, in written order.
+    `affix` is the daughter's new Affix Entry. `value_ids` has the daughter's Value IDs each of its rules marks, one set per rule,
+    like {past, plural}, so a word with both parent Affixes in a cell with those Values takes `affix` in their place.
+    """
+    change: FusionChange
+    affix: Entry
+    value_ids: tuple[frozenset[int], ...]
+
 def fusion_problem(first: Entry, second: Entry) -> str | None:
     """Why two Entries can't fuse, or None if they can: they have to be two different prefixes, or two different suffixes."""
     if first.id == second.id:
@@ -219,4 +231,4 @@ def fusion_candidates(parent: "Language") -> list[tuple[Entry, Entry]]:
                     pairs.append(pair)
     return pairs
 
-__all__ = ["FUSABLE", "FusionChange", "affix_text", "fusion_candidates", "fusion_problem"]
+__all__ = ["FUSABLE", "FusedAffix", "FusionChange", "affix_text", "fusion_candidates", "fusion_problem"]

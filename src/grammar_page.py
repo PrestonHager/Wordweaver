@@ -12,9 +12,8 @@ from context_picker import ContextSidePicker
 from entry_editor import morpheme_notation
 from grammar import DerivationRule, GrammaticalCategory, InflectionAction, InflectionClass, InflectionRule, MorphologicalType, PartOfSpeech, Value, WordOrder, root_change_notation
 from leipzig import leipzig_abbreviation
+from morpheme_action_fields import MorphemeActionFields, action_is_usable, action_text
 from morphological_type import TypeReading, mismatch_text, type_mismatch, type_name
-from lexicon import AffixType, Entry, MorphemeRole
-from sound_context import Context, check_context
 from theme import theme
 from widgets import Button, Card, PageHeader, label
 from wordweaver_project import Language, Project
@@ -535,7 +534,7 @@ class CategoriesCard(Card):
 class InflectionRulesCard(Card):
     """Lists the Inflection rules of one of a Part of Speech's Inflection Classes in order, with a box to add and edit them.
 
-    Each rule marks one or more Values and attaches a prefix or suffix Affix Entry, or changes a sound in the Root.
+    Each rule marks one or more Values and attaches an Affix Entry, or changes a sound in the Root.
     """
 
     # Sent whenever a rule changes, so the Paradigms can be shown again.
@@ -552,8 +551,8 @@ class InflectionRulesCard(Card):
         title_row.addWidget(self.count)
         title_row.addStretch()
         self.content.addLayout(title_row)
-        how_to = label("Pick the Values a rule marks and the prefix or suffix Affix it attaches, or the sound it changes in the Root, like i → a for sing and sang. "
-                       "Rules run from the top down, so suffixes stack in this order. Tick two Values for a fusional ending. "
+        how_to = label("Pick the Values a rule marks and the Affix it attaches, or the sound it changes in the Root, like i → a for sing and sang. "
+                       "Rules run from the top down, so suffixes stack in this order. Tick two Values for a fusional Affix. "
                        "Rules that mark the same Values are alternatives, and the first whose condition fits is used.", "muted", self)
         how_to.setWordWrap(True)
         self.content.addWidget(how_to)
@@ -619,114 +618,19 @@ class InflectionRulesCard(Card):
         self.no_values = label("Link Grammatical Categories with Values to this Part of Speech first.", "muted", self.body)
         self.no_values.setWordWrap(True)
         right.addWidget(self.no_values)
-        self._add_action_picker(right)
-        self.attaches_label = label("ATTACHES", "section", self.body)
-        right.addWidget(self.attaches_label)
-        self.affix_picker = QComboBox(self.body)
-        right.addWidget(self.affix_picker)
-        self.no_affixes = label("Make a prefix or suffix Affix Entry in the Lexicon first.", "muted", self.body)
-        self.no_affixes.setWordWrap(True)
-        right.addWidget(self.no_affixes)
-        self._add_change_fields(right)
-        self._add_condition_fields(right)
+        self.action_fields = MorphemeActionFields(self.body)
+        right.addWidget(self.action_fields)
+        # NOTE: these are kept as the card's own names too, since tests reach for them here.
+        fields = self.action_fields
+        self.action_picker, self.affix_picker, self.change_row = fields.action_picker, fields.affix_picker, fields.change_row
+        self.change_from_picker, self.change_to_picker = fields.change_from_picker, fields.change_to_picker
+        self.before_picker, self.after_picker = fields.before_picker, fields.after_picker
         right.addStretch()
         body.addLayout(right, 1)
         self.content.addWidget(self.body)
 
-    def _add_condition_fields(self, layout: QVBoxLayout):
-        # The condition reads before _ after, where the _ is the Affix, like Vowel _ for after a vowel.
-        layout.addWidget(label("WHEN", "section", self.body))
-        row = QHBoxLayout()
-        self.before_picker = ContextSidePicker("What comes before the Affix", self.body)
-        row.addWidget(self.before_picker, 1)
-        row.addWidget(label("_", parent=self.body))
-        self.after_picker = ContextSidePicker("What comes after the Affix", self.body)
-        row.addWidget(self.after_picker, 1)
-        layout.addLayout(row)
-        hint = label("The _ is where the Affix goes, or the sound that changes. Leave both on anything to always use it.", "muted", self.body)
-        hint.setWordWrap(True)
-        layout.addWidget(hint)
-
-    def _picked_condition(self) -> Context:
-        return Context(self.before_picker.side(), self.after_picker.side())
-
-    def _refresh_condition(self, rule: InflectionRule | None):
-        # Show the picked rule's condition, or keep what was picked when nothing's picked.
-        self.before_picker.set_language(self.language)
-        self.after_picker.set_language(self.language)
-        if rule is not None:
-            self.before_picker.set_side(rule.condition.before)
-            self.after_picker.set_side(rule.condition.after)
-
-    def _add_action_picker(self, layout: QVBoxLayout):
-        # A rule either attaches an Affix or changes a sound in the Root, and only that one's fields are shown.
-        layout.addWidget(label("DOES", "section", self.body))
-        self.action_picker = QComboBox(self.body)
-        self.action_picker.addItem("Attach an Affix", int(InflectionAction.AFFIX))
-        self.action_picker.addItem("Change a sound in the Root", int(InflectionAction.ROOT_CHANGE))
-        self.action_picker.currentIndexChanged.connect(self._show_action_fields)
-        layout.addWidget(self.action_picker)
-
-    def _add_change_fields(self, layout: QVBoxLayout):
-        # The change reads X → Y, and the WHEN row under it is the A_B.
-        self.changes_label = label("CHANGES", "section", self.body)
-        layout.addWidget(self.changes_label)
-        self.change_row = QWidget(self.body)
-        row = QHBoxLayout(self.change_row)
-        row.setContentsMargins(0, 0, 0, 0)
-        self.change_from_picker = QComboBox(self.change_row)
-        self.change_from_picker.setToolTip("The sound in the Root that changes")
-        row.addWidget(self.change_from_picker, 1)
-        row.addWidget(label("→", parent=self.change_row))
-        self.change_to_picker = QComboBox(self.change_row)
-        self.change_to_picker.setToolTip("What it turns into, or nothing to drop it")
-        row.addWidget(self.change_to_picker, 1)
-        layout.addWidget(self.change_row)
-        self.no_phonemes = label("Add Phonemes to the Phoneme Inventory first.", "muted", self.body)
-        self.no_phonemes.setWordWrap(True)
-        layout.addWidget(self.no_phonemes)
-
     def _picked_action(self) -> InflectionAction:
-        return InflectionAction(self.action_picker.currentData())
-
-    def _refresh_change(self, rule: InflectionRule | None):
-        # First, refill the X and Y pickers from the Phoneme Inventory, keeping what was picked.
-        phonemes = list(self.language.inventory) if self.language is not None else []
-        if rule is not None and rule.is_root_change:
-            picked_from = rule.change_from.symbol if rule.change_from is not None else None
-            picked_to = rule.change_to.symbol if rule.change_to is not None else ""
-        else:
-            picked_from, picked_to = self.change_from_picker.currentData(), self.change_to_picker.currentData()
-        self.change_from_picker.clear()
-        self.change_to_picker.clear()
-        # Y can be nothing, which deletes the sound. Its data is "" so it isn't mixed up with no pick at all.
-        self.change_to_picker.addItem("∅ nothing", "")
-        for phoneme in phonemes:
-            self.change_from_picker.addItem(f"/{phoneme.symbol}/", phoneme.symbol)
-            self.change_to_picker.addItem(f"/{phoneme.symbol}/", phoneme.symbol)
-        self.change_from_picker.setCurrentIndex(max(self.change_from_picker.findData(picked_from), 0))
-        # A new pick for Y starts on the second Phoneme, so X → Y changes something.
-        to_index = self.change_to_picker.findData(picked_to)
-        self.change_to_picker.setCurrentIndex(to_index if to_index >= 0 else min(2, self.change_to_picker.count() - 1))
-        # Then show the rule's action.
-        if rule is not None:
-            self.action_picker.setCurrentIndex(self.action_picker.findData(int(rule.action)))
-        self._show_action_fields()
-
-    def _show_action_fields(self):
-        root_change = self._picked_action() is InflectionAction.ROOT_CHANGE
-        has_affixes = self.affix_picker.count() > 0
-        self.attaches_label.setVisible(not root_change)
-        self.affix_picker.setVisible(not root_change and has_affixes)
-        self.no_affixes.setVisible(not root_change and not has_affixes)
-        has_phonemes = self.change_from_picker.count() > 0
-        self.changes_label.setVisible(root_change)
-        self.change_row.setVisible(root_change and has_phonemes)
-        self.no_phonemes.setVisible(root_change and not has_phonemes)
-
-    def _picked_change(self) -> tuple[str | None, str | None]:
-        # Y of "" is nothing, which deletes the sound.
-        return self.change_from_picker.currentData(), self.change_to_picker.currentData() or None
+        return self.action_fields.picked_action()
 
     def set_language(self, language: Language | None):
         self.language = language
@@ -817,35 +721,16 @@ class InflectionRulesCard(Card):
         self.count.setText(str(len(rules)))
 
     def _describe(self, rule: InflectionRule) -> str:
-        # Show the Values the way a gloss would, like PST.PL, then the Affix, like -tum.
+        # Show the Values the way a gloss would, like PST.PL, then the action, like -tum or i → a / _ ŋ.
         assert self.language is not None
         grammar = self.language.grammar
         values = ".".join(v.abbreviation or v.name for v in grammar.values_of_rule(rule))
-        if rule.is_root_change:
-            return self._describe_root_change(rule, values)
-        affix = grammar.affix_of(rule)
-        text = f"{values}    {morpheme_notation(affix) if affix is not None else '?'}"
-        if affix is not None and affix.glosses:
-            text += f"  ‘{affix.glosses[0]}’"
-        if not rule.condition.is_empty:
-            text += f"  / {rule.condition}"
-        # A rule whose Category was unlinked, or whose Affix isn't a prefix or suffix anymore, doesn't do anything.
+        text = f"{values}    {action_text(grammar, rule)}"
+        # A rule whose Category was unlinked, or whose action can't run anymore, doesn't do anything.
         part_of_speech = self.picked_part_of_speech()
         applies = part_of_speech is not None and all(
             part_of_speech.id in grammar.category_of(v).part_of_speech_ids for v in grammar.values_of_rule(rule))
-        if not applies or affix is None or affix.affix_type not in (AffixType.PREFIX, AffixType.SUFFIX) or not grammar.condition_is_live(rule):
-            text += "  (not used)"
-        return text
-
-    def _describe_root_change(self, rule: InflectionRule, values: str) -> str:
-        # Show it like PST    i → a / _ŋ, with the condition as part of the change.
-        assert self.language is not None
-        grammar = self.language.grammar
-        text = f"{values}    {root_change_notation(rule)}"
-        part_of_speech = self.picked_part_of_speech()
-        applies = part_of_speech is not None and all(
-            part_of_speech.id in grammar.category_of(v).part_of_speech_ids for v in grammar.values_of_rule(rule))
-        if not applies or not grammar.rule_is_live(rule):
+        if not applies or not action_is_usable(grammar, rule):
             text += "  (not used)"
         return text
 
@@ -866,20 +751,9 @@ class InflectionRulesCard(Card):
         has_values = self.values_list.count() > 0
         self.values_list.setVisible(has_values)
         self.no_values.setVisible(not has_values)
-        # Then the prefix and suffix Affixes, picking the rule's one.
-        picked_affix = rule.affix_id if rule is not None else self.affix_picker.currentData()
-        self.affix_picker.clear()
-        affixes = self.language.lexicon.with_role(MorphemeRole.AFFIX) if self.language is not None else []
-        for affix in affixes:
-            if affix.affix_type in (AffixType.PREFIX, AffixType.SUFFIX):
-                gloss = f"  ‘{affix.glosses[0]}’" if affix.glosses else ""
-                self.affix_picker.addItem(f"{morpheme_notation(affix)}{gloss}", affix.id)
-        self.affix_picker.setCurrentIndex(max(self.affix_picker.findData(picked_affix), 0))
-        has_affixes = self.affix_picker.count() > 0
-        self.affix_picker.setVisible(has_affixes)
-        self.no_affixes.setVisible(not has_affixes)
-        self._refresh_condition(rule)
-        self._refresh_change(rule)
+        # Then what the rule does.
+        self.action_fields.set_language(self.language)
+        self.action_fields.refresh(rule)
 
     def _ticked_value_ids(self) -> list[int]:
         items = (self.values_list.item(i) for i in range(self.values_list.count()))
@@ -889,10 +763,6 @@ class InflectionRulesCard(Card):
         assert self.language is not None
         grammar = self.language.grammar
         return [v for id in self._ticked_value_ids() if (v := grammar.get_value(id)) is not None]
-
-    def _picked_affix(self) -> Entry | None:
-        id = self.affix_picker.currentData()
-        return self.language.lexicon.get(id) if self.language is not None and id is not None else None
 
     def _on_part_of_speech_picked(self):
         self._refresh_class_picker()
@@ -931,19 +801,20 @@ class InflectionRulesCard(Card):
         if inflection_class is None or self.language is None:
             return
         grammar = self.language.grammar
+        fields = self.action_fields
+        problem = fields.problem()
+        if problem is not None:
+            self._show_error(problem)
+            return
         try:
-            if self._picked_action() is InflectionAction.ROOT_CHANGE:
-                change_from, change_to = self._picked_change()
-                if change_from is None:
-                    self._show_error("Pick the sound to change.")
-                    return
-                rule = grammar.add_root_change_rule(inflection_class, self._ticked_values(), change_from, change_to, condition=self._picked_condition())
+            if fields.is_root_change():
+                change_from, change_to = fields.picked_change()
+                assert change_from is not None
+                rule = grammar.add_root_change_rule(inflection_class, self._ticked_values(), change_from, change_to, condition=fields.picked_condition())
             else:
-                affix = self._picked_affix()
-                if affix is None:
-                    self._show_error("Pick a prefix or suffix Affix to attach.")
-                    return
-                rule = grammar.add_inflection_rule(inflection_class, self._ticked_values(), affix, condition=self._picked_condition())
+                affix = fields.picked_affix()
+                assert affix is not None
+                rule = grammar.add_inflection_rule(inflection_class, self._ticked_values(), affix, condition=fields.picked_condition())
         except ValueError as e:
             self._show_error(str(e))
             return
@@ -955,30 +826,15 @@ class InflectionRulesCard(Card):
         rule = self.picked()
         if rule is None or self.language is None:
             return
-        affix = self._picked_affix()
-        grammar = self.language.grammar
-        root_change = self._picked_action() is InflectionAction.ROOT_CHANGE
-        change_from, change_to = self._picked_change()
-        if root_change and change_from is None:
-            self._show_error("Pick the sound to change.")
-            return
-        # The Grammar refuses X → X too, but we check here so the Values aren't changed first.
-        if root_change and change_from == change_to:
-            self._show_error(f"/{change_from}/ → /{change_to}/ doesn't change anything")
-            return
-        if not root_change and affix is None and rule.is_root_change:
-            self._show_error("Pick a prefix or suffix Affix to attach.")
+        problem = self.action_fields.problem()
+        if problem is not None:
+            self._show_error(problem)
             return
         try:
             # First, check the condition and the Values, so a bad one doesn't leave the rule half changed.
-            condition = check_context(self._picked_condition(), self.language.inventory, self.language.classes)
-            if root_change:
-                assert change_from is not None
-                grammar.edit_inflection_rule(rule, self._ticked_values())
-                grammar.set_root_change(rule, change_from, change_to)
-            else:
-                grammar.edit_inflection_rule(rule, self._ticked_values(), affix)
-            grammar.set_inflection_condition(rule, condition)
+            self.action_fields.checked_condition()
+            self.language.grammar.edit_inflection_rule(rule, self._ticked_values())
+            self.action_fields.save_to(rule)
         except ValueError as e:
             self._show_error(str(e))
             return
@@ -1192,7 +1048,8 @@ class InflectionClassesCard(Card):
 class DerivationRulesCard(Card):
     """Lists a Language's Derivation rules, with a box to add, edit, and remove them.
 
-    Each rule takes an Entry of one Part of Speech and makes a new one of another by attaching a prefix or suffix Affix.
+    Each rule takes an Entry of one Part of Speech and makes a new one of another by attaching an Affix,
+    or by changing a sound, with an optional condition, the same way an Inflection rule does.
     """
 
     # Sent whenever a rule changes, so the Lexicon's Derive action sees it.
@@ -1209,8 +1066,8 @@ class DerivationRulesCard(Card):
         title_row.addWidget(self.count)
         title_row.addStretch()
         self.content.addLayout(title_row)
-        how_to = label("A rule makes a new Entry from an existing one, like -ness turning an adjective into a noun. "
-                       "Use Derive on the Lexicon page to apply one.", "muted", self)
+        how_to = label("A rule makes a new Entry from an existing one, like -ness turning an adjective into a noun, "
+                       "or a Root change like i → o for sing and song. Use Derive on the Lexicon page to apply one.", "muted", self)
         how_to.setWordWrap(True)
         self.content.addWidget(how_to)
         self.no_parts = label("Add a Part of Speech above to give it Derivation rules.", "muted", self)
@@ -1232,7 +1089,7 @@ class DerivationRulesCard(Card):
         self.add_button = Button("Add", "plus", "primary", parent=self.body)
         self.add_button.clicked.connect(self.add_rule)
         row.addWidget(self.add_button)
-        self.save_button = Button("Save", "pencil", tooltip="Save the picked rule's Parts of Speech and Affix", parent=self.body)
+        self.save_button = Button("Save", "pencil", tooltip="Save the picked rule's Parts of Speech, action, and condition", parent=self.body)
         self.save_button.clicked.connect(self.save_rule)
         row.addWidget(self.save_button)
         self.remove_button = Button(icon="trash-2", variant="danger", tooltip="Remove this rule", parent=self.body)
@@ -1254,12 +1111,11 @@ class DerivationRulesCard(Card):
         right.addWidget(label("TO", "section", self.body))
         self.target_picker = QComboBox(self.body)
         right.addWidget(self.target_picker)
-        right.addWidget(label("ATTACHES", "section", self.body))
-        self.affix_picker = QComboBox(self.body)
-        right.addWidget(self.affix_picker)
-        self.no_affixes = label("Make a prefix or suffix Affix Entry in the Lexicon first.", "muted", self.body)
-        self.no_affixes.setWordWrap(True)
-        right.addWidget(self.no_affixes)
+        # Then what the rule does, with the same fields as the Inflection rules card.
+        self.action_fields = MorphemeActionFields(self.body)
+        right.addWidget(self.action_fields)
+        # NOTE: the Affix picker is kept as the card's own name too, since tests reach for it here.
+        self.affix_picker = self.action_fields.affix_picker
         right.addStretch()
         body.addLayout(right, 1)
         self.content.addWidget(self.body)
@@ -1299,15 +1155,11 @@ class DerivationRulesCard(Card):
         self.count.setText(str(len(rules)))
 
     def _describe(self, rule: DerivationRule) -> str:
-        # Show it like "adjective → noun    -nes  ‘NMLZ’".
+        # Show it like "adjective → noun    -nes  ‘NMLZ’", or "verb → noun    i → o".
         assert self.language is not None
         grammar = self.language.grammar
-        affix = grammar.affix_of(rule)
-        text = f"{grammar.source_of(rule).name} → {grammar.target_of(rule).name}    {morpheme_notation(affix) if affix is not None else '?'}"
-        if affix is not None and affix.glosses:
-            text += f"  ‘{affix.glosses[0]}’"
-        # The Affix can be made a Root or an infix after the rule was made, and then the rule can't be used.
-        if affix is None or affix.affix_type not in (AffixType.PREFIX, AffixType.SUFFIX):
+        text = f"{grammar.source_of(rule).name} → {grammar.target_of(rule).name}    {action_text(grammar, rule)}"
+        if not action_is_usable(grammar, rule):
             text += "  (not used)"
         return text
 
@@ -1323,25 +1175,12 @@ class DerivationRulesCard(Card):
             for part_of_speech in parts:
                 picker.addItem(part_of_speech.name, part_of_speech.id)
             picker.setCurrentIndex(max(picker.findData(picked_id), 0))
-        picked_affix = rule.affix_id if rule is not None else self.affix_picker.currentData()
-        self.affix_picker.clear()
-        affixes = self.language.lexicon.with_role(MorphemeRole.AFFIX) if self.language is not None else []
-        for affix in affixes:
-            if affix.affix_type in (AffixType.PREFIX, AffixType.SUFFIX):
-                gloss = f"  ‘{affix.glosses[0]}’" if affix.glosses else ""
-                self.affix_picker.addItem(f"{morpheme_notation(affix)}{gloss}", affix.id)
-        self.affix_picker.setCurrentIndex(max(self.affix_picker.findData(picked_affix), 0))
-        has_affixes = self.affix_picker.count() > 0
-        self.affix_picker.setVisible(has_affixes)
-        self.no_affixes.setVisible(not has_affixes)
+        self.action_fields.set_language(self.language)
+        self.action_fields.refresh(rule)
 
     def _picked_part_of_speech(self, picker: QComboBox) -> PartOfSpeech | None:
         id = picker.currentData()
         return self.language.grammar.get_part_of_speech(id) if self.language is not None and id is not None else None
-
-    def _picked_affix(self) -> Entry | None:
-        id = self.affix_picker.currentData()
-        return self.language.lexicon.get(id) if self.language is not None and id is not None else None
 
     def _on_picked(self):
         self._show_error(None)
@@ -1368,28 +1207,44 @@ class DerivationRulesCard(Card):
             return
         source = self._picked_part_of_speech(self.source_picker)
         target = self._picked_part_of_speech(self.target_picker)
-        affix = self._picked_affix()
         if source is None or target is None:
             return
-        if affix is None:
-            self._show_error("Pick a prefix or suffix Affix to attach.")
+        grammar = self.language.grammar
+        fields = self.action_fields
+        problem = fields.problem()
+        if problem is not None:
+            self._show_error(problem)
             return
         try:
-            rule = self.language.grammar.add_derivation_rule(source, target, affix)
+            if fields.is_root_change():
+                change_from, change_to = fields.picked_change()
+                assert change_from is not None
+                rule = grammar.add_root_change_derivation_rule(source, target, change_from, change_to, fields.picked_condition())
+            else:
+                affix = fields.picked_affix()
+                assert affix is not None
+                rule = grammar.add_derivation_rule(source, target, affix, fields.picked_condition())
         except ValueError as e:
             self._show_error(str(e))
             return
         self._changed()
         # Pick the new rule, so you can see it.
-        self.list.setCurrentRow(self.language.grammar.derivation_rules.index(rule))
+        self.list.setCurrentRow(grammar.derivation_rules.index(rule))
 
     def save_rule(self):
         rule = self.picked()
         if rule is None or self.language is None:
             return
+        problem = self.action_fields.problem()
+        if problem is not None:
+            self._show_error(problem)
+            return
         try:
+            # First, check the condition, so a bad one doesn't leave the rule half changed.
+            self.action_fields.checked_condition()
             self.language.grammar.edit_derivation_rule(rule, self._picked_part_of_speech(self.source_picker),
-                                                       self._picked_part_of_speech(self.target_picker), self._picked_affix())
+                                                       self._picked_part_of_speech(self.target_picker))
+            self.action_fields.save_to(rule)
         except ValueError as e:
             self._show_error(str(e))
             return
