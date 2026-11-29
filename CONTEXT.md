@@ -400,6 +400,12 @@ Its Phoneme Classes are the parent Language's, and it changes every match in a F
 You can type the notation or build it by answering plain questions (what changes, what it becomes, what comes before and after), which writes the same notation.
 _Avoid_: Sound rule, transformation
 
+**Sound Change Catalog**:
+The list of common kinds of Sound Change that ships with the app, like Lenition or Metathesis.
+Each kind has its technical name, a plain description, and template Changes, and picking one adds those Changes to a link for the user to adjust.
+The added Changes keep the kind's name and description, but nothing else ties them to the catalog.
+_Avoid_: Preset, library, rule list
+
 **Intermediate Stage**:
 A named point partway through a Descent link's Changes, like "Middle Proto-X", that shows what the Entries looked like at that point without being a full Language.
 It has no Lexicon, Grammar, or Texts of its own.
