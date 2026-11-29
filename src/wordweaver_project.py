@@ -9,6 +9,7 @@ from pathlib import Path
 
 from allophones import AllophoneRule, AllophoneRules
 from descent import Descent, Descents, RecalculationReport
+from descent_exception import DefinitionContent, EntryException
 from language_change import REGULAR, ChangeKind, LanguageChange, Scope, ScopeKind
 from grammar import DerivationRule, Grammar, GrammaticalCategory, InflectionAction, InflectionClass, InflectionRule, IrregularForm, IrregularOrigin, MorphologicalType, Paradigm, PartOfSpeech, Value, WordOrder
 from lexicon import AffixType, ConceptReference, ConceptSource, Definition, Entry, Etymon, EtymonKind, Form, Lexicon, MorphemeRole
@@ -511,6 +512,9 @@ class Project:
             # Only the Changes that still count are saved, like Allophone Rules.
             for position, change in enumerate(self._descents.changes(descent)):
                 contents.add_record(ChunkType.LANGUAGE_CHANGES, _change_to_record(change, descent, position, strings))
+            # Likewise only the Exceptions whose Entry is still there.
+            for exception in self._descents.exceptions(descent):
+                contents.add_record(ChunkType.EXCEPTIONS, _exception_to_record(exception, strings))
         contents.unknown_chunks = list(self._unknown_chunks)
         return contents
 
@@ -656,6 +660,7 @@ class Project:
             raise CorruptFileError("A Definition belongs to an Entry that isn't in the file")
         _load_etymons(project, contents)
         _load_changes(project, contents)
+        _load_exceptions(project, contents)
         # Now every Entry is back, check each word's Morphemes are Roots or Affixes in its own Lexicon.
         for language in project._languages:
             for entry in language.lexicon:
@@ -859,6 +864,52 @@ def _load_changes(project: "Project", contents: FileContents):
         rule = SoundRule(target, replacement, context)  # pyright: ignore[reportArgumentType]  The target sides are checked to be Sounds or Classes.
         change = SoundChange(record.id, rule, strings[record.name], strings[record.description], not record.disabled, scope)
         project._descents._restore_change(descent, change)
+
+def _exception_to_record(exception: EntryException, strings: StringTable) -> pb.DescentException:
+    record = pb.DescentException(id=exception.id, descent_id=exception.descent_id, entry_id=exception.entry_id, keeps_form=exception.form is not None)
+    if exception.form is not None:
+        record.form.extend(strings.index(symbol) for symbol in exception.form.phonemes)
+    for definition in exception.definitions or ():
+        kept = record.definitions.add(glosses=[strings.index(gloss) for gloss in definition.glosses],
+                                      terms=[strings.index(term) for term in definition.terms], description=strings.index(definition.description))
+        if definition.concept_reference is not None:
+            kept.concept_source = definition.concept_reference.source  # pyright: ignore[reportAttributeAccessIssue]  ConceptSource has the proto enum's values.
+            kept.concept_id = strings.index(definition.concept_reference.id)
+    return record
+
+def _load_exceptions(project: "Project", contents: FileContents):
+    # Put back the Exceptions on each link, once the Entries and their Etymons are loaded.
+    strings = contents.strings
+    descents = project._descents
+    for record in contents.records(ChunkType.EXCEPTIONS):
+        descent = descents.get(record.descent_id)
+        if descent is None:
+            raise CorruptFileError(f"Exception {record.id} is on a Descent link that isn't in the file")
+        entry = descents.daughter_of(descent).lexicon.get(record.entry_id)
+        if entry is None or descents._exception_entry(descent, descents.daughter_of(descent), entry.id) is None:
+            raise CorruptFileError(f"Exception {record.id} is for an Entry that wasn't inherited down its Descent link")
+        if entry.id in descent._exceptions:
+            raise CorruptFileError(f"Exception {record.id} is a second Exception for Entry {entry.id}")
+        definitions = []
+        for kept in record.definitions:
+            glosses = tuple(strings[gloss] for gloss in kept.glosses)
+            if not any(glosses):
+                raise CorruptFileError(f"Exception {record.id} keeps a Definition without a Gloss")
+            definitions.append(DefinitionContent(glosses, tuple(strings[term] for term in kept.terms), strings[kept.description],
+                                                 _load_kept_concept_reference(record.id, kept, strings)))
+        form = Form(strings[symbol] for symbol in record.form) if record.keeps_form else None
+        # NOTE: one that keeps nothing we know about is from a newer version, so it's skipped, like an unknown Change kind.
+        if form is None and not definitions:
+            continue
+        descents._restore_exception(descent, EntryException(record.id, descent.id, entry.id, form, tuple(definitions) or None))
+
+def _load_kept_concept_reference(exception_id: int, record: pb.ExceptionDefinition, strings: StringTable) -> ConceptReference | None:
+    # The same as a Definition's: no source, or one from a newer version, means no reference.
+    if record.concept_source not in ConceptSource._value2member_map_ or record.concept_source == pb.CONCEPT_SOURCE_NONE:
+        return None
+    if not strings[record.concept_id]:
+        raise CorruptFileError(f"Exception {exception_id} keeps a Concept Reference without an ID")
+    return ConceptReference(ConceptSource(record.concept_source), strings[record.concept_id])
 
 def _load_change_side(record: pb.ContextSide, strings: StringTable, classes: dict[int, PhonemeClass], owner: str, target: bool=False) -> ContextSide:
     # A target sound has to be a Sound or a Class. A context side can also be the word edge or nothing.

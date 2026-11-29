@@ -8,6 +8,7 @@ from PyQt6.QtWidgets import (QBoxLayout, QComboBox, QDialog, QDialogButtonBox, Q
 
 from concepticon import concepticon_lookup
 from descent import Descents
+from descent_exception import EntryContent, EntryException
 from lexicon import AffixType, ConceptReference, Definition, Entry, Etymon, EtymonKind, Form, FormCheck, MorphemeRole, check_form
 from sense_picker import SensePicker
 from senses import Sense, SenseLookup, lookup_for
@@ -120,6 +121,17 @@ def etymon_text(etymon: Etymon, descents: Descents | None) -> str:
     language, earlier = found
     glosses = "; ".join(earlier.glosses)
     return f"{how} {language.name}: /{earlier.form}/ '{glosses}'"
+
+def exception_text(exception: EntryException, descents: Descents) -> str:
+    """What an Exception keeps, like "keeps the Form /gada/ (the Changes make /kada/) and the Definitions"."""
+    kept = []
+    if exception.form is not None:
+        computed = descents.computed(descents.entry_of(exception))
+        made = f" (the Changes make /{computed.form}/)" if computed is not None and computed.form != exception.form else ""
+        kept.append(f"the Form /{exception.form}/{made}")
+    if exception.definitions is not None:
+        kept.append("the Definitions")
+    return f"keeps {' and '.join(kept)}"
 
 def _morpheme_item_text(entry: Entry) -> str:
     kind = str(entry.affix_type) if entry.affix_type is not None else str(entry.morpheme_role)
@@ -347,6 +359,16 @@ class EntryEditor(QDialog):
             self.etymons_label = label("\n".join(etymon_text(e, descents) for e in entry.etymons), "muted", self)
             self.etymons_label.setWordWrap(True)
             form_layout.addRow("Etymons:", self.etymons_label)
+        # An inherited Entry's hand edits are kept as an Exception, so say so, and what it keeps already.
+        self.descents = descents
+        self.exception_label = None
+        if entry is not None and descents is not None and entry.is_inherited:
+            exception = descents.exception_of(entry)
+            text = ("It " + exception_text(exception, descents) + ". New edits to the Form and Definitions are kept in it too, and you can remove it on the Lexicon page." if exception is not None else
+                    "Your edits to the Form and Definitions are kept as an Exception, so Recalculating doesn't undo them.")
+            self.exception_label = label(text, "muted", self)
+            self.exception_label.setWordWrap(True)
+            form_layout.addRow("Exception:", self.exception_label)
         layout.addLayout(form_layout)
         # This only stretches when the columns are side by side, so the Entry's fields stay at the top.
         self._column_end = QSpacerItem(0, 0, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
@@ -576,6 +598,8 @@ class EntryEditor(QDialog):
         if not self._check_homophones(form):
             return
         # Then write the drafts into the Lexicon, adding new Definitions before removing old ones so one is always left.
+        # What the Entry had first, so an inherited Entry's hand edits can be kept as an Exception at the end.
+        before = EntryContent.of(self.entry) if self.entry is not None else None
         if self.entry is None:
             first = self._drafts[0]
             self.entry = lexicon.add(form, first.glosses, first.terms, first.description)
@@ -618,6 +642,8 @@ class EntryEditor(QDialog):
             grammar.set_inflection_class(self.entry, inflection_class)
         if self.tag_picker is not None:
             self.tag_picker.apply(lexicon, self.entry)
+        if before is not None and self.descents is not None:
+            self.descents.keep_edits(self.entry, before)
         super().accept()
 
     def _check_homophones(self, form: Form) -> bool:
@@ -670,4 +696,4 @@ class HomophoneWarning(QDialog):
         self.opened = self.matches[max(self.match_list.currentRow(), 0)]
         self.reject()
 
-__all__ = ["EntryEditor", "FormWarnings", "HomophoneWarning", "MorphemeFields", "MorphemePicker", "breakdown_text", "morpheme_notation"]
+__all__ = ["exception_text", "EntryEditor", "FormWarnings", "HomophoneWarning", "MorphemeFields", "MorphemePicker", "breakdown_text", "morpheme_notation"]

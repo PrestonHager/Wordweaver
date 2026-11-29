@@ -6,8 +6,9 @@ from PyQt6.QtWidgets import QCheckBox, QComboBox, QDialog, QHBoxLayout, QLineEdi
 import logging
 
 from derive_dialog import DeriveDialog, derivation_text
-from entry_editor import EntryEditor, etymon_text, morpheme_notation
+from entry_editor import EntryEditor, etymon_text, exception_text, morpheme_notation
 from grammar import InflectionClass, PartOfSpeech
+from descent_exception import EntryException
 from lexicon import Entry, SearchField, SortOrder
 from paradigm_table import ParadigmTable
 from tag_widgets import TagFilter, TagManager
@@ -84,6 +85,12 @@ class LexiconPage(QWidget):
         self.breaking_filter.toggled.connect(self._update_lexicon_list)
         filters.addWidget(self.breaking_filter)
         filters.addSpacing(8)
+        # A daughter's hand-edited inherited Entries, which Recalculation keeps as they are. Only daughters show it.
+        self.exceptions_filter = QCheckBox("Exceptions only", self.list_card)
+        self.exceptions_filter.setToolTip("Only show inherited Entries whose hand edits are kept as an Exception")
+        self.exceptions_filter.toggled.connect(self._update_lexicon_list)
+        filters.addWidget(self.exceptions_filter)
+        filters.addSpacing(8)
         # This one lets you work on all the verbs at once, say.
         filters.addWidget(label("Part of Speech", "muted", self.list_card))
         self.part_of_speech_filter = QComboBox(self.list_card)
@@ -123,6 +130,9 @@ class LexiconPage(QWidget):
         self.source_button = Button("Show Source", tooltip="Pick the Entry this one was derived from", parent=self.list_card)
         self.source_button.clicked.connect(self.show_source)
         derivation_row.addWidget(self.source_button)
+        self.remove_exception_button = Button("Remove Exception", tooltip="Go back to what the Changes make the next time you Recalculate", parent=self.list_card)
+        self.remove_exception_button.clicked.connect(self.remove_exception)
+        derivation_row.addWidget(self.remove_exception_button)
         self.list_card.content.addLayout(derivation_row)
         layout.addWidget(self.list_card, 1)
 
@@ -169,6 +179,13 @@ class LexiconPage(QWidget):
         breaking = {entry.id: violations for entry, violations in self.project.entries_breaking_phonotactics(self.language)}
         if self.breaking_filter.isChecked():
             entries = [entry for entry in entries if entry.id in breaking]
+        # And the Entries with Exceptions, which only a daughter can have.
+        descents = self.project.descents
+        is_daughter = bool(descents.links_into(self.language))
+        self.exceptions_filter.setVisible(is_daughter)
+        excepted = {exception.entry_id for exception in descents.exceptions_into(self.language)}
+        if self.exceptions_filter.isChecked() and is_daughter:
+            entries = [entry for entry in entries if entry.id in excepted]
         # Then show each Entry as its Form, Part of Speech, Glosses, and Tags, and keep its ID on the item to find it again.
         # With Polysemy, number each Definition so you can tell them apart.
         # Keep the picked Entry picked, so its Paradigm stays up when the Grammar changes.
@@ -197,6 +214,9 @@ class LexiconPage(QWidget):
             tag_names = [tag.name for tag_id in entry.tag_ids if (tag := self.project.tags.get(tag_id)) is not None]
             if tag_names:
                 text += f"  [{', '.join(tag_names)}]"
+            # A hand-edited inherited Entry is marked, since Recalculation keeps it as it is.
+            if entry.id in excepted:
+                text += "  ✎ Exception"
             # An Entry that breaks the rules gets them as a tooltip, and listed under it when we're filtering for them.
             violations = [violation.message for violation in breaking.get(entry.id, [])]
             if violations and self.breaking_filter.isChecked():
@@ -273,6 +293,9 @@ class LexiconPage(QWidget):
         if entry is not None and self.language is not None:
             # First its Etymons, like the parent Entry it was inherited from.
             lines = [etymon_text(etymon, self.project.descents if self.project is not None else None) for etymon in entry.etymons]
+            exception = self._picked_exception()
+            if exception is not None and self.project is not None:
+                lines.append("Exception: " + exception_text(exception, self.project.descents))
             derived_from = derivation_text(self.language, entry)
             if derived_from:
                 lines.append(derived_from)
@@ -284,6 +307,7 @@ class LexiconPage(QWidget):
         self.derivation_label.setVisible(bool(text))
         has_source = entry is not None and self.language is not None and self.language.grammar.derived_from(entry) is not None
         self.source_button.setVisible(has_source)
+        self.remove_exception_button.setVisible(self._picked_exception() is not None)
 
     def _pick(self, entry: Entry):
         # Pick an Entry in the list, clearing the filters if they hide it.
@@ -298,6 +322,7 @@ class LexiconPage(QWidget):
             self.part_of_speech_filter.setCurrentIndex(0)
             self.unfinished_filter.setChecked(False)
             self.breaking_filter.setChecked(False)
+            self.exceptions_filter.setChecked(False)
 
     def derive_entry(self):
         entry = self._picked_entry()
@@ -317,6 +342,24 @@ class LexiconPage(QWidget):
         source = self.language.grammar.derived_from(entry)
         if source is not None:
             self._pick(source)
+
+    def _picked_exception(self) -> EntryException | None:
+        entry = self._picked_entry()
+        return self.project.descents.exception_of(entry) if entry is not None and self.project is not None else None
+
+    def remove_exception(self):
+        """Remove the picked Entry's Exception, so it goes back to what the Changes make the next time its Language is Recalculated."""
+        entry = self._picked_entry()
+        exception = self._picked_exception()
+        if entry is None or exception is None or self.project is None or self.language is None:
+            return
+        question = (f"Remove the Exception on /{entry.form}/ ({'; '.join(entry.glosses)})?\n\n"
+                    f"The hand edits it keeps are undone the next time you Recalculate {self.language.name}.")
+        if QMessageBox.question(self, "Remove Exception", question) != QMessageBox.StandardButton.Yes:
+            return
+        self.project.descents.remove_exception(exception)
+        self._update_lexicon_list()
+        self.logger.info(f"Removed the Exception on Entry: {entry}")
 
     def _picked_entry(self) -> Entry | None:
         item = self.lexicon_list.currentItem()

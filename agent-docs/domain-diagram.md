@@ -38,6 +38,8 @@ classDiagram
     Etymon ..> Descent : inherited down
     ChangeException ..> Entry : hand edit kept
     ChangeException ..> IntermediateStage : attached at
+    Descent "1" *-- "*" ChangeException : attached at the end
+    Recalculation ..> ChangeException : puts back after the Changes
     class ChangeException["Exception"]
 ```
 

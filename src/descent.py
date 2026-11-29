@@ -2,14 +2,16 @@
 #
 # The Descent module: the links from parent Languages to their daughters, the ordered Language Changes on each link,
 # and Recalculating a daughter from its parents through them (ADR 0001).
-# Intermediate Stages and Exceptions hang off these links in later versions.
+# Exceptions, hand edits to inherited Entries, are kept at the end of a link (descent_exception.py).
+# Intermediate Stages hang off these links in later versions.
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from descent_exception import DefinitionContent, EntryContent, EntryException
 from language_change import Draft, LanguageChange
-from lexicon import Entry, Etymon, EtymonKind, Form
+from lexicon import Definition, Entry, Etymon, EtymonKind, Form
 from sound_change import SoundChange, SoundRule, parse_notation
 
 # The Project module imports this one, so we only import the Language back for type checking.
@@ -31,6 +33,8 @@ class Descent:
         self._daughter_id = daughter_id
         # Every Change on the link, in order, even ones that stopped counting. Descents.changes leaves those out.
         self._changes: list[LanguageChange] = []
+        # The Exceptions kept at the end of the link, by the ID of the inherited Entry each one is for.
+        self._exceptions: dict[int, EntryException] = {}
 
     @property
     def id(self) -> int:
@@ -232,11 +236,11 @@ class Descents:
         Each parent Entry gives the daughter one inherited Entry with the same Definitions, and an inherited Etymon pointing back at it.
         Its Form is the parent Entry's after the link's enabled Changes run on it in order (see evolve),
         so one Change can feed or bleed the ones after it.
+        Then the Entry's Exception, if it has one, puts back the Form or Definitions it keeps, so hand edits survive.
         Inherited Entries keep their IDs from one Recalculation to the next, so doing it twice changes nothing the second time.
         An inherited Entry whose parent Entry is gone loses that Etymon, and is removed if it has no Etymon left.
         The daughter's own Coinages are left alone.
-
-        NOTE: hand edits to an inherited Entry are overwritten for now. Exceptions, which keep them, come later.
+        Hand edits that aren't kept as an Exception (see keep_edits) are overwritten.
 
         :raises ValueError: If the Language isn't in the Project.
         """
@@ -257,7 +261,7 @@ class Descents:
                 if entry is None:
                     etymon = Etymon(self._new_id(), EtymonKind.INHERITED, earlier.id, descent.id)
                     added.append(lexicon._add_copy(earlier, [etymon], form))
-                elif lexicon._copy_into(entry, earlier, form) and entry not in changed:
+                elif self._rebuild(descent, entry, earlier, form) and entry not in changed:
                     changed.append(entry)
         # Whatever's left came from a parent Entry that's gone, so it loses that Etymon.
         for (descent_id, earlier_id), entry in made.items():
@@ -271,7 +275,114 @@ class Descents:
                 lexicon.remove(entry, unlink=True)
                 removed.append(entry)
         changed = [entry for entry in changed if entry not in removed]
+        # Exceptions for Entries that are gone now go with them.
+        for descent in self.links_into(daughter):
+            descent._exceptions = {e.entry_id: e for e in self.exceptions(descent)}
         return RecalculationReport(tuple(added), tuple(changed), tuple(removed))
+
+    def exceptions(self, descent: Descent) -> list[EntryException]:
+        """The Exceptions kept at the end of a link, oldest first.
+
+        One whose Entry was removed from the daughter, or no longer comes down this link, stops counting: it's left out here and isn't saved.
+        """
+        daughter = self.daughter_of(descent)
+        return sorted((e for e in descent._exceptions.values() if self._exception_entry(descent, daughter, e.entry_id) is not None), key=lambda e: e.id)
+
+    def exceptions_into(self, daughter: "Language") -> list[EntryException]:
+        """Every Exception on the links into a daughter, link by link, oldest first."""
+        return [exception for descent in self.links_into(daughter) for exception in self.exceptions(descent)]
+
+    def exception_of(self, entry: Entry) -> EntryException | None:
+        """The Exception kept for an inherited Entry, or None if it doesn't have one."""
+        found = self._inherited_from(entry)
+        if found is None or entry not in self.daughter_of(found[0]).lexicon:
+            return None
+        return found[0]._exceptions.get(entry.id)
+
+    def entry_of(self, exception: EntryException) -> Entry:
+        """The inherited Entry an Exception is for.
+
+        :raises ValueError: If the Exception isn't in this Project, or stopped counting.
+        """
+        descent = self._exception_descent(exception)
+        entry = self._exception_entry(descent, self.daughter_of(descent), exception.entry_id)
+        assert entry is not None
+        return entry
+
+    def add_exception(self, entry: Entry, form: Form | None=None, definitions: Iterable[DefinitionContent] | None=None) -> EntryException:
+        """Keep a hand-edited Form, Definitions, or both for an inherited Entry, so Recalculation puts them back after the link's Changes.
+
+        It's attached at the end of the link that made the Entry. If the Entry already has an Exception, the parts given here replace
+        that one's, it keeps the parts that aren't given, and it keeps its ID. The Entry itself isn't changed: this only says what to keep.
+
+        :raises ValueError: If neither part is given, the Definitions are empty, or the Entry isn't an inherited Entry in this Project.
+        """
+        if form is None and definitions is None:
+            raise ValueError("Give the Form, the Definitions, or both, to keep as an Exception")
+        descent = self._inheriting_link(entry)
+        existing = descent._exceptions.get(entry.id)
+        kept_definitions = tuple(definitions) if definitions is not None else None
+        if existing is None:
+            exception = EntryException(self._new_id(), descent.id, entry.id, form, kept_definitions)
+        else:
+            exception = existing._with(form if form is not None else existing.form,
+                                       kept_definitions if kept_definitions is not None else existing.definitions)
+        descent._exceptions[entry.id] = exception
+        return exception
+
+    def keep_edits(self, entry: Entry, before: EntryContent) -> EntryException | None:
+        """Keep whatever was hand-edited on an inherited Entry since `before` as its Exception, and give back the Exception, if any.
+
+        Take `before` with EntryContent.of(entry) just before editing. The Form and the Definitions are each kept if they changed since then,
+        and dropped from the Exception if they were edited back to what Recalculation would make. A part that wasn't touched stays as it was,
+        so a stale Form, left over from before the parent changed, isn't kept by accident.
+        Nothing happens for an Entry that isn't inherited, so it's safe to call after editing any Entry.
+        """
+        found = self._inherited_from(entry)
+        if found is None or entry not in self.daughter_of(found[0]).lexicon:
+            return None
+        descent, _ = found
+        now = EntryContent.of(entry)
+        computed = self.computed(entry)
+        existing = self.exception_of(entry)
+        form = existing.form if existing is not None else None
+        definitions = existing.definitions if existing is not None else None
+        if now.form != before.form:
+            form = None if computed is not None and now.form == computed.form else now.form
+        if now.definitions != before.definitions:
+            definitions = None if computed is not None and now.definitions == computed.definitions else now.definitions
+        if form is None and definitions is None:
+            if existing is not None:
+                self.remove_exception(existing)
+            return None
+        if existing is None:
+            exception = EntryException(self._new_id(), descent.id, entry.id, form, definitions)
+        else:
+            exception = existing._with(form, definitions)
+        descent._exceptions[entry.id] = exception
+        return exception
+
+    def remove_exception(self, exception: EntryException):
+        """Take an Exception off its link. The Entry goes back to what the Changes make the next time the daughter is Recalculated.
+
+        :raises ValueError: If the Exception isn't in this Project.
+        """
+        descent = self._exception_descent(exception)
+        del descent._exceptions[exception.entry_id]
+
+    def computed(self, entry: Entry) -> EntryContent | None:
+        """What Recalculation would make of an inherited Entry without its Exception, from its parent Entry as it is now.
+
+        None if the Entry isn't inherited, or its parent Entry is gone. Nothing in the daughter changes.
+        """
+        found = self._inherited_from(entry)
+        if found is None:
+            return None
+        descent, earlier_id = found
+        earlier = self.parent_of(descent).lexicon.get(earlier_id)
+        if earlier is None:
+            return None
+        return EntryContent(self.evolve(descent, earlier).form, tuple(DefinitionContent.of(d) for d in earlier.definitions))
 
     def earlier_entry(self, etymon: Etymon) -> "tuple[Language, Entry] | None":
         """Find an Etymon's earlier Entry and the Language it's in, or None if it was removed."""
@@ -304,6 +415,51 @@ class Descents:
             for entry in lexicon:
                 if any(etymon.descent_id == descent.id for etymon in entry.etymons):
                     lexicon._set_etymons(entry, [e for e in entry.etymons if e.descent_id != descent.id])
+
+    def _rebuild(self, descent: Descent, entry: Entry, earlier: Entry, form: Form) -> bool:
+        # Rebuild an inherited Entry that's already there from its parent Entry and the evolved Form, then put its Exception on.
+        # Say whether anything changed.
+        lexicon = self.daughter_of(descent).lexicon
+        exception = descent._exceptions.get(entry.id)
+        if exception is None:
+            return lexicon._copy_into(entry, earlier, form)
+        content = exception.apply(EntryContent(form, tuple(DefinitionContent.of(d) for d in earlier.definitions)))
+        # The Lexicon copies from an Entry, so the kept content goes in a stand-in that's never added anywhere.
+        source = Entry(earlier.id, content.form, [Definition(0, d.glosses, d.terms, d.description, d.concept_reference) for d in content.definitions])
+        return lexicon._copy_into(entry, source, content.form)
+
+    def _inherited_from(self, entry: Entry) -> tuple[Descent, int] | None:
+        # The link that made an inherited Entry, and the ID of the parent Entry it came from. The first inherited Etymon counts.
+        for etymon in entry.etymons:
+            if etymon.kind is EtymonKind.INHERITED and etymon.descent_id is not None:
+                descent = self._links.get(etymon.descent_id)
+                if descent is not None:
+                    return descent, etymon.earlier_entry_id
+        return None
+
+    def _inheriting_link(self, entry: Entry) -> Descent:
+        found = self._inherited_from(entry)
+        if found is None or entry not in self.daughter_of(found[0]).lexicon:
+            raise ValueError(f"Entry {entry.id} isn't an inherited Entry in this Project, so it can't have an Exception")
+        return found[0]
+
+    def _exception_entry(self, descent: Descent, daughter: "Language", entry_id: int) -> Entry | None:
+        # The Entry an Exception on this link is for, if it's still in the daughter and still came down this link.
+        entry = daughter.lexicon.get(entry_id)
+        if entry is None:
+            return None
+        found = self._inherited_from(entry)
+        return entry if found is not None and found[0] is descent else None
+
+    def _exception_descent(self, exception: EntryException) -> Descent:
+        descent = self._links.get(exception.descent_id)
+        if descent is None or descent._exceptions.get(exception.entry_id) is not exception:
+            raise ValueError(f"Exception {exception.id} isn't in this Project")
+        return descent
+
+    def _restore_exception(self, descent: Descent, exception: EntryException):
+        # Put back an Exception loaded from a file, keeping its ID.
+        descent._exceptions[exception.entry_id] = exception
 
     def _restore(self, descent: Descent):
         # Put back a link loaded from a file, keeping its ID.
