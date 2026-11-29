@@ -89,6 +89,60 @@ class TestSpellingStack(unittest.TestCase):
         self.assertEqual([r.unit for r in native.rules], [r.unit for r in self.orthography.rules])
         self.assertTrue(all(isinstance(r, EntrySpellingRule) for r in native.entry_rules))
 
+    def test_read_back_syllable_rules(self):
+        # #103's reader guesses with syllable rules too, and spelling forwards checks each guess.
+        self.lexicon.add("kana", ["kana"])
+        reading = self.language.read_spelling(self.orthography, "カナ シャト ミラン")
+        self.assertTrue(reading.is_read)
+        self.assertEqual([str(word.best.form) for word in reading.words], ["kana", "ʃat", "miran"])  # pyright: ignore[reportOptionalMemberAccess]  It's read.
+        self.assertTrue(reading.words[0].best.is_entry)  # pyright: ignore[reportOptionalMemberAccess]  It's read.
+        self.assertEqual([piece.rule.unit for piece in reading.words[0].best.pieces], [SYLLABLE, SYLLABLE])  # pyright: ignore[reportOptionalMemberAccess, reportAttributeAccessIssue]  Spelled by sound.
+        # A syllable sign used where its context doesn't fit can't be read: ち is only for /ti/ at the end of a word.
+        self.orthography.add_rule("ti", self.graphemes("ち"), Context(None, WORD_BOUNDARY), unit=SYLLABLE)
+        self.assertEqual([str(f) for f in self.orthography.read("シャち").words[0].forms], ["ʃati"])
+        self.assertFalse(self.orthography.read("ちカ").is_read)
+
+    def test_read_back_an_abugida_with_an_inherent_vowel(self):
+        script = self.project.scripts.add("Devanagari")
+        g = {text: script.add_grapheme(text) for text in ("क", "त", "न", "अ", "इ", "ि")}
+        native = self.language.orthographies.add("Devanagari", script, WritingSystemType.ABUGIDA)
+        for phoneme, letter in (("k", "क"), ("t", "त"), ("n", "न"), ("a", "अ"), ("i", "इ")):
+            native.add_rule(phoneme, [g[letter]])
+        native.add_rule("a", [], unit=SpellingUnit.VOWEL_MARK)
+        native.add_rule("i", [g["ि"]], unit=SpellingUnit.VOWEL_MARK)
+        # The mark reads as /i/ after a consonant, and the bare letter carries the inherent /a/.
+        # /k/ alone spells क too, but it isn't a syllable, so it ranks after /ka/.
+        word = self.language.read_spelling(native, "किन").words[0]
+        self.assertEqual(str(word.best.form), "kin")  # pyright: ignore[reportOptionalMemberAccess]  It's read.
+        word = self.language.read_spelling(native, "कत").words[0]
+        self.assertEqual(str(word.best.form), "kat")  # pyright: ignore[reportOptionalMemberAccess]  It's read.
+        self.assertIn("kata", [str(f) for f in word.forms])
+        # The independent letter is read at the start of a word.
+        self.assertEqual(str(self.language.read_spelling(native, "इक").words[0].best.form), "ik")  # pyright: ignore[reportOptionalMemberAccess]  It's read.
+
+    def test_read_back_entry_level_rules(self):
+        # Logograms are found through the Lexicon: the reader spells each Entry with spell(entry).
+        cat = self.lexicon.add(Form(["ʃ", "a", "t"]), ["cat"])
+        root = self.lexicon.add("mira", ["see"])
+        suffix = self.lexicon.add("na", ["NMLZ"])
+        self.lexicon.set_morpheme_role(root, MorphemeRole.ROOT)
+        self.lexicon.set_morpheme_role(suffix, MorphemeRole.AFFIX, AffixType.SUFFIX)
+        word = self.lexicon.add("mirana", ["sight"])
+        self.lexicon.set_morphemes(word, [root, suffix])
+        rule = self.orthography.add_entry_rule(cat, self.graphemes("猫"))
+        self.orthography.add_entry_rule(root, self.graphemes("見"))
+        self.orthography.add_entry_rule(suffix, self.graphemes("な"))
+        reading = self.language.read_spelling(self.orthography, "猫 見な 見")
+        self.assertTrue(reading.is_read)
+        self.assertEqual([[e for c in w.candidates for e in c.entries] for w in reading.words], [[cat], [word], [root]])
+        self.assertIs(reading.words[0].best.pieces[0].rule, rule)  # pyright: ignore[reportOptionalMemberAccess]  It's read.
+        # The sound spelling of an Entry with a logogram is still a Form, but not that Entry.
+        sound = self.language.read_spelling(self.orthography, "シャト").words[0]
+        self.assertEqual([str(f) for f in sound.forms], ["ʃat"])
+        self.assertFalse(sound.best.is_entry)  # pyright: ignore[reportOptionalMemberAccess]  It's read.
+        # Without the Lexicon, a logogram can't be read.
+        self.assertFalse(self.orthography.read("猫").is_read)
+
     def test_spell_a_sentence_with_contexts_syllables_and_entry_level_rules(self):
         grammar = self.language.grammar
         noun = grammar.add_part_of_speech("noun")

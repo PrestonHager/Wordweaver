@@ -18,7 +18,7 @@ from enum import Enum
 from typing import NamedTuple
 
 from lexicon import Entry, Form
-from orthography import Orthography, Spelling, SpellingRule
+from orthography import EntrySpellingRule, Orthography, Spelling, SpellingRule, SpellingUnit
 from writing import Grapheme, parse_code_point
 
 class ReadStep(NamedTuple):
@@ -33,18 +33,15 @@ class ReadStep(NamedTuple):
 # Each kind of Spelling Rule has one, so new kinds of rule plug in next to the others.
 StepSource = Callable[[tuple[int, ...], int], Iterable[ReadStep]]
 
-def sound_rule_steps(orthography: Orthography) -> StepSource:
-    """The step source for an Orthography's Phoneme-sequence Spelling Rules, read backwards.
-
-    Broken rules are left out, since they don't spell anything. Contexts aren't checked here: the reader checks
-    every guess by spelling it forwards, which is where contexts and rule order come in.
-    """
+def _rule_steps(orthography: Orthography, units: frozenset[SpellingUnit]) -> StepSource:
+    # Read the Orthography's unbroken rules of these units backwards: a rule that writes Graphemes is a step over them,
+    # and one that writes nothing is a step that reads no Graphemes.
     written: dict[int, list[tuple[tuple[int, ...], tuple[str, ...]]]] = {}
     silent: list[tuple[str, ...]] = []
     seen = set()
     for rule in orthography.rules:
         key = (rule.phonemes, rule.grapheme_ids)
-        if orthography.is_broken(rule) or key in seen:
+        if rule.unit not in units or orthography.is_broken(rule) or key in seen:
             continue
         seen.add(key)
         if rule.grapheme_ids:
@@ -62,10 +59,28 @@ def sound_rule_steps(orthography: Orthography) -> StepSource:
             yield ReadStep(position, phonemes)
     return steps
 
+def sound_rule_steps(orthography: Orthography) -> StepSource:
+    """The step source for an Orthography's Phonemes Spelling Rules, read backwards.
+
+    Broken rules are left out, since they don't spell anything. Contexts aren't checked here: the reader checks
+    every guess by spelling it forwards, which is where contexts and rule order come in.
+    """
+    return _rule_steps(orthography, frozenset({SpellingUnit.PHONEMES}))
+
+def syllable_rule_steps(orthography: Orthography) -> StepSource:
+    """The step source for an Orthography's syllable and vowel mark rules (#100), read backwards.
+
+    An inherent vowel (a vowel mark rule that writes nothing) is a step that reads no Graphemes, like an abjad's vowels,
+    so it counts as left out. Whether a syllable rule or a mark fits where it's guessed is up to spelling forwards,
+    which splits the guess into syllables.
+    """
+    return _rule_steps(orthography, frozenset({SpellingUnit.SYLLABLE, SpellingUnit.VOWEL_MARK}))
+
 def default_sources(orthography: Orthography) -> list[StepSource]:
     """The step sources for every kind of Spelling Rule an Orthography has."""
-    # NOTE: syllable rules and Entry-level rules for logographies each add a step source here.
-    return [sound_rule_steps(orthography)]
+    # Entry-level rules (#99) don't need a source: a rule only knows its Entry's ID, and the reader's Entry index
+    # already spells each Lexicon Entry with spell(entry), logograms and Morpheme-built words included.
+    return [sound_rule_steps(orthography), syllable_rule_steps(orthography)]
 
 @dataclass(frozen=True)
 class ReadPiece:
@@ -76,7 +91,8 @@ class ReadPiece:
     start: int
     end: int
     phonemes: tuple[str, ...]
-    rule: SpellingRule | None
+    # An EntrySpellingRule for a word read as a logogram.
+    rule: SpellingRule | EntrySpellingRule | None
 
     @property
     def is_left_out(self) -> bool:
@@ -467,4 +483,4 @@ def read(orthography: Orthography, text: str, lexicon: Iterable[Entry] = (), che
     return SpellingReader(orthography, lexicon, check).read(text)
 
 __all__ = ["Ambiguity", "Candidate", "FailureKind", "ReadFailure", "ReadPiece", "ReadStep", "SpellingReader", "StepSource", "TextReading",
-           "WordReading", "default_sources", "read", "sound_rule_steps"]
+           "WordReading", "default_sources", "read", "sound_rule_steps", "syllable_rule_steps"]
