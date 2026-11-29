@@ -270,7 +270,7 @@ class TestSaving(LevelingTestCase):
 
 class TestCatalog(LevelingTestCase):
     def test_it_is_in_the_catalog_and_adds_a_leveling(self):
-        entry = next(e for e in catalog() if e.name == "Leveling")
+        entry = next(e for e in catalog(None) if e.name == "Leveling")
         self.assertEqual((entry.kind, entry.description, entry.template), (LEVELING, DESCRIPTION, "level"))
         self.assertTrue(entry.note)
         self.assertEqual(entry.read(self.descents, self.link), [])

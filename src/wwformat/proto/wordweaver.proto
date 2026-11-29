@@ -568,6 +568,8 @@ enum ChangeKind {
   // An Analogy and an Inflection Class Merge (analogy.py).
   CHANGE_KIND_ANALOGY = 13;
   CHANGE_KIND_INFLECTION_CLASS_MERGE = 14;
+  // Two Affixes merge into one (fusion.py).
+  CHANGE_KIND_FUSION = 16;
 }
 
 // How a Change's Scope picks Entries. The values match ScopeKind in language_change.py.
@@ -630,6 +632,14 @@ message LanguageChange {
   GrammarAddition grammar_addition = 57;
   // 58 and 59 are held for Category Changes.
   // 60 to 64 are held for Leveling, which needs none so far.
+  // A Fusion: the parent's two Affix Entries, in the order they're written in a word.
+  uint64 fusion_first_affix_id = 75;
+  uint64 fusion_second_affix_id = 76;
+  // The fused Affix's Form, as string indexes, when it's given. Without it, the two Affixes' evolved Forms are joined.
+  bool fusion_keeps_form = 77;
+  repeated uint32 fusion_form = 78;
+  // The fused Affix's Gloss, as a string index. 0 means its Values' abbreviations, like PST.PL.
+  uint32 fusion_gloss = 79;
 }
 
 // A Category or Value a Category Change points at, as it is just before the Change: its draft key (see grammar_draft.py).

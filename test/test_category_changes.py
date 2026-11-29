@@ -404,7 +404,7 @@ class TestEdits(unittest.TestCase):
 
 class TestCatalog(CategoryChangeTestCase):
     def test_the_catalog_has_category_and_value_changes(self):
-        entries = {entry.name: entry for entry in catalog() if entry.kind == "category"}
+        entries = {entry.name: entry for entry in catalog(None) if entry.kind == "category"}
         self.assertTrue(entries)
         for entry in entries.values():
             self.assertTrue(entry.description, entry.name)
@@ -414,7 +414,7 @@ class TestCatalog(CategoryChangeTestCase):
         self.assertEqual({n.split()[0] for e in entries.values() for n in e.changes}, {"+Category", "-Category", "+Value", "-Value"})
 
     def test_adding_from_the_catalog(self):
-        entry = next(e for e in catalog() if e.kind == "category" and e.changes[0].startswith("+Value"))
+        entry = next(e for e in catalog(None) if e.kind == "category" and e.changes[0].startswith("+Value"))
         added = entry.add_to(self.descents, self.link)
         self.assertEqual(len(added), 1)
         change = added[0]

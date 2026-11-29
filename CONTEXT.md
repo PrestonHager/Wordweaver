@@ -491,6 +491,16 @@ Adding a Value gives the daughter's Paradigms cells for it. Removing one drops i
 It changes only the Grammar, so it has no Scope, and it's previewed as the Grammar before and after it.
 _Avoid_: Grammar edit, feature change
 
+**Fusion**:
+A Grammatical Change where two Affixes that are used together, like a past -ta and then a plural -pi, merge into one portmanteau Affix, -tapi, that marks both Values at once (glossed PST.PL).
+It's how agglutinative grammar becomes fusional.
+It names two of the parent's prefixes, or two suffixes, in the order they're written in a word.
+In each Inflection Class that uses them together, the cells with both their Values get one rule attaching the fused Affix instead, and each of the two keeps marking the cells without the other's Value, so -ta marks past singular and -pi present plural.
+The fused Affix is a new Entry in the daughter, whose inherited Etymon names the Fusion instead of a parent Entry, so it keeps its ID from one Recalculation to the next and can have an Exception.
+Its Form is the two Forms as the Changes before it left them, joined, unless the Fusion gives one, and the Changes after it run on it. Its Gloss is the fused Values' abbreviations, unless it gives one.
+Its Scope picks the Inflection Classes it fuses in. It never sets the Morphological Type, which stays the user's label.
+_Avoid_: Merger (that's a Sound Change), portmanteau Change
+
 **Syntactic Change**:
 A Language Change that alters sentence structure, like a shift in Word Order.
 

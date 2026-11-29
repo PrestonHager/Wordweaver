@@ -14,7 +14,7 @@ class SoundChangeCatalogDialog(QDialog):
 
     def __init__(self, parent: QWidget | None=None, entries: list[CatalogEntry] | None=None, available: QSize | None=None):
         super().__init__(parent)
-        self.entries = entries if entries is not None else catalog()
+        self.entries = entries if entries is not None else catalog(None)
         self.setWindowTitle("Sound Change Catalog")
 
         body = QWidget(self)

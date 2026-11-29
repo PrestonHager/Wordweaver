@@ -22,7 +22,13 @@ CATALOG_PATH = Path(__file__).parent / "sound_change_catalog.json"
 SOUND = "sound"
 LEVELING = "leveling"
 CATEGORY = "category"
-KINDS = (SOUND, LEVELING, CATEGORY)
+FUSION = "fusion"
+KINDS = (SOUND, LEVELING, CATEGORY, FUSION)
+# The kinds whose Changes are filled in by their own dialog, so their entry has template text to show instead of Changes.
+FILLED_IN = (FUSION,)
+
+# The kind of most catalog entries. Others name a Language Change kind, like "fusion".
+SOUND = "sound"
 
 @dataclass(frozen=True)
 class CatalogEntry:
@@ -31,8 +37,9 @@ class CatalogEntry:
     `changes` is the template, one or more Sound Changes in notation that run in order, like p > b / V_V.
     Classes in it are written by the default labels, like V and C, so they're the parent Language's own once it's added.
     `example` is a Form before and after the template, and `note` says anything the template can't do yet.
-    `kind` says which kind of Language Change the template is: SOUND for Sound Changes, LEVELING (whose `changes` is its notation),
-    or CATEGORY for Category Changes, written like +Value Number: dual (DU) (see category_change.py).
+    `kind` says which kind of Language Change the entry is: SOUND for Sound Changes, LEVELING (whose `changes` is its notation),
+    CATEGORY for Category Changes, written like +Value Number: dual (DU) (see category_change.py), or FUSION, which has no `changes`:
+    its `parameters` is text that shows what to fill in, and the Sound Changes dialog asks for it when one is picked.
     """
     name: str
     description: str
@@ -40,6 +47,8 @@ class CatalogEntry:
     example: tuple[str, str] | None = None
     note: str = ""
     kind: str = SOUND
+    # The template text of a kind that's filled in by a dialog, like FUSION.
+    parameters: str = ""
 
     @property
     def title(self) -> str:
@@ -48,8 +57,8 @@ class CatalogEntry:
 
     @property
     def template(self) -> str:
-        """The template Changes on one line, in order, like "e > i, ɛ > e"."""
-        return ", ".join(self.changes)
+        """The template Changes on one line, in order, like "e > i, ɛ > e", or what to fill in for a kind that isn't "sound"."""
+        return self.parameters if self.kind in FILLED_IN else ", ".join(self.changes)
 
     def read(self, descents: "Descents", descent: "Descent", index: int | None=None) -> list[SoundRule]:
         """Read the template for a link, with the parent's Phoneme Classes, without adding anything.
@@ -76,6 +85,8 @@ class CatalogEntry:
         :raises NotationError: If a template Change can't be read for that link's parent. Nothing's added then.
         :raises ValueError: If the link isn't in that Project.
         """
+        if self.kind in FILLED_IN:
+            raise ValueError(f"{self.name} is filled in by its own dialog, so it has no template to add as it is")
         # Leveling (#120) has nothing to fill in but its Scope, which is picked after it's added.
         if self.kind == LEVELING:
             return [descents.add_leveling(descent, self.name, self.description, index)]
@@ -110,12 +121,12 @@ def read_catalog(path: str | Path=CATALOG_PATH) -> list[CatalogEntry]:
 
 _catalog: list[CatalogEntry] | None = None
 
-def catalog() -> list[CatalogEntry]:
-    """The catalog that comes with the app, read once."""
+def catalog(kind: str | None=SOUND) -> list[CatalogEntry]:
+    """The catalog that comes with the app, read once: the entries of one kind, Sound Changes unless it's given, or every one for None."""
     global _catalog
     if _catalog is None:
         _catalog = read_catalog()
-    return list(_catalog)
+    return [entry for entry in _catalog if kind is None or entry.kind == kind]
 
 def _entry(item: Any, path: str | Path) -> CatalogEntry:
     if not isinstance(item, dict):
@@ -133,7 +144,15 @@ def _entry(item: Any, path: str | Path) -> CatalogEntry:
         raise ValueError(f"An entry in {path} has no name")
     if not isinstance(description, str) or not description.strip():
         raise ValueError(f"{name} in {path} has no plain description")
-    if not isinstance(changes, list) or not changes or not all(isinstance(c, str) and c.strip() for c in changes):
+    if not isinstance(kind, str) or not kind.strip():
+        raise ValueError(f"{name} in {path} has a kind that isn't text")
+    parameters = item.get("template", "")
+    if kind in FILLED_IN:
+        # A kind that's filled in by its own dialog has template text that shows what to fill in, instead of Changes.
+        if not isinstance(parameters, str) or not parameters.strip():
+            raise ValueError(f"{name} in {path} needs a template")
+        changes = []
+    elif not isinstance(changes, list) or not changes or not all(isinstance(c, str) and c.strip() for c in changes):
         raise ValueError(f"{name} in {path} needs a list of template Changes")
     example = item.get("example")
     if example is not None and not (_is_pair(example)):
@@ -142,9 +161,9 @@ def _entry(item: Any, path: str | Path) -> CatalogEntry:
     if not isinstance(note, str):
         raise ValueError(f"{name} in {path} has a note that isn't text")
     return CatalogEntry(name.strip(), description.strip(), tuple(c.strip() for c in changes),
-                        (example[0], example[1]) if example is not None else None, note.strip(), kind)
+                        (example[0], example[1]) if example is not None else None, note.strip(), kind, parameters.strip())
 
 def _is_pair(value: Any) -> bool:
     return isinstance(value, Sequence) and not isinstance(value, str) and len(value) == 2 and all(isinstance(v, str) for v in value)
 
-__all__ = ["CATALOG_PATH", "CATEGORY", "KINDS", "LEVELING", "SOUND", "CatalogEntry", "catalog", "read_catalog"]
+__all__ = ["CATALOG_PATH", "CATEGORY", "FUSION", "KINDS", "LEVELING", "SOUND", "CatalogEntry", "catalog", "read_catalog"]

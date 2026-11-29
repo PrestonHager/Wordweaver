@@ -33,6 +33,8 @@ class ChangeKind(IntEnum):
     # Grammatical Changes that move Entries between Inflection Classes (analogy.py).
     ANALOGY = 13
     INFLECTION_CLASS_MERGE = 14
+    # Fusion merges two Affixes into one (fusion.py).
+    FUSION = 16
 
 class ScopeKind(IntEnum):
     """How a Scope picks Entries. The values match the file format's, and 0 is never used."""

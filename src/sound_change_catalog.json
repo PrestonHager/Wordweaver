@@ -1,5 +1,5 @@
 {
-  "about": "The Sound Change catalog. Each entry is a common kind of historical sound change, with its technical name, a plain description, and template Changes in Sound Change notation that run in order. Classes are written by the default labels (C, V, N, S, F, L) and sounds are free IPA. The example is one made-up Form before and after the template Changes. An entry with a \"kind\" is another kind of Language Change: \"leveling\" needs no template, and \"category\" is a Category Change written like +Value Number: dual (DU). Add an entry here and it shows up in the app.",
+  "about": "The Sound Change catalog. Each entry is a common kind of historical sound change, with its technical name, a plain description, and template Changes in Sound Change notation that run in order. Classes are written by the default labels (C, V, N, S, F, L) and sounds are free IPA. The example is one made-up Form before and after the template Changes. An entry with a \"kind\" is another kind of Language Change: \"leveling\" needs no template, \"category\" is a Category Change written like +Value Number: dual (DU), and \"fusion\" has a \"template\" to fill in instead of Sound Changes. Add an entry here and it shows up in the app.",
   "entries": [
     {
       "name": "Assimilation",
@@ -148,6 +148,14 @@
       "description": "a Category loses one of its Values, like the dual",
       "changes": ["-Value Number: dual"],
       "note": "Its Paradigm cells go, with every Inflection rule that marks it, even one that marks it with other Values."
+    },
+    {
+      "kind": "fusion",
+      "name": "Fusion",
+      "description": "two Affixes used together merge into one",
+      "template": "-ta + -pi > -tapi",
+      "example": ["kata-ta-pi", "kata-tapi"],
+      "note": "A Grammatical Change: pick two of the parent's Affixes that its Inflection rules use together. The fused Affix marks both their Values at once, like PST.PL, so agglutinative grammar becomes fusional."
     }
   ]
 }

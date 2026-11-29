@@ -19,11 +19,11 @@ KINDS = ["Assimilation", "Dissimilation", "Lenition", "Fortition", "Elision", "A
          "Metathesis", "Palatalization", "Merger", "Split", "Chain shift", "Monophthongization", "Diphthongization",
          "Compensatory lengthening", "Tonogenesis"]
 # The other kinds of Change in the catalog (spec #23), after the Sound Changes.
-OTHER_KINDS = ["Leveling", "Category innovation", "Category loss", "Value innovation", "Value loss"]
+OTHER_KINDS = ["Leveling", "Category innovation", "Category loss", "Value innovation", "Value loss", "Fusion"]
 
 def sound_entries() -> list[CatalogEntry]:
     # The other kinds, like Leveling, have no Sound Change template.
-    return [entry for entry in catalog() if entry.kind == SOUND]
+    return catalog()
 
 class CatalogTestCase(unittest.TestCase):
     def setUp(self):
@@ -42,7 +42,7 @@ class CatalogTestCase(unittest.TestCase):
         self.temp_dir.cleanup()
 
     def entry(self, name: str) -> CatalogEntry:
-        return next(entry for entry in catalog() if entry.name == name)
+        return next(entry for entry in catalog(None) if entry.name == name)
 
     def write(self, data) -> str:
         file = path.join(self.temp_dir.name, "catalog.json")
@@ -52,12 +52,13 @@ class CatalogTestCase(unittest.TestCase):
 
 class TestCatalog(CatalogTestCase):
     def test_covers_every_kind_with_a_name_and_plain_description(self):
-        entries = catalog()
+        # catalog() gives the Sound Changes, and catalog(None) every kind.
+        entries = catalog(None)
         self.assertEqual([entry.name for entry in entries], KINDS + OTHER_KINDS)
         self.assertEqual([entry.name for entry in sound_entries()], KINDS)
         for entry in entries:
             self.assertTrue(entry.description, entry.name)
-            self.assertTrue(entry.changes, entry.name)
+            self.assertTrue(entry.template, entry.name)
         self.assertEqual(self.entry("Lenition").title, "Lenition: a sound softens")
 
     def test_every_template_parses_as_a_sound_change(self):

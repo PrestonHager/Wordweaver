@@ -169,14 +169,14 @@ class TestRecalculating(CategoryChangesUITestCase):
 class TestCatalog(CategoryChangesUITestCase):
     def test_adding_a_value_from_the_catalog(self):
         dialog = self.dialog()
-        entry = next(e for e in catalog() if e.name == "Value innovation")
+        entry = next(e for e in catalog(None) if e.name == "Value innovation")
         dialog.add_from_catalog(entry)
         [change] = self.descents.changes(self.link)
         self.assertEqual((change.notation, change.name), ("+Value Number: dual (DU)", "Value innovation"))
 
     def test_a_template_that_cant_be_read_goes_in_the_form(self):
         dialog = self.dialog()
-        entry = next(e for e in catalog() if e.name == "Category loss")
+        entry = next(e for e in catalog(None) if e.name == "Category loss")
         dialog.add_from_catalog(entry)
         self.assertEqual(self.descents.changes(self.link), [])
         self.assertEqual(dialog.notation_input.text(), "-Category Case")

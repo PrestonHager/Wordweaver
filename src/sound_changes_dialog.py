@@ -14,11 +14,13 @@ from change_preview_dialog import PreviewDialog, TraceDialog
 from descent import Descent
 from grammar import InflectionClass
 from language_change import REGULAR, ChangeKind, LanguageChange, Scope
+from fusion import FusionChange
+from fusion_dialog import FUSION_DESCRIPTION, FUSION_NAME, FusionDialog
 from scope_dialog import ScopeDialog, scope_text
 from sound_change import NotationError, SoundChange
 from sound_change_builder import SoundChangeBuilder
 from theme import theme
-from sound_change_catalog import CatalogEntry
+from sound_change_catalog import FUSION, CatalogEntry, catalog
 from sound_change_catalog_dialog import SoundChangeCatalogDialog
 from widgets import Button, DialogBody, fit_to_screen, label
 from wordweaver_project import Language, Project
@@ -96,7 +98,7 @@ class SoundChangesDialog(QDialog):
         self.list.currentItemChanged.connect(self._on_picked)
         self.list.itemChanged.connect(self._on_switched)
         self.list.dropped.connect(self._on_dropped)
-        self.list.itemDoubleClicked.connect(lambda item: self.edit_class_change(self._change_for(item)))
+        self.list.itemDoubleClicked.connect(self._on_double_clicked)
         theme.changed.connect(self._style_items)
         layout.addWidget(self.list)
 
@@ -167,7 +169,7 @@ class SoundChangesDialog(QDialog):
         self.add_button.clicked.connect(self.add_change)
         buttons.addWidget(self.add_button)
         self.catalog_button = Button("From Catalog", "book-open", parent=self)
-        self.catalog_button.setToolTip("Pick a common kind of change, like Lenition or Leveling, and adjust its template")
+        self.catalog_button.setToolTip("Pick a common kind of change, like Lenition, Leveling, or Fusion, and adjust its template")
         self.catalog_button.clicked.connect(self.open_catalog)
         buttons.addWidget(self.catalog_button)
         self.save_button = Button("Save Changes", "save", parent=self)
@@ -224,10 +226,13 @@ class SoundChangesDialog(QDialog):
         self._refresh(change)
 
     def open_catalog(self):
-        """Pick a kind of sound change from the catalog and add its template."""
-        dialog = SoundChangeCatalogDialog(self)
+        """Pick a kind of change from the catalog and add its template. Picking a Fusion asks which Affixes it merges."""
+        dialog = SoundChangeCatalogDialog(self, catalog(None))
         if dialog.exec() == QDialog.DialogCode.Accepted and dialog.picked is not None:
-            self.add_from_catalog(dialog.picked)
+            if dialog.picked.kind == FUSION:
+                self.open_fusion(name=dialog.picked.name, description=dialog.picked.description)
+            else:
+                self.add_from_catalog(dialog.picked)
 
     def add_from_catalog(self, entry: CatalogEntry):
         """Add a catalog entry's template Changes to the link, with its name and description, and pick the first one to edit.
@@ -357,6 +362,9 @@ class SoundChangesDialog(QDialog):
         link = self.link
         if link is None:
             return
+        if isinstance(self.selected, FusionChange):
+            self.open_fusion(self.selected)
+            return
         builder = SoundChangeBuilder(self.project, link, self.notation_input.text(), self)
         if builder.exec() == QDialog.DialogCode.Accepted and builder.rule() is not None:
             self.notation_input.setText(builder.notation())
@@ -426,6 +434,10 @@ class SoundChangesDialog(QDialog):
         link = self.link
         text = self.notation_input.text()
         if link is None:
+            return
+        if isinstance(self.selected, FusionChange):
+            self._show_error(f"A Fusion changes the Grammar, not any Entry's Form, so there's nothing to preview. "
+                             f"Recalculate {self.daughter.name} and see its Inflection rules on the Grammar page.")
             return
         if not text.strip():
             self._show_error("Write a Change to preview, like p > b / V_V")
@@ -519,8 +531,9 @@ class SoundChangesDialog(QDialog):
         # Sound and Category Changes are written in notation. Other kinds, like a Leveling, show theirs but can't be rewritten or previewed.
         written = change is None or isinstance(change, NOTATION_KINDS)
         self.notation_input.setReadOnly(not written)
-        self.builder_button.setEnabled(written)
-        self.preview_button.setEnabled(written)
+        # A Fusion's Preview says why it has nothing to show.
+        self.preview_button.setEnabled(written or isinstance(change, FusionChange))
+        self._pick_kind(change, written)
         self.remove_button.setEnabled(change is not None)
         changes = self.changes()
         index = changes.index(change) if change in changes else -1
@@ -539,10 +552,43 @@ class SoundChangesDialog(QDialog):
             self.scope_label.setText("Scope: Regular. Add the Change first to pick its Scope.")
         self._show_error("")
 
+    # Fusion (#123). Its Affixes are picked in FusionDialog, so the notation box only shows it, and Build becomes Edit.
+
+    def open_fusion(self, change: FusionChange | None=None, name: str=FUSION_NAME, description: str=FUSION_DESCRIPTION):
+        """Add a Fusion, or edit the picked one, in the Fusion dialog, and pick it."""
+        link = self.link
+        if link is None:
+            return
+        dialog = FusionDialog(self.project, link, change, self)
+        if dialog.exec() == QDialog.DialogCode.Accepted and dialog.first is not None and dialog.second is not None:
+            descents = self.project.descents
+            if change is None:
+                change = descents.add_fusion(link, dialog.first, dialog.second, name, description, form=dialog.form_text, gloss=dialog.gloss)
+            else:
+                descents.set_fusion(change, dialog.first, dialog.second, dialog.form_text, dialog.gloss)
+            self._refresh(change)
+        dialog.deleteLater()
+
+    def _on_double_clicked(self, item: QListWidgetItem):
+        # Kinds that have their own dialog open it.
+        change = self._change_for(item)
+        if isinstance(change, FusionChange):
+            self.open_fusion(change)
+        elif isinstance(change, (Analogy, InflectionClassMerge)):
+            self.edit_class_change(change)
+
+    def _pick_kind(self, change: LanguageChange | None, written: bool):
+        # A Fusion's notation is made from its Affixes, so it can't be typed, and Build opens the Fusion dialog instead.
+        fusion = isinstance(change, FusionChange)
+        self.builder_button.setEnabled(written or fusion)
+        self.builder_button.setText("Edit" if fusion else "Build")
+        self.builder_button.setToolTip("Pick the Affixes this Fusion merges, and its Form and Gloss" if fusion else
+                                       "Build a Change by answering plain questions, no notation needed")
+
     def _check_notation(self, text: str):
         # Say what's wrong as it's typed, but not while the box is still empty.
         link = self.link
-        if link is None or not text.strip() or isinstance(self.selected, (Analogy, InflectionClassMerge)):
+        if link is None or not text.strip() or (self.selected is not None and not isinstance(self.selected, NOTATION_KINDS)):
             self._show_error("")
             return
         try:
