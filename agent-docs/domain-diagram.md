@@ -93,6 +93,8 @@ classDiagram
     Borrowing --|> Etymon
     Loanword --|> Borrowing
     Calque --|> Borrowing
+    Loanword ..> Phonotactics : Form adapted to
+    Loanword ..> PhonemeInventory : sounds swapped into
     WordGenerator ..> Form : coins
     Entry ..> Morpheme : is or is built from
     Root --|> Morpheme

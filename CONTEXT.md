@@ -144,11 +144,13 @@ An Entry with no Etymon, made up from scratch by the user or the Word Generator.
 _Avoid_: New word, original
 
 **Borrowing**:
-An Entry one Language takes from another Language it doesn't descend from.
+An Entry one Language takes from another Language, usually one it doesn't descend from.
+Recalculation never rebuilds it, even when it was taken from a parent.
 _Avoid_: Import, copy
 
 **Loanword**:
-A Borrowing that takes the source Entry's Form, adapted to the borrower's sounds.
+A Borrowing that takes the source Entry's Form and Definitions, with the Form adapted to the borrower's sounds.
+Adapting swaps each Phoneme the borrower doesn't have for the closest one it does, then drops or adds sounds until the Form passes the borrower's Phonotactics.
 _Avoid_: Loan, foreign word
 
 **Calque**:
