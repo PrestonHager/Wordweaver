@@ -14,6 +14,8 @@ The sound-system sections are:
 - Suprasegmentals: Stress and where it falls, Tone, and Length.
 - Phonotactics: the Syllable Structures and Phonotactic Constraints, with example words.
 
+The History part, with the Language's Descent and its Borrowings, is in sketch_history.py.
+
 Adding a section
 ----------------
 
@@ -359,3 +361,6 @@ _register((
 __all__ = ["EXAMPLE_WORDS", "SECTIONS", "SOUND_SYSTEM", "GrammarSketchSettings", "SketchContext", "SketchSection", "allophone_rules",
            "build_grammar_sketch", "notes_paragraphs", "phoneme_classes", "phoneme_inventory", "phonotactics", "register_section", "section",
            "suprasegmentals"]
+
+# The History part's sections register themselves from their own module, which imports this one, so it comes last.
+import sketch_history  # noqa: E402, F401
