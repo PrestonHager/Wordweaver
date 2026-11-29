@@ -181,6 +181,7 @@ Reading Text Back
 
 **Read Back** turns text written in the Orthography back into the Forms it spells.
 Type or paste the text and click **Read**. Each word is read on its own, and words are split at spaces and at punctuation the Script doesn't have.
+The Orthography's **Conventions** are undone too: its separator and the Graphemes it writes punctuation with split words, and with capitals on, a capital at the start of a word is read as its small letter. A Grapheme a Spelling Rule writes is always read as itself.
 Type Graphemes as the characters themselves, or as code points like ``U+E000``.
 
 Reading back isn't always one-to-one, so each word lists every Form that spells it:

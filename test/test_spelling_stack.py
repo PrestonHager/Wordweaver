@@ -11,6 +11,7 @@ import sys
 from os import path
 sys.path.append(path.abspath(path.join(path.dirname(__file__), '../src')))
 
+from conventions import Capitalization, WordBreak
 from entry_spelling import EntrySpellingRule
 from lexicon import AffixType, Form, MorphemeRole
 from orthography import SpellingUnit, WritingSystemType
@@ -142,6 +143,33 @@ class TestSpellingStack(unittest.TestCase):
         self.assertFalse(sound.best.is_entry)  # pyright: ignore[reportOptionalMemberAccess]  It's read.
         # Without the Lexicon, a logogram can't be read.
         self.assertFalse(self.orthography.read("猫").is_read)
+
+    def test_read_back_text_written_with_conventions(self):
+        # #105's separator, punctuation Graphemes and capitals are undone by #103's reader, so a written line reads back.
+        latin = self.project.scripts.add_from_preset("Latin")
+        roman = self.language.orthographies.add("Romanization", latin)
+        for phoneme, text in (("ʃ", "sh"), ("a", "a"), ("t", "t"), ("i", "i"), ("m", "m"), ("r", "r"), ("k", "k"), ("n", "n")):
+            roman.add_rule(phoneme, roman.parse_graphemes(text))
+        cat = self.lexicon.add(Form(["ʃ", "a", "t"]), ["cat"])
+        sees = self.lexicon.add("mira", ["see"])
+        conventions = roman.conventions
+        conventions.capitalization = Capitalization.SENTENCE_START
+        conventions.set_word_break(WordBreak.SEPARATOR, latin.add_grapheme(0x00B7))
+        conventions.set_punctuation(".", [latin.add_grapheme(0x0589)])
+        sentence = self.language.texts.add("Story").add_sentence([WordToken(cat.id), WordToken(sees.id), PunctuationToken(".")])
+        line = self.language.texts.spell(sentence, roman).text()
+        self.assertEqual(line, "Shat·mira։")
+        reading = self.language.read_spelling(roman, line)
+        self.assertTrue(reading.is_read)
+        self.assertEqual([w.text for w in reading.words], ["Shat", "mira"])
+        self.assertEqual([w.best.entries for w in reading.words], [(cat,), (sees,)])  # pyright: ignore[reportOptionalMemberAccess]  It's read.
+        # With capitals off, a capital is read as itself, which no rule writes.
+        conventions.capitalization = Capitalization.NONE
+        self.assertFalse(roman.read("Shat").is_read)
+        # A Grapheme a Spelling Rule writes is a letter, even if it's also the separator.
+        conventions.capitalization = Capitalization.SENTENCE_START
+        roman.add_rule("ti", roman.parse_graphemes("·"))
+        self.assertEqual([str(f) for f in roman.read("ka·").words[0].forms], ["kati"])
 
     def test_spell_a_sentence_with_contexts_syllables_and_entry_level_rules(self):
         grammar = self.language.grammar

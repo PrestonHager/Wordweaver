@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import NamedTuple
 
+from conventions import Capitalization, WordBreak, capital_pairs
 from lexicon import Entry, Form
 from orthography import EntrySpellingRule, Orthography, Spelling, SpellingRule, SpellingUnit
 from writing import Grapheme, parse_code_point
@@ -274,6 +275,22 @@ class SpellingReader:
         self._left_out_in_a_row = left_out_in_a_row
         self._limit = limit
         self._search_limit = search_limit
+        # Undo the Orthography's conventions (#105) where that's clear: a separator Grapheme, or a one-Grapheme
+        # punctuation mark, ends a word, and with sentence capitals, a word's first Grapheme is read as its small letter.
+        # A Grapheme that a Spelling Rule writes is always read as itself.
+        written = {id for rule in orthography.rules if not orthography.is_broken(rule) for id in rule.grapheme_ids}
+        written.update(id for rule in orthography.entry_rules if not orthography.is_broken(rule) for id in rule.grapheme_ids)
+        conventions = orthography.conventions
+        breaks = {ids[0] for mark, ids in conventions.punctuation.items() if len(ids) == 1 and not conventions.is_broken(mark)}
+        if conventions.word_break is WordBreak.SEPARATOR and conventions.separator_id is not None and not conventions.separator_is_broken:
+            breaks.add(conventions.separator_id)
+        self._breaks = breaks - written
+        self._small: dict[int, Grapheme] = {}
+        if conventions.capitalization is Capitalization.SENTENCE_START:
+            for code_point, capital in capital_pairs(orthography.script).items():
+                small = orthography.script.grapheme_for(code_point)
+                if small is not None and capital.id not in written:
+                    self._small.setdefault(capital.id, small)
         # The Lexicon, by how each Entry is spelled, so Entries are found even when there are too many readings to try.
         self._entries: dict[tuple[int, ...], list[Entry]] = {}
         for entry in lexicon:
@@ -287,6 +304,8 @@ class SpellingReader:
         """Read text back into Forms, one word at a time. Words are split at spaces.
 
         A punctuation mark the Script doesn't have a Grapheme for also splits words, so "ka, ta." reads as two words.
+        So do the Orthography's separator and the Graphemes its punctuation marks are written with, and with
+        sentence capitals, a capital at the start of a word is read as its small letter, unless a rule writes them.
         Type a Grapheme as itself, or as a code point like U+E000.
         """
         words = []
@@ -305,7 +324,10 @@ class SpellingReader:
             token = _CODE_POINT_TOKEN.match(chunk, position)
             piece = token.group() if token is not None else chunk[position]
             grapheme = self.orthography.script.grapheme_for(parse_code_point(piece))
-            if grapheme is None and unicodedata.category(piece[0]).startswith("P") and token is None:
+            if grapheme is not None and not graphemes and grapheme.id in self._small:
+                grapheme = self._small[grapheme.id]
+            if (grapheme is None and unicodedata.category(piece[0]).startswith("P") and token is None) or \
+                    (grapheme is not None and grapheme.id in self._breaks):
                 # Punctuation ends the word, unless the Script has a Grapheme for it.
                 if graphemes or unknown is not None:
                     words.append(self._word(chunk[start - offset:position], start, graphemes, unknown))
