@@ -18,6 +18,7 @@ from phonology import Phoneme
 from semantic_change import SemanticChange
 from sound_change import SoundChange
 from sound_context import ContextSide
+from texts import Token, WordToken
 
 # The Descent module imports this one, so we only import it back for type checking.
 if TYPE_CHECKING:
@@ -49,6 +50,7 @@ def link_inputs(descents: "Descents", descent: "Descent") -> Iterator[object]:
     the oldest Entries it was inherited from), then the link's Exceptions, then the Paradigm cells of the daughter's Entries inherited down the link.
     A daughter's first link carries its Grammar too, so that one also has the parent's Grammar and the link's Grammar Exceptions.
     Each part is a tuple that starts with what it is, so two kinds of part never look the same.
+    Last come the parent's carried Texts and the daughter's copies of them, which give nothing when no Text is carried.
     Intermediate Stages only count through the Exceptions attached at them, since Recalculation runs the whole link
     and only reads a Stage to put an Exception on there.
     """
@@ -76,6 +78,7 @@ def link_inputs(descents: "Descents", descent: "Descent") -> Iterator[object]:
         for grammar_exception in descents.grammar_exceptions(descent):
             yield from grammar_exception_inputs(grammar_exception)
     yield from daughter_inputs(descents, descent)
+    yield from text_inputs(descents, descent)
 
 def change_inputs(change: "LanguageChange", parent: "Language") -> Iterator[object]:
     """What one Change on the link adds to its fingerprint, in the link's order."""
@@ -194,9 +197,53 @@ def daughter_inputs(descents: "Descents", descent: "Descent") -> Iterator[object
                 origin = int(cell.irregular.origin) if cell.irregular is not None else None
                 yield ("daughter cell", entry.id, _cell_names(grammar, cell), regular.phonemes, origin)
 
+def text_inputs(descents: "Descents", descent: "Descent") -> Iterator[object]:
+    """What carrying Texts reads (see carried_texts.py): each carried parent Text's Sentences, and the daughter's copies of the parent's Texts.
+
+    A parent Sentence gives its tokens and translation. A word's Values go in by their Category and Value names too,
+    since that's how they're matched in the daughter's Grammar, which daughter_inputs already follows for the inherited Entries.
+    A copy gives which of its Sentences are carried and which are hand edited, and the tokens and translation of the carried ones
+    Recalculation would overwrite. So removing a copy, editing a carried Sentence, or undoing that shows the daughter out of date,
+    on the safe side, like an Exception does. A copy's own Sentences don't count, since Recalculation never changes them.
+    With no carried Text and no copies, nothing goes in, so older fingerprints still match.
+    """
+    parent = descents.parent_of(descent)
+    grammar = parent.grammar
+    for text in parent.texts:
+        if text.carried:
+            yield ("carried text", text.id)
+            for sentence in text.sentences:
+                yield ("carried sentence", sentence.id, tuple(_token_inputs(grammar, token) for token in sentence.tokens), sentence.translation)
+    # A copy of a parent Text that isn't carried any more counts too, since Recalculation makes it the daughter's own.
+    # So does a copy whose Text was removed from its parent: it goes in on every link, since there's no telling which one it came down.
+    daughter = descents.daughter_of(descent)
+    parent_texts = {text.id for text in parent.texts}
+    every_parent = {text.id for other in descents.parents(daughter) for text in other.texts}
+    for text in daughter.texts:
+        if text.carried_from is not None and text.carried_from not in every_parent:
+            yield ("gone copy", text.carried_from, text.id)
+        if text.carried_from not in parent_texts:
+            continue
+        yield ("copy", text.carried_from, text.id)
+        for sentence in text.sentences:
+            if sentence.carried_from is None:
+                continue
+            if sentence.is_hand_edited:
+                yield ("copy sentence", sentence.id, sentence.carried_from, True)
+            else:
+                yield ("copy sentence", sentence.id, sentence.carried_from, False, sentence.tokens, sentence.translation)
+
+def _token_inputs(grammar: Grammar, token: Token) -> object:
+    # A token as plain values, with a word's Values by name as well as ID.
+    if isinstance(token, WordToken):
+        values = (grammar.get_value(id) for id in token.value_ids)
+        return ("word", token.entry_id, token.value_ids,
+                tuple(None if v is None else (grammar.category_of(v).name.casefold(), v.name.casefold()) for v in values))
+    return repr(token)
+
 def _cell_names(grammar: Grammar, cell: ParadigmCell) -> tuple[tuple[str, str], ...]:
     # A cell by its Categories' and Values' names, ignoring case, the way Recalculation matches cells across Grammars.
     return tuple(sorted((grammar.category_of(value).name.casefold(), value.name.casefold()) for value in cell.values))
 
 __all__ = ["VERSION", "change_inputs", "daughter_inputs", "entry_inputs", "exception_inputs", "fingerprint", "grammar_exception_inputs",
-           "grammar_inputs", "link_inputs", "paradigm_inputs", "phonotactics_inputs", "scope_inputs", "side_input"]
+           "grammar_inputs", "link_inputs", "paradigm_inputs", "phonotactics_inputs", "scope_inputs", "side_input", "text_inputs"]
