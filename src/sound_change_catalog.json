@@ -1,0 +1,119 @@
+{
+  "about": "The Sound Change catalog. Each entry is a common kind of historical sound change, with its technical name, a plain description, and template Changes in Sound Change notation that run in order. Classes are written by the default labels (C, V, N, S, F, L) and sounds are free IPA. The example is one made-up Form before and after the template Changes. Add an entry here and it shows up in the app.",
+  "entries": [
+    {
+      "name": "Assimilation",
+      "description": "a sound becomes more like a sound next to it",
+      "changes": ["n > m / _p"],
+      "example": ["kanpo", "kampo"]
+    },
+    {
+      "name": "Dissimilation",
+      "description": "a sound becomes less like a sound near it",
+      "changes": ["n > l / _m"],
+      "example": ["anma", "alma"],
+      "note": "Dissimilation often works at a distance, like r…r becoming l…r. A context can only look at the sound right next to it for now."
+    },
+    {
+      "name": "Lenition",
+      "description": "a sound softens",
+      "changes": ["p > b / V_V"],
+      "example": ["lupu", "lubu"]
+    },
+    {
+      "name": "Fortition",
+      "description": "a sound hardens",
+      "changes": ["j > d͡ʒ / #_"],
+      "example": ["jugu", "d͡ʒugu"]
+    },
+    {
+      "name": "Elision",
+      "description": "a sound is dropped",
+      "changes": ["h > ∅"],
+      "example": ["hora", "ora"]
+    },
+    {
+      "name": "Apocope",
+      "description": "a sound at the end of a word is dropped, a kind of elision",
+      "changes": ["V > ∅ / _#"],
+      "example": ["kantare", "kantar"]
+    },
+    {
+      "name": "Syncope",
+      "description": "a sound in the middle of a word is dropped, a kind of elision",
+      "changes": ["i > ∅ / C_C"],
+      "example": ["kalida", "kalda"],
+      "note": "Syncope usually drops unstressed vowels. Stress can't go in a context yet, so this drops every i between two consonants."
+    },
+    {
+      "name": "Aphaeresis",
+      "description": "a sound at the start of a word is dropped, a kind of elision",
+      "changes": ["V > ∅ / #_"],
+      "example": ["episkopo", "piskopo"]
+    },
+    {
+      "name": "Epenthesis",
+      "description": "a sound is added",
+      "changes": ["∅ > e / #_s"],
+      "example": ["skola", "eskola"]
+    },
+    {
+      "name": "Metathesis",
+      "description": "two sounds swap places",
+      "changes": ["ks > sk"],
+      "example": ["aksian", "askian"]
+    },
+    {
+      "name": "Palatalization",
+      "description": "a sound moves toward the roof of the mouth, usually before i or e",
+      "changes": ["k > t͡ʃ / _i"],
+      "example": ["kino", "t͡ʃino"]
+    },
+    {
+      "name": "Merger",
+      "description": "two sounds become one",
+      "changes": ["ɛ > e"],
+      "example": ["pɛde", "pede"]
+    },
+    {
+      "name": "Split",
+      "description": "one sound becomes two, depending on where it is",
+      "changes": ["s > h / #_"],
+      "example": ["seks", "heks"],
+      "note": "The s stays an s everywhere else, so one old sound is now two."
+    },
+    {
+      "name": "Chain shift",
+      "description": "several sounds move, each into the place of the next",
+      "changes": ["e > i", "ɛ > e", "a > ɛ"],
+      "example": ["mɛke", "meki"],
+      "note": "The order matters. Each sound moves before the one behind it takes its place, so no two of them merge."
+    },
+    {
+      "name": "Monophthongization",
+      "description": "two vowels become one",
+      "changes": ["ai > e"],
+      "example": ["kaisar", "kesar"]
+    },
+    {
+      "name": "Diphthongization",
+      "description": "one vowel breaks into two",
+      "changes": ["e > ie"],
+      "example": ["petra", "pietra"]
+    },
+    {
+      "name": "Compensatory lengthening",
+      "description": "a sound is dropped and the vowel before it gets longer",
+      "changes": ["as > aː / _C"],
+      "example": ["masta", "maːta"],
+      "note": "Write one Change for each vowel for now, since a Class can't carry over into what it becomes yet."
+    },
+    {
+      "name": "Tonogenesis",
+      "description": "a lost sound leaves a tone on the vowel before it",
+      "changes": ["ʔ > ∅ / V_#"],
+      "example": ["kaʔ", "ka"],
+      "note": "Tone can't be written in a Sound Change yet, so this only drops the glottal stop. Adding the tone comes with Suprasegmentals in Sound Changes."
+    }
+  ]
+}
