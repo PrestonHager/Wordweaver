@@ -54,7 +54,6 @@ ICONS = [
     "pen-tool",
     "pencil",
     "pin",
-    "pin-off",
     "plus",
     "refresh-cw",
     "rotate-ccw",
