@@ -959,8 +959,10 @@ class Grammar:
         """Every Inflection rule that attaches an Affix Entry, in order."""
         return [r for r in self.inflection_rules if r.affix_id == affix.id]
 
-    def paradigm(self, entry: Entry) -> Paradigm:
+    def paradigm(self, entry: Entry, as_class: InflectionClass | None=None) -> Paradigm:
         """Work out an Entry's Paradigm from the Categories that apply to its Part of Speech and its Inflection Class's rules.
+
+        `as_class` works it out by another of its Part of Speech's Classes instead, as if the Entry were in it, like after an Analogy.
 
         There's one cell for every combination of Values, in the cross-product order of categories_for.
         An Entry with no Part of Speech, or no Categories that apply, gets one cell with just its Form.
@@ -975,6 +977,8 @@ class Grammar:
         # A Category with no Values yet would make the cross-product empty, so it's left out until it has some.
         categories = [c for c in self.categories_for(self.part_of_speech_of(entry)) if c._values]
         inflection_class = self.inflection_class_of(entry)
+        if as_class is not None and inflection_class is not None and as_class.part_of_speech_id == inflection_class.part_of_speech_id:
+            inflection_class = as_class
         rules = inflection_class._rules if inflection_class is not None else []
         cells = []
         for values in itertools.product(*(c._values for c in categories)):

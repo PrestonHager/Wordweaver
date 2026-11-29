@@ -11,7 +11,7 @@ from dataclasses import dataclass, field, replace
 from enum import IntEnum
 from typing import TYPE_CHECKING
 
-from grammar_draft import GrammarDraft
+from grammar_draft import DraftKey, GrammarDraft
 from lexicon import Entry, Form
 
 # The Project module imports this one through the Descent module, so we only import the Language back for type checking.
@@ -24,6 +24,9 @@ class ChangeKind(IntEnum):
     """Which kind of Language Change it is. The values match the file format's, and 0 is never used."""
     SOUND = 1
     # SEMANTIC, GRAMMATICAL, and SYNTACTIC come with the Changes spec, from 2 on.
+    # Grammatical Changes that move Entries between Inflection Classes (analogy.py).
+    ANALOGY = 13
+    INFLECTION_CLASS_MERGE = 14
 
 class ScopeKind(IntEnum):
     """How a Scope picks Entries. The values match the file format's, and 0 is never used."""
@@ -142,12 +145,15 @@ class Draft:
     """An inherited Entry partway along a Descent link: what the Changes so far have made of the parent Entry.
 
     `earlier` is the parent Entry it starts from, which Scopes check. Each Change gives back a new Draft.
-    Only the Form changes for now. The Definitions and Paradigm join it when Changes that alter them come.
+    The Form changes, and so can the Inflection Class it inflects by (see analogy.py). The Definitions join it when Changes that alter them come.
     """
     earlier: Entry
     form: Form
     # What the Changes so far couldn't do to it, in the order they ran.
     problems: tuple[ChangeProblem, ...] = ()
+    # The Inflection Class it inflects by, by its key in the Grammar's draft, when a Change like Analogy moved it to another one.
+    # None means the parent Entry's own Class.
+    inflection_class_key: DraftKey | None = None
 
     @classmethod
     def of(cls, earlier: Entry, form: Form | None=None) -> "Draft":
@@ -156,6 +162,10 @@ class Draft:
 
     def with_form(self, form: Form) -> "Draft":
         return replace(self, form=form)
+
+    def with_inflection_class(self, key: DraftKey) -> "Draft":
+        """The same Draft, inflecting by the Class with this key in the Grammar's draft."""
+        return replace(self, inflection_class_key=key)
 
     def with_problem(self, change: "LanguageChange", message: str) -> "Draft":
         """The same Draft, noting that `change` skipped it and why."""

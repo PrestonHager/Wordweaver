@@ -383,6 +383,18 @@ A Language Change that alters an Entry's Definitions, like a meaning getting bro
 **Grammatical Change**:
 A Language Change that alters Morphemes or Grammar, like a full word turning into an Affix.
 
+**Analogy**:
+A Grammatical Change that moves the Entries in its Scope into a model Inflection Class, so they inflect by its rules, like *dive, dived* becoming *dive, dove* after *drive, drove*.
+Only Entries of the model Class's Part of Speech move. A moved Entry's Paradigm is worked out as if the parent Entry had been in the model Class all along, so its Recalculation Irregular Forms only stay where the Changes make the new pattern irregular. The parent Entry's own Irregular Forms still evolve.
+It's the opposite of Leveling: Leveling keeps an Entry in its own Class and takes off its Recalculation Irregular Forms, while Analogy changes which Class's pattern it follows, and can spread an irregular pattern as well as a regular one.
+_Avoid_: Regularization (that's Leveling), reclassification
+
+**Inflection Class Merge**:
+A Grammatical Change that folds one Inflection Class into another of the same Part of Speech, so the daughter only has the one that survives, and the merged Class's Entries inflect by its rules.
+The merged Class and its rules are gone from the daughter. A Part of Speech's default Class can't be the one that goes, but other Classes can merge into it.
+It takes the whole Class, so it has no Scope.
+_Avoid_: Class collapse, Analogy (that moves chosen Entries, not a whole Class)
+
 **Syntactic Change**:
 A Language Change that alters sentence structure, like a shift in Word Order.
 
@@ -394,6 +406,7 @@ Each parent Entry gives one inherited Entry, which keeps its record ID from one 
 With two parents, a parent Entry that shares an ancestor Entry with one the daughter already got down another link joins it instead, as another inherited Etymon (see Competing Forms).
 The first link also carries the Inherited Grammar, with its Grammar Exceptions on top.
 The inherited Entry takes its parent Entry's Morpheme role, and the daughter's Part of Speech and Inflection Class carried from the parent Entry's ones (or, down another link, the daughter's ones with the same names).
+An Analogy or Inflection Class Merge on the way gives it the Class it moved into instead, and its Paradigm cells are worked out by that Class's rules.
 The Changes also run on every cell of the parent Entry's Paradigm, and a cell that comes out different from what the daughter's own Inflection rules make is kept as an Irregular Form.
 Cells are matched across the two Grammars by where the daughter's Values came from, or by their Categories' and Values' names down another link.
 Then the Entry's Exception, if it has one, goes on top. One attached at an Intermediate Stage puts its Form on there instead: the Changes before the Stage run, then the kept Form replaces what they made, then the Changes after the Stage run on it.

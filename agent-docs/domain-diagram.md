@@ -26,6 +26,10 @@ classDiagram
     SoundChange ..> Form : rewrites
     SoundChange ..> PhonemeClass : contexts from the parent
     SoundChangeCatalog ..> SoundChange : templates for
+    Analogy --|> GrammaticalChange
+    InflectionClassMerge --|> GrammaticalChange
+    Analogy ..> InflectionClass : moves Entries into the model
+    InflectionClassMerge ..> InflectionClass : folds one into another
     Preview ..> LanguageChange : without and with
     Preview ..> Entry : lists changed
     Trace ..> Entry : follows one
