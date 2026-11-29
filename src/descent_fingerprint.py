@@ -157,6 +157,13 @@ def paradigm_inputs(grammar: Grammar, entry: Entry, tagged: bool=False) -> Itera
            (inflection_class.id, inflection_class.name) if inflection_class is not None else None)
     if tagged:
         yield ("tags", tuple(sorted(entry.tag_ids)))
+    # An infix's position and a circumfix's split come down too (see inherited_paradigms.carry_affix_shape). Only Affixes that have one
+    # add anything, so other Entries' fingerprints stay as they were.
+    if entry.infix_position is not None:
+        infix_class = grammar.infix_class_of(entry)
+        yield ("infix", int(entry.infix_position.edge), infix_class.name if infix_class is not None else None)
+    if entry.circumfix_split is not None:
+        yield ("circumfix", entry.circumfix_split)
     for cell in grammar.paradigm(entry):
         if cell.values:
             yield ("cell", _cell_names(grammar, cell), cell.form.phonemes)

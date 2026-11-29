@@ -9,11 +9,13 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
 from grammar import Grammar, InflectionClass, IrregularForm, IrregularOrigin, ParadigmCell, PartOfSpeech, Value
-from lexicon import Entry, Form, MorphemeRole
+from lexicon import AffixType, Entry, Form, InfixPosition, MorphemeRole
 
 def carry_grammar(parent: Grammar, daughter: Grammar, earlier: Entry, entry: Entry, parts_of_speech: Mapping[int, PartOfSpeech] | None=None,
                   inflection_classes: Mapping[int, InflectionClass] | None=None, moved_to: InflectionClass | None=None) -> bool:
     """Give an inherited Entry the Morpheme role, Part of Speech, and Inflection Class of the parent Entry it came from, and say whether that changed it.
+
+    An infix or circumfix gets its Infix Position or split too (see carry_affix_shape).
 
     `parts_of_speech` and `inflection_classes` give the daughter's record for each of the parent's, by the parent's ID, when the Entry came down
     the link that carries the Grammar. Without them, they're the daughter Grammar's ones with the same names, ignoring case.
@@ -22,10 +24,11 @@ def carry_grammar(parent: Grammar, daughter: Grammar, earlier: Entry, entry: Ent
     `moved_to` is the parent's Class the link's Changes moved the Entry into, like with Analogy, which it gets the daughter's record for instead.
     """
     lexicon = daughter._lexicon
-    before = (entry.morpheme_role, entry.affix_type, entry.part_of_speech_id, entry.inflection_class_id)
+    before = (entry.morpheme_role, entry.affix_type, entry.part_of_speech_id, entry.inflection_class_id, entry.infix_position, entry.circumfix_split)
     if earlier.morpheme_role is not MorphemeRole.WORD or not lexicon.built_from(entry):
         entry._morpheme_role = earlier.morpheme_role
         entry._affix_type = earlier.affix_type
+    carry_affix_shape(parent, daughter, earlier, entry)
     earlier_part = parent.part_of_speech_of(earlier)
     part_of_speech = None
     if earlier_part is not None:
@@ -43,7 +46,24 @@ def carry_grammar(parent: Grammar, daughter: Grammar, earlier: Entry, entry: Ent
         else:
             inflection_class = daughter.find_inflection_class(part_of_speech, earlier_class.name)
     lexicon._set_inflection_class(entry, None if inflection_class is None or inflection_class.is_default else inflection_class.id)
-    return (entry.morpheme_role, entry.affix_type, entry.part_of_speech_id, entry.inflection_class_id) != before
+    return (entry.morpheme_role, entry.affix_type, entry.part_of_speech_id, entry.inflection_class_id, entry.infix_position,
+            entry.circumfix_split) != before
+
+def carry_affix_shape(parent: Grammar, daughter: Grammar, earlier: Entry, entry: Entry):
+    """Give an inherited infix the parent's Infix Position, going by the daughter's Phoneme Class with the same name (ignoring case),
+    and an inherited circumfix the parent's split, so the daughter's rules put them in the same place.
+
+    A daughter without that Class leaves the infix with no position. A split the evolved Form can't hold any more, like when a
+    Sound Change shortened it, leaves the circumfix unsplit. Either way the rule doesn't apply there, the same as in any Language.
+    """
+    position = earlier.infix_position if entry.affix_type is AffixType.INFIX else None
+    earlier_class = parent.infix_class_of(earlier) if position is not None else None
+    found = None
+    if position is not None and earlier_class is not None:
+        found = next((c for c in daughter._classes if c.name.casefold() == earlier_class.name.casefold()), None)
+    entry._infix_position = InfixPosition(position.edge, found.id) if position is not None and found is not None else None
+    split = earlier.circumfix_split if entry.affix_type is AffixType.CIRCUMFIX else None
+    entry._circumfix_split = split if split is not None and 0 < split < len(entry.form.phonemes) else None
 
 @dataclass(frozen=True)
 class IrregularFormChanges:
@@ -108,4 +128,4 @@ def _names(grammar: Grammar, cell: ParadigmCell) -> frozenset[tuple[str, str]]:
     # A cell's key across Grammars: each Value's Category name and its own name, ignoring case.
     return frozenset((grammar.category_of(value).name.casefold(), value.name.casefold()) for value in cell.values)
 
-__all__ = ["IrregularFormChanges", "carry_grammar", "recalculate_irregular_forms"]
+__all__ = ["IrregularFormChanges", "carry_affix_shape", "carry_grammar", "recalculate_irregular_forms"]

@@ -111,7 +111,7 @@ class TestInflectionConditions(unittest.TestCase):
         self.assertEqual(self.form(self.nam, self.plural, self.nominative), "namidul")
 
     def test_rules_for_different_values_still_stack(self):
-        # A fused past plural ending and a plain plural one both go on, since they mark different Values.
+        # A fusional past plural Affix and a plain plural one both go on, since they mark different Values.
         walk = self.lexicon.add("gal", ["walk"])
         self.grammar.set_part_of_speech(walk, self.verb)
         self.grammar.add_inflection_rule(self.verb_class, [self.past, self.plural], self.affix("kum", "PST.PL"))
