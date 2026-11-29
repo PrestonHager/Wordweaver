@@ -298,7 +298,8 @@ _Avoid_: Alphabet (that's only one kind), font
 
 **Grapheme**:
 One written symbol in a Script.
-It usually has a Unicode code point, and one without a code point can't be shown until it has a Glyph.
+It has a Unicode code point.
+One added without a code point gets the next free Private Use Area code point automatically, which never changes and isn't handed out again after the Grapheme is removed.
 _Avoid_: Letter, character, glyph
 
 **Glyph**:
@@ -352,7 +353,7 @@ _Avoid_: Matra (that's Devanagari's own word), diacritic
 **Composition Rule**:
 One layout of a **Block**, like Left + Right + Below, as one Component placement per Grapheme.
 Once an Orthography has one, it writes each syllable as one Block: a Grapheme of the Script whose Components are the syllable's Graphemes, in order, with a rule's placements, like ㄱ + ㅏ + ㄴ → 간 in Hangul.
-The first rule whose Block is in the Script wins. Roles don't matter, and the Block needs a code point.
+The first rule whose Block is in the Script wins. Roles don't matter. Every Grapheme has a code point (an automatic Private Use one if it isn't given one), so every Block can be used.
 A syllable written with one Grapheme isn't composed.
 _Avoid_: Ligature (that's two letters joined in an alphabet), conjunct, syllable block (fine in casual talk)
 
@@ -426,6 +427,12 @@ It's written in the usual notation, `p > f / V_V`: the sounds that change, what 
 Its Phoneme Classes are the parent Language's, and it changes every match in a Form at once.
 You can type the notation or build it by answering plain questions (what changes, what it becomes, what comes before and after), which writes the same notation.
 _Avoid_: Sound rule, transformation
+
+**Sound Change Catalog**:
+The list of common kinds of Sound Change that ships with the app, like Lenition or Metathesis.
+Each kind has its technical name, a plain description, and template Changes, and picking one adds those Changes to a link for the user to adjust.
+The added Changes keep the kind's name and description, but nothing else ties them to the catalog.
+_Avoid_: Preset, library, rule list
 
 **Intermediate Stage**:
 A named point partway through a Descent link's Changes, like "Middle Proto-X", that shows what the Entries looked like at that point without being a full Language.
