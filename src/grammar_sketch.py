@@ -14,6 +14,9 @@ The sound-system sections are:
 - Suprasegmentals: Stress and where it falls, Tone, and Length.
 - Phonotactics: the Syllable Structures and Phonotactic Constraints, with example words.
 
+The Grammar's sections, in grammar_sketch_grammar.py, are the Grammatical Categories, the Word Order and Morphological Type,
+and sample Paradigms. The Writing part, in grammar_sketch_orthographies.py, has each Orthography with its spelling table.
+
 Adding a section
 ----------------
 
@@ -45,6 +48,7 @@ from phonotactics import PhonotacticConstraint, StressRule, Syllable, write_syll
 if TYPE_CHECKING:
     # The Project imports this module for the Language's settings, so these are only for type checking.
     from wordweaver_project import Language, Project
+    from writing import Script
 
 class GrammarSketchSettings:
     """Which Grammar Sketch sections are turned on, and each one's notes, kept on a Language by section key.
@@ -91,9 +95,22 @@ class GrammarSketchSettings:
 
 @dataclass(frozen=True)
 class SketchContext:
-    """What a section's builder reads: the Project, for things across Languages like Descents, and the Language."""
+    """What a section's builder reads: the Project, for things across Languages like Descents, and the Language.
+
+    The Document is the one the Sketch is being built in, so a section can add a Script's font to it with script_font.
+    """
     project: "Project"
     language: "Language"
+    document: Document | None = None
+
+    def script_font(self, script: "Script") -> str:
+        """Add a Script's exported font to the Document, and give back its name for Runs and Table cells.
+
+        It's "" when the Script has no Glyphs, or there's no Document, so its text is set in the IPA font.
+        """
+        if self.document is None:
+            return ""
+        return self.document.add_script_font(self.project.glyphs, script)
 
 @dataclass(frozen=True)
 class SketchSection:
@@ -136,8 +153,8 @@ def section(key: str) -> SketchSection:
 def build_grammar_sketch(project: "Project", language: "Language") -> Document:
     """Build a Language's Grammar Sketch as a Document, ready for pdf_document.render_pdf, with the sections it has turned on."""
     settings = language.grammar_sketch
-    context = SketchContext(project, language)
     document = Document(f"{language.name} Grammar Sketch")
+    context = SketchContext(project, language, document)
     document.add(Heading(language.name, 0), Paragraph.plain("A Grammar Sketch", centred=True))
     if language.description:
         document.add(Paragraph.plain(language.description, centred=True))
@@ -355,6 +372,10 @@ _register((
     SketchSection("suprasegmentals", "Suprasegmentals", SOUND_SYSTEM, 130, suprasegmentals),
     SketchSection("phonotactics", "Phonotactics", SOUND_SYSTEM, 140, phonotactics),
 ))
+
+# The other parts' sections are in their own modules, which register them when they're imported.
+import grammar_sketch_grammar  # noqa: E402, F401
+import grammar_sketch_orthographies  # noqa: E402, F401
 
 __all__ = ["EXAMPLE_WORDS", "SECTIONS", "SOUND_SYSTEM", "GrammarSketchSettings", "SketchContext", "SketchSection", "allophone_rules",
            "build_grammar_sketch", "notes_paragraphs", "phoneme_classes", "phoneme_inventory", "phonotactics", "register_section", "section",
