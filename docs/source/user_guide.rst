@@ -1424,6 +1424,7 @@ The **File** menu exports the Language you're editing to files other apps can re
 
 - **Export Lexicon to CSV…** saves a spreadsheet with one row for each Definition.
 - **Export Lexicon to LIFT…** saves a LIFT file (``.lift``), see below.
+- **Export Dictionary as PDF…** saves a printable dictionary, see below.
 
 Exporting a Lexicon as LIFT
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1454,3 +1455,26 @@ Each entry has an ID that stays the same every time you export, so importing a n
 The IDs come from the Language, so two different Projects never share them. A Project saved by an older version of Wordweaver gets its IDs the first time it's opened, so save it before you export.
 
 Tags, technical terms, and Concept References aren't in the LIFT file yet. Use the CSV export for those.
+
+Printable dictionary
+~~~~~~~~~~~~~~~~~~~~
+
+To print or share a Language's Lexicon, open the Language and click **File** → **Export Dictionary as PDF…**.
+Write a short description of the Language for the title page, like who speaks it and where, then click **Export…** and pick where to save the PDF.
+Wordweaver keeps the description with the Language, so it's filled in next time.
+
+The dictionary starts with a title page with the Language's name and description. After it, every Entry gets a paragraph like this one:
+
+.. code-block:: text
+
+    shati /ʃati/ noun 1. cat. 2. small wild animal. From Proto-Testish /ʃata/ ‘cat’.
+
+- The headword is the Entry's spelling in the primary Orthography, in bold. Without an Orthography, it's the Form.
+- Then the Form in IPA, between slashes, and the Part of Speech in italics. An Affix without a Part of Speech shows its kind, like *suffix*.
+- Then the Definitions, numbered when there's more than one. Each has its Glosses, its technical terms in brackets, and its description.
+- Last, where the word came from: *From* a parent Language for an inherited Entry, or *Loanword from* and *Calque from* for a borrowed one.
+
+Entries are sorted by their spelling, ignoring capitals, with a heading for each first letter. Homophones each get their own paragraph.
+Entries that don't have a Form yet, like ones seeded from a Concept List, are left out.
+
+The PDF is set in Charis SIL, a font made for IPA, and the font is saved inside the PDF, so it looks the same on any computer and prints as it shows.

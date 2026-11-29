@@ -95,6 +95,8 @@ message Language {
   // A random UUID for the Language, as its 16 bytes, so exports like LIFT can give its records IDs that are unique
   // across every Project. Empty means the file is from before it, and the Language gets a new one when it's loaded.
   bytes uuid = 55;
+  // A short description of the Language, for the title page of its exports. 0 means it has none.
+  uint32 description = 57;
 }
 
 // Chunk LANGUAGES.

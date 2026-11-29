@@ -15,7 +15,7 @@ Your complete toolbox for creating conlangs.
 - **Sound Change Applier**: Apply sound changes to words in your conlang.
 - **Orthography**: Define your conlang's orthography.
 - **Text**: Write and translate text in your conlang.
-- **Export**: Export your conlang's data to a variety of formats.
+- **Export**: Export your conlang's data to a variety of formats, including a printable dictionary as PDF.
 
 When seeding a Lexicon, the app includes these Concepticon lists:
 
@@ -39,6 +39,10 @@ The Swadesh 100 concept list in `src/concept_lists/` and the Concepticon concept
 They're licensed under [CC BY 4.0][3].
 
 > List, Johann Mattis & Tjuka, Annika & Blum, Frederic & Kučerová, Alžběta & Ugarte, Carlos Barrientos & Rzymski, Christoph & Greenhill, Simon & Forkel, Robert (eds.) 2025. Concepticon v3.4.0. A Resource for the Linking of Concept Lists. Leipzig: Max Planck Institute for Evolutionary Anthropology. https://concepticon.clld.org
+
+Printable PDF exports, like the dictionary, are set in [Charis SIL][4], bundled in `src/fonts/charis_sil/`.
+It's © SIL International and licensed under the [SIL Open Font License 1.1][5], with the license next to the font in `OFL.txt`.
+The PDFs are made with [ReportLab][6], under the BSD license.
 
 To add another Concepticon list, run `uv run python scripts/make_concept_list.py <list ID> "<name>"`, like `Swadesh-1971-100 "Swadesh 100 (1971)"`.
 
@@ -149,3 +153,6 @@ Instructions coming soon!
 [1]: https://www.python.org/downloads/
 [2]: https://github.com/PrestonHager/Wordweaver
 [3]: https://creativecommons.org/licenses/by/4.0/
+[4]: https://software.sil.org/charis/
+[5]: https://openfontlicense.org
+[6]: https://www.reportlab.com/opensource/

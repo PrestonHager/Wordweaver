@@ -12,6 +12,7 @@ There's one function per export type, named ``export_<type>``. Each one:
 The exports so far:
 
 - ``export_lift``: a Language's Lexicon as LIFT 0.13 XML, the format SIL's tools like FieldWorks read.
+- ``export_dictionary_pdf``: a Language's printable dictionary as PDF, built by dictionary_export.py and rendered by pdf_document.py.
 
 The Lexicon CSV (lexicon_csv.py) and Script Font (font_export.py) exports came first and live in their own modules.
 
@@ -119,6 +120,17 @@ def export_lift(project: "Project", language: "Language", path: str | Path | Non
         Path(path).write_bytes(data)
     return data
 
+def export_dictionary_pdf(project: "Project", language: "Language", path: str | Path | None=None) -> bytes:
+    """Return a Language's printable dictionary as a PDF, and write it to `path` too when one is given. See dictionary_export.
+
+    :raises ValueError: If the Language isn't in the Project.
+    :raises OSError: If the file can't be written.
+    """
+    contents = project.export_dictionary_pdf(language)
+    if path is not None:
+        Path(path).write_bytes(contents)
+    return contents
+
 def lift_writing_system(project: "Project", language: "Language", ipa: bool=False) -> str:
     """The BCP 47 tag LIFT marks a Language's text with, like ``qaa-x-proto`` for spellings or ``qaa-fonipa-x-proto`` for Forms.
 
@@ -193,4 +205,4 @@ def _producer() -> str:
         return "Wordweaver"
     return f"Wordweaver {version}"
 
-__all__ = ["IPA_VARIANT", "LIFT_VERSION", "UNCODED_LANGUAGE", "export_lift", "lift_writing_system"]
+__all__ = ["IPA_VARIANT", "LIFT_VERSION", "UNCODED_LANGUAGE", "export_dictionary_pdf", "export_lift", "lift_writing_system"]

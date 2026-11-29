@@ -9,3 +9,5 @@ wn
 fonttools
 skia-pathops
 lxml
+reportlab
+pypdf
