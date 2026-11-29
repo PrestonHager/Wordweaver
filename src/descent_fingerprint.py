@@ -25,6 +25,7 @@ from semantic_change import SemanticChange
 from sound_change import SoundChange
 from sound_context import ContextSide
 from texts import Token, WordToken
+from word_order_shift import WordOrderShift
 
 # The Descent module imports this one, so we only import it back for type checking.
 if TYPE_CHECKING:
@@ -119,6 +120,9 @@ def change_inputs(change: "LanguageChange", parent: "Language") -> Iterator[obje
     if isinstance(change, SemanticSplit):
         # The notation has the groups but not which Entry it splits.
         yield ("split", change.entry_id, change.groups)
+    if isinstance(change, WordOrderShift):
+        # The notation gives its Word Orders. It finds verbs and nouns by these Parts of Speech, the parent Entries' ones counting in paradigm_inputs.
+        yield ("word order shift", tuple(p.id for p in change.live_verbs(parent)), tuple(p.id for p in change.live_nouns(parent)))
 
 def entry_inputs(entry: Entry) -> Iterator[object]:
     """What one parent Entry adds to its link's fingerprint: what Recalculation copies or evolves from it."""
@@ -244,6 +248,10 @@ def text_inputs(descents: "Descents", descent: "Descent") -> Iterator[object]:
     """
     parent = descents.parent_of(descent)
     grammar = parent.grammar
+    # A Word Order Shift only reorders Sentences when it starts from the parent's Word Order, which grammar_inputs only has on the Grammar link.
+    shifts = any(isinstance(change, WordOrderShift) for change in descents.changes(descent))
+    if shifts and any(text.carried for text in parent.texts):
+        yield ("word order", int(grammar.word_order))
     for text in parent.texts:
         if text.carried:
             yield ("carried text", text.id)

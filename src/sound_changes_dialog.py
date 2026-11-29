@@ -28,9 +28,12 @@ from semantic_change_dialog import SemanticChangeDialog, kind_text
 from sound_change import NotationError, SoundChange
 from sound_change_builder import SoundChangeBuilder
 from theme import theme
-from sound_change_catalog import ANALOGY, FILLED_IN, FUSION, LEVELING, POLYSEMY_KINDS, REANALYSIS, SEMANTIC, SEMANTIC_SPLIT, CatalogEntry, catalog
+from sound_change_catalog import (ANALOGY, FILLED_IN, FUSION, LEVELING, POLYSEMY_KINDS, REANALYSIS, SEMANTIC, SEMANTIC_SPLIT, WORD_ORDER_SHIFT, CatalogEntry,
+                                  catalog)
 from sound_change_catalog_dialog import SoundChangeCatalogDialog
 from widgets import Button, DialogBody, fit_to_screen, label
+from word_order_shift import WordOrderShift, add_word_order_shift, set_word_order_shift, word_order_before
+from word_order_shift_dialog import WordOrderShiftDialog
 from wordweaver_project import Language, Project
 
 # The kinds of Change written in the notation box: Sound Changes, and Category Changes like +Value Number: dual (DU).
@@ -40,12 +43,12 @@ NOTATION_KINDS = (SoundChange, CategoryChange)
 # The Semantic Changes, splits, and mergers, which are added from the Semantic Change menu and edited in their own editor.
 SEMANTIC_TYPES = (SemanticChange, SemanticSplit, SemanticMerger)
 # A Category Change is typed, but its builder is its editor too.
-EDITED_KINDS = (CategoryChange, *SEMANTIC_TYPES, Analogy, InflectionClassMerge, ReanalysisChange, FusionChange)
+EDITED_KINDS = (CategoryChange, *SEMANTIC_TYPES, Analogy, InflectionClassMerge, ReanalysisChange, FusionChange, WordOrderShift)
 # Kinds that only change the Grammar, so Preview shows the Grammar before and after them. Other kinds preview the Entries they change.
 GRAMMAR_ONLY = (CategoryChange, FusionChange)
 PREVIEWED = (*SEMANTIC_TYPES, ReanalysisChange, *GRAMMAR_ONLY)
 # The catalog's kinds the Add menu lists after Category and Semantic Changes, which it has its own items for.
-MENU_KINDS = (LEVELING, ANALOGY, ChangeKind.INFLECTION_CLASS_MERGE, REANALYSIS, FUSION)
+MENU_KINDS = (LEVELING, ANALOGY, ChangeKind.INFLECTION_CLASS_MERGE, REANALYSIS, FUSION, WORD_ORDER_SHIFT)
 
 def change_text(change: LanguageChange, parent: Language | None=None) -> str:
     """One Change as a line in a list, like "p > b / V_V   Lenition: a sound softens", with "(off)" when it's turned off.
@@ -278,6 +281,9 @@ class SoundChangesDialog(QDialog):
             return
         if entry.kind == REANALYSIS:
             self.edit_reanalysis(new=True)
+            return
+        if entry.kind == WORD_ORDER_SHIFT:
+            self.open_word_order(name=entry.name, description=entry.description)
             return
         link = self.link
         if link is None:
@@ -658,9 +664,12 @@ class SoundChangesDialog(QDialog):
         self.up_button.setEnabled(index > 0)
         self.down_button.setEnabled(0 <= index < len(changes) - 1)
         # A merge takes its whole Class, and a Category Change only changes the Grammar, so neither has Entries to pick.
-        self.scope_button.setEnabled(change is not None and not isinstance(change, (InflectionClassMerge, CategoryChange)))
+        # A Syntactic Change, like a Word Order Shift, changes the whole Language, so it has no Scope (see LanguageChange.has_scope).
+        self.scope_button.setEnabled(change is not None and change.has_scope and not isinstance(change, (InflectionClassMerge, CategoryChange)))
         link = self.link
-        if isinstance(change, CategoryChange):
+        if change is not None and not change.has_scope:
+            self.scope_label.setText("Scope: the whole Language. It reorders every carried Sentence it can.")
+        elif isinstance(change, CategoryChange):
             carries = link is not None and self.project.descents.grammar_link(self.daughter) is link
             self.scope_label.setText("Scope: the whole Grammar." if carries else
                                      f"Only {self.daughter.name}'s first link carries its Grammar, so this Change does nothing here.")
@@ -687,6 +696,31 @@ class SoundChangesDialog(QDialog):
             self._refresh(change)
         dialog.deleteLater()
 
+    # Word Order Shift (#124). Its Word Orders and Parts of Speech are picked in WordOrderShiftDialog.
+
+    def open_word_order(self, change: WordOrderShift | None=None, name: str="", description: str=""):
+        """Add a Word Order Shift on the end, or edit `change`, in the Word Order Shift dialog, and pick it."""
+        link = self.link
+        if link is None:
+            return
+        descents = self.project.descents
+        index = self.changes().index(change) if change is not None else None
+        dialog = WordOrderShiftDialog(descents.parent_of(link), word_order_before(descents, link, index), change, self, name=name, description=description)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            old_order, new_order = dialog.orders()
+            try:
+                if change is None:
+                    change = add_word_order_shift(descents, link, old_order, new_order, dialog.picked_verbs(), dialog.picked_nouns(),
+                                                  dialog.name_input.text(), dialog.description_input.text())
+                else:
+                    set_word_order_shift(descents, change, old_order, new_order, dialog.picked_verbs(), dialog.picked_nouns())
+                    change.name, change.description = dialog.name_input.text(), dialog.description_input.text()
+            except ValueError as e:
+                self._show_error(str(e))
+            else:
+                self._refresh(change)
+        dialog.deleteLater()
+
     def _on_double_clicked(self, item: QListWidgetItem):
         # Kinds that have their own dialog open it.
         change = self._change_for(item)
@@ -709,6 +743,8 @@ class SoundChangesDialog(QDialog):
             self.edit_polysemy()
         elif isinstance(change, CategoryChange):
             self.open_category_builder()
+        elif isinstance(change, WordOrderShift):
+            self.open_word_order(change)
         else:
             return False
         return True

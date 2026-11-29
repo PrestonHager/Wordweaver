@@ -427,6 +427,7 @@ The copy keeps its record IDs, and is carried too, so the story goes on down the
 A carried Sentence edited by hand in the copy is kept through Recalculation, like an Exception, until it's rebuilt.
 Sentences added to the copy by hand stay, and a copy whose parent Text is gone, unmarked, or detached becomes the daughter's own.
 Orthographies aren't carried, so the copy is read in the daughter's own.
+A Word Order Shift on the link puts each carried Sentence's words in the new order (see Word Order Shift).
 _Avoid_: Translated text, evolved text
 
 **Sentence**:
@@ -617,7 +618,15 @@ Detaching the daughter makes it the daughter's own, and Recalculation leaves it 
 _Avoid_: Stand-in Entry (that's only the made Entry's starting point inside a run of the Changes)
 
 **Syntactic Change**:
-A Language Change that alters sentence structure, like a shift in Word Order.
+A Language Change that alters sentence structure, like a shift in Word Order. It changes the whole Language, so it has no Scope.
+Carried Texts follow it: each carried Sentence is rebuilt from the parent's words put through the link's Syntactic Changes.
+
+**Word Order Shift**:
+The first Syntactic Change: the Word Order goes from one order to another, like SOV to SVO.
+It only runs where the Word Order is the one it shifts from by the time it's reached, so a Stage before it shows the old Word Order.
+Words have no syntax yet, so in a carried Sentence it finds the verb, and the nouns heading the subject and object, by their Parts of Speech, which it names.
+A Sentence it can't sort out keeps the parent's order, and Recalculation reports it.
+_Avoid_: Syntax change, reordering rule
 
 **Recalculation**:
 Rebuilding a daughter Language's inherited Entries and Inherited Grammar from its parents by running the Language Changes again.

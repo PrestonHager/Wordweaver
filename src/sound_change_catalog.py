@@ -5,7 +5,7 @@
 # so adding a kind of change means adding an entry there, not code.
 # It also has the other kinds of Language Change, keyed by their ChangeKind: the six named kinds of Semantic Change (semantic_change.py),
 # whose template is a new Definition in your own words, the Semantic split and merger (polysemy.py), Category Changes, Leveling, Analogy,
-# Inflection Class Merge, Reanalysis, and Fusion.
+# Inflection Class Merge, Reanalysis, Fusion, and the Word Order Shift (word_order_shift.py).
 
 import json
 from collections.abc import Sequence
@@ -42,12 +42,15 @@ INFLECTION_CLASS_MERGE = ChangeKind.INFLECTION_CLASS_MERGE
 CLASS_KINDS = (ANALOGY, INFLECTION_CLASS_MERGE)
 REANALYSIS = ChangeKind.REANALYSIS
 FUSION = ChangeKind.FUSION
-KINDS = (SOUND, SEMANTIC, *POLYSEMY_KINDS, CATEGORY, VALUE, LEVELING, ANALOGY, INFLECTION_CLASS_MERGE, REANALYSIS, FUSION)
+# A Syntactic Change, whose Word Orders and Parts of Speech are picked in its own dialog (word_order_shift_dialog.py).
+WORD_ORDER_SHIFT = ChangeKind.WORD_ORDER_SHIFT
+KINDS = (SOUND, SEMANTIC, *POLYSEMY_KINDS, CATEGORY, VALUE, LEVELING, ANALOGY, INFLECTION_CLASS_MERGE, REANALYSIS, FUSION, WORD_ORDER_SHIFT)
 # The kinds whose Changes are filled in by their own dialog, so their entry has template text that shows what to fill in instead of Changes.
-FILLED_IN = (SEMANTIC, *POLYSEMY_KINDS, *CLASS_KINDS, REANALYSIS, FUSION)
+FILLED_IN = (SEMANTIC, *POLYSEMY_KINDS, *CLASS_KINDS, REANALYSIS, FUSION, WORD_ORDER_SHIFT)
 # How the catalog file writes each kind. One it doesn't know is refused.
-KIND_NAMES = {SOUND: "sound", SEMANTIC: "semantic", SEMANTIC_SPLIT: "semantic split", SEMANTIC_MERGER: "semantic merger", CATEGORY: "category", VALUE: "value", LEVELING: "leveling", ANALOGY: "analogy",
-              INFLECTION_CLASS_MERGE: "inflection class merge", REANALYSIS: "reanalysis", FUSION: "fusion"}
+KIND_NAMES = {SOUND: "sound", SEMANTIC: "semantic", SEMANTIC_SPLIT: "semantic split", SEMANTIC_MERGER: "semantic merger", CATEGORY: "category",
+              VALUE: "value", LEVELING: "leveling", ANALOGY: "analogy", INFLECTION_CLASS_MERGE: "inflection class merge", REANALYSIS: "reanalysis",
+              FUSION: "fusion", WORD_ORDER_SHIFT: "word order shift"}
 _KINDS_BY_NAME = {name: kind for kind, name in KIND_NAMES.items()}
 # A Semantic Change's template is a new Definition you write.
 SEMANTIC_TEMPLATE = "Definition → the new meaning, in your words"
@@ -246,4 +249,4 @@ def _is_pair(value: Any) -> bool:
 
 __all__ = ["ANALOGY", "CATALOG_PATH", "CATEGORY", "CATEGORY_KINDS", "CLASS_KINDS", "FILLED_IN", "FUSION", "INFLECTION_CLASS_MERGE", "KINDS",
            "KIND_NAMES", "LEVELING", "POLYSEMY_KINDS", "REANALYSIS", "SEMANTIC", "SEMANTIC_MERGER", "SEMANTIC_SPLIT", "SEMANTIC_TEMPLATE", "SOUND",
-           "VALUE", "CatalogEntry", "catalog", "read_catalog"]
+           "VALUE", "WORD_ORDER_SHIFT", "CatalogEntry", "catalog", "read_catalog"]

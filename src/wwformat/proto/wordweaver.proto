@@ -610,6 +610,8 @@ enum ChangeKind {
   CHANGE_KIND_REANALYSIS = 15;
   // Two Affixes merge into one (fusion.py).
   CHANGE_KIND_FUSION = 16;
+  // A Syntactic Change: the basic order of subject, verb, and object changes.
+  CHANGE_KIND_WORD_ORDER_SHIFT = 18;
 }
 
 // Which named kind a Semantic Change is. The values match SemanticKind in semantic_change.py.
@@ -713,6 +715,14 @@ message LanguageChange {
   repeated uint32 fusion_form = 78;
   // The fused Affix's Gloss, as a string index. 0 means its Values' abbreviations, like PST.PL.
   uint32 fusion_gloss = 79;
+
+  // A Word Order Shift: the Word Order it shifts from and to, which are never the same.
+  WordOrder old_word_order = 90;
+  WordOrder new_word_order = 91;
+  // The parent's Parts of Speech it finds a carried Sentence's verb by, and the nouns that head its subject and object.
+  repeated uint64 verb_part_of_speech_ids = 92;
+  repeated uint64 noun_part_of_speech_ids = 93;
+  // 94 is held for Word Order Shifts.
 }
 
 // A Category or Value a Category Change points at, as it is just before the Change: its draft key (see grammar_draft.py).
