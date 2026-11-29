@@ -13,6 +13,11 @@ Microsoft's Hex Editor doesn't let other extensions add highlights, so this is i
 - A tree of every field, with types and decoded values.
   Clicking a byte selects its field, and clicking the same byte again walks up to its parent.
 - Hover tooltips, a details panel, and a small data inspector (u8/u16/u32, varint, binary) for the byte under the caret.
+- Compressed payloads can be shown decompressed, right in the hex grid.
+  Click the "compressed" badge next to a payload in the tree, double-click its bytes, or use "Decompress all" in the toolbar.
+  Its compressed bytes are swapped for the decompressed ones, so the fields inside get colored like any other.
+  Compressed bytes have stripes, and decompressed bytes are italic with a blue rule, since they aren't the file's bytes.
+  Their rows show `~` offsets into the payload, and the badge says "decompressed" until you flip it back.
 - CRC checks, `expect` checks on magic bytes, and schema mismatches all show up as problems.
   The "Next problem" button jumps between them.
 - It reloads by itself when the file, the spec, or the `.proto` changes.
@@ -28,7 +33,7 @@ Either package it and install the `.vsix`:
 ```bash
 cd tools/vscode-protohex
 npm run package
-code --install-extension protohex-0.1.0.vsix
+code --install-extension protohex-0.2.0.vsix
 ```
 
 Or, open `tools/vscode-protohex` in VS Code and press F5 to run it in an Extension Development Host.
@@ -53,6 +58,7 @@ Click the spec name in the toolbar to pick a different spec for one file, or "No
 ## Writing a spec
 
 See [wordweaver.protohex.json](wordweaver.protohex.json) for a full example.
+Its `chunks` and `records` maps mirror `ChunkType` and `RECORD_TABLES` in `src/wwformat/registry.py`, so add a new chunk type to both places.
 VS Code will check spec files against [protohex.schema.json](protohex.schema.json) as you type.
 
 For a file that's just one protobuf message, you only need this:
@@ -85,7 +91,8 @@ The sibling has to come before the bytes field, which it will if its field numbe
 
 ## What doesn't work
 
-- Fields inside a compressed payload show up in the tree in italics, but they can't be colored in the hex, since those bytes aren't in the file. Selecting one highlights the compressed bytes instead.
+- Fields inside a compressed payload only line up with the hex while it's shown decompressed. While it's shown compressed, they're dimmed in the tree, and selecting one highlights the compressed bytes instead.
+- Decompressed bytes go in where the compressed ones were, so rows after them don't start on a multiple of 16. The details panel always has the real offset.
 - Groups (wire types 3 and 4) show up as an error.
 - `.proto` options, services, and extensions are skipped. Imports work if the file is next to the importing file.
 - Text fields in Wordweaver are string table indexes, and they show as plain numbers. Resolving them to the actual strings would need another spec feature.

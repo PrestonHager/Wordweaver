@@ -2,7 +2,7 @@
   "name": "protohex",
   "displayName": "ProtoHex",
   "description": "A hex view that colors protobuf fields using your .proto files and a small layout spec.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "wordweaver",
   "private": true,
   "license": "GPL-3.0",
