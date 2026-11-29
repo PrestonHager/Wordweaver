@@ -5,6 +5,7 @@
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QComboBox, QFrame, QHBoxLayout, QScrollArea, QVBoxLayout, QWidget
 
+from family_graph import FamilyGraph
 from widgets import Button, Card, FlowLayout, PageHeader, label
 from wordweaver_project import Language, LanguageKind, Project
 
@@ -49,8 +50,9 @@ class WelcomePage(QWidget):
 class LanguageCard(Card):
     """One Language on the Overview, with its kind, a preview of its sounds, and actions."""
 
-    def __init__(self, language: Language, current: bool, page: "OverviewPage"):
+    def __init__(self, language: Language, current: bool, page: "OverviewPage", parents: list[Language] | None=None):
         super().__init__(page, padding=16, spacing=10)
+        self.language = language
         self.setFixedWidth(300)
         # First the name, with a badge on the one being edited.
         top = QHBoxLayout()
@@ -65,6 +67,19 @@ class LanguageCard(Card):
         kind.setCurrentIndex(list(LanguageKind).index(language.kind))
         kind.currentIndexChanged.connect(lambda i: page.kind_changed.emit(language, list(LanguageKind)[i]))
         self.content.addWidget(kind)
+        # Then the Languages it descends from, if any, with a button to Recalculate from them.
+        parents = parents or []
+        self.descent_label = None
+        self.recalculate_button = None
+        if parents:
+            descent = QHBoxLayout()
+            self.descent_label = label("Descends from " + ", ".join(parent.name for parent in parents), "muted")
+            self.descent_label.setWordWrap(True)
+            descent.addWidget(self.descent_label, 1)
+            self.recalculate_button = Button("Recalculate", "refresh-cw", parent=self, tooltip="Rebuild its inherited Entries from its parents")
+            self.recalculate_button.clicked.connect(lambda: page.recalculate_requested.emit(language))
+            descent.addWidget(self.recalculate_button)
+            self.content.addLayout(descent)
         # Now a peek at the Phoneme Inventory.
         symbols = language.inventory.symbols
         count = f"{len(symbols)} Phoneme" + ("" if len(symbols) == 1 else "s")
@@ -74,6 +89,16 @@ class LanguageCard(Card):
         sounds.setWordWrap(True)
         self.content.addWidget(sounds)
         self.content.addStretch()
+        # Then the family actions, on their own row so the others keep their room.
+        family = QHBoxLayout()
+        daughter = Button("Daughter", "git-branch", variant="ghost", tooltip="Add a daughter Language that descends from this one", parent=self)
+        daughter.clicked.connect(lambda: page.daughter_requested.emit(language))
+        family.addWidget(daughter)
+        parent = Button("Parent", "git-merge", variant="ghost", tooltip="Add another Language this one descends from", parent=self)
+        parent.clicked.connect(lambda: page.parent_requested.emit(language))
+        family.addWidget(parent)
+        family.addStretch()
+        self.content.addLayout(family)
         # Finally the actions.
         actions = QHBoxLayout()
         phonology = Button("Phonology", "audio-lines", parent=self)
@@ -97,6 +122,11 @@ class OverviewPage(QWidget):
     rename_requested = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
     remove_requested = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
     kind_changed = pyqtSignal(object, object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
+    daughter_requested = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
+    parent_requested = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
+    recalculate_requested = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
+    # Sent when a Language is clicked in the family graph, to edit it.
+    language_picked = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)  # pyright: ignore[reportArgumentType]  PyQt6 stub bug, see pyproject.
@@ -126,6 +156,22 @@ class OverviewPage(QWidget):
         self.cards_box = QWidget(body)
         self.cards = FlowLayout(self.cards_box, spacing=16)
         layout.addWidget(self.cards_box)
+
+        # Then the family graph, only once some Language descends from another.
+        self.family_section = QWidget(body)
+        family = QVBoxLayout(self.family_section)
+        family.setContentsMargins(0, 0, 0, 0)
+        family.setSpacing(8)
+        family.addWidget(label("FAMILY", "section"))
+        family.addWidget(label("How the Languages descend from each other. Click a Language to edit it.", "muted"))
+        card = Card(self.family_section, padding=20)
+        self.family_graph = FamilyGraph(card)
+        self.family_graph.language_picked.connect(self.language_picked)
+        card.content.addWidget(self.family_graph, 0, Qt.AlignmentFlag.AlignHCenter)
+        family.addWidget(card)
+        layout.addWidget(self.family_section)
+        # The boxes show each Language Kind, which the cards change in place.
+        self.kind_changed.connect(lambda *_: self.family_graph.update())
         layout.addStretch()
 
     def refresh(self, project: Project, current: Language | None):
@@ -134,11 +180,13 @@ class OverviewPage(QWidget):
         self.header.subtitle.setText(f"{count} Language" + ("" if count == 1 else "s") + " in this Project.")
         self.cards.clear()
         for language in project.languages:
-            self.cards.addWidget(LanguageCard(language, language is current, self))
+            self.cards.addWidget(LanguageCard(language, language is current, self, project.descents.parents(language)))
         # The last card is a big dashed button for adding another Language.
         add = Button("Add a Language", "plus", "dashed", parent=self.cards_box)
         add.setFixedSize(300, 200)
         add.clicked.connect(self.add_requested)
         self.cards.addWidget(add)
+        self.family_graph.set_project(project, current)
+        self.family_section.setVisible(len(project.descents) > 0)
 
 __all__ = ["WelcomePage", "OverviewPage"]
