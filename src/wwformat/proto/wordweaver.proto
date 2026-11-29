@@ -511,6 +511,8 @@ enum ChangeKind {
 enum ScopeKind {
   SCOPE_KIND_UNKNOWN = 0;
   SCOPE_KIND_REGULAR = 1;
+  // Only the Entries in scope_entry_ids.
+  SCOPE_KIND_SPORADIC = 2;
 }
 
 // One Language Change on a Descent link. The link runs them in position order.
@@ -527,7 +529,14 @@ message LanguageChange {
   uint32 name = 6;
   uint32 description = 7;
   ScopeKind scope = 8;
-  // 9 to 19 are held for Scope filters and the like.
+  // A Sporadic Scope's parent Entries. A Regular Scope has none.
+  repeated uint64 scope_entry_ids = 9;
+  // The Scope's filters: the parent's Parts of Speech and Inflection Classes, and the Project's Tags.
+  // An Entry has to have one of each filter's values, and an empty filter doesn't filter.
+  repeated uint64 scope_part_of_speech_ids = 10;
+  repeated uint64 scope_inflection_class_ids = 11;
+  repeated uint64 scope_tag_ids = 12;
+  // 13 to 19 are held for more Scope fields and the like.
 
   // A Sound Change: target > replacement / before _ after.
   // Each target sound is CONTEXT_SOUND or CONTEXT_PHONEME_CLASS, and an empty target adds a sound.
