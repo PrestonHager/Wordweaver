@@ -25,6 +25,7 @@ The link's Language Changes and Intermediate Stages go with it, its Exceptions a
 A Form an Exception keeps at a Stage is folded the way Recalculation uses it: the Changes after the Stage still run on it.
 The Entries keep their inherited Etymons, which are **detached**: they name no link, so Recalculation leaves them alone.
 An Entry that also comes down another link stays inherited from that one, and its Exception moves there, at the end. A Form kept at a Stage is folded first, so it moves as the Form it gives. A Form kept at the end goes, since it was a pick between the two links' Competing Forms.
+The Inherited Grammar the link carried stays as it is and becomes the daughter's own, and its Grammar Exceptions go, since what they kept is in the Grammar already. The next link, if there is one, carries the Grammar from then on.
 Removing a parent Language detaches its daughters from it the same way.
 _Avoid_: Unlink, fork, freeze
 
@@ -242,6 +243,15 @@ The basic order of subject, verb, and object in a sentence, like SOV or SVO.
 How a Language builds words: isolating, agglutinative, fusional, or polysynthetic.
 _Avoid_: Language type
 
+**Inherited Grammar**:
+The part of a daughter's Grammar that's computed from its parent's through Recalculation, like its inherited Entries (ADR 0005): the Parts of Speech, Grammatical Categories and Values, Inflection Classes, Inflection rules, Word Order, and Morphological Type.
+It comes down the daughter's first Descent link only, since a Language has one Grammar. Entries from its other parents get its Parts of Speech and Inflection Classes by name.
+Each inherited record keeps its record ID from one Recalculation to the next, and remembers what it came from: the parent's record, or the Language Change that made it.
+The daughter's own records, like a Value only it has, are left alone, and stay right after the inherited record they came after. Inherited ones are in the parent's order.
+The first time a link carries the Grammar, as in a daughter from an older file, the daughter's own records with the same names are taken over, and anything different about them is kept as Grammar Exceptions, so nothing changes. An inherited rule for cells the daughter already has its own rule for is left out the same way.
+Derivation rules aren't inherited, and Irregular Forms come from evolving each Paradigm (see Irregular Form).
+_Avoid_: Copied Grammar, outline
+
 ## Writing
 
 **Script**:
@@ -340,9 +350,9 @@ Preview and Trace both show a Form a Change had to skip, like one it can't split
 _Avoid_: Derivation (that's a word-building term), history log
 
 **Intermediate Stage**:
-A named point partway through a Descent link's Changes, like "Middle Proto-X", that shows what the Entries looked like at that point without being a full Language.
+A named point partway through a Descent link's Changes, like "Middle Proto-X", that shows what the Entries and the Grammar looked like at that point without being a full Language.
 It has no Lexicon, Grammar, or Texts of its own.
-Only its name and place are kept: its place is how many of the link's Changes come before it, and its Lexicon is worked out from the parent's by running them.
+Only its name and place are kept: its place is how many of the link's Changes come before it, and its Lexicon and Grammar are worked out from the parent's by running them.
 Reordering the Changes doesn't move it, but adding or removing a Change before it keeps the same Changes before it.
 Its Lexicon shows the Forms kept by Exceptions attached at it, or at a Stage before it.
 Removing it asks whether the Exceptions attached at it move to the end of the link or are removed too.
@@ -350,7 +360,7 @@ _Avoid_: Checkpoint, snapshot, sub-language
 
 **Promotion**:
 Turning an Intermediate Stage into a full Language, which splits its Descent link in two at that point.
-The new Language goes between the parent and the daughter, with copies of the parent's sounds and Grammar outline, and the Stage's Lexicon.
+The new Language goes between the parent and the daughter, with copies of the parent's sounds, the Stage's Lexicon, and the parent's Grammar, inherited down the link into it.
 The Changes before the Stage go on the link into it and the ones after on the link out of it, in order, with Scopes that pick the same Entries.
 The Exceptions attached at or before the Stage move into it as hand edits, and the later ones stay on the daughter.
 The daughter's inherited Etymons then point at the new Language's Entries, and Recalculating the daughter gives every Form it had before.
@@ -390,16 +400,18 @@ A Language Change that alters Morphemes or Grammar, like a full word turning int
 A Language Change that alters sentence structure, like a shift in Word Order.
 
 **Recalculation**:
-Rebuilding a daughter Language's inherited Entries from its parents by running the Language Changes again.
+Rebuilding a daughter Language's inherited Entries and Inherited Grammar from its parents by running the Language Changes again.
 It only happens when the user asks for it.
+Each link's Changes run in order on the whole parent Language at once, its Entries and its Grammar, so a Change can change either.
 Each parent Entry gives one inherited Entry, which keeps its record ID from one Recalculation to the next, and one whose parent Entry is gone is removed.
 With two parents, a parent Entry that shares an ancestor Entry with one the daughter already got down another link joins it instead, as another inherited Etymon (see Competing Forms).
-The inherited Entry takes its parent Entry's Morpheme role, and the daughter's own Part of Speech and Inflection Class with the same names.
+The first link also carries the Inherited Grammar, with its Grammar Exceptions on top.
+The inherited Entry takes its parent Entry's Morpheme role, and the daughter's Part of Speech and Inflection Class carried from the parent Entry's ones (or, down another link, the daughter's ones with the same names).
 The Changes also run on every cell of the parent Entry's Paradigm, and a cell that comes out different from what the daughter's own Inflection rules make is kept as an Irregular Form.
-Cells are matched across the two Grammars by their Categories' and Values' names.
+Cells are matched across the two Grammars by where the daughter's Values came from, or by their Categories' and Values' names down another link.
 Then the Entry's Exception, if it has one, goes on top. One attached at an Intermediate Stage puts its Form on there instead: the Changes before the Stage run, then the kept Form replaces what they made, then the Changes after the Stage run on it.
-It reports the inherited Entries it added, changed, and removed, with their old and new Forms, and how many Irregular Forms it added, changed, and removed.
-A daughter is **out of date** when anything a link into it reads has changed since its last Recalculation: the parent's Entries with their Grammar and Paradigms, the Changes and their Scopes, the parent's Phonotactics when a Change needs syllables, the link's Exceptions and the Stages they're attached at, and what the daughter's own Inflection rules make of its inherited Entries.
+It reports the inherited Entries it added, changed, and removed, with their old and new Forms, how many Irregular Forms it added, changed, and removed, and the Inherited Grammar records it added, changed, and removed.
+A daughter is **out of date** when anything a link into it reads has changed since its last Recalculation: the parent's Entries with their Grammar and Paradigms, the parent's whole Grammar for the first link, the Changes and their Scopes, the parent's Phonotactics when a Change needs syllables, the link's Exceptions and Grammar Exceptions and the Stages they're attached at, and what the daughter's own Inflection rules make of its inherited Entries.
 Intermediate Stages without Exceptions don't count, and neither does a Stage's name.
 Recalculating a Language also updates its Loanwords that follow their source, even when it has no parents.
 It's out of date, too, when updating one would change it: when its source Entry's Form or Definitions changed, or the borrower's own Phonotactics now adapt the Form differently.
@@ -413,9 +425,17 @@ It keeps the Form, the Definitions, or both, and the parts it doesn't keep still
 Removing it brings back what the Changes make the next time the daughter is Recalculated.
 Detaching the daughter from the link folds it into its Entry.
 An Exception that keeps the Form, wherever it's attached, also stops Recalculation from making Irregular Forms for the Entry, since its Form no longer comes from the parent's, so it inflects by the daughter's own rules. Hand-made Irregular Forms stay.
-The Entries inherited from it further down the family get none either, since its Paradigm is only its own Language's rules, not history.
+The Entries inherited from it further down the family still get theirs, since the Language inherited its parent's Inflection rules, so its cells for the kept Form are history too.
 A pick of one of the parents' Competing Forms is different: it takes that parent's Paradigm instead.
 _Avoid_: Override, irregular (that's a grammar term)
+
+**Grammar Exception**:
+A hand edit to a daughter's Inherited Grammar, kept on the link that carries it so it survives Recalculation, like an Exception is for an Entry.
+It's for one computed record, or for the Word Order or the Morphological Type, and keeps the parts that were edited: a name, a Value's abbreviation, a Category's Parts of Speech, or what an Inflection rule does. The parts it doesn't keep still come from the parent.
+Removing an inherited record keeps a **removed** one, so Recalculation leaves the record out. A record removed along with what it's in, like the Values of a removed Category, needs none of its own.
+Editing a part back to what the parent makes drops it. One for a record the parent no longer has goes with it.
+Removing it brings back what the Changes make the next time the daughter is Recalculated.
+_Avoid_: Grammar override
 
 **Competing Forms**:
 The different Forms that two parents give one inherited Entry.

@@ -12,8 +12,8 @@ from descent import Descent, Descents, RecalculationReport
 from descent_exception import DefinitionContent, EntryException
 from intermediate_stage import IntermediateStage
 from language_change import REGULAR, ChangeKind, LanguageChange, Scope, ScopeKind
-from grammar import DerivationRule, Grammar, GrammaticalCategory, InflectionAction, InflectionClass, InflectionRule, IrregularForm, IrregularOrigin, MorphologicalType, Paradigm, PartOfSpeech, Value, WordOrder
-from inherited_paradigms import copy_grammar_outline
+from grammar import DerivationRule, Grammar, GrammarOrigin, GrammaticalCategory, InflectionAction, InflectionClass, InflectionRule, IrregularForm, IrregularOrigin, MorphologicalType, Paradigm, PartOfSpeech, Value, WordOrder
+from grammar_exception import SETTINGS, GrammarException, GrammarRecordKind, RuleContent
 from lexicon import AffixType, ConceptReference, ConceptSource, Definition, Entry, Etymon, EtymonKind, Form, Lexicon, MorphemeRole
 from lexicon_csv import export_csv
 from phoneme_classes import DEFAULT_CLASS_ID_BLOCK, PhonemeClass, PhonemeClasses
@@ -239,8 +239,8 @@ class Project:
         """Make a new Language that descends from `parent`.
 
         It starts with a copy of the parent's Phoneme Inventory, so its inherited Forms use sounds it has,
-        and of the outline of its Grammar, so its inherited Entries have Paradigms (see inherited_paradigms.copy_grammar_outline).
-        Its Lexicon starts empty, and Recalculating it fills in the inherited Entries.
+        and inherits the parent's Grammar straight away, so its inherited Entries have Paradigms (ADR 0005).
+        Its Lexicon starts empty, and Recalculating it fills in the inherited Entries, and the Inflection rules that attach them.
 
         :raises ValueError: If the parent isn't in this Project.
         """
@@ -250,8 +250,8 @@ class Project:
         daughter.inventory.set_symbols(parent.inventory.symbols)
         for symbol in parent.inventory.symbols:
             daughter.inventory.set_frequency(symbol, parent.inventory.frequency(symbol))
-        copy_grammar_outline(parent.grammar, daughter.grammar)
-        self._descents.link(parent, daughter)
+        descent = self._descents.link(parent, daughter)
+        self._descents._carry_grammar_outline(descent)
         return daughter
 
     def promote_stage(self, stage: IntermediateStage, name: str | None=None, kind: LanguageKind | None=None) -> Language:
@@ -463,21 +463,22 @@ class Project:
                     record.phoneme_ids.extend(p.id for p in phoneme_class.phonemes)
                 contents.add_record(ChunkType.PHONEME_CLASSES, record)
             for part_of_speech in language.grammar.parts_of_speech:
-                contents.add_record(ChunkType.PARTS_OF_SPEECH, pb.PartOfSpeech(id=part_of_speech.id, language_id=language.id, name=strings.index(part_of_speech.name)))
+                contents.add_record(ChunkType.PARTS_OF_SPEECH, pb.PartOfSpeech(id=part_of_speech.id, language_id=language.id, name=strings.index(part_of_speech.name),
+                                                                               **_origin_fields(part_of_speech.origin)))
             # Categories and Values keep their place in the order, so Paradigms come back the same way round.
             for position, category in enumerate(language.grammar.categories):
                 contents.add_record(ChunkType.GRAMMATICAL_CATEGORIES, pb.GrammaticalCategory(
                     id=category.id, language_id=language.id, name=strings.index(category.name),
-                    part_of_speech_ids=category.part_of_speech_ids, position=position))
+                    part_of_speech_ids=category.part_of_speech_ids, position=position, **_origin_fields(category.origin)))
                 for value_position, value in enumerate(category.values):
                     contents.add_record(ChunkType.CATEGORY_VALUES, pb.CategoryValue(
                         id=value.id, category_id=category.id, name=strings.index(value.name),
-                        abbreviation=strings.index(value.abbreviation), position=value_position))
+                        abbreviation=strings.index(value.abbreviation), position=value_position, **_origin_fields(value.origin)))
             # Inflection Classes and their rules are saved, but the Paradigm cells they make aren't (ADR 0003).
             for inflection_class in language.grammar.inflection_classes:
                 contents.add_record(ChunkType.INFLECTION_CLASSES, pb.InflectionClass(
                     id=inflection_class.id, part_of_speech_id=inflection_class.part_of_speech_id,
-                    name=strings.index(inflection_class.name), is_default=inflection_class.is_default))
+                    name=strings.index(inflection_class.name), is_default=inflection_class.is_default, **_origin_fields(inflection_class.origin)))
                 for rule_position, rule in enumerate(inflection_class.rules):
                     # A rule that names a Phoneme or Class that's gone isn't saved, like an Allophone Rule.
                     if not language.grammar.rule_is_live(rule):
@@ -488,7 +489,7 @@ class Project:
                         condition_before=_side_to_record(rule.condition.before), condition_after=_side_to_record(rule.condition.after),
                         action=int(rule.action),  # pyright: ignore[reportArgumentType]  InflectionAction has the proto enum's values.
                         change_from=rule.change_from.id if rule.change_from is not None else 0,
-                        change_to=rule.change_to.id if rule.change_to is not None else 0))
+                        change_to=rule.change_to.id if rule.change_to is not None else 0, **_origin_fields(rule.origin)))
             for derivation_rule in language.grammar.derivation_rules:
                 contents.add_record(ChunkType.DERIVATION_RULES, pb.DerivationRule(
                     id=derivation_rule.id, source_part_of_speech_id=derivation_rule.source_part_of_speech_id,
@@ -555,13 +556,15 @@ class Project:
                 ))
         for descent in self._descents:
             contents.add_record(ChunkType.DESCENTS, pb.Descent(id=descent.id, parent_language_id=descent.parent_id, daughter_language_id=descent.daughter_id,
-                                                                fingerprint=descent.fingerprint or b""))
+                                                                fingerprint=descent.fingerprint or b"", grammar_carried=descent._grammar_carried))
             # Only the Changes that still count are saved, like Allophone Rules.
             for position, change in enumerate(self._descents.changes(descent)):
                 contents.add_record(ChunkType.LANGUAGE_CHANGES, _change_to_record(change, descent, self._descents, position, strings))
             # Likewise only the Exceptions whose Entry is still there.
             for exception in self._descents.exceptions(descent):
                 contents.add_record(ChunkType.EXCEPTIONS, _exception_to_record(exception, strings))
+            for grammar_exception in self._descents.grammar_exceptions(descent):
+                contents.add_record(ChunkType.GRAMMAR_EXCEPTIONS, _grammar_exception_to_record(grammar_exception, strings))
             _add_stage_records(self._descents, descent, contents, strings)
         contents.unknown_chunks = list(self._unknown_chunks)
         return contents
@@ -636,7 +639,9 @@ class Project:
         for record in contents.records(ChunkType.PARTS_OF_SPEECH):
             if record.language_id not in languages:
                 raise CorruptFileError(f"Part of Speech {record.id} belongs to a Language that isn't in the file")
-            languages[record.language_id].grammar._restore_part_of_speech(PartOfSpeech(record.id, strings[record.name]))
+            part_of_speech = PartOfSpeech(record.id, strings[record.name])
+            part_of_speech._origin = _load_origin(record, languages[record.language_id], project)
+            languages[record.language_id].grammar._restore_part_of_speech(part_of_speech)
         # Then the Grammatical Categories, which point at the Parts of Speech, and their Values.
         # The records come in ID order, so sorting by position keeps ID order for ties.
         grammars = {}
@@ -646,12 +651,16 @@ class Project:
             grammar = languages[record.language_id].grammar
             if any(grammar.get_part_of_speech(id) is None for id in record.part_of_speech_ids):
                 raise CorruptFileError(f"Grammatical Category {record.id} has a Part of Speech that isn't in its Language")
-            grammar._restore_category(GrammaticalCategory(record.id, strings[record.name], record.part_of_speech_ids))
+            category = GrammaticalCategory(record.id, strings[record.name], record.part_of_speech_ids)
+            category._origin = _load_origin(record, languages[record.language_id], project)
+            grammar._restore_category(category)
             grammars[record.id] = grammar
         for record in sorted(contents.records(ChunkType.CATEGORY_VALUES), key=lambda record: record.position):
             if record.category_id not in grammars:
                 raise CorruptFileError(f"Value {record.id} belongs to a Grammatical Category that isn't in the file")
-            grammars[record.category_id]._restore_value(Value(record.id, record.category_id, strings[record.name], strings[record.abbreviation]))
+            value = Value(record.id, record.category_id, strings[record.name], strings[record.abbreviation])
+            value._origin = _load_origin(record, _language_of_grammar(project, grammars[record.category_id]), project)
+            grammars[record.category_id]._restore_value(value)
         # And the Inflection Classes, which belong to a Part of Speech.
         part_of_speech_grammars = {p.id: language.grammar for language in project._languages for p in language.grammar.parts_of_speech}
         class_grammars = {}
@@ -661,7 +670,9 @@ class Project:
             grammar = part_of_speech_grammars[record.part_of_speech_id]
             if record.is_default and any(c.is_default and c.part_of_speech_id == record.part_of_speech_id for c in grammar.inflection_classes):
                 raise CorruptFileError(f"Inflection Class {record.id} is a second default Class for its Part of Speech")
-            grammar._restore_inflection_class(InflectionClass(record.id, record.part_of_speech_id, strings[record.name], record.is_default))
+            inflection_class = InflectionClass(record.id, record.part_of_speech_id, strings[record.name], record.is_default)
+            inflection_class._origin = _load_origin(record, _language_of_grammar(project, grammar), project)
+            grammar._restore_inflection_class(inflection_class)
             class_grammars[record.id] = grammar
         # Files from before Inflection Classes don't have the default ones, so make them.
         for language in project._languages:
@@ -748,9 +759,11 @@ class Project:
             owner = f"Inflection rule {record.id}"
             condition = Context(_side_from_record(record.condition_before, phonemes, classes, owner),
                                 _side_from_record(record.condition_after, phonemes, classes, owner))
-            grammar._restore_inflection_rule(InflectionRule(record.id, record.inflection_class_id, record.value_ids, record.affix_id, condition,
-                                                            action, change_from, change_to))
+            rule = InflectionRule(record.id, record.inflection_class_id, record.value_ids, record.affix_id, condition, action, change_from, change_to)
+            rule._origin = _load_origin(record, _language_of_grammar(project, grammar), project)
+            grammar._restore_inflection_rule(rule)
         _load_irregular_forms(project, contents)
+        _load_grammar_exceptions(project, contents)
         # Then the Derivation rules, which point at two Parts of Speech and an Affix Entry in one Language.
         for record in contents.records(ChunkType.DERIVATION_RULES):
             grammar = part_of_speech_grammars.get(record.source_part_of_speech_id)
@@ -846,6 +859,7 @@ def _load_descents(project: "Project", contents: FileContents, languages: dict[i
         descent = Descent(record.id, parent.id, daughter.id)
         # Any fingerprint is fine to load. One that doesn't match just means the daughter shows as out of date.
         descent._fingerprint = record.fingerprint or None
+        descent._grammar_carried = record.grammar_carried
         project._descents._restore(descent)
 
 def _load_etymons(project: "Project", contents: FileContents):
@@ -1048,6 +1062,100 @@ def _load_exceptions(project: "Project", contents: FileContents):
             continue
         descents._restore_exception(descent, EntryException(record.id, descent.id, entry.id, form, tuple(definitions) or None,
                                                                     stage_id))
+
+def _origin_fields(origin: GrammarOrigin | None) -> dict[str, int]:
+    # The fields a Grammar record saves its origin in. The Language's own records leave them out.
+    if origin is None:
+        return {}
+    return {"inherited_descent_id": origin.descent_id, "inherited_source_id": origin.source_id, "inherited_part": origin.part}
+
+def _load_origin(record, language: Language, project: "Project") -> GrammarOrigin | None:
+    # Where a loaded Grammar record came from. One from a link that isn't the Language's Grammar link reads as its own,
+    # since nothing would carry it again, the same as when its parent is removed.
+    if not record.inherited_descent_id:
+        return None
+    descent = project._descents.get(record.inherited_descent_id)
+    if descent is None or project._descents.grammar_link(language) is not descent:
+        return None
+    return GrammarOrigin(descent.id, record.inherited_source_id, record.inherited_part)
+
+def _language_of_grammar(project: "Project", grammar: Grammar) -> Language:
+    return next(language for language in project._languages if language.grammar is grammar)
+
+def _grammar_exception_to_record(exception: GrammarException, strings: StringTable) -> "pb.GrammarException":  # pyright: ignore[reportAttributeAccessIssue]
+    # GrammarRecordKind and InflectionAction have the proto enums' values.
+    record = pb.GrammarException(id=exception.id, descent_id=exception.descent_id, kind=int(exception.kind),  # pyright: ignore[reportAttributeAccessIssue, reportArgumentType]
+                                 source_id=exception.source_id, part=exception.part, removed=exception.removed)
+    if exception.name is not None:
+        record.keeps_name = True
+        record.name = strings.index(exception.name)
+    if exception.abbreviation is not None:
+        record.keeps_abbreviation = True
+        record.abbreviation = strings.index(exception.abbreviation)
+    if exception.part_of_speech_ids is not None:
+        record.keeps_parts_of_speech = True
+        record.part_of_speech_ids.extend(exception.part_of_speech_ids)
+    if exception.rule is not None:
+        rule = exception.rule
+        record.keeps_rule = True
+        record.rule_value_ids.extend(rule.value_ids)
+        record.rule_affix_id = rule.affix_id
+        record.rule_condition_before.CopyFrom(_side_to_record(rule.condition.before))
+        record.rule_condition_after.CopyFrom(_side_to_record(rule.condition.after))
+        record.rule_action = int(rule.action)  # pyright: ignore[reportAttributeAccessIssue]
+        record.rule_change_from = rule.change_from.id if rule.change_from is not None else 0
+        record.rule_change_to = rule.change_to.id if rule.change_to is not None else 0
+    if exception.setting is not None:
+        record.keeps_setting = True
+        record.setting = exception.setting
+    return record
+
+def _load_grammar_exceptions(project: "Project", contents: FileContents):
+    # Put back the Grammar Exceptions on each link, once the Grammars and Entries are loaded, since a kept rule points at both.
+    strings = contents.strings
+    descents = project._descents
+    for record in contents.records(ChunkType.GRAMMAR_EXCEPTIONS):
+        descent = descents.get(record.descent_id)
+        if descent is None:
+            raise CorruptFileError(f"Grammar Exception {record.id} is on a Descent link that isn't in the file")
+        # A kind from a newer version is skipped, like an unknown Change kind.
+        if record.kind not in GrammarRecordKind._value2member_map_:
+            continue
+        kind = GrammarRecordKind(record.kind)
+        grammar = descents.daughter_of(descent).grammar
+        owner = f"Grammar Exception {record.id}"
+        rule = None
+        if record.keeps_rule:
+            if any(grammar.get_value(id) is None for id in record.rule_value_ids) or not record.rule_value_ids:
+                raise CorruptFileError(f"{owner} keeps a rule that marks a Value that isn't in its daughter")
+            if record.rule_action not in InflectionAction._value2member_map_:
+                raise CorruptFileError(f"{owner} keeps a rule with an action we don't know about")
+            phonemes = {p.id: p for p in grammar._inventory}
+            classes = {c.id: c for c in grammar._classes}
+            change_from = phonemes.get(record.rule_change_from) if record.rule_change_from else None
+            change_to = phonemes.get(record.rule_change_to) if record.rule_change_to else None
+            if (record.rule_change_from and change_from is None) or (record.rule_change_to and change_to is None):
+                raise CorruptFileError(f"{owner} keeps a rule that changes a Phoneme that isn't in its daughter")
+            condition = Context(_side_from_record(record.rule_condition_before, phonemes, classes, owner),
+                                _side_from_record(record.rule_condition_after, phonemes, classes, owner))
+            rule = RuleContent(tuple(record.rule_value_ids), record.rule_affix_id, condition, InflectionAction(record.rule_action), change_from, change_to)
+        setting = record.setting if record.keeps_setting else None
+        if setting is not None and kind is GrammarRecordKind.WORD_ORDER and setting not in WordOrder._value2member_map_:
+            setting = None
+        if setting is not None and kind is GrammarRecordKind.MORPHOLOGICAL_TYPE and setting not in MorphologicalType._value2member_map_:
+            setting = None
+        source_id = 0 if kind in SETTINGS else record.source_id
+        try:
+            exception = GrammarException(record.id, descent.id, kind, source_id, record.part if kind not in SETTINGS else 0, record.removed,
+                                         strings[record.name] if record.keeps_name else None,
+                                         strings[record.abbreviation] if record.keeps_abbreviation else None,
+                                         tuple(record.part_of_speech_ids) if record.keeps_parts_of_speech else None, rule, setting)
+        except ValueError:
+            # One that keeps nothing we know about is from a newer version, so it's skipped too.
+            continue
+        if exception.key in descent._grammar_exceptions:
+            raise CorruptFileError(f"{owner} is a second Grammar Exception for the same record")
+        descents._restore_grammar_exception(descent, exception)
 
 def _load_kept_concept_reference(exception_id: int, record: pb.ExceptionDefinition, strings: StringTable) -> ConceptReference | None:
     # The same as a Definition's: no source, or one from a newer version, means no reference.

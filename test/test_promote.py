@@ -130,6 +130,15 @@ class PromotionTestCase(unittest.TestCase):
             result[entry.id] = (str(entry.form), tuple(tuple(d.glosses) for d in entry.definitions), cells, irregular)
         return result
 
+    def grammar_snapshot(self, daughter=None):
+        # The daughter's whole Grammar by record ID: names, Values, Classes, rules, and its settings (#115).
+        grammar = (daughter or self.daughter).grammar
+        return (tuple((p.id, p.name) for p in grammar.parts_of_speech),
+                tuple((c.id, c.name, tuple((v.id, v.name, v.abbreviation) for v in c.values)) for c in grammar.categories),
+                tuple((c.id, c.name) for c in grammar.inflection_classes),
+                tuple((r.id, r.inflection_class_id, tuple(sorted(r.value_ids)), r.affix_id) for r in grammar.inflection_rules),
+                grammar.word_order, grammar.morphological_type)
+
 class TestPromotion(PromotionTestCase):
     def test_the_daughter_starts_where_the_test_expects(self):
         forms = {str(e.form): e.glosses[0] for e in self.daughter.lexicon}
@@ -144,9 +153,13 @@ class TestPromotion(PromotionTestCase):
 
     def test_every_daughter_form_is_the_same_after_promotion_and_recalculation(self):
         before = self.snapshot()
+        grammar_before = self.grammar_snapshot()
         middle = self.project.promote_stage(self.stage)
         report = self.project.recalculate(self.daughter)
         self.assertEqual(self.snapshot(), before)
+        # The daughter's Inherited Grammar keeps every record and ID, and its Paradigms (in the snapshot) stay the same (#115).
+        self.assertEqual(self.grammar_snapshot(), grammar_before)
+        self.assertEqual((report.grammar_added, report.grammar_changed, report.grammar_removed, report.grammar_settings_changed), ((), (), (), ()))
         self.assertEqual(report.changed, ())
         self.assertEqual(report.added, ())
         self.assertEqual(report.removed, ())
@@ -331,37 +344,24 @@ class TestSplitLink(PromotionTestCase):
         self.assertEqual(str(loan.form), form)
 
 class TestRulesOnly(PromotionTestCase):
-    """A hand-edited Form's Paradigm is only its own Language's rules, so the daughters of that Language inflect it by theirs."""
+    """A kept Form that isn't a pick gives its own Entry no Recalculation Irregular Forms. Since #115 that doesn't reach down the family:
+    the new Language inherits the parent's Inflection rules, so its cells for a kept Form are history its daughter can inherit."""
 
-    def test_a_kept_form_up_the_line_gives_no_irregular_forms(self):
+    def test_only_the_entry_with_the_kept_form_inflects_by_rules(self):
         middle = self.project.promote_stage(self.stage)
         dog = self.inherited(self.dog, middle)
         pot = self.inherited(self.pot, middle)
         self.assertTrue(self.descents.inflects_by_rules(dog))
         self.assertFalse(self.descents.inflects_by_rules(pot))
-        self.assertTrue(self.descents.inflects_by_rules(self.inherited(dog)))
-        self.project.recalculate(self.daughter)
-        self.assertEqual(self.daughter.grammar.irregular_forms_of(self.inherited(dog)), [])
-        # Taking the Exception off in the middle brings the history back for the daughter too.
-        exception = self.descents.exception_of(dog)
-        assert exception is not None
-        self.descents.remove_exception(exception)
-        self.project.recalculate(middle)
         self.assertFalse(self.descents.inflects_by_rules(self.inherited(dog)))
-        self.assertTrue(self.descents.is_out_of_date(self.daughter))
-        self.project.recalculate(self.daughter)
-        self.assertNotEqual(self.daughter.grammar.irregular_forms_of(self.inherited(dog)), [])
+        self.assertEqual(middle.grammar.irregular_forms_of(dog), [])
+        # The new Language has the parent's rules, so the daughter has the same Irregular Forms as before, and nothing to Recalculate.
+        self.assertTrue(self.project.recalculate(self.daughter).is_empty)
 
-    def test_the_fingerprint_counts_it_only_when_it_is_so(self):
+    def test_the_fingerprint_has_no_rules_only_lines(self):
         from descent_fingerprint import link_inputs
-        middle = self.project.promote_stage(self.stage)
-        dog = self.inherited(self.dog, middle)
-        parts = list(link_inputs(self.descents, self.link))
-        self.assertIn(("rules only", dog.id), parts)
-        self.assertEqual(sum(1 for part in parts if isinstance(part, tuple) and part[0] == "rules only"), 2)
-        # A link whose parent has no kept Forms has none of these lines, so its fingerprint is the same as before.
-        first = self.descents.links_into(middle)[0]
-        self.assertFalse(any(isinstance(part, tuple) and part[0] == "rules only" for part in link_inputs(self.descents, first)))
+        self.project.promote_stage(self.stage)
+        self.assertFalse(any(isinstance(part, tuple) and part[0] == "rules only" for part in link_inputs(self.descents, self.link)))
 
 if __name__ == "__main__":
     unittest.main()

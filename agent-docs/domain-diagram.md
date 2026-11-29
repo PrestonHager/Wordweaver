@@ -18,7 +18,7 @@ classDiagram
     Descent "*" --> "1" Language : daughter
     Descent "1" *-- "*" LanguageChange : ordered
     Descent "1" *-- "*" IntermediateStage : between Changes
-    IntermediateStage ..> LanguageChange : views the Lexicon after the ones before it
+    IntermediateStage ..> LanguageChange : views the Lexicon and Grammar after the ones before it
     SoundChange --|> LanguageChange
     SemanticChange --|> LanguageChange
     GrammaticalChange --|> LanguageChange
@@ -52,12 +52,22 @@ classDiagram
     Recalculation ..> Descent : marks up to date
     Recalculation ..> Paradigm : evolves every cell of
     Recalculation ..> IrregularForm : keeps mismatched cells as
+    Recalculation ..> InheritedGrammar : carries down the first link
+    InheritedGrammar ..> PartOfSpeech : computed from the parent's
+    InheritedGrammar ..> GrammaticalCategory : computed from the parent's
+    InheritedGrammar ..> InflectionClass : computed from the parent's, with rules
+    InheritedGrammar ..> WordOrder : computed from the parent's
+    class InheritedGrammar["Inherited Grammar"]
+    Descent "1" *-- "*" GrammarException : on the first link
+    GrammarException ..> InheritedGrammar : hand edit kept
+    Recalculation ..> GrammarException : puts back after the Changes
+    Detach ..> InheritedGrammar : makes the daughter's own
     Etymon ..> Descent : inherited down
     ChangeException ..> Entry : hand edit kept
     ChangeException ..> IntermediateStage : attached at
     Descent "1" *-- "*" ChangeException : attached at the end or a Stage
     Recalculation ..> ChangeException : puts back at its Stage or after the Changes
-    ChangeException ..> IrregularForm : a kept Form stops Recalculated ones, down the family too
+    ChangeException ..> IrregularForm : a kept Form stops Recalculated ones
     Recalculation ..> CompetingForms : joins Entries that share an ancestor
     CompetingForms ..> Entry : two inherited Etymons, different Forms
     CompetingForms ..> ChangeException : the pick is kept as

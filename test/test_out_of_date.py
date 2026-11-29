@@ -125,7 +125,8 @@ class TestOutOfDate(unittest.TestCase):
         # V is on both sides, but its Phonemes only go in once.
         self.descents.add_sound_change(self.link, "p > b / V_V")
         kinds = [part[0] for part in link_inputs(self.descents, self.link)]  # pyright: ignore[reportIndexIssue]  Every part is a tuple.
-        self.assertEqual(kinds, ["change", "class", "entry", "definition", "grammar", "entry", "definition", "grammar"])
+        # The link carries the daughter's Grammar too, so the parent's Grammar comes after its Entries (ADR 0005).
+        self.assertEqual(kinds, ["change", "class", "entry", "definition", "grammar", "entry", "definition", "grammar", "grammar carried", "settings"])
 
     def test_report_lists_the_right_entries_with_old_and_new_forms(self):
         self.project.recalculate(self.daughter)

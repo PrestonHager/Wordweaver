@@ -8,6 +8,7 @@ from os import path
 sys.path.append(path.abspath(path.join(path.dirname(__file__), '../src')))
 
 from grammar import IrregularOrigin, MorphologicalType, WordOrder
+from grammar_exception import GrammarContent
 from lexicon import AffixType, Form, MorphemeRole
 from wordweaver_project import LanguageKind, Project
 from wwformat import ChunkType, FileContents
@@ -64,13 +65,8 @@ class InheritedParadigmTestCase(unittest.TestCase):
         return next(v for v in category.values if v.name == name)
 
     def give_the_daughter_its_plural_rule(self):
-        # The daughter's plural suffix is the inherited -i, which final i loss made empty. Its rule attaches that.
-        report = self.project.recalculate(self.daughter)
-        grammar = self.daughter.grammar
-        noun = grammar.find_part_of_speech("Noun")
-        assert noun is not None
-        grammar.add_inflection_rule(grammar.default_inflection_class(noun), [self.daughter_value("plural")], self.inherited(self.plural_suffix))
-        return report
+        # The daughter inherits the parent's plural rule, which attaches the inherited -i, which final i loss made empty (ADR 0005).
+        return self.project.recalculate(self.daughter)
 
     def round_trip(self) -> Project:
         self.project.save(self.file)
@@ -127,7 +123,8 @@ class TestGrammarOutline(InheritedParadigmTestCase):
         self.assertEqual(report.changed, (foot,))
         self.assertIsNone(foot.part_of_speech_id)
 
-    def test_names_the_daughter_lacks_are_left_off(self):
+    def test_parts_of_speech_and_classes_added_to_the_parent_come_down(self):
+        # The daughter's Grammar is computed now (ADR 0005), so ones the parent gets after the daughter was made come down too.
         grammar = self.proto.grammar
         verb = grammar.add_part_of_speech("Verb")
         go = self.proto.lexicon.add("ka", ["go"])
@@ -135,11 +132,23 @@ class TestGrammarOutline(InheritedParadigmTestCase):
         strong = grammar.add_inflection_class(self.noun, "Strong")
         grammar.set_inflection_class(self.cat, strong)
         self.project.recalculate(self.daughter)
-        self.assertIsNone(self.inherited(go).part_of_speech_id)
+        daughter_verb = self.daughter.grammar.part_of_speech_of(self.inherited(go))
+        assert daughter_verb is not None
+        self.assertEqual(daughter_verb.name, "Verb")
         cat = self.inherited(self.cat)
         daughter_class = self.daughter.grammar.inflection_class_of(cat)
         assert daughter_class is not None
-        self.assertTrue(daughter_class.is_default)
+        self.assertEqual(daughter_class.name, "Strong")
+
+    def test_names_the_daughter_lacks_are_left_off_down_another_link(self):
+        # Only the first link carries the Grammar, so an Entry from a second parent gets the daughter's Part of Speech by name, or none.
+        other = self.project.add_language("Other")
+        verb = other.grammar.add_part_of_speech("Verb")
+        go = other.lexicon.add("ka", ["go"])
+        other.grammar.set_part_of_speech(go, verb)
+        self.descents.link(other, self.daughter)
+        self.project.recalculate(self.daughter)
+        self.assertIsNone(self.inherited(go).part_of_speech_id)
 
 class TestRecalculatingParadigms(InheritedParadigmTestCase):
     def test_foot_and_feet(self):
@@ -224,11 +233,15 @@ class TestRecalculatingParadigms(InheritedParadigmTestCase):
         dual = grammar.add_value(grammar.get_category(self.daughter_value("plural").category_id), "dual")  # type: ignore[arg-type]
         self.project.recalculate(self.daughter)
         self.assertIsNone(grammar.get_irregular_form(foot, [dual]))
-        # And renaming the daughter's plural loses the match, so the Irregular Form goes.
-        grammar.rename_value(self.daughter_value("plural"), "many")
+        # Cells are matched up by where their Values came from now, so a kept rename keeps the Irregular Form.
+        plural = self.daughter_value("plural")
+        before = GrammarContent.of(grammar)
+        grammar.rename_value(plural, "many")
+        self.descents.keep_grammar_edits(self.daughter, before)
         report = self.project.recalculate(self.daughter)
-        self.assertEqual(len(report.irregular_removed), 1)
-        self.assertEqual(grammar.irregular_forms_of(foot), [])
+        self.assertEqual(plural.name, "many")
+        self.assertEqual(report.irregular_removed, ())
+        self.assertEqual(len(grammar.irregular_forms_of(foot)), 1)
 
     def test_removing_the_part_of_speech_in_the_parent_removes_them(self):
         self.give_the_daughter_its_plural_rule()

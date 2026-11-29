@@ -3,6 +3,7 @@
 # The Language Change framework: what every kind of Change on a Descent link has, whatever it changes.
 # Only Sound Changes are built so far (sound_change.py). Semantic, Grammatical, and Syntactic Changes subclass LanguageChange the same way.
 # Ordering, Scope, Stages, and Exceptions only ever go through what's here, so they work for every kind.
+# A link's Changes run on a whole Language at once (LanguageDraft): each Entry's Draft and the Grammar's draft (ADR 0005).
 
 from abc import ABC, abstractmethod
 from collections.abc import Iterable
@@ -10,6 +11,7 @@ from dataclasses import dataclass, field, replace
 from enum import IntEnum
 from typing import TYPE_CHECKING
 
+from grammar_draft import GrammarDraft
 from lexicon import Entry, Form
 
 # The Project module imports this one through the Descent module, so we only import the Language back for type checking.
@@ -21,7 +23,7 @@ if TYPE_CHECKING:
 class ChangeKind(IntEnum):
     """Which kind of Language Change it is. The values match the file format's, and 0 is never used."""
     SOUND = 1
-    # SEMANTIC, GRAMMATICAL, and SYNTACTIC come with the Changes spec.
+    # SEMANTIC, GRAMMATICAL, and SYNTACTIC come with the Changes spec, from 2 on.
 
 class ScopeKind(IntEnum):
     """How a Scope picks Entries. The values match the file format's, and 0 is never used."""
@@ -159,6 +161,38 @@ class Draft:
         """The same Draft, noting that `change` skipped it and why."""
         return replace(self, problems=(*self.problems, ChangeProblem(self.earlier, change, message)))
 
+@dataclass(frozen=True)
+class LanguageDraft:
+    """A whole Language partway along a Descent link: a Draft for each of the parent's Entries, in Lexicon order, and the Grammar's draft.
+
+    Recalculation runs every Change on one of these in turn (see LanguageChange.run_language), so a Change can see and change the whole
+    Language: a Sound Change works Entry by Entry, and a Grammatical Change can change the Grammar and the Entries together.
+    An Intermediate Stage is one of these too, after the Changes before it.
+    """
+    entries: tuple[Draft, ...]
+    grammar: GrammarDraft
+
+    @classmethod
+    def of(cls, parent: "Language") -> "LanguageDraft":
+        """Start from the parent Language as it is, before any Change has run."""
+        return cls(tuple(Draft.of(entry) for entry in parent.lexicon), GrammarDraft.of(parent.grammar))
+
+    def entry(self, earlier: Entry | int) -> Draft | None:
+        """The Draft of one parent Entry, or its ID, or None if it isn't in the draft."""
+        id = earlier if isinstance(earlier, int) else earlier.id
+        return next((draft for draft in self.entries if draft.earlier.id == id), None)
+
+    def with_entries(self, entries: Iterable[Draft]) -> "LanguageDraft":
+        return replace(self, entries=tuple(entries))
+
+    def with_grammar(self, grammar: GrammarDraft) -> "LanguageDraft":
+        return replace(self, grammar=grammar)
+
+    @property
+    def problems(self) -> tuple[ChangeProblem, ...]:
+        """What the Changes so far couldn't do, Entry by Entry."""
+        return tuple(problem for draft in self.entries for problem in draft.problems)
+
 class LanguageChange(ABC):
     """One Change on a Descent link that turns a parent Language's features into a daughter's.
 
@@ -223,14 +257,30 @@ class LanguageChange(ABC):
         return self._scope.is_live_in(parent)
 
     def run(self, draft: Draft) -> Draft:
-        """Run the Change on a Draft, if its Scope includes the Entry. Being turned off is up to the caller, so this runs it anyway."""
+        """Run the Change on one Entry's Draft, if its Scope includes the Entry. Being turned off is up to the caller, so this runs it anyway.
+
+        This is what Paradigm cells, Previews, and Traces use, since they follow one Entry. A Change that only changes the Grammar gives the Draft back as it is.
+        """
         if not self._scope.includes(draft.earlier):
             return draft
         return self._apply(draft)
 
+    def run_language(self, draft: LanguageDraft) -> LanguageDraft:
+        """Run the Change on a whole Language, which is how Recalculation and Stages run it.
+
+        It runs `run` on every Entry's Draft, then `_apply_grammar` on the Grammar's draft. A kind that has to see the Entries and the Grammar
+        together, like Grammaticalization turning a word into an Affix, overrides this instead.
+        Being turned off is up to the caller, so this runs it anyway.
+        """
+        return LanguageDraft(tuple(self.run(entry) for entry in draft.entries), self._apply_grammar(draft.grammar))
+
     @abstractmethod
     def _apply(self, draft: Draft) -> Draft:
         """Do the Change to one Draft that's in its Scope, giving back a new Draft. Each kind does its own thing here."""
+
+    def _apply_grammar(self, grammar: GrammarDraft) -> GrammarDraft:
+        """Do the Change to the Grammar's draft, giving back a new one. Changes that don't change the Grammar, like Sound Changes, keep this."""
+        return grammar
 
     @property
     @abstractmethod
@@ -243,4 +293,4 @@ class LanguageChange(ABC):
     def __repr__(self) -> str:
         return f"<{type(self).__name__} {self.id} {self.notation}>"
 
-__all__ = ["REGULAR", "ChangeKind", "ChangeProblem", "Draft", "LanguageChange", "Scope", "ScopeKind"]
+__all__ = ["REGULAR", "ChangeKind", "ChangeProblem", "Draft", "LanguageChange", "LanguageDraft", "Scope", "ScopeKind"]

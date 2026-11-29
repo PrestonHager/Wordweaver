@@ -10,7 +10,6 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from descent_exception import EntryException
-from inherited_paradigms import copy_grammar_outline
 from intermediate_stage import IntermediateStage
 from language_change import LanguageChange, Scope
 from lexicon import Entry, EtymonKind
@@ -63,7 +62,7 @@ def split_link(project: "Project", descent: "Descent", position: int, name: str,
     """Split a Descent link in two after `position` of its Changes, with a new Language in the middle, and give back the new Language.
 
     - **The new Language** gets a copy of the parent's sounds (Phoneme Inventory, Phoneme Classes, Suprasegmentals, and Phonotactics)
-      and the outline of its Grammar, the same as a new daughter (see Project.add_daughter), so the later Changes read the same way.
+      so the later Changes read the same way. Its Grammar comes down the link into it when it's Recalculated, like any daughter's.
       It has the parent's Language Kind unless `kind` is given.
     - **The link into it** is a new link from the parent. It gets the Changes before `position`, in order, and the Stages before the split.
       The new Language is Recalculated down it straight away, so its Lexicon is what the link made at that point.
@@ -74,6 +73,7 @@ def split_link(project: "Project", descent: "Descent", position: int, name: str,
       at the same Stage. With `stage`, the Stage being promoted, the ones at it go at the end of the link into the new Language.
       The ones at the end of the old link or at a later Stage stay with the daughter.
     - **The daughter's inherited Etymons** down the old link now point at the new Language's Entries.
+    - **The daughter's Inherited Grammar** now comes from the new Language's records (see Descents.rebase_grammar), keeping its IDs.
 
     `stage` says where the split falls among the Stages at `position`: the ones before it go into the new Language and the ones after it stay,
     and the Stage itself is removed. Without it, every Stage at `position` stays on the link out of the new Language, at its start.
@@ -116,7 +116,6 @@ def _split(project: "Project", descent: "Descent", position: int, name: str, kin
     # First, make the new Language and check every later Change reads the same against it, before anything else changes.
     middle = project.add_language(name, kind if kind is not None else parent.kind)
     copy_sounds(parent, middle, project._new_id)
-    copy_grammar_outline(parent.grammar, middle.grammar)
     try:
         rules = {change.id: parse_notation(change.notation, middle.inventory.symbols, middle.classes, middle.name, middle.phonotactics)
                  for change in [*late, *(c for changes in sibling_late.values() for c in changes)] if isinstance(change, SoundChange)}
@@ -161,14 +160,15 @@ def _split(project: "Project", descent: "Descent", position: int, name: str, kin
         descents.recalculate(middle)
 
     # Last, the old link (and each sibling) starts at the new Language, with its Changes pointing at it, and the daughter's Etymons follow.
-    _start_at(descents, descent, late, parent, middle, made, rules)
+    _start_at(descents, descent, first, late, parent, middle, made, rules)
     for sibling in siblings:
-        _start_at(descents, sibling, sibling_late[sibling.id], parent, middle, made, rules)
+        _start_at(descents, sibling, first, sibling_late[sibling.id], parent, middle, made, rules)
     return middle
 
-def _start_at(descents: "Descents", descent: "Descent", late: "list[LanguageChange]", parent: "Language", middle: "Language",
+def _start_at(descents: "Descents", descent: "Descent", first: "Descent", late: "list[LanguageChange]", parent: "Language", middle: "Language",
               made: dict[int, Entry], rules: dict):
-    # Move a link from the parent to start at the new Language: its Changes read against it, and its daughter's Etymons point at its Entries.
+    # Move a link from the parent to start at the new Language, which inherits down `first`: its Changes read against it,
+    # and its daughter's Etymons and Inherited Grammar point at the new Language's Entries and Grammar records.
     for change in late:
         if isinstance(change, SoundChange):
             change._rule = rules[change.id]
@@ -178,6 +178,8 @@ def _start_at(descents: "Descents", descent: "Descent", late: "list[LanguageChan
     for entry in lexicon:
         if any(e.descent_id == descent.id for e in entry.etymons):
             lexicon._set_etymons(entry, [_repointed(e, descent, made) for e in entry.etymons])
+    # The daughter's Inherited Grammar now comes from the new Language's records, which keep their IDs (#115).
+    descents.rebase_grammar(descent, first)
 
 def copy_sounds(parent: "Language", language: "Language", new_id):
     """Give a Language a copy of another's sounds: its Phoneme Inventory with the Frequencies, its Phoneme Classes with their labels and

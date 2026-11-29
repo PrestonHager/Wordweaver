@@ -3,11 +3,15 @@
 from PyQt6.QtCore import QSize, Qt
 from PyQt6.QtGui import QFont, QIcon
 from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QHeaderView, QLineEdit, QListWidget,
-                             QListWidgetItem, QMessageBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+                             QListWidgetItem, QMessageBox, QTableWidget, QTableWidgetItem, QTabWidget, QTreeWidget, QTreeWidgetItem, QVBoxLayout,
+                             QWidget)
 
 from descent import Descent
+from grammar import InflectionAction
+from grammar_draft import RuleDraft
 from icons import icon, pixmap
 from intermediate_stage import IntermediateStage
+from language_change import LanguageDraft
 from promote import PromotionPlan, promotion_plan
 from sound_changes_dialog import change_text
 from theme import theme
@@ -29,6 +33,39 @@ def stage_icon() -> QIcon:
     result.addPixmap(pixmap("milestone", theme.colors.get("accent_text", "#ffffff")), QIcon.Mode.Selected)
     return result
 
+def stage_grammar_rows(language: LanguageDraft) -> list[tuple[str, list[str]]]:
+    """A Stage's Grammar as groups of lines, like ("Grammatical Categories", ["Number: singular (SG), plural (PL)"]).
+
+    Inflection rules show their Affix's Form at the Stage, since the Affix is an Entry that the Changes before it shaped too.
+    """
+    grammar = language.grammar
+    parts = {p.key: p.name for p in grammar.parts_of_speech}
+    rows = [("Word Order and Morphological Type", [f"Word Order: {grammar.word_order.name}",
+                                                    f"Morphological Type: {grammar.morphological_type.name.lower()}"])]
+    rows.append(("Parts of Speech", [p.name for p in grammar.parts_of_speech] or ["None"]))
+    categories = []
+    for category in grammar.categories:
+        values = ", ".join(f"{v.name} ({v.abbreviation})" if v.abbreviation else v.name for v in category.values) or "no Values"
+        applies = ", ".join(parts[k] for k in category.part_of_speech_keys if k in parts)
+        categories.append(f"{category.name}: {values}" + (f", for {applies}" if applies else ""))
+    rows.append(("Grammatical Categories", categories or ["None"]))
+    classes = []
+    for inflection_class in grammar.inflection_classes:
+        owner = parts.get(inflection_class.part_of_speech_key, "")
+        rules = "; ".join(_stage_rule_text(rule, language) for rule in inflection_class.rules) or "no rules"
+        classes.append(f"{owner} {inflection_class.name}: {rules}")
+    rows.append(("Inflection Classes and rules", classes or ["None"]))
+    return rows
+
+def _stage_rule_text(rule: RuleDraft, language: LanguageDraft) -> str:
+    # A rule like "plural +/i/", or "past i → a" for a Root change.
+    values = ", ".join(value.name for key in rule.value_keys if (value := language.grammar.value(key)) is not None)
+    if rule.action is InflectionAction.ROOT_CHANGE:
+        before = rule.change_from.symbol if rule.change_from is not None else "?"
+        after = rule.change_to.symbol if rule.change_to is not None else "∅"
+        return f"{values} {before} → {after}"
+    affix = language.entry(rule.affix_id)
+    return f"{values} +/{affix.form}/" if affix is not None else f"{values} + (no Affix)"
 # What to do with the Exceptions attached at a Stage that's being removed.
 MOVE_TO_END, DROP = "end", "drop"
 
@@ -72,10 +109,10 @@ def ask_to_promote(parent: QWidget, stage: IntermediateStage, plan: PromotionPla
     return clicked is promote
 
 class StagesDialog(QDialog):
-    """Lists the Intermediate Stages on the links into a daughter Language, between its Changes, and shows the Lexicon at each.
+    """Lists the Intermediate Stages on the links into a daughter Language, between its Changes, and shows the Lexicon and Grammar at each.
 
     You can add, rename, move, and remove Stages. Edits go straight into the Project.
-    Nothing about a Stage is stored but its name and place, so its Lexicon is worked out from the parent each time it's picked.
+    Nothing about a Stage is stored but its name and place, so its Lexicon and Grammar are worked out from the parent each time it's picked.
     """
 
     def __init__(self, project: Project, daughter: Language, parent: QWidget | None=None, available: QSize | None=None):
@@ -159,7 +196,15 @@ class StagesDialog(QDialog):
         vertical = self.table.verticalHeader()
         assert vertical is not None
         vertical.hide()
-        layout.addWidget(self.table)
+        # The Grammar at the Stage goes on a tab next to the Lexicon, since it's worked out the same way.
+        self.grammar_tree = QTreeWidget(self)
+        self.grammar_tree.setHeaderHidden(True)
+        self.grammar_tree.setRootIsDecorated(False)
+        self.grammar_tree.setMinimumHeight(160)
+        self.tabs = QTabWidget(self)
+        self.tabs.addTab(self.table, "Lexicon")
+        self.tabs.addTab(self.grammar_tree, "Grammar")
+        layout.addWidget(self.tabs)
 
         outer = QVBoxLayout(self)
         self.body = DialogBody(body, self)
@@ -258,7 +303,7 @@ class StagesDialog(QDialog):
         if link is not None:
             parent = self.project.descents.parent_of(link)
             self.help.setText(f"A Stage is a named point between the Changes, like Middle {parent.name}. "
-                              f"Pick one to see {parent.name}'s Entries as they were there, after the Changes above it. "
+                              f"Pick one to see {parent.name}'s Entries and Grammar as they were there, after the Changes above it. "
                               "Only its name and place are kept, so it always shows the Changes as they are now.")
         self._refresh(None)
 
@@ -310,14 +355,22 @@ class StagesDialog(QDialog):
         # Show each parent Entry's Form next to what it was at the Stage. Nothing's stored, so it's worked out each time.
         self.table.clear()
         link = self.link
+        self.grammar_tree.clear()
         if stage is None or link is None:
-            self.lexicon_title.setText("Pick a Stage to see the Lexicon as it was there.")
+            self.lexicon_title.setText("Pick a Stage to see the Lexicon and Grammar as they were there.")
             self.table.setRowCount(0)
             self.table.setColumnCount(0)
             return
         parent = self.project.descents.parent_of(link)
-        drafts = self.project.descents.stage_lexicon(stage)
-        self.lexicon_title.setText(f"{parent.name}'s Lexicon at {stage.name}, {stage_place_text(stage).lower()}:")
+        language = self.project.descents.stage_language(stage)
+        drafts = language.entries
+        self.lexicon_title.setText(f"{parent.name}'s Lexicon and Grammar at {stage.name}, {stage_place_text(stage).lower()}:")
+        for name, lines in stage_grammar_rows(language):
+            group = QTreeWidgetItem(self.grammar_tree, [name])
+            group.setFont(0, self._bold())
+            for line in lines:
+                QTreeWidgetItem(group, [line])
+            group.setExpanded(True)
         self.table.setColumnCount(3)
         self.table.setHorizontalHeaderLabels(["Gloss", parent.name, stage.name])
         self.table.setRowCount(len(drafts))
@@ -347,8 +400,14 @@ class StagesDialog(QDialog):
                     kept[etymon.earlier_entry_id] = at.name
         return kept
 
+    def _bold(self) -> QFont:
+        font = QFont(self.grammar_tree.font())
+        font.setBold(True)
+        return font
+
     def _show_error(self, message: str):
         self.error.setText(message)
         self.error.setVisible(bool(message))
 
-__all__ = ["DROP", "MOVE_TO_END", "StagesDialog", "ask_about_exceptions", "ask_to_promote", "promotion_text", "stage_place_text"]
+__all__ = ["DROP", "MOVE_TO_END", "StagesDialog", "ask_about_exceptions", "ask_to_promote", "promotion_text", "stage_grammar_rows",
+           "stage_place_text"]

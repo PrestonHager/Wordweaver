@@ -4,6 +4,7 @@
 # and Recalculating a daughter from its parents through them (ADR 0001).
 # Exceptions, hand edits to inherited Entries, are kept at the end of a link or at one of its Stages (descent_exception.py),
 # and Intermediate Stages mark named points along a link's Changes (intermediate_stage.py).
+# A daughter's first link also carries its Grammar (inherited_grammar.py, ADR 0005), and Grammar Exceptions keep hand edits to it (grammar_exception.py).
 
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field, replace
@@ -15,10 +16,14 @@ from descent_exception import DefinitionContent, EntryContent, EntryException
 from descent_fingerprint import fingerprint
 from detach import DetachReport, detach_link, detach_plan
 import follow_source
-from grammar import IrregularForm
+from grammar import GrammarOrigin, IrregularForm
+from grammar_draft import GrammarDraft
+from grammar_exception import KEPT_PARTS, SETTINGS, GrammarContent, GrammarException, GrammarRecordKind
+from inherited_grammar import (CarriedGrammar, ExceptionKey, GrammarChanges, GrammarRecord, carry_grammar_down, computed_contents, forget_origins,
+                               snapshot_key)
 from inherited_paradigms import carry_grammar, recalculate_irregular_forms
 from intermediate_stage import IntermediateStage, check_stage_name
-from language_change import ChangeProblem, Draft, LanguageChange, Scope
+from language_change import ChangeProblem, Draft, LanguageChange, LanguageDraft, Scope
 from lexicon import Definition, Entry, Etymon, EtymonKind, Form
 from sound_change import SoundChange, SoundRule, parse_notation
 from loanwords import adapt
@@ -30,8 +35,8 @@ if TYPE_CHECKING:
 class Descent:
     """The link from a parent Language to a daughter Language that evolved from it.
 
-    It holds an ordered list of Language Changes, which Recalculation runs on each parent Entry, in order.
-    It starts with none, so Recalculating copies the parent's Entries as they are.
+    It holds an ordered list of Language Changes, which Recalculation runs on the parent Language, in order.
+    It starts with none, so Recalculating copies the parent's Entries as they are, and a daughter's first link copies the parent's Grammar too.
     It can also have Intermediate Stages, named points between its Changes.
     Descents edits the Changes and Stages, since it can check them against the parent.
     """
@@ -49,6 +54,12 @@ class Descent:
         self._exceptions: dict[int, EntryException] = {}
         # Its Intermediate Stages, kept in position order. Descents.stages gives them.
         self._stages: list[IntermediateStage] = []
+        # The Grammar Exceptions kept at the end of the link, by the kind and key of the computed record each one is for.
+        # Only a daughter's first link carries its Grammar, so only that one's are used.
+        self._grammar_exceptions: dict[ExceptionKey, GrammarException] = {}
+        # Whether the link has carried the Grammar into the daughter at a Recalculation yet. The first time it does,
+        # it fits in around what the daughter already has (see inherited_grammar.carry_grammar_down). Links from old files haven't.
+        self._grammar_carried = False
 
     @property
     def id(self) -> int:
@@ -77,11 +88,13 @@ class Descent:
 
 @dataclass(frozen=True)
 class RecalculationReport:
-    """What one Recalculation did to a daughter's Lexicon.
+    """What one Recalculation did to a daughter's Lexicon and Grammar.
 
     `added` has the inherited Entries that are new, `changed` the ones whose Form, Definitions, Etymons, or Grammar changed,
     and `removed` the ones taken out because the parent Entry they came from is gone.
-    The `irregular_` lists are the same for the Irregular Forms Recalculation made from evolved Paradigm cells (ADR 0002).
+    The `irregular_` lists are the same for the Irregular Forms Recalculation made from evolved Paradigm cells (ADR 0002),
+    and the `grammar_` lists for the inherited Grammar records, like Values and Inflection rules (ADR 0005).
+    `grammar_settings_changed` says whether the Word Order or Morphological Type changed.
     Each list is in the order Recalculation got to them. `old_form` gives a changed Entry's Form from before.
     """
     added: tuple[Entry, ...] = ()
@@ -96,6 +109,10 @@ class RecalculationReport:
     old_forms: Mapping[int, Form] = field(default_factory=dict, compare=False, repr=False)
     # The inherited Entries whose parents give them different Forms, with none picked yet (see Descents.unpicked_entries).
     competing: tuple[Entry, ...] = ()
+    grammar_added: tuple[GrammarRecord, ...] = ()
+    grammar_changed: tuple[GrammarRecord, ...] = ()
+    grammar_removed: tuple[GrammarRecord, ...] = ()
+    grammar_settings_changed: tuple[GrammarRecordKind, ...] = ()
 
     def old_form(self, entry: Entry) -> Form | None:
         """The Form an Entry had before Recalculation: a changed Entry's old Form, or a removed Entry's last one. None for an added Entry."""
@@ -110,7 +127,8 @@ class RecalculationReport:
     @property
     def is_empty(self) -> bool:
         """Whether the daughter was already up to date, so nothing changed."""
-        return not (self.added or self.changed or self.removed or self.irregular_added or self.irregular_changed or self.irregular_removed)
+        return not (self.added or self.changed or self.removed or self.irregular_added or self.irregular_changed or self.irregular_removed
+                    or self.grammar_added or self.grammar_changed or self.grammar_removed or self.grammar_settings_changed)
 
 @dataclass(frozen=True)
 class PreviewRow:
@@ -384,6 +402,44 @@ class Descents:
                 draft = change.run(draft)
         return draft
 
+    def evolve_language(self, descent: Descent, until: int | None=None, kept: "Mapping[int, tuple[Form, int]] | None"=None) -> LanguageDraft:
+        """Run a link's enabled Changes, in order, on the whole parent Language, and give back what they make of it: every Entry, and the Grammar.
+
+        Each Change runs on everything the ones before it made (see LanguageChange.run_language), so it's the same pass Recalculation makes.
+        `until` stops after that many of the link's Changes, counting the ones turned off, like evolve.
+        `kept` puts Forms on partway along, the way Exceptions at an Intermediate Stage do: by parent Entry ID, the Form and how many of the
+        link's Changes run before it goes on. The Changes after that run on it. Nothing in the daughter changes.
+
+        :raises ValueError: If the link isn't in this Project.
+        """
+        self._check_descent(descent)
+        draft = LanguageDraft.of(self.parent_of(descent))
+        changes = self.changes(descent)
+        end = len(changes) if until is None else max(0, min(until, len(changes)))
+        for index in range(end + 1):
+            if kept:
+                draft = _put_kept(draft, kept, index)
+            if index < end and changes[index].enabled:
+                draft = changes[index].run_language(draft)
+        return draft
+
+    def grammar_link(self, daughter: "Language") -> Descent | None:
+        """The link a daughter's Grammar comes down: its first, oldest link. None for a Language with no parents.
+
+        A daughter with two parents can only have one Grammar, so the other links only bring Entries,
+        and their Parts of Speech and Inflection Classes are matched to the daughter's by name.
+        """
+        links = self.links_into(daughter)
+        return links[0] if links else None
+
+    def computed_grammar(self, daughter: "Language") -> GrammarDraft | None:
+        """What Recalculation would make of a daughter's inherited Grammar, before Grammar Exceptions, from its parent as it is now.
+
+        It names the parent's records, like a Stage's Grammar. None for a Language with no parents. Nothing in the daughter changes.
+        """
+        descent = self.grammar_link(daughter)
+        return self.evolve_language(descent).grammar if descent is not None else None
+
     def preview_change(self, change: LanguageChange, notation: str | None=None) -> "list[PreviewRow]":
         """What a Change on a link does to the daughter: every parent Entry whose evolved Form it changes, with the Form without it and with it.
 
@@ -584,88 +640,155 @@ class Descents:
 
         Each Draft's `earlier` is the parent Entry and its `form` is the Form at the Stage. It's worked out each time, and nothing is stored.
         An Exception attached at this Stage, or at one before it, puts its kept Form on where it's attached, and the Changes up to here run on it.
-        Ones at the end of the link, or at a later Stage, don't show yet.
+        Ones at the end of the link, or at a later Stage, don't show yet. See stage_language.
+
+        :raises ValueError: If the Stage isn't on a link in this Project.
+        """
+        return list(self.stage_language(stage).entries)
+
+    def stage_grammar(self, stage: IntermediateStage) -> GrammarDraft:
+        """The Grammar as it was at a Stage: the parent's Grammar after the enabled Changes before the Stage. See stage_language.
+
+        :raises ValueError: If the Stage isn't on a link in this Project.
+        """
+        return self.stage_language(stage).grammar
+
+    def stage_language(self, stage: IntermediateStage) -> LanguageDraft:
+        """The whole Language as it was at a Stage, its Lexicon and its Grammar, after the enabled Changes before the Stage (see evolve_language).
+
+        Forms kept by Exceptions at this Stage or one before it go on where they're attached, as in stage_lexicon.
+        The Grammar's records still name the parent's ones, and its Inflection rules the parent's Affix Entries, since nothing at a Stage is stored.
 
         :raises ValueError: If the Stage isn't on a link in this Project.
         """
         descent = self.descent_of_stage(stage)
+        return self.evolve_language(descent, until=stage.position, kept=self._stage_forms(descent, stage))
+
+    def _stage_forms(self, descent: Descent, upto: IntermediateStage | None=None) -> dict[int, tuple[Form, int]]:
+        # The Forms Exceptions keep at the link's Stages, by the parent Entry they're for, with how many Changes run before each goes on.
+        # `upto` leaves out the ones at Stages after it. Ones at the end of the link go on later, in _rebuild.
+        daughter = self.daughter_of(descent)
         order = self.stages(descent)
-        drafts = []
-        for earlier in self.parent_of(descent).lexicon:
-            kept = self._kept_form(descent, earlier, at_stage_only=True)
-            if kept is not None and kept[2] is not None and order.index(kept[2]) <= order.index(stage):
-                drafts.append(self._evolve_keeping(descent, earlier, kept[0], kept[1], stage.position))
-            else:
-                drafts.append(self.evolve(descent, earlier, until=stage.position))
-        return drafts
+        kept: dict[int, tuple[Form, int]] = {}
+        for exception in descent._exceptions.values():
+            stage = self._stage_by_id(descent, exception.stage_id)
+            if exception.form is None or stage is None or (upto is not None and order.index(stage) > order.index(upto)):
+                continue
+            entry = self._exception_entry(descent, daughter, exception.entry_id)
+            if entry is None:
+                continue
+            for etymon in entry.etymons:
+                if etymon.kind is EtymonKind.INHERITED and etymon.descent_id == descent.id:
+                    kept[etymon.earlier_entry_id] = (exception.form, stage.position)
+        return kept
 
     def recalculate(self, daughter: "Language") -> RecalculationReport:
-        """Rebuild a daughter's inherited Entries from its parents' Lexicons, and say what changed.
+        """Rebuild a daughter's inherited Entries and Grammar from its parents, and say what changed.
 
-        Each parent Entry gives the daughter one inherited Entry with the same Definitions, and an inherited Etymon pointing back at it.
-        Its Form is the parent Entry's after the link's enabled Changes run on it in order (see evolve),
-        so one Change can feed or bleed the ones after it.
-        Then the Entry's Exception, if it has one, puts back the Form or Definitions it keeps, so hand edits survive.
+        Each link's enabled Changes run in order on the whole parent Language (see evolve_language), so one Change can feed or bleed the ones after it.
+        Each parent Entry gives the daughter one inherited Entry with the same Definitions, an inherited Etymon pointing back at it,
+        and the Form the Changes made. Then the Entry's Exception, if it has one, puts back the Form or Definitions it keeps, so hand edits survive.
         One attached at an Intermediate Stage puts its Form on there instead, and the Changes after the Stage run on it.
-        It also gets the parent Entry's Morpheme role, and the daughter's Part of Speech and Inflection Class with the same names
+        A parent Entry that shares an ancestor with one the daughter got down another link joins it instead, so it has Competing Forms.
+        The first link also carries the Grammar: the Parts of Speech, Grammatical Categories and Values, Inflection Classes and rules,
+        Word Order, and Morphological Type, as the Changes left them, with Grammar Exceptions on top (see inherited_grammar.carry_grammar_down).
+        Each inherited Entry gets the parent Entry's Morpheme role, and the daughter's Part of Speech and Inflection Class for the parent Entry's ones
         (see inherited_paradigms.carry_grammar).
         Then the Changes run on every cell of the parent Entry's Paradigm too, and each cell that comes out different from what
         the daughter's own rules make is kept as an Irregular Form with origin Recalculation, like foot and feet (ADR 0002).
         Those are replaced each time, while hand-made ones are left alone (see inherited_paradigms.recalculate_irregular_forms).
         An Entry whose Exception keeps its Form gets none of those, since its Form no longer comes from the parent's.
-        Inherited Entries keep their IDs from one Recalculation to the next, so doing it twice changes nothing the second time.
-        An inherited Entry whose parent Entry is gone loses that Etymon, and is removed if it has no Etymon left.
-        The daughter's own Coinages are left alone.
+        Inherited Entries and Grammar records keep their IDs from one Recalculation to the next, so doing it twice changes nothing the second time.
+        An inherited Entry whose parent Entry is gone loses that Etymon, and is removed if it has no Etymon left. Inherited Grammar goes the same way.
+        The daughter's own Coinages and Grammar records are left alone.
         A Change that can't run on a Form, like one that needs syllables when the Form can't be split, skips it and is listed in the report's `problems`.
-        Hand edits that aren't kept as an Exception (see keep_edits) are overwritten.
+        Hand edits that aren't kept as an Exception (see keep_edits and keep_grammar_edits) are overwritten.
         Last, each Loanword that follows its source is updated from it, running the adaptation again, and is listed as changed
         (see follow_source.py). That works for a Language with no parents too. Other Borrowings are left alone.
+
+        It goes in steps, each a method of its own: evolve each link's parent Language (evolve_language), rebuild the Entries
+        (_recalculate_entries), drop what came from parent Entries that are gone (_drop_orphans), carry the Grammar (_recalculate_grammar),
+        give the Entries their Grammar from it (_carry_entry_grammar), recalculate the Paradigms (_recalculate_paradigms),
+        update followed Borrowings, and store the fingerprints.
 
         :raises ValueError: If the Language isn't in the Project.
         """
         self._check(daughter)
         lexicon = daughter.lexicon
-        # First, find the Entries each link made last time, by the parent Entry they came from.
+        # Each Entry's Form before this Recalculation, for the report.
+        old_forms = {entry.id: entry.form for entry in lexicon}
+        # First, run each link's Changes on its whole parent, putting on the Forms Exceptions keep at Stages as it goes.
+        states = {descent.id: self.evolve_language(descent, kept=self._stage_forms(descent)) for descent in self.links_into(daughter)}
+        problems = [problem for state in states.values() for problem in state.problems]
+        # Then rebuild the Entries from what that made.
+        made = self._made_entries(daughter)
+        inherited, added, changed = self._recalculate_entries(daughter, states, made)
+        removed = self._drop_orphans(daughter, made, changed)
+        changed = [entry for entry in changed if entry not in removed]
+        # Exceptions for Entries that are gone now go with them.
+        for descent in self.links_into(daughter):
+            descent._exceptions = {e.entry_id: e for e in self.exceptions(descent)}
+        # Then the Grammar, whose rules attach the Entries just made as their Affixes, and the Entries' own Grammar from it.
+        carried, grammar = self._recalculate_grammar(daughter, states, inherited)
+        for entry in self._carry_entry_grammar(daughter, inherited, carried):
+            if entry not in changed and entry not in added:
+                changed.append(entry)
+        irregular = self._recalculate_paradigms(daughter, inherited, carried)
+        changed += [entry for entry in follow_source.update_followed_borrowings(self, daughter) if entry not in changed]
+        # The daughter's up to date with each link now. Nothing above touches the parents, so this is what it read.
+        for descent in self.links_into(daughter):
+            descent._fingerprint = fingerprint(self, descent)
+        competing = tuple(dict.fromkeys(entry for _, _, entry in inherited if entry in lexicon and is_unpicked(self, entry)))
+        return RecalculationReport(tuple(added), tuple(changed), tuple(removed), *irregular,
+                                   problems=tuple(problems), old_forms={entry.id: old_forms[entry.id] for entry in changed}, competing=competing,
+                                   grammar_added=grammar.added, grammar_changed=grammar.changed, grammar_removed=grammar.removed,
+                                   grammar_settings_changed=grammar.settings_changed)
+
+    def _made_entries(self, daughter: "Language") -> dict[tuple[int, int], Entry]:
+        # The Entries each link made last time, by the link and the parent Entry they came from.
         made: dict[tuple[int, int], Entry] = {}
-        for entry in lexicon:
+        for entry in daughter.lexicon:
             for etymon in entry.etymons:
                 if etymon.kind is EtymonKind.INHERITED and etymon.descent_id is not None:
                     made.setdefault((etymon.descent_id, etymon.earlier_entry_id), entry)
-        # Then walk each parent's Lexicon, updating the Entries that are there and adding the ones that aren't.
-        added, changed, removed = [], [], []
-        # Each Entry's Form before this Recalculation, for the report.
-        old_forms = {entry.id: entry.form for entry in lexicon}
+        return made
+
+    def _recalculate_entries(self, daughter: "Language", states: Mapping[int, LanguageDraft], made: dict[tuple[int, int], Entry]
+                             ) -> "tuple[list[tuple[Descent, Entry, Entry]], list[Entry], list[Entry]]":
+        # Walk each parent's evolved Lexicon, updating the Entries that are there and adding the ones that aren't.
+        # What's left in `made` afterwards came from parent Entries that are gone.
+        # Gives (link, parent Entry, Entry) for each parent Entry, then the added and changed Entries.
+        lexicon = daughter.lexicon
         inherited: list[tuple[Descent, Entry, Entry]] = []
-        problems: list[ChangeProblem] = []
+        added: list[Entry] = []
+        changed: list[Entry] = []
         # A parent Entry that shares an ancestor with one the daughter got down another link joins it, so it has Competing Forms.
         shared = SharedAncestors(self, daughter)
         for descent in self.links_into(daughter):
-            parent = self.parent_of(descent)
-            for earlier in parent.lexicon:
+            for draft in states[descent.id].entries:
+                earlier = draft.earlier
                 entry = made.pop((descent.id, earlier.id), None)
-                # An Exception at a Stage puts its Form on partway along, so the later Changes still run on it (see _evolve_inherited).
-                draft = self._evolve_inherited(descent, earlier, entry)
-                form = draft.form
-                problems.extend(draft.problems)
                 if entry is None and (entry := shared.match(descent, earlier)) is not None:
                     self._join(descent, entry, earlier)
                     if entry not in added and entry not in changed:
                         changed.append(entry)
                 elif entry is None:
                     etymon = Etymon(self._new_id(), EtymonKind.INHERITED, earlier.id, descent.id)
-                    entry = lexicon._add_copy(earlier, [etymon], form)
-                    carry_grammar(parent.grammar, daughter.grammar, earlier, entry)
+                    entry = lexicon._add_copy(earlier, [etymon], draft.form)
                     shared.add(entry, ancestor_ids(self, earlier))
                     added.append(entry)
                 elif not self._takes_from(descent, entry):
                     # It has Competing Forms, and takes its Form and the rest from its first inherited Etymon's link.
                     pass
-                else:
-                    copied = self._rebuild(descent, entry, earlier, form)
-                    if (carry_grammar(parent.grammar, daughter.grammar, earlier, entry) or copied) and entry not in changed:
-                        changed.append(entry)
+                elif self._rebuild(descent, entry, earlier, draft.form) and entry not in changed:
+                    changed.append(entry)
                 inherited.append((descent, earlier, entry))
-        # Whatever's left came from a parent Entry that's gone, so it loses that Etymon.
+        return inherited, added, changed
+
+    def _drop_orphans(self, daughter: "Language", made: Mapping[tuple[int, int], Entry], changed: list[Entry]) -> list[Entry]:
+        # Whatever's left in `made` came from a parent Entry that's gone, so it loses that Etymon, and goes if it has none left. Gives the removed ones.
+        lexicon = daughter.lexicon
+        removed: list[Entry] = []
         for (descent_id, earlier_id), entry in made.items():
             etymons = [e for e in entry.etymons if not (e.descent_id == descent_id and e.earlier_entry_id == earlier_id)]
             if etymons:
@@ -677,26 +800,52 @@ class Descents:
                 # Words built from it lose it as a Morpheme, the same as removing it by hand with unlink.
                 lexicon.remove(entry, unlink=True)
                 removed.append(entry)
-        changed = [entry for entry in changed if entry not in removed]
-        # Exceptions for Entries that are gone now go with them.
-        for descent in self.links_into(daughter):
-            descent._exceptions = {e.entry_id: e for e in self.exceptions(descent)}
-        irregular = self._recalculate_paradigms(daughter, inherited)
-        changed += [entry for entry in follow_source.update_followed_borrowings(self, daughter) if entry not in changed]
-        # The daughter's up to date with each link now. Nothing above touches the parents, so this is what it read.
-        for descent in self.links_into(daughter):
-            descent._fingerprint = fingerprint(self, descent)
-        competing = tuple(dict.fromkeys(entry for _, _, entry in inherited if entry in lexicon and is_unpicked(self, entry)))
-        return RecalculationReport(tuple(added), tuple(changed), tuple(removed), *irregular,
-                                   problems=tuple(problems), old_forms={entry.id: old_forms[entry.id] for entry in changed}, competing=competing)
+        return removed
 
-    def _recalculate_paradigms(self, daughter: "Language", inherited: "list[tuple[Descent, Entry, Entry]]"
+    def _recalculate_grammar(self, daughter: "Language", states: Mapping[int, LanguageDraft], inherited: "list[tuple[Descent, Entry, Entry]]"
+                             ) -> tuple[CarriedGrammar | None, GrammarChanges]:
+        # Carry the Grammar the first link's Changes made into the daughter. Its Affixes are the daughter's Entries inherited down that link.
+        descent = self.grammar_link(daughter)
+        if descent is None:
+            return None, GrammarChanges()
+        entries = {earlier.id: entry for link, earlier, entry in inherited if link is descent}
+        carried, changes = carry_grammar_down(descent.id, states[descent.id].grammar, daughter.grammar, descent._grammar_exceptions,
+                                              entries.get, self._new_id, first=not descent._grammar_carried)
+        descent._grammar_carried = True
+        # Grammar Exceptions for records the link doesn't make any more go with them. The settings are always made.
+        live = {(kind, *key) for kind, key in _draft_keys(states[descent.id].grammar)}
+        descent._grammar_exceptions = {key: e for key, e in descent._grammar_exceptions.items() if key in live or key[0] in SETTINGS}
+        return carried, changes
+
+    def _carry_entry_grammar(self, daughter: "Language", inherited: "list[tuple[Descent, Entry, Entry]]", carried: CarriedGrammar | None) -> list[Entry]:
+        # Give each inherited Entry its Morpheme role, Part of Speech, and Inflection Class. Gives the ones that changed.
+        # Down the Grammar link they're the records carried from the parent Entry's ones, and down any other link the ones with the same names.
+        grammar_link = self.grammar_link(daughter)
+        parts = carried.parent_parts_of_speech() if carried is not None else None
+        classes = carried.parent_inflection_classes() if carried is not None else None
+        changed: list[Entry] = []
+        done: set[int] = set()
+        for descent, earlier, entry in inherited:
+            # An Entry inherited down two links takes its Grammar from the link its first inherited Etymon is on.
+            if entry.id in done or not self._takes_from(descent, entry):
+                continue
+            done.add(entry.id)
+            by_origin = descent is grammar_link and carried is not None
+            if carry_grammar(self.parent_of(descent).grammar, daughter.grammar, earlier, entry,
+                             parts if by_origin else None, classes if by_origin else None):
+                changed.append(entry)
+        return changed
+
+    def _recalculate_paradigms(self, daughter: "Language", inherited: "list[tuple[Descent, Entry, Entry]]", carried: CarriedGrammar | None=None
                                ) -> tuple[tuple[IrregularForm, ...], tuple[IrregularForm, ...], tuple[IrregularForm, ...]]:
         # The daughter's Inflection rules attach its own inherited Affixes, so this waits until every Entry has its new Form.
+        # Down the Grammar link, cells are matched up by where their Values came from (`carried`), and down any other by name.
         added: list[IrregularForm] = []
         changed: list[IrregularForm] = []
         removed: list[IrregularForm] = []
         done: set[int] = set()
+        grammar_link = self.grammar_link(daughter)
+        values = carried.parent_values() if carried is not None else None
         for descent, earlier, entry in inherited:
             # An Entry inherited down two links takes its Paradigm from the first one, or from the one whose Form was picked.
             if entry.id in done:
@@ -707,15 +856,16 @@ class Descents:
             if picked is not None:
                 descent, earlier = picked
                 evolve: Callable[[Form], Form] = lambda form, descent=descent, earlier=earlier: self.evolve(descent, earlier, form).form
-            elif (exception is not None and exception.form is not None) or self.inflects_by_rules(earlier):
+            elif exception is not None and exception.form is not None:
                 # The Form is a hand edit now, so the parent's Paradigm no longer says how it inflects, and it inflects by the daughter's rules.
                 # Evolving every cell into nothing keeps none, and takes off the ones an earlier Recalculation made. Hand-made ones stay.
-                # The same goes when the parent Entry's own Form is a hand edit, like one a Promotion moved up into the new Language:
-                # its Paradigm is only its own rules' cells, not history, so the daughter inflects it by its rules too.
+                # A parent Entry with a hand-edited Form is evolved like any other: since #115 its Paradigm comes from Inflection rules
+                # the parent inherited too, so its cells are history the daughter can inherit.
                 evolve = lambda form: Form(())
             else:
                 evolve = lambda form, descent=descent, earlier=earlier: self.evolve(descent, earlier, form).form
-            result = recalculate_irregular_forms(self.parent_of(descent).grammar, daughter.grammar, earlier, entry, evolve)
+            result = recalculate_irregular_forms(self.parent_of(descent).grammar, daughter.grammar, earlier, entry, evolve,
+                                                 values if descent is grammar_link else None)
             added += result.added
             changed += result.changed
             removed += result.removed
@@ -724,20 +874,12 @@ class Descents:
     def inflects_by_rules(self, entry: Entry) -> bool:
         """Whether an inherited Entry's Paradigm comes only from its own Language's Inflection rules, not from its parent's history.
 
-        That's when its Exception keeps a Form that isn't one of its Competing Forms, so Recalculation made no Irregular Forms for it,
-        or when the parent Entry it's inherited from inflects by its rules, all the way up its line of descent.
-        A daughter's Entries inherited from one get no Irregular Forms either, the same as if their own Form were kept.
+        That's when its Exception keeps a Form that isn't one of its Competing Forms, so Recalculation made no Irregular Forms for it.
+        It doesn't reach up the family: since #115 a Language inherits its parent's Inflection rules, so a parent Entry with a kept Form
+        still has a Paradigm its daughters can inherit.
         """
-        seen: set[int] = set()
-        current: Entry | None = entry
-        while current is not None and current.id not in seen:
-            seen.add(current.id)
-            exception = self.exception_of(current)
-            if exception is not None and exception.form is not None and self._picked_link(current, exception.form) is None:
-                return True
-            found = self._inherited_from(current)
-            current = self.parent_of(found[0]).lexicon.get(found[1]) if found is not None else None
-        return False
+        exception = self.exception_of(entry)
+        return exception is not None and exception.form is not None and self._picked_link(entry, exception.form) is None
 
     def detach(self, descent: Descent) -> DetachReport:
         """Detach a daughter from one of its parents, and say what that did. The daughter keeps every Form it has now.
@@ -761,6 +903,150 @@ class Descents:
         """
         self._check_descent(descent)
         return detach_plan(self, descent)
+
+    def grammar_exceptions(self, descent: Descent) -> list[GrammarException]:
+        """The Grammar Exceptions kept on a link, oldest first. Only a daughter's first link carries its Grammar, so any other link's are left out.
+
+        :raises ValueError: If the link isn't in this Project.
+        """
+        self._check_descent(descent)
+        if self.grammar_link(self.daughter_of(descent)) is not descent:
+            return []
+        return sorted(descent._grammar_exceptions.values(), key=lambda e: e.id)
+
+    def grammar_exceptions_into(self, daughter: "Language") -> list[GrammarException]:
+        """Every Grammar Exception for a daughter, oldest first."""
+        descent = self.grammar_link(daughter)
+        return self.grammar_exceptions(descent) if descent is not None else []
+
+    def grammar_exception_of(self, daughter: "Language", kind: GrammarRecordKind, record: GrammarRecord | None=None) -> GrammarException | None:
+        """The Grammar Exception kept for one of a daughter's inherited records, or for its Word Order or Morphological Type with `record` None.
+
+        None if there isn't one, or the record isn't inherited.
+        """
+        descent = self.grammar_link(daughter)
+        if descent is None:
+            return None
+        if kind in SETTINGS:
+            return descent._grammar_exceptions.get((kind, 0, 0))
+        if record is None or record.origin is None or record.origin.descent_id != descent.id:
+            return None
+        return descent._grammar_exceptions.get((kind, *record.origin.key))
+
+    def keep_grammar_edits(self, daughter: "Language", before: GrammarContent) -> list[GrammarException]:
+        """Keep whatever was hand-edited in a daughter's inherited Grammar since `before` as Grammar Exceptions, and give back the ones it changed.
+
+        Take `before` with GrammarContent.of(daughter.grammar) just before editing. Each part of an inherited record that changed since then,
+        like a Value's name or abbreviation, or a rule's Affix, is kept, and dropped from the Exception if it was edited back to what Recalculation
+        would make. A part that wasn't touched stays as it was, so a stale one isn't kept by accident.
+        An inherited record that was removed gets a removed Exception, unless what held it was removed with it, like the Values of a removed Category.
+        The Word Order and Morphological Type count as inherited too. The daughter's own records are left alone,
+        so it's safe to call after editing any Language's Grammar.
+        """
+        self._check(daughter)
+        descent = self.grammar_link(daughter)
+        if descent is None:
+            return []
+        after = GrammarContent.of(daughter.grammar)
+        entries = self._entries_down(descent)
+        computed = computed_contents(descent.id, self.evolve_language(descent).grammar, daughter.grammar, entries.get)
+        kept: list[GrammarException] = []
+        for (kind, record_id), was in before.records.items():
+            key = snapshot_key(kind, was, descent.id)
+            if key is None:
+                continue
+            now = after.records.get((kind, record_id))
+            if now == was:
+                continue
+            existing = descent._grammar_exceptions.get(key)
+            if now is None:
+                if not self._removed_on_its_own(kind, was, after):
+                    continue
+                parts: dict[str, object] = {part: None for part in KEPT_PARTS}
+                exception = existing._with(removed=True, **parts) if existing is not None else GrammarException(
+                    self._new_id(), descent.id, kind, key[1], key[2], removed=True)
+                descent._grammar_exceptions[key] = exception
+                kept.append(exception)
+                continue
+            parts = {part: getattr(existing, part) if existing is not None else None for part in KEPT_PARTS}
+            target = computed.get(key)
+            for part in KEPT_PARTS:
+                old, new = getattr(was.content, part), getattr(now.content, part)
+                if old != new:
+                    parts[part] = None if target is not None and getattr(target, part) == new else new
+            if all(value is None for value in parts.values()):
+                if existing is not None:
+                    del descent._grammar_exceptions[key]
+                    kept.append(existing)
+                continue
+            exception = existing._with(removed=False, **parts) if existing is not None else GrammarException(
+                self._new_id(), descent.id, kind, key[1], key[2], **parts)  # pyright: ignore[reportArgumentType]
+            descent._grammar_exceptions[key] = exception
+            kept.append(exception)
+        return kept
+
+    def remove_grammar_exception(self, exception: GrammarException):
+        """Take a Grammar Exception off its link. Its record goes back to what the Changes make the next time the daughter is Recalculated.
+
+        :raises ValueError: If the Grammar Exception isn't in this Project.
+        """
+        descent = self._links.get(exception.descent_id)
+        if descent is None or descent._grammar_exceptions.get(exception.key) is not exception:
+            raise ValueError(f"Grammar Exception {exception.id} isn't in this Project")
+        del descent._grammar_exceptions[exception.key]
+
+    def rebase_grammar(self, descent: Descent, via: Descent):
+        """Point a daughter's Inherited Grammar and Grammar Exceptions at a link's new parent, after the link was split in two.
+
+        It's for promoting a Stage: `descent` now starts at a new Language in the middle, which inherits from the old parent down `via`.
+        Each inherited record that came from one of the old parent's records, or from a Change that's on `via` now, comes from the middle
+        Language's record carried from that one instead, keeping its own ID, so the next Recalculation changes nothing.
+        Ones made by Changes still on `descent` are left as they are. Call it after the middle Language has been Recalculated.
+
+        :raises ValueError: If either link isn't in this Project, or `via` doesn't go into `descent`'s parent.
+        """
+        self._check_descent(descent)
+        self._check_descent(via)
+        middle = self.parent_of(descent)
+        if via.daughter_id != middle.id:
+            raise ValueError(f"Descent {via.id} doesn't go into {middle.name}")
+        sources = {record.origin.key: record.id for record in _grammar_records(middle.grammar)
+                   if record.origin is not None and record.origin.descent_id == via.id}
+        for record in _grammar_records(self.daughter_of(descent).grammar):
+            origin = record.origin
+            if origin is not None and origin.descent_id == descent.id and origin.key in sources:
+                record._origin = GrammarOrigin(descent.id, sources[origin.key])
+        rebased: dict[ExceptionKey, GrammarException] = {}
+        for (kind, *key), exception in descent._grammar_exceptions.items():
+            source = sources.get((key[0], key[1]))
+            if source is not None:
+                exception = replace(exception, source_id=source, part=0)
+            rebased[exception.key] = exception
+        descent._grammar_exceptions = rebased
+
+    def _removed_on_its_own(self, kind: GrammarRecordKind, was, after: GrammarContent) -> bool:
+        # Whether a record that's gone was removed by itself, rather than with the Category, Part of Speech, Class, or Value it needs.
+        if kind is GrammarRecordKind.VALUE:
+            return (GrammarRecordKind.CATEGORY, was.container_id) in after.records
+        if kind is GrammarRecordKind.INFLECTION_CLASS:
+            return (GrammarRecordKind.PART_OF_SPEECH, was.container_id) in after.records
+        if kind is GrammarRecordKind.INFLECTION_RULE:
+            rule = was.content.rule
+            return ((GrammarRecordKind.INFLECTION_CLASS, was.container_id) in after.records
+                    and all((GrammarRecordKind.VALUE, id) in after.records for id in rule.value_ids))
+        return True
+
+    def _entries_down(self, descent: Descent) -> dict[int, Entry]:
+        # The daughter's Entries inherited down a link, by the parent Entry they came from.
+        return {earlier_id: entry for (descent_id, earlier_id), entry in self._made_entries(self.daughter_of(descent)).items()
+                if descent_id == descent.id}
+
+    def _carry_grammar_outline(self, descent: Descent):
+        # Give a new daughter the parent's Grammar straight away, so its Entries have Paradigms when they're first Recalculated.
+        # Its Inflection rules have no Affixes to attach yet, so those come with the first Recalculation.
+        daughter = self.daughter_of(descent)
+        carry_grammar_down(descent.id, self.evolve_language(descent).grammar, daughter.grammar, descent._grammar_exceptions, lambda id: None,
+                           self._new_id)
 
     def exceptions(self, descent: Descent) -> list[EntryException]:
         """The Exceptions kept at the end of a link, oldest first.
@@ -1308,6 +1594,10 @@ class Descents:
         # Stages after it move along, so the same Changes stay before each one. One right where it goes stays before it.
         self._shift_stages(descent, self.changes(descent).index(change), 1)
 
+    def _restore_grammar_exception(self, descent: Descent, exception: GrammarException):
+        # Put back a Grammar Exception loaded from a file, keeping its ID.
+        descent._grammar_exceptions[exception.key] = exception
+
     def _restore_stage(self, descent: Descent, stage: IntermediateStage):
         # Put back a Stage loaded from a file, keeping its ID. They're loaded in order, so it goes on the end.
         descent._stages.append(stage)
@@ -1346,6 +1636,31 @@ class Descents:
 
     def __len__(self) -> int:
         return len(self._links)
+
+def _draft_keys(grammar: GrammarDraft) -> "Iterator[tuple[GrammarRecordKind, tuple[int, int]]]":
+    # Every record in a Grammar draft, by kind and key.
+    for part_of_speech in grammar.parts_of_speech:
+        yield GrammarRecordKind.PART_OF_SPEECH, part_of_speech.key
+    for category in grammar.categories:
+        yield GrammarRecordKind.CATEGORY, category.key
+        for value in category.values:
+            yield GrammarRecordKind.VALUE, value.key
+    for inflection_class in grammar.inflection_classes:
+        yield GrammarRecordKind.INFLECTION_CLASS, inflection_class.key
+        for rule in inflection_class.rules:
+            yield GrammarRecordKind.INFLECTION_RULE, rule.key
+
+def _grammar_records(grammar) -> "list[GrammarRecord]":
+    # Every record a daughter can inherit, in a Grammar.
+    return [*grammar.parts_of_speech, *grammar.categories, *(v for c in grammar.categories for v in c.values), *grammar.inflection_classes,
+            *grammar.inflection_rules]
+
+def _put_kept(draft: LanguageDraft, kept: "Mapping[int, tuple[Form, int]]", index: int) -> LanguageDraft:
+    # Put on the kept Forms that go on after `index` of the Changes.
+    if not any(position == index for _, position in kept.values()):
+        return draft
+    return draft.with_entries(d.with_form(kept[d.earlier.id][0]) if d.earlier.id in kept and kept[d.earlier.id][1] == index else d
+                              for d in draft.entries)
 
 def calque_form(morphemes: Iterable[Entry]) -> Form:
     """The Form a Calque starts with: its Morphemes' Forms joined in order.

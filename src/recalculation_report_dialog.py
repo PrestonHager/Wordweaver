@@ -1,11 +1,15 @@
 # recalculation_report_dialog.py
 #
-# What one Recalculation did to a daughter: the Entries it added, changed, and removed, with their old and new Forms.
+# What one Recalculation did to a daughter: the Entries it added, changed, and removed, with their old and new Forms,
+# and the inherited Grammar records it added, changed, and removed (ADR 0005).
 
 from PyQt6.QtCore import QSize
 from PyQt6.QtWidgets import QDialog, QDialogButtonBox, QHeaderView, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget
 
 from descent import RecalculationReport
+from grammar import Grammar, GrammaticalCategory, InflectionClass, InflectionRule, PartOfSpeech, Value
+from grammar_exception import GrammarRecordKind
+from inherited_grammar import GrammarRecord
 from lexicon import Entry, Form
 from widgets import DialogBody, fit_to_screen, label
 from wordweaver_project import Language
@@ -13,8 +17,8 @@ from wordweaver_project import Language
 def report_summary(daughter: Language, report: RecalculationReport) -> str:
     """One line for the status bar and the top of the report, like "Recalculated Test: 1 added, 2 changed, 0 removed.".
 
-    When Recalculation touched any Irregular Forms (ADR 0002), it adds a count of those too, and likewise of Forms a Change had to skip,
-    and when Entries have Competing Forms with none picked yet, it says how many.
+    When Recalculation touched any Irregular Forms (ADR 0002), or the inherited Grammar (ADR 0005), it adds a count of those too,
+    and likewise of Forms a Change had to skip, and when Entries have Competing Forms with none picked yet, it says how many.
     """
     if report.is_empty:
         message = f"{daughter.name} was already up to date."
@@ -23,6 +27,9 @@ def report_summary(daughter: Language, report: RecalculationReport) -> str:
     irregular = (len(report.irregular_added), len(report.irregular_changed), len(report.irregular_removed))
     if any(irregular):
         message += " Irregular Forms: {} new, {} changed, {} removed.".format(*irregular)
+    grammar = (len(report.grammar_added), len(report.grammar_changed) + len(report.grammar_settings_changed), len(report.grammar_removed))
+    if any(grammar):
+        message += " Grammar: {} new, {} changed, {} removed.".format(*grammar)
     if report.problems:
         message += f" Some Changes skipped {len(report.problems)} {'Form' if len(report.problems) == 1 else 'Forms'}."
     # Entries whose parents disagree wait for you to pick a Form, so say how many, even when nothing changed.
@@ -30,6 +37,35 @@ def report_summary(daughter: Language, report: RecalculationReport) -> str:
         count = len(report.competing)
         message += f" {count} {'Entry has' if count == 1 else 'Entries have'} Competing Forms to pick from."
     return message
+
+def grammar_rows(report: RecalculationReport, grammar: Grammar) -> list[tuple[str, list[str]]]:
+    """The Grammar part of the report as groups of rows, like ("Grammar changed", ["Value plural (PL)"]). Empty groups are left out."""
+    changed = [grammar_record_text(record, grammar) for record in report.grammar_changed]
+    changed += [_setting_text(kind, grammar) for kind in report.grammar_settings_changed]
+    groups = (("Grammar added", [grammar_record_text(r, grammar) for r in report.grammar_added]), ("Grammar changed", changed),
+              ("Grammar removed", [grammar_record_text(r, grammar) for r in report.grammar_removed]))
+    return [(name, rows) for name, rows in groups if rows]
+
+def grammar_record_text(record: GrammarRecord, grammar: Grammar) -> str:
+    """A Grammar record in a few words, like "Value plural (PL)" or "Inflection rule for plural"."""
+    if isinstance(record, PartOfSpeech):
+        return f"Part of Speech {record.name}"
+    if isinstance(record, GrammaticalCategory):
+        return f"Grammatical Category {record.name}"
+    if isinstance(record, Value):
+        return f"Value {record.name}" + (f" ({record.abbreviation})" if record.abbreviation else "")
+    if isinstance(record, InflectionClass):
+        return f"Inflection Class {record.name}"
+    assert isinstance(record, InflectionRule)
+    # A removed rule's Values may be gone too, so it just says what it was.
+    values = [grammar.get_value(id) for id in record.value_ids]
+    names = ", ".join(v.name for v in values if v is not None)
+    return f"Inflection rule for {names}" if names else "Inflection rule"
+
+def _setting_text(kind: GrammarRecordKind, grammar: Grammar) -> str:
+    if kind is GrammarRecordKind.WORD_ORDER:
+        return f"Word Order, now {grammar.word_order.name}"
+    return f"Morphological Type, now {grammar.morphological_type.name.lower()}"
 
 def report_rows(report: RecalculationReport) -> list[tuple[str, list[tuple[str, str, str]]]]:
     """The report as groups of rows, like ("Changed", [("wolf", "/lupu/", "/lubi/")]). Groups with no Entries are left out.
@@ -78,6 +114,13 @@ class RecalculationReportDialog(QDialog):
             for row in rows:
                 QTreeWidgetItem(group, list(row))
             group.setExpanded(True)
+        # Then the inherited Grammar, which has no Forms, so each row spans the columns.
+        for name, texts in grammar_rows(report, daughter.grammar):
+            group = QTreeWidgetItem(self.tree, [f"{name} ({len(texts)})"])
+            group.setFirstColumnSpanned(True)
+            for text in texts:
+                QTreeWidgetItem(group, [text]).setFirstColumnSpanned(True)
+            group.setExpanded(True)
         self.tree.setVisible(not report.is_empty)
         layout.addWidget(self.tree)
 
@@ -90,4 +133,4 @@ class RecalculationReportDialog(QDialog):
         self.setMinimumWidth(460)
         fit_to_screen(self, self.body, available=available)
 
-__all__ = ["RecalculationReportDialog", "report_rows", "report_summary"]
+__all__ = ["RecalculationReportDialog", "grammar_record_text", "grammar_rows", "report_rows", "report_summary"]

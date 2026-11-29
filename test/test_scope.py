@@ -7,6 +7,7 @@ from os import path
 
 sys.path.append(path.abspath(path.join(path.dirname(__file__), '../src')))
 
+from grammar_exception import GrammarContent
 from language_change import REGULAR, Scope, ScopeKind
 from lexicon import Entry
 from sound_change import SoundChange
@@ -112,9 +113,12 @@ class TestScopes(ScopeTestCase):
         self.assertEqual(self.forms(), ["brid", "tita", "ketas", "sita"])
 
     def test_scopes_check_the_parent_entry(self):
-        # The daughter's copy of the Grammar has no noun any more, so its Entries have no Part of Speech, but the parent's do.
+        # The daughter's Grammar has no noun any more, so its Entries have no Part of Speech, but the parent's do.
+        # Removing the inherited ones is kept as Grammar Exceptions, so Recalculating doesn't bring them back (ADR 0005).
+        before = GrammarContent.of(self.daughter.grammar)
         for part_of_speech in list(self.daughter.grammar.parts_of_speech):
             self.daughter.grammar.remove_part_of_speech(part_of_speech)
+        self.descents.keep_grammar_edits(self.daughter, before)
         self.scoped("i > e", Scope.regular(parts_of_speech=[self.noun]))
         self.forms()
         self.assertTrue(all(entry.part_of_speech_id is None for entry in self.daughter.lexicon))
