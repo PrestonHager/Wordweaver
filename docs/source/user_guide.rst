@@ -76,6 +76,23 @@ Edit something back to what the Changes make, and the Exception stops keeping it
 An Exception goes with its Entry, so it's dropped if you remove the Entry or the parent Entry it came from.
 Only edits made in the Entry editor are kept this way. Other changes to a daughter's Forms, like filling in unfinished Entries, are still overwritten.
 
+Competing Forms
+^^^^^^^^^^^^^^^
+
+When a daughter has two parents that both inherited the same word, like a creole of two Languages that come from one Proto-Language, it gets one Entry for that word, with an Etymon from each parent.
+Words are only joined this way when they come from the same earlier Entry. Two parents' words that just mean the same thing stay separate Entries.
+If the parents' Sound Changes give the word different Forms, Wordweaver doesn't guess which one the daughter keeps.
+
+- Until you pick, the Entry has the first parent's Form, and it's marked **⚠ Competing Forms** on the Lexicon page. **Competing Forms** lists just those.
+- Under the list, a picked Entry says what each parent gives it, like *Competing Forms: /kada/ from West; /gata/ from East*.
+- **Pick Form…** lets you choose one. The pick is kept as an Exception, so Recalculating keeps it, and the Entry is no longer marked.
+- Editing the Form yourself in the Entry editor counts as a pick too.
+- **Remove Exception** unpicks it, and the Entry goes back to the first parent's Form the next time you Recalculate.
+- After you Recalculate, the status bar says how many Entries still have Competing Forms to pick from.
+
+The Definitions, Part of Speech, and Inflection Class still come from the first parent. If you pick a parent's Form, the Entry's Irregular Forms come from that parent's Paradigm.
+Like any Exception, a pick keeps its Form when the parents change, so look again after a big change upstream.
+
 Sound Changes
 ~~~~~~~~~~~~~
 
@@ -236,6 +253,7 @@ A word like *kat*, *kati* has no *o* to change, so its plural comes out *kat*, j
 - A cell that evolves into nothing is left regular.
 - An Entry whose Form you've edited, so an Exception keeps it, inflects by the daughter's rules, and Recalculating keeps no Irregular Forms for it.
   The ones you made by hand stay. Remove the Exception and Recalculate to get the Irregular Forms back.
+  Picking one of two parents' Competing Forms is different: the Entry takes that parent's Irregular Forms (see Competing Forms).
 
 Intermediate Stages
 ~~~~~~~~~~~~~~~~~~~

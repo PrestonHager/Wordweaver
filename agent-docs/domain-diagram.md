@@ -52,6 +52,10 @@ classDiagram
     Descent "1" *-- "*" ChangeException : attached at the end
     Recalculation ..> ChangeException : puts back after the Changes
     ChangeException ..> IrregularForm : a kept Form stops Recalculated ones
+    Recalculation ..> CompetingForms : joins Entries that share an ancestor
+    CompetingForms ..> Entry : two inherited Etymons, different Forms
+    CompetingForms ..> ChangeException : the pick is kept as
+    class CompetingForms["Competing Forms"]
     class ChangeException["Exception"]
 ```
 

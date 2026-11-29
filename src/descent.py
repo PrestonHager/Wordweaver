@@ -9,6 +9,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from competing_forms import CompetingForm, SharedAncestors, ancestor_ids, competing_forms, has_competing_forms, is_unpicked
 from descent_exception import DefinitionContent, EntryContent, EntryException
 from descent_fingerprint import fingerprint
 import follow_source
@@ -91,6 +92,8 @@ class RecalculationReport:
     problems: tuple[ChangeProblem, ...] = ()
     # Each changed Entry's Form from before Recalculation, by Entry ID.
     old_forms: Mapping[int, Form] = field(default_factory=dict, compare=False, repr=False)
+    # The inherited Entries whose parents give them different Forms, with none picked yet (see Descents.unpicked_entries).
+    competing: tuple[Entry, ...] = ()
 
     def old_form(self, entry: Entry) -> Form | None:
         """The Form an Entry had before Recalculation: a changed Entry's old Form, or a removed Entry's last one. None for an added Entry."""
@@ -564,6 +567,8 @@ class Descents:
         old_forms = {entry.id: entry.form for entry in lexicon}
         inherited: list[tuple[Descent, Entry, Entry]] = []
         problems: list[ChangeProblem] = []
+        # A parent Entry that shares an ancestor with one the daughter got down another link joins it, so it has Competing Forms.
+        shared = SharedAncestors(self, daughter)
         for descent in self.links_into(daughter):
             parent = self.parent_of(descent)
             for earlier in parent.lexicon:
@@ -571,11 +576,19 @@ class Descents:
                 draft = self.evolve(descent, earlier)
                 form = draft.form
                 problems.extend(draft.problems)
-                if entry is None:
+                if entry is None and (entry := shared.match(descent, earlier)) is not None:
+                    self._join(descent, entry, earlier)
+                    if entry not in added and entry not in changed:
+                        changed.append(entry)
+                elif entry is None:
                     etymon = Etymon(self._new_id(), EtymonKind.INHERITED, earlier.id, descent.id)
                     entry = lexicon._add_copy(earlier, [etymon], form)
                     carry_grammar(parent.grammar, daughter.grammar, earlier, entry)
+                    shared.add(entry, ancestor_ids(self, earlier))
                     added.append(entry)
+                elif not self._takes_from(descent, entry):
+                    # It has Competing Forms, and takes its Form and the rest from its first inherited Etymon's link.
+                    pass
                 else:
                     copied = self._rebuild(descent, entry, earlier, form)
                     if (carry_grammar(parent.grammar, daughter.grammar, earlier, entry) or copied) and entry not in changed:
@@ -586,6 +599,7 @@ class Descents:
             etymons = [e for e in entry.etymons if not (e.descent_id == descent_id and e.earlier_entry_id == earlier_id)]
             if etymons:
                 lexicon._set_etymons(entry, etymons)
+                self._rebuild_from_first(entry)
                 if entry not in changed:
                     changed.append(entry)
             else:
@@ -601,8 +615,9 @@ class Descents:
         # The daughter's up to date with each link now. Nothing above touches the parents, so this is what it read.
         for descent in self.links_into(daughter):
             descent._fingerprint = fingerprint(self, descent)
+        competing = tuple(dict.fromkeys(entry for _, _, entry in inherited if entry in lexicon and is_unpicked(self, entry)))
         return RecalculationReport(tuple(added), tuple(changed), tuple(removed), *irregular,
-                                   problems=tuple(problems), old_forms={entry.id: old_forms[entry.id] for entry in changed})
+                                   problems=tuple(problems), old_forms={entry.id: old_forms[entry.id] for entry in changed}, competing=competing)
 
     def _recalculate_paradigms(self, daughter: "Language", inherited: "list[tuple[Descent, Entry, Entry]]"
                                ) -> tuple[tuple[IrregularForm, ...], tuple[IrregularForm, ...], tuple[IrregularForm, ...]]:
@@ -612,15 +627,19 @@ class Descents:
         removed: list[IrregularForm] = []
         done: set[int] = set()
         for descent, earlier, entry in inherited:
-            # An Entry inherited down two links takes its Paradigm from the first one.
+            # An Entry inherited down two links takes its Paradigm from the first one, or from the one whose Form was picked.
             if entry.id in done:
                 continue
             done.add(entry.id)
             exception = descent._exceptions.get(entry.id)
-            if exception is not None and exception.form is not None:
+            picked = self._picked_link(entry, exception.form) if exception is not None and exception.form is not None else None
+            if picked is not None:
+                descent, earlier = picked
+                evolve: Callable[[Form], Form] = lambda form, descent=descent, earlier=earlier: self.evolve(descent, earlier, form).form
+            elif exception is not None and exception.form is not None:
                 # The Form is a hand edit now, so the parent's Paradigm no longer says how it inflects, and it inflects by the daughter's rules.
                 # Evolving every cell into nothing keeps none, and takes off the ones an earlier Recalculation made. Hand-made ones stay.
-                evolve: Callable[[Form], Form] = lambda form: Form(())
+                evolve = lambda form: Form(())
             else:
                 evolve = lambda form, descent=descent, earlier=earlier: self.evolve(descent, earlier, form).form
             result = recalculate_irregular_forms(self.parent_of(descent).grammar, daughter.grammar, earlier, entry, evolve)
@@ -732,6 +751,43 @@ class Descents:
         if earlier is None:
             return None
         return EntryContent(self.evolve(descent, earlier).form, tuple(DefinitionContent.of(d) for d in earlier.definitions))
+
+    def competing_forms(self, entry: Entry) -> list[CompetingForm]:
+        """The Form each parent gives an inherited Entry, before any Exception, one per inherited Etymon. See competing_forms.py.
+
+        An Entry has more than one when a parent Entry on another link shares an ancestor with it, so Recalculation joined them.
+        """
+        return competing_forms(self, entry)
+
+    def has_competing_forms(self, entry: Entry) -> bool:
+        """Whether an Entry's parents give it different Forms, picked or not."""
+        return has_competing_forms(self, entry)
+
+    def is_unpicked(self, entry: Entry) -> bool:
+        """Whether an Entry has Competing Forms and none picked yet, so it's flagged. A Form kept as an Exception counts as the pick."""
+        return is_unpicked(self, entry)
+
+    def unpicked_entries(self, daughter: "Language") -> list[Entry]:
+        """The daughter's Entries with Competing Forms and none picked yet, in Lexicon order.
+
+        :raises ValueError: If the Language isn't in the Project.
+        """
+        self._check(daughter)
+        if len(self.links_into(daughter)) < 2:
+            return []
+        return [entry for entry in daughter.lexicon if is_unpicked(self, entry)]
+
+    def pick_form(self, entry: Entry, form: Form) -> EntryException:
+        """Pick an Entry's Form, usually one of its Competing Forms, and keep it as the Entry's Exception so Recalculation keeps it.
+
+        It sets the Entry's Form now too, so you don't have to Recalculate to see it. A pick that's one of the parents' Forms also
+        takes that parent's Paradigm for its Irregular Forms. Picking again replaces the pick, and removing the Exception unpicks it.
+
+        :raises ValueError: If the Entry isn't an inherited Entry in this Project.
+        """
+        exception = self.add_exception(entry, form=form)
+        self.daughter_of(self._inheriting_link(entry)).lexicon.edit(entry, form=form)
+        return exception
 
     def earlier_entry(self, etymon: Etymon) -> "tuple[Language, Entry] | None":
         """Find an Etymon's earlier Entry and the Language it's in, or None if it was removed."""
@@ -927,6 +983,36 @@ class Descents:
         source = Entry(earlier.id, content.form, [Definition(0, d.glosses, d.terms, d.description, d.concept_reference) for d in content.definitions])
         return lexicon._copy_into(entry, source, content.form)
 
+    def _join(self, descent: Descent, entry: Entry, earlier: Entry):
+        # Give an inherited Entry another inherited Etymon, for a parent Entry on another link that shares an ancestor with it.
+        # It goes last, so the Entry still takes its Form, Definitions, and Grammar from its first link.
+        etymon = Etymon(self._new_id(), EtymonKind.INHERITED, earlier.id, descent.id)
+        self.daughter_of(descent).lexicon._set_etymons(entry, [*entry.etymons, etymon])
+
+    def _takes_from(self, descent: Descent, entry: Entry) -> bool:
+        # Whether Recalculation rebuilds an inherited Entry from this link: the one its first inherited Etymon is on.
+        found = self._inherited_from(entry)
+        return found is None or found[0] is descent
+
+    def _rebuild_from_first(self, entry: Entry):
+        # An Entry that lost its first inherited Etymon now takes everything from the next one, so rebuild it from there.
+        found = self._inherited_from(entry)
+        if found is None:
+            return
+        descent, earlier_id = found
+        parent = self.parent_of(descent)
+        earlier = parent.lexicon.get(earlier_id)
+        if earlier is not None:
+            self._rebuild(descent, entry, earlier, self.evolve(descent, earlier).form)
+            carry_grammar(parent.grammar, self.daughter_of(descent).grammar, earlier, entry)
+
+    def _picked_link(self, entry: Entry, form: Form) -> tuple[Descent, Entry] | None:
+        # The link and parent Entry whose Form was picked for an Entry with Competing Forms, or None if it isn't one of theirs.
+        candidates = competing_forms(self, entry)
+        if len({candidate.form for candidate in candidates}) < 2:
+            return None
+        return next(((c.descent, c.earlier) for c in candidates if c.form == form), None)
+
     def _inherited_from(self, entry: Entry) -> tuple[Descent, int] | None:
         # The link that made an inherited Entry, and the ID of the parent Entry it came from. The first inherited Etymon counts.
         for etymon in entry.etymons:
@@ -1022,4 +1108,4 @@ def calque_form(morphemes: Iterable[Entry]) -> Form:
     """
     return Form(phoneme for morpheme in morphemes for phoneme in morpheme.form.phonemes)
 
-__all__ = ["Descent", "Descents", "IntermediateStage", "PreviewRow", "RecalculationReport", "Trace", "TraceStep", "calque_form"]
+__all__ = ["CompetingForm", "Descent", "Descents", "IntermediateStage", "PreviewRow", "RecalculationReport", "Trace", "TraceStep", "calque_form"]
