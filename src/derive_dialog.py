@@ -3,9 +3,10 @@
 from PyQt6.QtCore import QSize
 from PyQt6.QtWidgets import QComboBox, QDialog, QDialogButtonBox, QLineEdit, QVBoxLayout, QWidget
 
-from entry_editor import breakdown_text, morpheme_notation
+from entry_editor import breakdown_text
 from grammar import DerivationRule
 from lexicon import Entry
+from morpheme_action_fields import action_text
 from widgets import DialogBody, fit_to_screen, label
 from wordweaver_project import Language
 
@@ -27,10 +28,9 @@ def derivation_text(language: Language, entry: Entry) -> str:
     return text
 
 def rule_text(language: Language, rule: DerivationRule) -> str:
-    """A Derivation rule written out short, like "adjective → noun -nes"."""
+    """A Derivation rule written out short, like "adjective → noun -nes", or "verb → noun i → o" for a Root change."""
     grammar = language.grammar
-    affix = grammar.affix_of(rule)
-    return f"{grammar.source_of(rule).name} → {grammar.target_of(rule).name} {morpheme_notation(affix) if affix is not None else '?'}"
+    return f"{grammar.source_of(rule).name} → {grammar.target_of(rule).name} {action_text(grammar, rule, gloss=False)}"
 
 class DeriveDialog(QDialog):
     """Picks a Derivation rule for an Entry and shows the new Entry it'd make, then makes it."""
