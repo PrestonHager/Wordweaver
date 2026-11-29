@@ -5,6 +5,8 @@ from PyQt6.QtWidgets import QCheckBox, QComboBox, QDialog, QHBoxLayout, QLineEdi
 
 import logging
 
+from borrow_dialog import BorrowDialog
+from calque_dialog import CalqueDialog
 from derive_dialog import DeriveDialog, derivation_text
 from entry_editor import EntryEditor, etymon_text, morpheme_notation
 from grammar import InflectionClass, PartOfSpeech
@@ -36,6 +38,14 @@ class LexiconPage(QWidget):
         manage_tags = Button("Manage Tags", "pencil", parent=self)
         manage_tags.clicked.connect(self.manage_tags)
         self.header.add_action(manage_tags)
+        # Loanwords come from another Language's Lexicon, with their Form adapted to this one.
+        self.borrow_button = borrow = Button("Borrow", "import", tooltip="Borrow a word from another Language as a Loanword", parent=self)
+        borrow.clicked.connect(self.borrow_entry)
+        self.header.add_action(borrow)
+        # Calques take another Language's word's meaning, built from this one's own Morphemes.
+        self.calque_button = calque = Button("Calque", "languages", tooltip="Make a Calque: build another Language's word from this one's Morphemes", parent=self)
+        calque.clicked.connect(self.calque_entry)
+        self.header.add_action(calque)
         add = Button("Add Entry", "plus", "primary", parent=self)
         add.clicked.connect(self.add_entry)
         self.header.add_action(add)
@@ -313,6 +323,26 @@ class LexiconPage(QWidget):
         self._pick(dialog.derived)
         self.logger.info(f"Derived Entry: {dialog.derived}")
 
+    def borrow_entry(self):
+        if self.project is None or self.language is None:
+            return
+        dialog = BorrowDialog(self.project, self.language, parent=self)
+        if dialog.exec() != QDialog.DialogCode.Accepted or dialog.borrowed is None:
+            return
+        self._update_lexicon_list()
+        self._pick(dialog.borrowed)
+        self.logger.info(f"Borrowed Entry: {dialog.borrowed}")
+
+    def calque_entry(self):
+        if self.project is None or self.language is None:
+            return
+        dialog = CalqueDialog(self.project, self.language, parent=self)
+        if dialog.exec() != QDialog.DialogCode.Accepted or dialog.calque is None:
+            return
+        self._update_lexicon_list()
+        self._pick(dialog.calque)
+        self.logger.info(f"Made Calque: {dialog.calque}")
+
     def show_source(self):
         entry = self._picked_entry()
         if entry is None or self.language is None:
@@ -330,7 +360,7 @@ class LexiconPage(QWidget):
     def add_entry(self):
         if self.project is None or self.language is None:
             return
-        editor = EntryEditor(self.language, parent=self, gloss_language=self.project.gloss_language)
+        editor = EntryEditor(self.language, parent=self, gloss_language=self.project.gloss_language, descents=self.project.descents)
         accepted = editor.exec() == QDialog.DialogCode.Accepted
         # Refresh either way, since the Homophone warning can open and change another Entry.
         self._update_lexicon_list()
