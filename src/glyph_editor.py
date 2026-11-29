@@ -7,7 +7,7 @@
 from enum import Enum
 
 from PyQt6.QtCore import QPointF, QRectF, QSize, Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QKeyEvent, QMouseEvent, QPainter, QPainterPath, QPaintEvent, QPen, QPixmap
+from PyQt6.QtGui import QColor, QKeyEvent, QKeySequence, QMouseEvent, QPainter, QPainterPath, QPaintEvent, QPen, QPixmap, QShortcut
 from PyQt6.QtWidgets import QDialog, QDialogButtonBox, QHBoxLayout, QSizePolicy, QVBoxLayout, QWidget
 
 from glyphs import ASCENDER, DEFAULT_ADVANCE_WIDTH, EM, MAX_COORDINATE, MIN_COORDINATE, Contour, Outline, Point, PointKind, Segment, SegmentKind
@@ -639,5 +639,32 @@ class GlyphEditor(QDialog):
             self.project.glyphs.set_outline(self.grapheme, outline)
         self.metrics.save()
         super().accept()
+
+    # Drawing Logograms in order, after seeding a logography (see logography_seed.py and entry_rules_card.py).
+
+    def offer_next_undrawn(self, caption: str, has_next: bool):
+        """Show what's being drawn, like the Entry's Gloss and Form, and a Next Undrawn button that saves and moves on.
+
+        Clicking it, or pressing Ctrl+Enter, saves like Save does, and sets wants_next so the caller opens the next one.
+        """
+        self.wants_next = False
+        self.drawing_for = label(caption, None, self)
+        self.drawing_for.setWordWrap(True)
+        layout = self.layout()
+        if isinstance(layout, QVBoxLayout):
+            layout.insertWidget(0, self.drawing_for)
+        self.next_button = Button("Next Undrawn", "skip-forward", "primary", "Save this Glyph and draw the next Logogram that has none (Ctrl+Enter)", self)
+        self.next_button.setEnabled(has_next)
+        self.next_button.clicked.connect(self.save_and_next)
+        self.buttons.addButton(self.next_button, QDialogButtonBox.ButtonRole.ActionRole)
+        for keys in ("Ctrl+Return", "Ctrl+Enter"):
+            shortcut = QShortcut(QKeySequence(keys), self)
+            shortcut.activated.connect(self.save_and_next)
+
+    def save_and_next(self):
+        if not self.next_button.isEnabled():
+            return
+        self.wants_next = True
+        self.accept()
 
 __all__ = ["GlyphCanvas", "GlyphDrawing", "GlyphEditor", "Tool", "glyph_pixmap", "outline_path"]

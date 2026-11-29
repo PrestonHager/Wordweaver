@@ -5,18 +5,21 @@
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QBrush, QColor
-from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QCompleter, QHBoxLayout, QHeaderView, QLineEdit, QTableWidget, QTableWidgetItem,
+from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QCompleter, QDialog, QHBoxLayout, QHeaderView, QLineEdit, QTableWidget, QTableWidgetItem,
                              QWidget)
 
 from entry_spelling import EntrySpellingRule
+from freehand_editor import FreehandGlyphEditor
 from lexicon import Entry
-from orthography import Orthography
+from logography_seed import SeededLogogram, UndrawnLogogram, next_undrawn, undrawn_logograms, unseed
+from orthography import Orthography, WritingSystemType
 from glyphs import Glyphs
+from seed_logography_dialog import SeedLogographyDialog
 from script_text import ScriptWriter, WrittenTextDelegate, set_written
 from scripts_page import script_font
 from theme import theme
 from widgets import Button, Card, label
-from wordweaver_project import Language
+from wordweaver_project import Language, Project
 
 # What a rule shows for a Grapheme that was removed from its Script.
 REMOVED_GRAPHEME = "(removed)"
@@ -27,6 +30,15 @@ def entry_label(entry: Entry) -> str:
     form = "(no Form yet)" if entry.is_unfinished else f"/{entry.form}/"
     gloss = entry.glosses[0] if entry.glosses else ""
     return f"{form}  {gloss}".strip()
+
+def _plural(count: int, noun: str) -> str:
+    return f"{count} {noun}{'' if count == 1 else 's'}"
+
+def drawing_caption(logogram: UndrawnLogogram, left: int) -> str:
+    """What the Glyph editor says it's drawing in Draw Logograms: the Entry's Gloss and Form, and how many are left."""
+    entry = logogram.entry
+    gloss = "; ".join(entry.glosses) or logogram.grapheme.name
+    return f"Drawing “{gloss}”  /{entry.form}/   ·   {_plural(left, 'Logogram')} left to draw"
 
 class EntryRulesCard(Card):
     """An Orthography's Entry-level Spelling Rules, with boxes to add, change, and remove them."""
@@ -39,6 +51,10 @@ class EntryRulesCard(Card):
         self.glyphs: Glyphs | None = None
         self.language: Language | None = None
         self.orthography: Orthography | None = None
+        # The Project, which the page sets, for drawing Logograms and undoing a seed.
+        self.project: Project | None = None
+        # What the last seed added, so it can be undone while you're on this Orthography.
+        self.last_seed: list[SeededLogogram] = []
 
         title_row = QHBoxLayout()
         title_row.addWidget(label("ENTRY RULES", "section", self))
@@ -98,13 +114,41 @@ class EntryRulesCard(Card):
         buttons.addWidget(self.remove_button)
         buttons.addStretch()
         self.content.addLayout(buttons)
+        self._add_seed_row()
         self.error = label("", "error", self)
         self.error.setWordWrap(True)
         self.error.hide()
         self.content.addWidget(self.error)
         theme.changed.connect(self.refresh)
 
+    def _add_seed_row(self):
+        # Seeding a logography from the Lexicon, then drawing the new Logograms in order. Only logographies show it.
+        self.seed_row = QWidget(self)
+        row = QHBoxLayout(self.seed_row)
+        row.setContentsMargins(0, 0, 0, 0)
+        self.seed_button = Button("Seed from Unused Words…", "wand-sparkles",
+                                  tooltip="Give each Entry without an Entry rule its own new Grapheme, named after its Gloss", parent=self)
+        self.seed_button.clicked.connect(self.seed)
+        row.addWidget(self.seed_button)
+        self.draw_button = Button("Draw Logograms", "pen-tool", tooltip="Draw the Glyphs of the Logograms that don't have one yet, one after another",
+                                  parent=self)
+        self.draw_button.clicked.connect(self.draw_logograms)
+        row.addWidget(self.draw_button)
+        self.undo_seed_button = Button("Undo Seed", "history", tooltip="Remove the Graphemes and Entry rules the last seed added, if nothing uses them yet",
+                                       parent=self)
+        self.undo_seed_button.clicked.connect(self.undo_seed)
+        row.addWidget(self.undo_seed_button)
+        row.addStretch()
+        self.content.addWidget(self.seed_row)
+        self.seed_note = label("", "muted", self)
+        self.seed_note.setWordWrap(True)
+        self.seed_note.hide()
+        self.content.addWidget(self.seed_note)
+
     def set_orthography(self, language: Language | None, orthography: Orthography | None):
+        if orthography is not self.orthography:
+            self.last_seed = []
+            self.seed_note.hide()
         self.language = language
         self.orthography = orthography
         self.graphemes_input.clear()
@@ -160,6 +204,14 @@ class EntryRulesCard(Card):
         self.table.blockSignals(False)
         self.count.setText(str(len(rules)))
         self._update_buttons()
+        self._update_seed_row(language, orthography)
+
+    def _update_seed_row(self, language: Language, orthography: Orthography):
+        self.seed_row.setVisible(orthography.writing_system_type is WritingSystemType.LOGOGRAPHY)
+        undrawn = len(undrawn_logograms(language, orthography))
+        self.draw_button.setText(f"Draw Logograms ({undrawn})" if undrawn else "Draw Logograms")
+        self.draw_button.setEnabled(undrawn > 0 and self.project is not None)
+        self.undo_seed_button.setVisible(bool(self.last_seed))
 
     def picked(self) -> EntrySpellingRule | None:
         if self.orthography is None:
@@ -242,4 +294,59 @@ class EntryRulesCard(Card):
         self.refresh()
         self.changed.emit()
 
-__all__ = ["EntryRulesCard", "entry_label"]
+    def seed(self):
+        """Open Seed from Unused Words, and remember what it added so it can be undone."""
+        if self.language is None or self.orthography is None:
+            return
+        dialog = SeedLogographyDialog(self.language, self.orthography, self)
+        if dialog.exec() != QDialog.DialogCode.Accepted or not dialog.seeded:
+            return
+        self.last_seed = dialog.seeded
+        self._show_note(f"Added {_plural(len(dialog.seeded), 'Logogram')}. Click Draw Logograms to draw their Glyphs.")
+        self._show_error(None)
+        self.table.clearSelection()
+        self.refresh()
+        self.changed.emit()
+
+    def undo_seed(self):
+        """Remove what the last seed added, keeping any Logogram that's been drawn or is used somewhere else since."""
+        if self.project is None or self.orthography is None or not self.last_seed:
+            return
+        removed = unseed(self.project, self.orthography, self.last_seed)
+        kept = len(self.last_seed) - len(removed)
+        self.last_seed = []
+        note = f"Removed {_plural(len(removed), 'seeded Logogram')}."
+        if kept:
+            note += f" Kept {kept}, since {'it has' if kept == 1 else 'they have'} a Glyph or {'is' if kept == 1 else 'are'} used somewhere else now."
+        self._show_note(note)
+        self.table.clearSelection()
+        self.refresh()
+        if removed:
+            self.changed.emit()
+
+    def draw_logograms(self):
+        """Open the Glyph editor on each Logogram without a Glyph in turn. Next Undrawn, or Ctrl+Enter, saves and moves on."""
+        if self.project is None or self.language is None or self.orthography is None:
+            return
+        language, orthography = self.language, self.orthography
+        logogram = next_undrawn(language, orthography)
+        saved = False
+        while logogram is not None:
+            following = next_undrawn(language, orthography, logogram.grapheme)
+            editor = FreehandGlyphEditor(self.project, logogram.grapheme, self)
+            editor.offer_next_undrawn(drawing_caption(logogram, len(undrawn_logograms(language, orthography))), following is not None)
+            if editor.exec() != QDialog.DialogCode.Accepted:
+                break
+            saved = True
+            if not editor.wants_next:
+                break
+            logogram = next_undrawn(language, orthography, logogram.grapheme)
+        self.refresh()
+        if saved:
+            self.changed.emit()
+
+    def _show_note(self, message: str):
+        self.seed_note.setText(message)
+        self.seed_note.show()
+
+__all__ = ["EntryRulesCard", "drawing_caption", "entry_label"]

@@ -1203,6 +1203,26 @@ Otherwise it's spelled by its sound.
 An Entry without an Entry Rule falls back to the Spelling Rules. In a logography with no Spelling Rules at all, it's listed under **Gaps**, so you can see which words still need a logogram.
 Removing an Entry from the Lexicon also removes its Entry Rules. If you remove a Grapheme an Entry Rule writes, the rule is shown in red and the Entry is spelled by its sound until you fix it.
 
+Seeding a logography from the Lexicon
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Writing an Entry Rule for every word by hand is slow, so a logography can seed itself from the Lexicon.
+Set the Orthography's Writing System Type to logography, then click **Seed from Unused Words…** under Entry Rules.
+Each Entry that doesn't have an Entry Rule in this Orthography yet gets a new Grapheme in the Script, named after its first Gloss,
+with an automatic Private Use code point, and an Entry Rule that writes the Entry with it. These are its **Logograms**.
+The dialog says how many it will add and lists them. Pick a **Tag** or a **Part of Speech** to seed only those Entries.
+Entries without a Form yet are left out, and seeding again only adds the Entries that are still missing, so it never adds the same word twice.
+
+Next, click **Draw Logograms** to draw their Glyphs. The button says how many Logograms still have no Glyph.
+The Glyph editor opens on the first one and shows the Entry's Gloss and Form above the canvas, so you know what you're drawing.
+Draw it, then click **Next Undrawn**, or press Ctrl+Enter, to save it and go straight to the next one, in the order of the Entry Rules.
+Click **Save** to save and stop, or **Cancel** to stop without saving. You never have to pick the Grapheme or the Entry Rule yourself: the link stays as it was.
+Saving a Logogram empty skips it for now, and **Draw Logograms** comes back to it next time.
+
+Seeding is one action, so if you seeded the wrong words, click **Undo Seed** to remove its Graphemes and their Entry Rules together.
+A Logogram you've drawn, or that's used somewhere else by then, like as a Component, by a Spelling Rule, or on the keyboard, is kept.
+**Undo Seed** is there until you pick another Orthography or close the app.
+
 Blocks and featural scripts
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

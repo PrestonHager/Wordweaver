@@ -409,6 +409,13 @@ An **Entry-level** Spelling Rule writes a whole Entry with Graphemes instead, li
 A word built from Morphemes that all have Entry-level rules is written with theirs.
 _Avoid_: Mapping, transliteration rule
 
+**Logogram**:
+A Grapheme that writes a whole Entry through an Entry-level Spelling Rule, like 日 for "sun".
+**Seeding** a logography adds one to the Orthography's Script for each finished Entry without an Entry-level rule, named after the Entry's first Gloss, with an automatic Private Use code point and the rule that links them.
+A Logogram is **undrawn** while it's a rule's only Grapheme, is in a Private Use Area, and has no Glyph, and those are drawn in the order of the rules.
+Undoing a seed removes its Logograms and their rules together, except for ones that have a Glyph or that something else uses by then.
+_Avoid_: Logograph, character, ideogram (that's a sign for an idea, not a word)
+
 **Vowel Mark**:
 A Grapheme an abugida puts on a consonant for the vowel after it in the same syllable, like ि for /i/ in Devanagari.
 The **Inherent Vowel** is the one a consonant letter carries without a mark, written as a Vowel Mark rule with no Graphemes.
