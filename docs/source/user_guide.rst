@@ -1492,7 +1492,7 @@ A Definition can link to one exact sense in an open dictionary, called its Conce
 In the Entry editor, pick a Definition and use **Link Sense…** to search the wordnet for your Gloss Language, or **Link Concept…** to search Concepticon.
 **Unlink** takes the link off the Definition you picked, and every Definition of an Entry has its own link.
 
-**File › Seed from Concept List…** adds an unfinished Entry for each concept in a list like the Swadesh 100, with a Gloss and a link to the concept, so you only need to fill in the Forms.
+**Seed…** on the Lexicon page, or **File › Seed from Concept List…**, adds an unfinished Entry for each concept in a list like the Swadesh 100, with a Gloss and a link to the concept, so you only need to fill in the Forms.
 Concepts that a Definition in the Language already links to are skipped, so seeding twice, or seeding two lists that share concepts, doesn't make duplicates.
 When a list has the same concept twice under different words, like *desk* and *table*, both words go on one Entry as Glosses.
 

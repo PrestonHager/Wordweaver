@@ -1,13 +1,13 @@
 # lexicon_page.py
 
 from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtWidgets import QCheckBox, QComboBox, QDialog, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QCheckBox, QComboBox, QDialog, QHBoxLayout, QLineEdit, QListWidget, QInputDialog, QListWidgetItem, QMessageBox, QVBoxLayout, QWidget
 
 import logging
 
 from borrow_dialog import BorrowDialog
 from calque_dialog import CalqueDialog
-from concepticon import concepticon_lookup
+from concepticon import concept_lists, concepticon_lookup
 from derive_dialog import DeriveDialog, derivation_text
 from entry_editor import EntryEditor, etymon_text, exception_text, morpheme_notation
 from grammar import InflectionClass, PartOfSpeech
@@ -54,6 +54,12 @@ class LexiconPage(QWidget):
         self.calque_button = calque = Button("Calque", "languages", tooltip="Make a Calque: build another Language's word from this one's Morphemes", parent=self)
         calque.clicked.connect(self.calque_entry)
         self.header.add_action(calque)
+        # Concept lists like the Swadesh 100 add an unfinished Entry for each concept, linked to it. The File menu has it too.
+        # The header is tight on a narrow window, so the button is short like Borrow and Calque, and its full name is in the tooltip.
+        self.seed_button = seed = Button("Seed…", "sprout", tooltip="Seed from Concept List: add an unfinished Entry for each concept in a list like the Swadesh 100", parent=self)
+        seed.setAccessibleName("Seed from Concept List…")
+        seed.clicked.connect(self.seed_from_concept_list)
+        self.header.add_action(seed)
         add = Button("Add Entry", "plus", "primary", parent=self)
         add.clicked.connect(self.add_entry)
         self.header.add_action(add)
@@ -536,6 +542,53 @@ class LexiconPage(QWidget):
             self.language.lexicon.remove(entry, unlink=True)
             self._update_lexicon_list()
             self.logger.info(f"Removed Entry: {entry}")
+
+    def seed_from_concept_list(self) -> list[Entry]:
+        """Pick a concept list and add an unfinished Entry for each concept that isn't linked yet. Returns the new Entries."""
+        if self.project is None or self.language is None:
+            return []
+        try:
+            lists = concept_lists()
+        except (OSError, ValueError) as e:
+            QMessageBox.warning(self, "Couldn't Read Concept Lists", str(e))
+            return []
+        if not lists:
+            QMessageBox.information(self, "No Concept Lists", "There aren't any concept lists to seed from.")
+            return []
+        # First, pick a list. The names show how many concepts are in each one.
+        names = [
+            f"{concept_list.name}: {concept_list.description}, {len(concept_list)} concepts"
+            if concept_list.description
+            else f"{concept_list.name}, {len(concept_list)} concepts"
+            for concept_list in lists
+        ]
+        name, ok = QInputDialog.getItem(self, "Seed from Concept List",
+                                        f"Add an Entry for each concept to {self.language.name}.\n"
+                                        "Concepts that are already linked get skipped.", names, 0, False)
+        if not ok:
+            return []
+        concept_list = lists[names.index(name)]
+        # Then seed it, and show just the new unfinished Entries so you can start filling in Forms.
+        added = self.language.lexicon.seed_from_concept_list(concept_list)
+        # A list can name a concept twice, which seeds one Entry, so only the other concepts were already linked.
+        concepts = len({concept.id for concept in concept_list})
+        skipped = concepts - len(added)
+        if added:
+            self.unfinished_filter.setChecked(True)
+        self._update_lexicon_list()
+        if not added:
+            message = f"Every concept in {concept_list.name} is already linked, so there was nothing to add."
+        else:
+            message = f"Added {len(added)} Entr{'y' if len(added) == 1 else 'ies'} from {concept_list.name}."
+            if skipped:
+                message += f" Skipped {skipped} that {'was' if skipped == 1 else 'were'} already linked."
+            twice = len(concept_list) - concepts
+            if twice:
+                message += f" {twice} concept{' is' if twice == 1 else 's are'} in the list twice, so both words went on one Entry."
+        message += f"\n\nConcepts from Concepticon ({concept_list.license}): {concept_list.attribution}"
+        QMessageBox.information(self, "Seeded Lexicon", message)
+        self.logger.info(f"Seeded {len(added)} Entries in \"{self.language.name}\" from {concept_list.id}")
+        return added
 
     def manage_tags(self):
         if self.project is None:
