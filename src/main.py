@@ -23,6 +23,7 @@ from phonology_page import PhonologyPage
 from phonotactics_page import PhonotacticsPage
 from project_settings import ProjectSettings
 from scripts_page import ScriptsPage
+from sound_changes_dialog import SoundChangesDialog
 from texts_page import TextsPage
 from theme import theme
 from widgets import Button, label
@@ -83,6 +84,11 @@ class App(QMainWindow):
         self.overview_page.rename_requested.connect(self.rename_language)
         self.overview_page.remove_requested.connect(self.remove_language)
         self.overview_page.kind_changed.connect(self._on_kind_changed)
+        self.overview_page.daughter_requested.connect(self.add_daughter)
+        self.overview_page.parent_requested.connect(self.add_parent)
+        self.overview_page.recalculate_requested.connect(self.recalculate)
+        self.overview_page.changes_requested.connect(self.edit_sound_changes)
+        self.overview_page.language_picked.connect(lambda language: self._open_page("lexicon", language))
         self.phonology_page = PhonologyPage(self.pages)
         self.phonology_page.changed.connect(self._on_inventory_changed)
         self.phonotactics_page = PhonotacticsPage(self.pages)
@@ -326,6 +332,50 @@ class App(QMainWindow):
             self.language = self.project.add_language(name)
             self._update_project_view()
             self.logger.info(f"Added Language: {name}")
+
+    def add_daughter(self, parent: Language | None = None):
+        parent = parent or self.language
+        if self.project is None or parent is None:
+            return
+        name, ok = QInputDialog.getText(self, "Add Daughter Language", f"Enter a name for the new Language that descends from {parent.name}:")
+        if ok and name:
+            self.language = self.project.add_daughter(parent, name)
+            self._update_project_view()
+            self.logger.info(f"Added Language {name}, descending from {parent.name}")
+
+    def add_parent(self, daughter: Language | None = None):
+        daughter = daughter or self.language
+        if self.project is None or daughter is None:
+            return
+        choices = self.project.descents.possible_parents(daughter)
+        if not choices:
+            QMessageBox.information(self, "No Parent to Add", f"Every other Language already descends from {daughter.name}, or is already its parent.")
+            return
+        name, ok = QInputDialog.getItem(self, "Add Parent Language", f"Pick a Language that {daughter.name} descends from:", [c.name for c in choices], 0, False)
+        if ok:
+            # Names don't have to be unique, so two with the same name give the first one.
+            self.project.descents.link(choices[[c.name for c in choices].index(name)], daughter)
+            self._update_project_view()
+
+    def recalculate(self, daughter: Language | None = None):
+        daughter = daughter or self.language
+        if self.project is None or daughter is None:
+            return
+        report = self.project.recalculate(daughter)
+        self._update_project_view()
+        if report.is_empty:
+            message = f"{daughter.name} was already up to date."
+        else:
+            message = f"Recalculated {daughter.name}: {len(report.added)} added, {len(report.changed)} changed, {len(report.removed)} removed."
+        self.status_bar.showMessage(message, 8000)
+        self.logger.info(message)
+
+    def edit_sound_changes(self, daughter: Language | None = None):
+        daughter = daughter or self.language
+        if self.project is None or daughter is None or not self.project.descents.links_into(daughter):
+            return
+        SoundChangesDialog(self.project, daughter, self).exec()
+        self._update_project_view()
 
     def rename_language(self, language: Language | None = None):
         language = language or self.language

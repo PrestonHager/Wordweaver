@@ -1,0 +1,176 @@
+# test/test_family_graph.py
+
+import os
+import sys
+import unittest
+from pathlib import Path
+
+# Run Qt without a screen, so this works in CI.
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+sys.path.append(str(Path(__file__).resolve().parent.parent / "src"))
+
+from PyQt6.QtCore import QEvent, QPoint, Qt
+from PyQt6.QtGui import QColor, QHelpEvent
+from PyQt6.QtTest import QTest
+from PyQt6.QtWidgets import QApplication, QToolTip, QWidget
+
+from family_graph import FamilyGraph, crossings, family_layout
+from main import App
+from theme import theme
+from wordweaver_project import LanguageKind, Project
+
+app = QApplication.instance() or QApplication([])
+
+def click(widget: QWidget, point: QPoint):
+    # The stubs only list QTest.mouseClick for a QWindow, but it takes a QWidget too.
+    QTest.mouseClick(widget, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, point)  # pyright: ignore[reportArgumentType, reportCallIssue]  PyQt6 stub bug.
+
+class TestFamilyLayout(unittest.TestCase):
+    def test_no_links_puts_every_language_in_one_row(self):
+        layout = family_layout([1, 2, 3], [])
+        self.assertEqual(layout.generations, ((1, 2, 3),))
+        self.assertEqual(layout.links, ())
+
+    def test_daughters_go_a_row_below_their_parent(self):
+        layout = family_layout([1, 2, 3, 4], [(1, 2), (1, 3), (2, 4)])
+        self.assertEqual(layout.generations, ((1,), (2, 3), (4,)))
+        self.assertEqual(layout.position(4), (2, 0))
+
+    def test_a_language_with_two_parents_appears_once_below_both(self):
+        # A Proto-Language with two daughters, and a creole of both, plus a granddaughter of the first.
+        layout = family_layout([1, 2, 3, 4, 5], [(1, 2), (1, 3), (2, 5), (3, 4), (2, 4)])
+        flat = [id for row in layout.generations for id in row]
+        self.assertEqual(sorted(flat), [1, 2, 3, 4, 5])
+        self.assertEqual(layout.position(4)[0], 2)
+        self.assertEqual(len(layout.links), 5)
+
+    def test_a_parent_from_a_lower_row_pushes_the_daughter_down(self):
+        # 4 descends from 1 directly and from 3, a granddaughter of 1, so it goes below 3.
+        layout = family_layout([1, 2, 3, 4], [(1, 2), (2, 3), (1, 4), (3, 4)])
+        self.assertEqual([[id for id in row if id >= 0] for row in layout.generations], [[1], [2], [3], [4]])
+        # The link from 1 to 4 skips two rows, so it gets a waypoint in each, and goes between the boxes there.
+        self.assertEqual(layout.waypoints, ((), (), (-1, -2), ()))
+        self.assertEqual(layout.position(-1)[0], 1)
+        self.assertEqual(layout.position(-2)[0], 2)
+        self.assertEqual(len(layout.segments()), 6)
+        self.assertEqual(crossings(layout), 0)
+
+    def test_rows_are_ordered_to_avoid_crossings(self):
+        # In Project order the daughters cross their parents' links: 3 belongs under 2, and 4 and 5 under 1.
+        links = [(1, 4), (1, 5), (2, 3)]
+        layout = family_layout([1, 2, 3, 4, 5], links)
+        self.assertEqual(crossings(layout), 0)
+        self.assertEqual(layout.generations[1], (4, 5, 3))
+
+    def test_a_link_that_skips_a_row_goes_around_the_boxes_in_it(self):
+        # 2 and 3 are daughters of 1, 4 is 2's daughter, and 5 descends from 3 and 4, so 3 to 5 skips 4's row.
+        layout = family_layout([1, 2, 3, 4, 5], [(1, 2), (1, 3), (2, 4), (3, 5), (4, 5)])
+        self.assertEqual(layout.generations[2], (4, -1))
+        self.assertEqual(crossings(layout), 0)
+
+    def test_unknown_languages_in_links_are_ignored(self):
+        layout = family_layout([1, 2], [(1, 2), (1, 9)])
+        self.assertEqual(layout.links, ((1, 2),))
+
+class TestFamilyGraph(unittest.TestCase):
+    def setUp(self):
+        # Use a fixed mode so the test doesn't read or write the saved theme.
+        theme.mode = "light"
+        theme.apply(app)
+        self.project = Project("Family")
+        self.proto = self.project.add_language("Proto-Test", LanguageKind.PROTO_LANGUAGE)
+        self.west = self.project.add_daughter(self.proto, "West")
+        self.east = self.project.add_daughter(self.proto, "East")
+        self.creole = self.project.add_language("Creole", LanguageKind.CREOLE)
+        self.project.descents.link(self.west, self.creole)
+        self.project.descents.link(self.east, self.creole)
+        self.graph = FamilyGraph()
+        self.graph.set_project(self.project, self.west)
+
+    def tearDown(self):
+        self.graph.deleteLater()
+
+    def test_every_language_has_one_box_and_every_link_is_drawn(self):
+        self.assertEqual(len(self.graph.graph_layout.links), 4)
+        rects = [self.graph.node_rect(language) for language in self.project.languages]
+        # No two boxes overlap, and all of them fit in the widget.
+        for i, rect in enumerate(rects):
+            self.assertTrue(self.graph.rect().toRectF().contains(rect))
+            for other in rects[i + 1:]:
+                self.assertFalse(rect.intersects(other))
+        # The creole sits below both its parents.
+        creole = self.graph.node_rect(self.creole)
+        self.assertGreater(creole.top(), self.graph.node_rect(self.west).bottom())
+        self.assertGreater(creole.top(), self.graph.node_rect(self.east).bottom())
+
+    def test_clicking_a_box_picks_its_language(self):
+        picked = []
+        self.graph.language_picked.connect(picked.append)
+        center = self.graph.node_rect(self.east).center().toPoint()
+        click(self.graph, center)
+        self.assertEqual(picked, [self.east])
+        # Clicking between the boxes picks nothing.
+        click(self.graph, QPoint(1, self.graph.height() - 1))
+        self.assertEqual(picked, [self.east])
+
+    def test_tooltip_gives_the_kind_and_parents(self):
+        self.assertEqual(self.graph.tooltip(self.creole), "Creole (Creole)\nDescends from West, East\nClick to edit it")
+        self.assertEqual(self.graph.tooltip(self.proto), "Proto-Test (Proto-Language)\nClick to edit it")
+        # Hovering over a box shows it.
+        self.graph.show()
+        point = self.graph.node_rect(self.creole).center().toPoint()
+        self.assertTrue(self.graph.event(QHelpEvent(QEvent.Type.ToolTip, point, self.graph.mapToGlobal(point))))
+        self.assertEqual(QToolTip.text(), self.graph.tooltip(self.creole))
+
+    def test_draws_in_light_and_dark(self):
+        for mode in ("light", "dark"):
+            theme.mode = mode
+            theme.apply(app)
+            image = self.graph.grab().toImage()
+            # The current Language's box is filled with the soft accent, so it stands out in both themes.
+            center = self.graph.node_rect(self.west).center().toPoint()
+            center.setY(center.y() + 20)
+            self.assertEqual(image.pixelColor(center * image.devicePixelRatio()).name(), QColor(theme.color("accent_soft")).name())
+            other = self.graph.node_rect(self.east).center().toPoint()
+            other.setY(other.y() + 20)
+            self.assertEqual(image.pixelColor(other * image.devicePixelRatio()).name(), QColor(theme.color("surface")).name())
+
+class TestFamilyGraphOnOverview(unittest.TestCase):
+    def setUp(self):
+        theme.mode = "light"
+        theme.apply(app)
+        self.project = Project("Family")
+        self.proto = self.project.add_language("Proto-Test", LanguageKind.PROTO_LANGUAGE)
+        self.window = App(self.project)
+
+    def tearDown(self):
+        self.window.project = None
+        self.window.deleteLater()
+
+    def test_family_shows_once_a_language_has_a_parent(self):
+        page = self.window.overview_page
+        self.assertTrue(page.family_section.isHidden())
+        daughter = self.project.add_daughter(self.proto, "Test")
+        self.window._update_project_view()
+        self.assertFalse(page.family_section.isHidden())
+        self.assertEqual(page.family_graph.graph_layout.generations, ((self.proto.id,), (daughter.id,)))
+
+    def test_clicking_a_language_opens_it_for_editing(self):
+        daughter = self.project.add_daughter(self.proto, "Test")
+        self.window._update_project_view()
+        graph = self.window.overview_page.family_graph
+        center = graph.node_rect(daughter).center().toPoint()
+        click(graph, center)
+        self.assertIs(self.window.language, daughter)
+        self.assertIs(self.window.pages.currentWidget(), self.window.lexicon_page)
+        self.assertEqual(self.window.language_picker.currentText(), "Test")
+
+    def test_kind_changes_show_in_the_graph(self):
+        daughter = self.project.add_daughter(self.proto, "Test")
+        self.window._update_project_view()
+        self.window.overview_page.kind_changed.emit(daughter, LanguageKind.DIALECT)
+        self.assertEqual(daughter.kind, LanguageKind.DIALECT)
+        self.assertIn("(Dialect)", self.window.overview_page.family_graph.tooltip(daughter))
+
+if __name__ == "__main__":
+    unittest.main()
