@@ -16,7 +16,7 @@ from lexicon import AffixType, Entry, Form, Lexicon, MorphemeRole
 from phoneme_classes import PhonemeClass, PhonemeClasses
 from phonology import Phoneme, PhonemeInventory
 from phonotactics import Violation
-from sound_context import ANYWHERE, Context, check_context, check_phoneme, context_exists, side_exists
+from sound_context import ANYWHERE, Context, check_context, check_phoneme, context_exists, rewrite, side_exists
 
 # The name a Part of Speech's default Inflection Class gets.
 DEFAULT_CLASS_NAME = "Default"
@@ -1051,14 +1051,12 @@ class Grammar:
         """
         if rule.change_from is None or not self.rule_is_live(rule):
             return None
-        sounds = form.phonemes
-        # First, find every spot in the Root that has X with the context around it.
-        spots = {i for i in range(root_start, root_end) if sounds[i] == rule.change_from.symbol and rule.condition.matches(sounds, i, i + 1)}
+        # This is the same rewrite step Sound Changes run, held to the Root's sounds.
+        replacement = () if rule.change_to is None else (rule.change_to.symbol,)
+        changed, spots = rewrite(form.phonemes, (rule.change_from,), replacement, rule.condition, root_start, root_end)
         if not spots:
             return None
-        # Then swap each one for Y, or drop it if Y is nothing, which makes the Root shorter.
-        target = () if rule.change_to is None else (rule.change_to.symbol,)
-        changed = [s for i, sound in enumerate(sounds) for s in (target if i in spots else (sound,))]
+        # Dropping X makes the Root shorter by one for each match.
         return Form(changed), root_end - (len(spots) if rule.change_to is None else 0)
 
     def _add_default_class(self, part_of_speech_id: int) -> InflectionClass:

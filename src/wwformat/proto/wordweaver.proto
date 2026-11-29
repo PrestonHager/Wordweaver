@@ -219,13 +219,17 @@ enum ContextKind {
   CONTEXT_WORD_BOUNDARY = 1;
   CONTEXT_PHONEME = 2;
   CONTEXT_PHONEME_CLASS = 3;
+  // An IPA sound that doesn't have to be a Phoneme of any Language. Only Sound Changes use it.
+  CONTEXT_SOUND = 4;
 }
 
-// One side of a rule's context. Sound Changes can use this too.
+// One side of a rule's context. Sound Changes use it for their targets too.
 message ContextSide {
   ContextKind kind = 1;
   // The Phoneme's or Phoneme Class's ID, for those kinds.
   uint64 id = 2;
+  // The sound's IPA, as a string index, for CONTEXT_SOUND.
+  uint32 symbol = 3;
 }
 
 // /phoneme/ → [allophone] / before _ after
@@ -420,7 +424,7 @@ message DerivationRuleTable {
 
 // A Descent link: the daughter Language evolved from the parent Language.
 // A Language can have any number of parents and daughters, but a link never makes a loop.
-// The link's Language Changes, Stages, and Exceptions come in later versions, as more fields and tables.
+// The link's Language Changes are in their own table, LANGUAGE_CHANGES. Stages and Exceptions come in later versions.
 message Descent {
   uint64 id = 1;
   uint64 parent_language_id = 2;
@@ -459,6 +463,52 @@ message Etymon {
 // Chunk ETYMONS.
 message EtymonTable {
   repeated Etymon records = 1;
+}
+
+// Which kind of Language Change it is. The values match ChangeKind in language_change.py.
+// 0 is never written, so a kind of 0 or one from a newer version is read as unknown.
+enum ChangeKind {
+  CHANGE_KIND_UNKNOWN = 0;
+  CHANGE_KIND_SOUND = 1;
+}
+
+// How a Change's Scope picks Entries. The values match ScopeKind in language_change.py.
+// 0 is never written, and a kind this version doesn't know is read as Regular.
+enum ScopeKind {
+  SCOPE_KIND_UNKNOWN = 0;
+  SCOPE_KIND_REGULAR = 1;
+}
+
+// One Language Change on a Descent link. The link runs them in position order.
+// Fields 1 to 19 are for every kind, and each kind has its own range after that.
+message LanguageChange {
+  uint64 id = 1;
+  uint64 descent_id = 2;
+  // Where it sits in the link's order.
+  uint32 position = 3;
+  ChangeKind kind = 4;
+  // Turned off, so Recalculation skips it. Off is the odd one out, so it's the one that's written.
+  bool disabled = 5;
+  // The technical name, like "Lenition", and the plain description, as string indexes. 0 means blank.
+  uint32 name = 6;
+  uint32 description = 7;
+  ScopeKind scope = 8;
+  // 9 to 19 are held for Scope filters and the like.
+
+  // A Sound Change: target > replacement / before _ after.
+  // Each target sound is CONTEXT_SOUND or CONTEXT_PHONEME_CLASS, and an empty target adds a sound.
+  // The Classes are the parent Language's.
+  repeated ContextSide target = 20;
+  // The sounds it becomes, as string indexes. Empty drops the target.
+  repeated uint32 replacement = 21;
+  ContextSide before = 22;
+  ContextSide after = 23;
+  // 24 to 39 are held for Sound Changes. The other kinds start at 40.
+}
+
+// Chunk LANGUAGE_CHANGES.
+message LanguageChangeTable {
+  repeated LanguageChange records = 1;
 }
 
 // Chunk PATCH. One save's worth of changes, applied on top of everything before it.

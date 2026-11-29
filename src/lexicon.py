@@ -815,19 +815,20 @@ class Lexicon:
         self._check(entry)
         entry._etymons = list(etymons)
 
-    def _add_copy(self, source: Entry, etymons: Iterable[Etymon]) -> Entry:
+    def _add_copy(self, source: Entry, etymons: Iterable[Etymon], form: Form | None=None) -> Entry:
         # Add a new Entry with the Form and Definitions of one in another Lexicon, like an inherited Entry.
+        # Recalculation passes the Form the Sound Changes made, which takes the place of the source's.
         entry = Entry(self._new_id(), source.form, [], etymons=etymons)
         self._entries[entry.id] = entry
-        self._copy_into(entry, source)
+        self._copy_into(entry, source, form)
         return entry
 
-    def _copy_into(self, entry: Entry, source: Entry) -> bool:
+    def _copy_into(self, entry: Entry, source: Entry, form: Form | None=None) -> bool:
         # Make an Entry's Form and Definitions match another Entry's, and say whether anything changed.
         # Definitions are matched up by position and keep their IDs, so saving only patches what changed.
         self._check(entry)
         before = _content(entry)
-        entry._form = source.form
+        entry._form = source.form if form is None else form
         for i, earlier in enumerate(source._definitions):
             if i == len(entry._definitions):
                 entry._definitions.append(Definition(self._new_id(), ()))

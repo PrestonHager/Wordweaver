@@ -1,13 +1,16 @@
 # descent.py
 #
-# The Descent module: the links from parent Languages to their daughters, and Recalculating a daughter from its parents (ADR 0001).
-# Language Changes, Intermediate Stages, and Exceptions hang off these links in later versions.
+# The Descent module: the links from parent Languages to their daughters, the ordered Language Changes on each link,
+# and Recalculating a daughter from its parents through them (ADR 0001).
+# Intermediate Stages and Exceptions hang off these links in later versions.
 
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from lexicon import Entry, Etymon, EtymonKind
+from language_change import Draft, LanguageChange
+from lexicon import Entry, Etymon, EtymonKind, Form
+from sound_change import SoundChange, SoundRule, parse_notation
 
 # The Project module imports this one, so we only import the Language back for type checking.
 if TYPE_CHECKING:
@@ -16,7 +19,9 @@ if TYPE_CHECKING:
 class Descent:
     """The link from a parent Language to a daughter Language that evolved from it.
 
-    It starts with no Language Changes, so Recalculating copies the parent's Entries as they are.
+    It holds an ordered list of Language Changes, which Recalculation runs on each parent Entry, in order.
+    It starts with none, so Recalculating copies the parent's Entries as they are.
+    Descents edits the Changes, since it can check them against the parent.
     """
 
     def __init__(self, id: int, parent_id: int, daughter_id: int):
@@ -24,6 +29,8 @@ class Descent:
         self._id = id
         self._parent_id = parent_id
         self._daughter_id = daughter_id
+        # Every Change on the link, in order, even ones that stopped counting. Descents.changes leaves those out.
+        self._changes: list[LanguageChange] = []
 
     @property
     def id(self) -> int:
@@ -133,11 +140,98 @@ class Descents:
                     queue.append(descent.parent_id)
         return [self._language(id) for id in found if id != language.id]
 
+    def changes(self, descent: Descent) -> list[LanguageChange]:
+        """The link's Language Changes, in the order they run. Ones that stopped counting are left out (see LanguageChange.is_live_in)."""
+        parent = self.parent_of(descent)
+        return [change for change in descent._changes if change.is_live_in(parent)]
+
+    def descent_of(self, change: LanguageChange) -> Descent:
+        """The link a Change is on.
+
+        :raises ValueError: If the Change isn't on any link in this Project.
+        """
+        for descent in self._links.values():
+            if any(c is change for c in descent._changes):
+                return descent
+        raise ValueError(f"Change {change.id} isn't on a Descent link in this Project")
+
+    def read_notation(self, descent: Descent, notation: str) -> SoundRule:
+        """Read Sound Change notation for a link without adding it, so you can check it as it's typed.
+
+        Its Phoneme Classes are the parent's. See sound_change.parse_notation for how to write it.
+
+        :raises NotationError: If the notation can't be read. The message says what's wrong.
+        :raises ValueError: If the link isn't in this Project.
+        """
+        self._check_descent(descent)
+        parent = self.parent_of(descent)
+        return parse_notation(notation, parent.inventory.symbols, parent.classes, parent.name)
+
+    def add_sound_change(self, descent: Descent, notation: str, name: str="", description: str="", index: int | None=None) -> SoundChange:
+        """Add a Sound Change to a link, written like p > b / V_V. It goes on the end, or at `index` in the order.
+
+        The daughter doesn't change until it's Recalculated.
+
+        :raises NotationError: If the notation can't be read. Nothing's added then.
+        :raises ValueError: If the link isn't in this Project.
+        """
+        change = SoundChange(self._new_id(), self.read_notation(descent, notation), name, description)
+        self._insert(descent, change, index)
+        return change
+
+    def set_notation(self, change: SoundChange, notation: str):
+        """Rewrite a Sound Change's notation. It keeps its ID, place, name, description, and enabled flag.
+
+        :raises NotationError: If the notation can't be read. The Change stays as it was then.
+        :raises ValueError: If the Change isn't on a link in this Project.
+        """
+        change._rule = self.read_notation(self.descent_of(change), notation)
+
+    def remove_change(self, change: LanguageChange):
+        """Take a Change off its link. Its ID is never handed out again.
+
+        :raises ValueError: If the Change isn't on a link in this Project.
+        """
+        descent = self.descent_of(change)
+        descent._changes = [c for c in descent._changes if c is not change]
+
+    def move_change(self, change: LanguageChange, index: int):
+        """Move a Change to `index` in its link's order, counting only the Changes that `changes` gives.
+
+        :raises ValueError: If the Change isn't on a link in this Project.
+        """
+        descent = self.descent_of(change)
+        live = self.changes(descent)
+        live.remove(change)
+        index = max(0, min(index, len(live)))
+        # Changes that stopped counting stay where they were, just before the next live one, so they come back in place if they're fixed.
+        anchor = live[index] if index < len(live) else None
+        descent._changes.remove(change)
+        descent._changes.insert(len(descent._changes) if anchor is None else descent._changes.index(anchor), change)
+
+    def evolve(self, descent: Descent, entry: Entry, form: Form | None=None, until: int | None=None) -> Draft:
+        """Run a link's enabled Changes, in order, on one of the parent's Entries, and give back what they make of it.
+
+        `form` starts from another Form instead of the Entry's own, like one of its Paradigm cells. Scopes still check the Entry.
+        Changes that are turned off are skipped. `until` stops after that many of the link's Changes, counting the ones turned off,
+        which is how an Intermediate Stage partway along the link can see its Entries.
+        Nothing in the daughter changes.
+
+        :raises ValueError: If the link isn't in this Project.
+        """
+        self._check_descent(descent)
+        draft = Draft.of(entry, form)
+        for change in self.changes(descent)[:until]:
+            if change.enabled:
+                draft = change.run(draft)
+        return draft
+
     def recalculate(self, daughter: "Language") -> RecalculationReport:
         """Rebuild a daughter's inherited Entries from its parents' Lexicons, and say what changed.
 
-        Each parent Entry gives the daughter one inherited Entry with the same Form and Definitions,
-        and an inherited Etymon pointing back at it.
+        Each parent Entry gives the daughter one inherited Entry with the same Definitions, and an inherited Etymon pointing back at it.
+        Its Form is the parent Entry's after the link's enabled Changes run on it in order (see evolve),
+        so one Change can feed or bleed the ones after it.
         Inherited Entries keep their IDs from one Recalculation to the next, so doing it twice changes nothing the second time.
         An inherited Entry whose parent Entry is gone loses that Etymon, and is removed if it has no Etymon left.
         The daughter's own Coinages are left alone.
@@ -159,10 +253,11 @@ class Descents:
         for descent in self.links_into(daughter):
             for earlier in self.parent_of(descent).lexicon:
                 entry = made.pop((descent.id, earlier.id), None)
+                form = self.evolve(descent, earlier).form
                 if entry is None:
                     etymon = Etymon(self._new_id(), EtymonKind.INHERITED, earlier.id, descent.id)
-                    added.append(lexicon._add_copy(earlier, [etymon]))
-                elif lexicon._copy_into(entry, earlier) and entry not in changed:
+                    added.append(lexicon._add_copy(earlier, [etymon], form))
+                elif lexicon._copy_into(entry, earlier, form) and entry not in changed:
                     changed.append(entry)
         # Whatever's left came from a parent Entry that's gone, so it loses that Etymon.
         for (descent_id, earlier_id), entry in made.items():
@@ -213,6 +308,20 @@ class Descents:
     def _restore(self, descent: Descent):
         # Put back a link loaded from a file, keeping its ID.
         self._links[descent.id] = descent
+
+    def _restore_change(self, descent: Descent, change: LanguageChange):
+        # Put back a Change loaded from a file, keeping its ID. They're loaded in order, so it goes on the end.
+        descent._changes.append(change)
+
+    def _insert(self, descent: Descent, change: LanguageChange, index: int | None):
+        # Put a new Change at `index` among the live ones, or on the end.
+        descent._changes.append(change)
+        if index is not None:
+            self.move_change(change, index)
+
+    def _check_descent(self, descent: Descent):
+        if self._links.get(descent.id) is not descent:
+            raise ValueError(f"Descent {descent.id} isn't in this Project")
 
     def _language(self, id: int) -> "Language":
         return next(language for language in self._languages() if language.id == id)
