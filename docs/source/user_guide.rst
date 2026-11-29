@@ -30,3 +30,26 @@ Words you add to the daughter yourself are left alone.
 For now, hand edits to an inherited Entry are overwritten the next time you Recalculate.
 
 Each inherited Entry lists its Etymon, the parent Entry it came from, under the Lexicon list and in the Entry editor, like *Inherited from Proto-Test: /kata/ 'dog'*.
+
+Loanwords
+~~~~~~~~~
+
+Any Language can borrow a word from any other Language in the Project as a Loanword, even one it's not related to.
+On the Lexicon page, press **Borrow**, pick the Language to borrow from, and pick the word.
+
+The word's Form is adapted to fit the borrowing Language:
+
+- Sounds it doesn't have become the closest ones it does, so /θ/ might become /s/ and /y/ might become /i/.
+  A consonant stays a consonant and a vowel stays a vowel.
+- If the Form doesn't fit its Syllable Structures, the fewest sounds are added or dropped to make it fit, adding before dropping.
+  With only ``CV`` syllables, /kat/ becomes /kati/.
+  The added vowel is the Language's most common one, going by its Phoneme Frequencies.
+- A long sound where the Language can't have one is made short.
+- Sounds are dropped, added, or swapped one at a time to clear the Phonotactic Constraints it breaks.
+
+The dialog shows the adapted Form and what was done to it, and you can change the Form before you borrow it.
+It's checked against the Phonotactics as you type.
+When the Form can't be made to fit, the dialog says so and shows what it still breaks, and you can fix it by hand or borrow it anyway.
+
+The Loanword gets the source word's Definitions, and its Etymon says where it came from, like *Borrowed as a Loanword from Lender: /kat/ 'cat'*.
+Recalculating doesn't change Loanwords, even when a daughter borrows from its own parent.
