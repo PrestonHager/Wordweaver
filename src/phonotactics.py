@@ -404,7 +404,7 @@ class SyllableStructure:
             end = start
             while end < len(classes) and is_vowel_class(classes[end]):
                 end += 1
-            parts = [SyllablePart.ONSET] * start + [SyllablePart.NUCLEUS] * (end - start) + [SyllablePart.CODA] * (len(classes) - end)
+            parts = [*[SyllablePart.ONSET] * start, *[SyllablePart.NUCLEUS] * (end - start), *[SyllablePart.CODA] * (len(classes) - end)]
         return [Position(label, optional, c, part, i in self._long_positions)
                 for i, ((label, optional), c, part) in enumerate(zip(parsed, classes, parts))]
 
