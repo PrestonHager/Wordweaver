@@ -56,11 +56,13 @@ def syllable_bounds(phonemes: Sequence[str], syllables: list[Syllable] | None) -
         bounds.append((start, position))
     return bounds if position == len(phonemes) else None
 
-def spell(phonemes: tuple[str, ...], syllables: list[Syllable] | None, live: list[LiveRule]) -> tuple[SpelledPiece, ...]:
+def spell(phonemes: tuple[str, ...], syllables: list[Syllable] | None, live: list[LiveRule],
+          each_syllable: bool = False) -> tuple[SpelledPiece, ...]:
     """Spell a Form's Phonemes with Phoneme, syllable, and vowel mark rules.
 
     `live` is the Orthography's unbroken rules, sorted by spelling_context.rule_order_key: longest first,
     then the most specific context, with rules that tie in their order.
+    `each_syllable` spells each syllable on its own even without syllable rules, as blocks need (block_composition.py).
     """
     bounds = syllable_bounds(phonemes, syllables)
     syllable_rules = [pair for pair in live if pair[0].unit is SpellingUnit.SYLLABLE]
@@ -71,8 +73,8 @@ def spell(phonemes: tuple[str, ...], syllables: list[Syllable] | None, live: lis
     for index, (start, end) in enumerate(bounds or []):
         for position in range(start, end):
             syllable_of[position] = index
-    # With syllable rules, each syllable is spelled on its own. Otherwise the whole Form is one stretch.
-    by_syllable = bounds is not None and bool(syllable_rules)
+    # With syllable rules, or blocks to compose, each syllable is spelled on its own. Otherwise the whole Form is one stretch.
+    by_syllable = bounds is not None and (bool(syllable_rules) or each_syllable)
     stretches = bounds if by_syllable and bounds is not None else [(0, len(phonemes))]
 
     pieces: list[SpelledPiece] = []
