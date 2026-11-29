@@ -1729,7 +1729,7 @@ class Descents:
             return None
         until = stage.position if stage is not None and any(s is stage for s in descent._stages) else None
         if entry.made_by is not None:
-            # An Entry a split made is what the Changes make of its part of the parent Entry.
+            # An Entry a split made is what the Changes make of its part of the parent Entry (polysemy.py).
             part = evolve_part(self, descent, earlier, entry.made_by, until)
             return EntryContent(part.form, part.definitions) if part is not None else None
         draft = self.evolve(descent, earlier, until=until)

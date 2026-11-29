@@ -28,7 +28,7 @@ from semantic_change_dialog import SemanticChangeDialog, kind_text
 from sound_change import NotationError, SoundChange
 from sound_change_builder import SoundChangeBuilder
 from theme import theme
-from sound_change_catalog import ANALOGY, FILLED_IN, FUSION, LEVELING, REANALYSIS, SEMANTIC, CatalogEntry, catalog
+from sound_change_catalog import ANALOGY, FILLED_IN, FUSION, LEVELING, POLYSEMY_KINDS, REANALYSIS, SEMANTIC, SEMANTIC_SPLIT, CatalogEntry, catalog
 from sound_change_catalog_dialog import SoundChangeCatalogDialog
 from widgets import Button, DialogBody, fit_to_screen, label
 from wordweaver_project import Language, Project
@@ -154,8 +154,8 @@ class SoundChangesDialog(QDialog):
                 action.triggered.connect(lambda checked=False, kind=kind: self.add_semantic(kind))
         # Then the two for Polysemy, which split a word's meanings into separate Entries or merge two of them (polysemy.py).
         self.semantic_menu.addSeparator()
-        for change_kind in (ChangeKind.SEMANTIC_SPLIT, ChangeKind.SEMANTIC_MERGER):
-            action = self.semantic_menu.addAction(polysemy_text(change_kind))
+        for change_kind in POLYSEMY_KINDS:
+            action = self.semantic_menu.addAction(f"{polysemy_text(change_kind)}…")
             if action is not None:
                 action.triggered.connect(lambda checked=False, change_kind=change_kind: self.add_polysemy(change_kind))
         self.add_menu.addSeparator()
@@ -285,7 +285,7 @@ class SoundChangesDialog(QDialog):
         if entry.kind == SEMANTIC and entry.semantic_kind is not None:
             self.add_semantic(entry.semantic_kind)
             return
-        if entry.kind in (ChangeKind.SEMANTIC_SPLIT, ChangeKind.SEMANTIC_MERGER):
+        if entry.kind in POLYSEMY_KINDS:
             self.add_polysemy(entry.kind)
             return
         if entry.needs_classes:
@@ -357,12 +357,23 @@ class SoundChangesDialog(QDialog):
         if dialog is not None and dialog.exec() == QDialog.DialogCode.Accepted and dialog.change is not None:
             self._refresh(dialog.change)
 
+    def edit_semantic(self):
+        """Open the picked Semantic Change in its editor, and save it if it's OK'd."""
+        change = self.selected
+        if not isinstance(change, SemanticChange):
+            return
+        dialog = self.semantic_dialog(change)
+        if dialog is not None and dialog.exec() == QDialog.DialogCode.Accepted:
+            self._refresh(change)
+
+    # The Semantic split and merger (polysemy.py).
+
     def polysemy_dialog(self, kind: ChangeKind, change: SemanticSplit | SemanticMerger | None=None) -> SplitDialog | MergerDialog | None:
         """The editor for a split or merger on the link, or for a new one of `kind`, which goes on the end. None if there's no link."""
         link = self.link
         if link is None:
             return None
-        if kind is ChangeKind.SEMANTIC_SPLIT:
+        if kind == SEMANTIC_SPLIT:
             return SplitDialog(self.project, link, change if isinstance(change, SemanticSplit) else None, parent=self)
         return MergerDialog(self.project, link, change if isinstance(change, SemanticMerger) else None, parent=self)
 
@@ -372,17 +383,12 @@ class SoundChangesDialog(QDialog):
         if dialog is not None and dialog.exec() == QDialog.DialogCode.Accepted and dialog.change is not None:
             self._refresh(dialog.change)
 
-    def edit_semantic(self):
-        """Open the picked Semantic Change, split, or merger in its editor, and save it if it's OK'd."""
+    def edit_polysemy(self):
+        """Open the picked split or merger in its editor, and save it if it's OK'd."""
         change = self.selected
-        if isinstance(change, (SemanticSplit, SemanticMerger)):
-            dialog = self.polysemy_dialog(change.kind, change)
-            if dialog is not None and dialog.exec() == QDialog.DialogCode.Accepted:
-                self._refresh(change)
+        if not isinstance(change, (SemanticSplit, SemanticMerger)):
             return
-        if not isinstance(change, SemanticChange):
-            return
-        dialog = self.semantic_dialog(change)
+        dialog = self.polysemy_dialog(change.kind, change)
         if dialog is not None and dialog.exec() == QDialog.DialogCode.Accepted:
             self._refresh(change)
 
@@ -559,7 +565,12 @@ class SoundChangesDialog(QDialog):
             before, after = descents.preview_grammar(link, change, changes.index(change) if change in changes else None)
             GrammarPreviewDialog(change.notation, before, after, self).exec()
             return
-        title = f"{change.semantic_kind.title} {change.notation}" if isinstance(change, SemanticChange) else change.notation
+        if isinstance(change, SemanticChange):
+            title = f"{change.semantic_kind.title} {change.notation}"
+        elif isinstance(change, (SemanticSplit, SemanticMerger)):
+            title = f"{change.name or polysemy_text(change.kind)} {change.notation}"
+        else:
+            title = change.notation
         PreviewDialog(self.project, link, title, descents.preview_change(change), self).exec()
 
     def trace(self):
@@ -692,8 +703,10 @@ class SoundChangesDialog(QDialog):
             self.edit_reanalysis()
         elif isinstance(change, (Analogy, InflectionClassMerge)):
             self.edit_class_change(change)
-        elif isinstance(change, SEMANTIC_TYPES):
+        elif isinstance(change, SemanticChange):
             self.edit_semantic()
+        elif isinstance(change, (SemanticSplit, SemanticMerger)):
+            self.edit_polysemy()
         elif isinstance(change, CategoryChange):
             self.open_category_builder()
         else:

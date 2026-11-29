@@ -14,7 +14,6 @@ from grammar import IrregularOrigin
 from inherited_grammar import forget_origins
 from lexicon import Definition, Entry, Etymon, EtymonKind, Form
 from reanalysis import forget_made
-from polysemy import forget_splits
 
 if TYPE_CHECKING:
     from descent import Descent, Descents
@@ -98,10 +97,8 @@ def detach_link(descents: "Descents", descent: "Descent") -> DetachReport:
         if any(etymon.descent_id == descent.id for etymon in entry.etymons):
             lexicon._set_etymons(entry, [_detached(etymon) if etymon.descent_id == descent.id else etymon for etymon in entry.etymons])
     forget_origins(daughter.grammar, descent.id)
-    # The Morphemes the link's Changes made, like a Reanalysis's new parts, become the daughter's own too.
+    # The Entries the link's Changes made, like a Reanalysis's new parts or a split's Entries, become the daughter's own too.
     forget_made(daughter, (change.id for change in descent._changes))
-    # The Entries the link's splits made become the daughter's own too.
-    forget_splits(daughter, (change.id for change in descent._changes))
     # The daughter's copies of the parent's carried Texts become its own, so they keep their Sentences.
     release_link(descents, descent)
     del descents._links[descent.id]
