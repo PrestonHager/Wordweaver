@@ -18,6 +18,11 @@ from wordweaver_project import LanguageKind, Project
 KINDS = ["Assimilation", "Dissimilation", "Lenition", "Fortition", "Elision", "Apocope", "Syncope", "Aphaeresis", "Epenthesis",
          "Metathesis", "Palatalization", "Merger", "Split", "Chain shift", "Monophthongization", "Diphthongization",
          "Compensatory lengthening", "Tonogenesis"]
+# The other kinds of Change in the catalog, which open their own editor instead of adding a template.
+OTHER_KINDS = ["Reanalysis"]
+
+def sound_catalog() -> list[CatalogEntry]:
+    return [entry for entry in catalog() if entry.kind == "sound"]
 
 class CatalogTestCase(unittest.TestCase):
     def setUp(self):
@@ -46,7 +51,8 @@ class CatalogTestCase(unittest.TestCase):
 
 class TestCatalog(CatalogTestCase):
     def test_covers_every_kind_with_a_name_and_plain_description(self):
-        entries = catalog()
+        self.assertEqual([entry.name for entry in catalog()], KINDS + OTHER_KINDS)
+        entries = sound_catalog()
         self.assertEqual([entry.name for entry in entries], KINDS)
         for entry in entries:
             self.assertTrue(entry.description, entry.name)
@@ -54,7 +60,7 @@ class TestCatalog(CatalogTestCase):
         self.assertEqual(self.entry("Lenition").title, "Lenition: a sound softens")
 
     def test_every_template_parses_as_a_sound_change(self):
-        for entry in catalog():
+        for entry in sound_catalog():
             for notation in entry.changes:
                 with self.subTest(entry=entry.name, notation=notation):
                     rule = self.descents.read_notation(self.link, notation)
@@ -62,7 +68,7 @@ class TestCatalog(CatalogTestCase):
 
     def test_every_example_comes_out_of_its_template(self):
         # Each example is a Form before and after the template's Changes, so the catalog teaches what it does.
-        for entry in catalog():
+        for entry in sound_catalog():
             with self.subTest(entry=entry.name):
                 self.assertIsNotNone(entry.example)
                 assert entry.example is not None
@@ -77,7 +83,7 @@ class TestCatalog(CatalogTestCase):
     def test_catalog_is_read_once_and_copied(self):
         entries = catalog()
         entries.clear()
-        self.assertEqual(len(catalog()), len(KINDS))
+        self.assertEqual(len(catalog()), len(KINDS) + len(OTHER_KINDS))
 
 class TestAddingFromTheCatalog(CatalogTestCase):
     def test_adds_a_sound_change_with_the_template_name_and_description(self):

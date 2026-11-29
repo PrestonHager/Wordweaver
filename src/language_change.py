@@ -24,6 +24,8 @@ class ChangeKind(IntEnum):
     """Which kind of Language Change it is. The values match the file format's, and 0 is never used."""
     SOUND = 1
     # SEMANTIC, GRAMMATICAL, and SYNTACTIC come with the Changes spec, from 2 on.
+    # Reanalysis redraws a word's Morpheme boundaries (reanalysis.py).
+    REANALYSIS = 15
 
 class ScopeKind(IntEnum):
     """How a Scope picks Entries. The values match the file format's, and 0 is never used."""
@@ -138,16 +140,34 @@ class ChangeProblem:
     message: str
 
 @dataclass(frozen=True)
+class MorphemeKey:
+    """One Morpheme in a Draft's breakdown: a parent Entry, by ID, or an Entry a Change makes, by the Change's ID and which one it is.
+
+    Recalculation turns it into the daughter's Entry: the one inherited from that parent Entry down the same link, or the one the Change made.
+    """
+    earlier_id: int | None = None
+    made_by: tuple[int, int] | None = None
+
+    def __post_init__(self):
+        if (self.earlier_id is None) == (self.made_by is None):
+            raise ValueError("A Morpheme in a breakdown is either a parent Entry or one a Change makes")
+
+@dataclass(frozen=True)
 class Draft:
     """An inherited Entry partway along a Descent link: what the Changes so far have made of the parent Entry.
 
     `earlier` is the parent Entry it starts from, which Scopes check. Each Change gives back a new Draft.
-    Only the Form changes for now. The Definitions and Paradigm join it when Changes that alter them come.
+    The Form changes, and a Reanalysis can redraw its Morpheme breakdown. The Definitions and Paradigm join it when Changes that alter them come.
     """
     earlier: Entry
     form: Form
     # What the Changes so far couldn't do to it, in the order they ran.
     problems: tuple[ChangeProblem, ...] = ()
+    # The word's Morpheme breakdown, once a Change has redrawn it. None keeps the parent Entry's.
+    morphemes: tuple[MorphemeKey, ...] | None = None
+    # A Draft of an Entry a Change made, like a Morpheme a Reanalysis split off, is keyed by the Change's ID and which one it is.
+    # Its `earlier` is a stand-in that's in no Lexicon, with ID 0, holding the Definitions and Morpheme role the Change gave it.
+    made_by: tuple[int, int] | None = None
 
     @classmethod
     def of(cls, earlier: Entry, form: Form | None=None) -> "Draft":
@@ -161,6 +181,9 @@ class Draft:
         """The same Draft, noting that `change` skipped it and why."""
         return replace(self, problems=(*self.problems, ChangeProblem(self.earlier, change, message)))
 
+    def with_morphemes(self, morphemes: Iterable[MorphemeKey]) -> "Draft":
+        return replace(self, morphemes=tuple(morphemes))
+
 @dataclass(frozen=True)
 class LanguageDraft:
     """A whole Language partway along a Descent link: a Draft for each of the parent's Entries, in Lexicon order, and the Grammar's draft.
@@ -168,9 +191,11 @@ class LanguageDraft:
     Recalculation runs every Change on one of these in turn (see LanguageChange.run_language), so a Change can see and change the whole
     Language: a Sound Change works Entry by Entry, and a Grammatical Change can change the Grammar and the Entries together.
     An Intermediate Stage is one of these too, after the Changes before it.
+    `made` has Drafts of the Entries Changes made along the way, like the Morphemes a Reanalysis splits off, which the later Changes run on too.
     """
     entries: tuple[Draft, ...]
     grammar: GrammarDraft
+    made: tuple[Draft, ...] = ()
 
     @classmethod
     def of(cls, parent: "Language") -> "LanguageDraft":
@@ -187,6 +212,9 @@ class LanguageDraft:
 
     def with_grammar(self, grammar: GrammarDraft) -> "LanguageDraft":
         return replace(self, grammar=grammar)
+
+    def with_made(self, made: Iterable[Draft]) -> "LanguageDraft":
+        return replace(self, made=tuple(made))
 
     @property
     def problems(self) -> tuple[ChangeProblem, ...]:
@@ -268,11 +296,12 @@ class LanguageChange(ABC):
     def run_language(self, draft: LanguageDraft) -> LanguageDraft:
         """Run the Change on a whole Language, which is how Recalculation and Stages run it.
 
-        It runs `run` on every Entry's Draft, then `_apply_grammar` on the Grammar's draft. A kind that has to see the Entries and the Grammar
-        together, like Grammaticalization turning a word into an Affix, overrides this instead.
+        It runs `run` on every Entry's Draft, and on the Entries earlier Changes made, then `_apply_grammar` on the Grammar's draft.
+        A kind that has to see the Entries and the Grammar together, like Grammaticalization turning a word into an Affix, overrides this instead.
         Being turned off is up to the caller, so this runs it anyway.
         """
-        return LanguageDraft(tuple(self.run(entry) for entry in draft.entries), self._apply_grammar(draft.grammar))
+        return replace(draft, entries=tuple(self.run(entry) for entry in draft.entries), made=tuple(self.run(made) for made in draft.made),
+                       grammar=self._apply_grammar(draft.grammar))
 
     @abstractmethod
     def _apply(self, draft: Draft) -> Draft:
@@ -293,4 +322,4 @@ class LanguageChange(ABC):
     def __repr__(self) -> str:
         return f"<{type(self).__name__} {self.id} {self.notation}>"
 
-__all__ = ["REGULAR", "ChangeKind", "ChangeProblem", "Draft", "LanguageChange", "LanguageDraft", "Scope", "ScopeKind"]
+__all__ = ["REGULAR", "ChangeKind", "ChangeProblem", "Draft", "LanguageChange", "LanguageDraft", "MorphemeKey", "Scope", "ScopeKind"]

@@ -24,12 +24,16 @@ class CatalogEntry:
     `changes` is the template, one or more Sound Changes in notation that run in order, like p > b / V_V.
     Classes in it are written by the default labels, like V and C, so they're the parent Language's own once it's added.
     `example` is a Form before and after the template, and `note` says anything the template can't do yet.
+    `kind` is "sound" for Sound Changes. Other kinds of Change, like "reanalysis", have no notation to add, so their `changes` are empty,
+    and the Changes dialog opens their own editor instead, with `hint` as the template column's text.
     """
     name: str
     description: str
     changes: tuple[str, ...]
     example: tuple[str, str] | None = None
     note: str = ""
+    kind: str = "sound"
+    hint: str = ""
 
     @property
     def title(self) -> str:
@@ -38,15 +42,17 @@ class CatalogEntry:
 
     @property
     def template(self) -> str:
-        """The template Changes on one line, in order, like "e > i, ɛ > e"."""
-        return ", ".join(self.changes)
+        """The template Changes on one line, in order, like "e > i, ɛ > e". Other kinds of Change give their hint."""
+        return ", ".join(self.changes) if self.kind == "sound" else self.hint
 
     def read(self, descents: "Descents", descent: "Descent") -> list[SoundRule]:
         """Read the template for a link, with the parent's Phoneme Classes, without adding anything.
 
         :raises NotationError: If a template Change can't be read there, like when the parent has no Class labelled V.
-        :raises ValueError: If the link isn't in that Project.
+        :raises ValueError: If the link isn't in that Project, or it isn't a Sound Change entry.
         """
+        if self.kind != "sound":
+            raise ValueError(f"{self.name} isn't a Sound Change, so it has no template notation. Add it with its own editor")
         return [descents.read_notation(descent, notation) for notation in self.changes]
 
     def add_to(self, descents: "Descents", descent: "Descent", index: int | None=None) -> list[SoundChange]:
@@ -96,6 +102,14 @@ def _entry(item: Any, path: str | Path) -> CatalogEntry:
         raise ValueError(f"An entry in {path} has no name")
     if not isinstance(description, str) or not description.strip():
         raise ValueError(f"{name} in {path} has no plain description")
+    # Other kinds of Change than Sound Changes, like Reanalysis, have their own editor, so they only say what to do in it.
+    kind = item.get("kind", "sound")
+    if kind != "sound":
+        hint = item.get("hint", "")
+        note = item.get("note", "")
+        if not isinstance(kind, str) or not kind.strip() or not isinstance(hint, str) or not isinstance(note, str):
+            raise ValueError(f"{name} in {path} has a kind, hint, or note that isn't text")
+        return CatalogEntry(name.strip(), description.strip(), (), None, note.strip(), kind.strip(), hint.strip())
     if not isinstance(changes, list) or not changes or not all(isinstance(c, str) and c.strip() for c in changes):
         raise ValueError(f"{name} in {path} needs a list of template Changes")
     example = item.get("example")

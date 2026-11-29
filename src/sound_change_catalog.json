@@ -1,5 +1,5 @@
 {
-  "about": "The Sound Change catalog. Each entry is a common kind of historical sound change, with its technical name, a plain description, and template Changes in Sound Change notation that run in order. Classes are written by the default labels (C, V, N, S, F, L) and sounds are free IPA. The example is one made-up Form before and after the template Changes. Add an entry here and it shows up in the app.",
+  "about": "The Sound Change catalog. Each entry is a common kind of historical sound change, with its technical name, a plain description, and template Changes in Sound Change notation that run in order. Classes are written by the default labels (C, V, N, S, F, L) and sounds are free IPA. The example is one made-up Form before and after the template Changes. An entry with a kind other than sound, like reanalysis, has no template Changes: the app opens that kind's own editor, and its hint shows where the template would. Add an entry here and it shows up in the app.",
   "entries": [
     {
       "name": "Assimilation",
@@ -114,6 +114,13 @@
       "changes": ["V > {tone ˩} / _ʔ", "ʔ > ∅"],
       "example": ["kaʔ", "ka˩"],
       "note": "The parent needs Syllable Structures to put the tone on a syllable. Write another tone in place of ˩, like ˥ for a high one."
+    },
+    {
+      "name": "Reanalysis",
+      "kind": "reanalysis",
+      "description": "a word's parts get reinterpreted, like a napron becoming an apron",
+      "hint": "a+napron → an+apron",
+      "note": "Pick a word and mark where its new Morpheme boundaries go. Its Form doesn't change, only its breakdown, and a part that isn't one of the old Morphemes becomes a new one."
     }
   ]
 }

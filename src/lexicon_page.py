@@ -14,6 +14,7 @@ from descent_exception import EntryException
 from lexicon import Entry, SearchField, SortOrder
 from paradigm_table import ParadigmTable
 from pick_form_dialog import PickFormDialog, competing_text
+from reanalysis import made_by_text
 from tag_widgets import TagFilter, TagManager
 from widgets import Button, Card, EmptyState, FlowLayout, PageHeader, label
 from wordweaver_project import Language, Project
@@ -245,6 +246,10 @@ class LexiconPage(QWidget):
             if entry.id in excepted:
                 stage = descents.exception_stage(excepted[entry.id])
                 text += "  ✎ Exception" + (f" at {stage.name}" if stage is not None else "")
+            # A Morpheme a Change made, like a part a Reanalysis split off, says so, since Recalculation remakes it from that Change.
+            made = made_by_text(descents, entry)
+            if made is not None:
+                text += f"  ⟲ {made}"
             # One whose parents disagree is marked until you pick its Form.
             if entry.id in unpicked:
                 text += "  ⚠ Competing Forms"

@@ -27,6 +27,7 @@ from language_change import ChangeProblem, Draft, LanguageChange, LanguageDraft,
 from lexicon import Definition, Entry, Etymon, EtymonKind, Form
 from sound_change import SoundChange, SoundRule, parse_notation
 from loanwords import adapt
+from reanalysis import ReanalysedPart, ReanalysisChange, carry_breakdowns, default_parts, recalculate_made_morphemes
 
 # The Project module imports this one, so we only import the Language back for type checking.
 if TYPE_CHECKING:
@@ -338,6 +339,70 @@ class Descents:
         :raises ValueError: If the Change isn't on a link in this Project.
         """
         change._rule = self.read_notation(self.descent_of(change), notation)
+
+    def add_reanalysis(self, descent: Descent, entry: Entry, boundaries: Iterable[int], parts: Iterable[ReanalysedPart] | None=None,
+                       name: str="", description: str="", index: int | None=None) -> ReanalysisChange:
+        """Add a Reanalysis to a link: it redraws the Morpheme boundaries of one of the parent's words (see reanalysis.py).
+
+        The boundaries are counted in Phonemes along the word's Form where the Change goes, which is what the link's Changes before it make
+        of it (reanalysis_form gives it). There's one part for each piece between them. Without `parts`, each piece keeps the old Morpheme
+        it lines up with, or becomes a new one (see reanalysis.default_parts). It goes on the end, or at `index` in the order.
+        The daughter doesn't change until it's Recalculated.
+
+        :raises ValueError: If the link isn't in this Project, the Entry isn't one of the parent's words, the boundaries don't fit,
+            or a part keeps a Morpheme that isn't one of the parent's Roots or Affixes. Nothing's added then.
+        """
+        form = self.reanalysis_form(descent, entry, index)
+        change = ReanalysisChange(self._new_id(), entry.id, form, boundaries, self._reanalysed_parts(descent, entry, form, boundaries, parts),
+                                  name, description)
+        self._insert(descent, change, index)
+        return change
+
+    def set_reanalysis(self, change: ReanalysisChange, boundaries: Iterable[int], parts: Iterable[ReanalysedPart] | None=None,
+                       entry: Entry | None=None):
+        """Draw a Reanalysis's boundaries again, on its word's Form where it is now, or on another word's. See add_reanalysis.
+
+        It keeps its ID, place, name, description, Scope, and enabled flag. A new Morpheme it made before keeps its ID if it's still at the
+        same place among the parts.
+
+        :raises ValueError: If the Change isn't on a link in this Project, or the new boundaries or parts don't fit. It stays as it was then.
+        """
+        descent = self.descent_of(change)
+        parent = self.parent_of(descent)
+        word = entry if entry is not None else parent.lexicon.get(change.entry_id)
+        if word is None:
+            raise ValueError(f"The word Reanalysis {change.id} redraws isn't in {parent.name}'s Lexicon any more, so pick another")
+        live = self.changes(descent)
+        form = self.reanalysis_form(descent, word, live.index(change) if change in live else None)
+        boundaries = tuple(boundaries)
+        new = ReanalysisChange(change.id, word.id, form, boundaries, self._reanalysed_parts(descent, word, form, boundaries, parts))
+        change._entry_id, change._form, change._boundaries, change._parts = new.entry_id, new.form, new.boundaries, new.parts
+
+    def reanalysis_form(self, descent: Descent, entry: Entry, index: int | None=None) -> Form:
+        """A parent word's Form where a Reanalysis at `index` would go (the end with None): what the enabled Changes before it make of it.
+
+        :raises ValueError: If the link isn't in this Project, or the Entry isn't one of the parent's words.
+        """
+        parent = self.parent_of(descent)
+        if parent.lexicon.get(entry.id) is not entry:
+            raise ValueError(f"/{entry.form}/ isn't in {parent.name}'s Lexicon, so a Reanalysis on this link can't redraw it")
+        if not entry.is_word:
+            raise ValueError(f"/{entry.form}/ is a {entry.morpheme_role}, so it has no breakdown to redraw. Pick a word")
+        return self.evolve(descent, entry, until=index).form
+
+    def _reanalysed_parts(self, descent: Descent, entry: Entry, form: Form, boundaries: Iterable[int], parts: Iterable[ReanalysedPart] | None
+                          ) -> list[ReanalysedPart]:
+        # The parts of a Reanalysis, checked against the parent, or the default ones.
+        parent = self.parent_of(descent)
+        boundaries = tuple(boundaries)
+        if parts is None:
+            return default_parts(parent.lexicon, entry, form, boundaries)
+        parts = list(parts)
+        for part in parts:
+            morpheme = parent.lexicon.get(part.morpheme_id) if part.morpheme_id is not None else None
+            if part.morpheme_id is not None and (morpheme is None or not morpheme.is_morpheme):
+                raise ValueError(f"A part can only keep one of {parent.name}'s Roots or Affixes")
+        return parts
 
     def set_scope(self, change: LanguageChange, scope: Scope):
         """Change which Entries a Change applies to. See Scope for how Regular and Sporadic Scopes and their filters work.
@@ -694,6 +759,8 @@ class Descents:
         Word Order, and Morphological Type, as the Changes left them, with Grammar Exceptions on top (see inherited_grammar.carry_grammar_down).
         Each inherited Entry gets the parent Entry's Morpheme role, and the daughter's Part of Speech and Inflection Class for the parent Entry's ones
         (see inherited_paradigms.carry_grammar).
+        Each inherited word gets the parent word's Morpheme breakdown, as the daughter's Entries inherited from those Morphemes, unless a Reanalysis
+        redrew it. The new Morphemes a Reanalysis splits off are Entries the Change makes, found again by the Change each time (see reanalysis.py).
         Then the Changes run on every cell of the parent Entry's Paradigm too, and each cell that comes out different from what
         the daughter's own rules make is kept as an Irregular Form with origin Recalculation, like foot and feet (ADR 0002).
         Those are replaced each time, while hand-made ones are left alone (see inherited_paradigms.recalculate_irregular_forms).
@@ -707,8 +774,9 @@ class Descents:
         (see follow_source.py). That works for a Language with no parents too. Other Borrowings are left alone.
 
         It goes in steps, each a method of its own: evolve each link's parent Language (evolve_language), rebuild the Entries
-        (_recalculate_entries), drop what came from parent Entries that are gone (_drop_orphans), carry the Grammar (_recalculate_grammar),
-        give the Entries their Grammar from it (_carry_entry_grammar), recalculate the Paradigms (_recalculate_paradigms),
+        (_recalculate_entries), drop what came from parent Entries that are gone (_drop_orphans), make the Entries Changes make
+        (reanalysis.recalculate_made_morphemes), carry the Grammar (_recalculate_grammar), give the Entries their Grammar from it
+        (_carry_entry_grammar), give the words their breakdowns (reanalysis.carry_breakdowns), recalculate the Paradigms (_recalculate_paradigms),
         update followed Borrowings, and store the fingerprints.
 
         :raises ValueError: If the Language isn't in the Project.
@@ -725,12 +793,22 @@ class Descents:
         inherited, added, changed = self._recalculate_entries(daughter, states, made)
         removed = self._drop_orphans(daughter, made, changed)
         changed = [entry for entry in changed if entry not in removed]
+        # The Entries Changes made, like the Morphemes a Reanalysis splits off, keyed by their Change (reanalysis.py).
+        made_morphemes = recalculate_made_morphemes(daughter, states)
+        added += made_morphemes.added
+        changed += [entry for entry in made_morphemes.changed if entry not in changed]
+        removed += made_morphemes.removed
+        changed = [entry for entry in changed if entry not in made_morphemes.removed]
         # Exceptions for Entries that are gone now go with them.
         for descent in self.links_into(daughter):
             descent._exceptions = {e.entry_id: e for e in self.exceptions(descent)}
         # Then the Grammar, whose rules attach the Entries just made as their Affixes, and the Entries' own Grammar from it.
         carried, grammar = self._recalculate_grammar(daughter, states, inherited)
         for entry in self._carry_entry_grammar(daughter, inherited, carried):
+            if entry not in changed and entry not in added:
+                changed.append(entry)
+        # Then each word's Morpheme breakdown, now that every Morpheme has its role: the parent's, or the one a Reanalysis redrew.
+        for entry in carry_breakdowns(self, daughter, states, inherited, made_morphemes.by_key):
             if entry not in changed and entry not in added:
                 changed.append(entry)
         irregular = self._recalculate_paradigms(daughter, inherited, carried)

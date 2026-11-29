@@ -165,6 +165,10 @@ message Entry {
   uint64 derived_from_id = 10;
   // The Derivation rule this Entry was made with. 0 means it wasn't, or the rule was removed.
   uint64 derivation_rule_id = 11;
+  // An Entry a Language Change made in a daughter, like a Morpheme a Reanalysis split off: the Change's ID, and which of its Entries it is.
+  // 0 means a Change didn't make it. Recalculation finds it again by these, so it keeps its ID.
+  uint64 made_by_change_id = 42;
+  uint32 made_part = 43;
 }
 
 // Chunk ENTRIES.
@@ -558,6 +562,8 @@ message EtymonTable {
 enum ChangeKind {
   CHANGE_KIND_UNKNOWN = 0;
   CHANGE_KIND_SOUND = 1;
+  // A Reanalysis, which redraws a word's Morpheme boundaries (#122).
+  CHANGE_KIND_REANALYSIS = 15;
 }
 
 // How a Change's Scope picks Entries. The values match ScopeKind in language_change.py.
@@ -605,6 +611,24 @@ message LanguageChange {
   // What the sounds get, like {long}. With no replacement sounds, the target sounds stay and only get this.
   SuprasegmentalEdit suprasegmentals = 25;
   // 26 to 39 are held for Sound Changes. The other kinds start at 40.
+
+  // A Reanalysis: the parent word it redraws, its Form where the Change sits (string indexes), which the boundaries were drawn on,
+  // where each new part starts, counted in Phonemes, and what each part is. There's one part more than there are boundaries.
+  uint64 reanalysis_entry_id = 70;
+  repeated uint32 reanalysis_form = 71;
+  repeated uint32 reanalysis_boundaries = 72;
+  repeated ReanalysedPart reanalysis_parts = 73;
+}
+
+// One part of a Reanalysis's new breakdown: one of the parent's Roots or Affixes, or a new Morpheme the Change makes.
+message ReanalysedPart {
+  // The parent's Root or Affix the part keeps. 0 means it's a new Morpheme, with the fields below.
+  uint64 morpheme_id = 1;
+  MorphemeRole role = 2;
+  // Only set on a new Affix.
+  AffixType affix_type = 3;
+  // The new Morpheme's Glosses, as string indexes.
+  repeated uint32 glosses = 4;
 }
 
 // Chunk LANGUAGE_CHANGES.

@@ -8,6 +8,8 @@ from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QDialogButto
 from change_preview_dialog import PreviewDialog, TraceDialog
 from descent import Descent
 from language_change import REGULAR, LanguageChange, Scope
+from reanalysis import ReanalysisChange
+from reanalysis_dialog import ReanalysisDialog
 from scope_dialog import ScopeDialog, scope_text
 from sound_change import NotationError, SoundChange
 from sound_change_builder import SoundChangeBuilder
@@ -87,6 +89,8 @@ class SoundChangesDialog(QDialog):
         self.list.currentItemChanged.connect(self._on_picked)
         self.list.itemChanged.connect(self._on_switched)
         self.list.dropped.connect(self._on_dropped)
+        # A Change that isn't a Sound Change, like a Reanalysis, has its own editor, which a double-click opens.
+        self.list.itemDoubleClicked.connect(lambda item: self.edit_reanalysis())
         theme.changed.connect(self._style_items)
         layout.addWidget(self.list)
 
@@ -205,6 +209,9 @@ class SoundChangesDialog(QDialog):
         link = self.link
         if link is None:
             return
+        if entry.kind == "reanalysis":
+            self.edit_reanalysis(new=True)
+            return
         try:
             added = entry.add_to(self.project.descents, link)
         except NotationError as e:
@@ -219,6 +226,12 @@ class SoundChangesDialog(QDialog):
     def save_change(self):
         """Save the form into the picked Change, or add a new one if none is picked."""
         change = self.selected
+        if isinstance(change, ReanalysisChange):
+            # Its notation comes from its editor, so only the name and description are saved here.
+            change.name = self.name_input.text()
+            change.description = self.description_input.text()
+            self._refresh(change)
+            return
         if not isinstance(change, SoundChange):
             self.add_change()
             return
@@ -247,10 +260,27 @@ class SoundChangesDialog(QDialog):
         self.project.descents.set_scope(self.selected, scope)
         self._refresh(self.selected)
 
+    def edit_reanalysis(self, new: bool=False):
+        """Open the Reanalysis editor for the picked Reanalysis, or for a new one with `new`, which goes on the end of the link."""
+        link = self.link
+        change = self.selected if isinstance(self.selected, ReanalysisChange) and not new else None
+        if link is None or (change is None and not new):
+            return
+        dialog = ReanalysisDialog(self.project, link, change, self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self._refresh(dialog.change)
+        dialog.deleteLater()
+
     def open_builder(self):
-        """Build a Change in plain language, starting from the picked Change or what's in the notation box, and save it."""
+        """Build a Change in plain language, starting from the picked Change or what's in the notation box, and save it.
+
+        A picked Reanalysis opens its own editor instead.
+        """
         link = self.link
         if link is None:
+            return
+        if isinstance(self.selected, ReanalysisChange):
+            self.edit_reanalysis()
             return
         builder = SoundChangeBuilder(self.project, link, self.notation_input.text(), self)
         if builder.exec() == QDialog.DialogCode.Accepted and builder.rule() is not None:
@@ -307,7 +337,10 @@ class SoundChangesDialog(QDialog):
             self._show_error("Write a Change to preview, like p > b / V_V")
             return
         try:
-            if isinstance(self.selected, SoundChange):
+            if isinstance(self.selected, ReanalysisChange):
+                # A Reanalysis doesn't change Forms, so this lists the words it would have to skip.
+                rows = self.project.descents.preview_change(self.selected)
+            elif isinstance(self.selected, SoundChange):
                 rows = self.project.descents.preview_change(self.selected, text)
             else:
                 rows = self.project.descents.preview_notation(link, text)
@@ -382,7 +415,13 @@ class SoundChangesDialog(QDialog):
         self.notation_input.blockSignals(False)
         self.name_input.setText(change.name if change is not None else "")
         self.description_input.setText(change.description if change is not None else "")
-        self.save_button.setEnabled(isinstance(change, SoundChange))
+        self.save_button.setEnabled(isinstance(change, (SoundChange, ReanalysisChange)))
+        # A Reanalysis's notation comes from its editor, which Build turns into.
+        reanalysis = isinstance(change, ReanalysisChange)
+        self.notation_input.setReadOnly(reanalysis)
+        self.builder_button.setText("Edit" if reanalysis else "Build")
+        self.builder_button.setToolTip("Redraw the Reanalysis's word and boundaries" if reanalysis else
+                                       "Build a Change by answering plain questions, no notation needed")
         self.remove_button.setEnabled(change is not None)
         changes = self.changes()
         index = changes.index(change) if change in changes else -1
