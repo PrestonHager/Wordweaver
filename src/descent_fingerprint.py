@@ -8,6 +8,7 @@ import hashlib
 from collections.abc import Iterator
 from typing import TYPE_CHECKING
 
+from competing_forms import ancestor_ids
 from grammar import Grammar, ParadigmCell
 from language_change import Scope
 from lexicon import Entry, EtymonKind
@@ -36,8 +37,9 @@ def fingerprint(descents: "Descents", descent: "Descent") -> bytes:
 def link_inputs(descents: "Descents", descent: "Descent") -> Iterator[object]:
     """Everything a link's Recalculation reads, as plain values, in a fixed order.
 
-    That's the link's Language Changes, as Descents.changes gives them, then every Entry in the parent's Lexicon with its Grammar and
-    Paradigm cells, then the link's Exceptions, then the Paradigm cells of the daughter's Entries inherited down the link.
+    That's the link's Language Changes, as Descents.changes gives them, and the parent's Phonotactics when one of them needs syllables,
+    then every Entry in the parent's Lexicon with its Grammar and Paradigm cells (and, when the daughter has more than one parent,
+    the oldest Entries it was inherited from), then the link's Exceptions, then the Paradigm cells of the daughter's Entries inherited down the link.
     Each part is a tuple that starts with what it is, so two kinds of part never look the same.
     Intermediate Stages only count through the Exceptions attached at them, since Recalculation runs the whole link
     and only reads a Stage to put an Exception on there.
@@ -46,11 +48,18 @@ def link_inputs(descents: "Descents", descent: "Descent") -> Iterator[object]:
     changes = descents.changes(descent)
     for change in changes:
         yield from change_inputs(change, parent)
+    # A Change with a syllable position, Stress, or Tone splits Forms with the parent's Phonotactics (#77), so those count too.
+    if any(isinstance(change, SoundChange) and change.rule.needs_syllables for change in changes):
+        yield from phonotactics_inputs(parent)
     # A parent Entry's Tags only matter when a Change's Scope filters by Tags.
     tagged = any(change.scope.tags for change in changes)
+    # With two parents or more, a parent Entry joins the daughter's Entry it shares an ancestor with (see competing_forms.py).
+    joins = len(descents.links_into(descents.daughter_of(descent))) > 1
     for entry in parent.lexicon:
         yield from entry_inputs(entry)
         yield from paradigm_inputs(parent.grammar, entry, tagged)
+        if joins:
+            yield ("ancestors", entry.id, tuple(sorted(ancestor_ids(descents, entry))))
     for exception in descents.exceptions(descent):
         yield from exception_inputs(exception, descents.exception_stage(exception))
     yield from daughter_inputs(descents, descent)
@@ -70,6 +79,18 @@ def entry_inputs(entry: Entry) -> Iterator[object]:
     yield ("entry", entry.id, entry.form.phonemes)
     for definition in entry.definitions:
         yield ("definition", definition.glosses, definition.terms, definition.description, repr(definition.concept_reference))
+
+def phonotactics_inputs(parent: "Language") -> Iterator[object]:
+    """What splitting Forms into syllables reads from the parent: its Suprasegmentals, stress rule, Phonemes, and Syllable Structures."""
+    phonotactics = parent.phonotactics
+    suprasegmentals = phonotactics.suprasegmentals
+    yield ("syllables", suprasegmentals.stress, int(phonotactics.stress_rule), tuple(suprasegmentals.tones), suprasegmentals.length,
+           tuple(sorted(parent.inventory.symbols)))
+    for structure in phonotactics.syllable_structures:
+        positions = tuple(None if p.phoneme_class is None else
+                          (p.phoneme_class.id, tuple(sorted(p.phoneme_class.symbols)), p.phoneme_class.is_default and not p.phoneme_class.is_hand_edited)
+                          for p in structure.positions)
+        yield ("structure", structure.notation, tuple(sorted(structure.long_positions)), positions)
 
 def scope_inputs(scope: Scope, parent: "Language") -> tuple[object, ...]:
     """A Change's Scope as plain values, by ID and in a fixed order, with only what's still in the parent, which is what Recalculation uses.
@@ -129,4 +150,4 @@ def _cell_names(grammar: Grammar, cell: ParadigmCell) -> tuple[tuple[str, str], 
     return tuple(sorted((grammar.category_of(value).name.casefold(), value.name.casefold()) for value in cell.values))
 
 __all__ = ["VERSION", "change_inputs", "daughter_inputs", "entry_inputs", "exception_inputs", "fingerprint", "link_inputs", "paradigm_inputs",
-           "scope_inputs"]
+           "phonotactics_inputs", "scope_inputs"]

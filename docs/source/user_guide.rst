@@ -20,6 +20,7 @@ A Language can have any number of parents and daughters, like a creole with two 
 - The **Parent** button links a Language to another parent.
   Only Languages that wouldn't make a loop, like a Language descending from its own daughter, are offered.
 - A daughter's card says which Languages it descends from, and has a **Recalculate** button and a **Changes** button.
+  Its unlink button detaches it from a parent (see `Detaching a daughter`_).
 
 Once one Language descends from another, the Overview also shows a **Family** graph under the cards.
 It has a box for every Language in the Project, with its name and Language Kind, and an arrow from each parent to each daughter.
@@ -50,6 +51,7 @@ These make a daughter out of date:
 - adding, removing, or editing an Entry in a parent: its Form, its Definitions, its Part of Speech, Inflection Class, or Morpheme role;
 - changing a parent's Grammar in a way that changes its Paradigms, or the daughter's in a way that changes what its rules make of its inherited Entries;
 - adding, editing, moving, removing, or turning off a Sound Change on a link into it, or changing its Scope;
+- changing the parent's Syllable Structures, Stress, or tones, when one of those Sound Changes uses syllables or Suprasegmentals;
 - changing which Phonemes are in a Phoneme Class that one of those Sound Changes uses;
 - adding or removing an Exception, so the daughter shows out of date after you edit an inherited Entry, until you Recalculate it;
 - moving an Exception to another Stage, or moving a Stage that has Exceptions attached at it.
@@ -90,6 +92,41 @@ An Exception at the end isn't changed by any Sound Change.
 - The Stage's Lexicon shows the kept Form, marked **✎**, at that Stage and at the Stages after it.
 - A Trace shows a **✎ Exception** row where the Exception goes on, at its Stage or at the end, so the Form it ends on is what Recalculating gives.
   A Preview runs the Changes below a Stage on the Forms kept there too. Exceptions at the end don't show in a Preview, since no Change touches them.
+
+Competing Forms
+^^^^^^^^^^^^^^^
+
+When a daughter has two parents that both inherited the same word, like a creole of two Languages that come from one Proto-Language, it gets one Entry for that word, with an Etymon from each parent.
+Words are only joined this way when they come from the same earlier Entry. Two parents' words that just mean the same thing stay separate Entries.
+If the parents' Sound Changes give the word different Forms, Wordweaver doesn't guess which one the daughter keeps.
+
+- Until you pick, the Entry has the first parent's Form, and it's marked **⚠ Competing Forms** on the Lexicon page. **Competing Forms** lists just those.
+- Under the list, a picked Entry says what each parent gives it, like *Competing Forms: /kada/ from West; /gata/ from East*.
+- **Pick Form…** lets you choose one. The pick is kept as an Exception, so Recalculating keeps it, and the Entry is no longer marked.
+- Editing the Form yourself in the Entry editor counts as a pick too.
+- **Remove Exception** unpicks it, and the Entry goes back to the first parent's Form the next time you Recalculate.
+- After you Recalculate, the status bar says how many Entries still have Competing Forms to pick from.
+
+The Definitions, Part of Speech, and Inflection Class still come from the first parent. If you pick a parent's Form, the Entry's Irregular Forms come from that parent's Paradigm.
+Like any Exception, a pick keeps its Form when the parents change, so look again after a big change upstream.
+
+Detaching a daughter
+~~~~~~~~~~~~~~~~~~~~
+
+When you want to take a daughter's words over by hand for good, detach it from its parent with the unlink button on its card.
+Wordweaver asks first, and says what will happen. With more than one parent, pick which one to detach from.
+
+- The link goes, with its Sound Changes and Intermediate Stages.
+- The Entries inherited through it become ordinary Entries, with the Forms and Definitions they have now. Recalculating the daughter won't change them, so later edits to the parent don't flow down.
+- Each one's Exception is folded into it, so it keeps what the Exception kept, even if you hadn't Recalculated since.
+- Irregular Forms that came from Recalculation become hand-made ones, so they stay too.
+- Their Etymons stay, marked *(detached)*, like *Inherited from Proto-Test: /kata/ 'dog' (detached)*, so you can still see where they came from.
+  Nothing would put a detached Etymon back, so you can remove it in the Entry editor.
+
+A daughter with other parents keeps those links, and their Entries stay inherited.
+Detaching can't be undone, but you can add the parent again with **Parent** and Recalculate, which adds new inherited Entries next to the old ones.
+
+Removing a parent Language detaches its daughters from it the same way, except that their Etymons now point at Entries that are gone.
 
 Sound Changes
 ~~~~~~~~~~~~~
@@ -144,11 +181,13 @@ so you can fix the Form or the Syllable Structures.
 
 If the notation can't be read, the dialog says what's wrong as you type.
 
-You don't have to know the notation. The **Build** button opens a builder that asks four plain questions:
+You don't have to know the notation. The **Build** button opens a builder that asks a few plain questions:
 
 - **What changes?** Pick sounds or Phoneme Classes from the list and press **Add**. Leave it empty to add a new sound.
 - **What does it become?** Pick the sounds it becomes. Leave it empty to drop it.
 - **What comes before?** and **What comes after?** Pick *anything*, *# edge of a word*, a Phoneme Class, or a sound.
+- **Only where it's…** and **What else does it get?**, and a second list next to each side, add syllable positions and Suprasegmentals,
+  like *Coda*, *unstressed*, or *tone ˩*, which go in braces in the notation (see above). Type several with commas, like *Coda, unstressed*.
 
 You can also type an IPA sound into a list, like ``ɛ``, even if the parent doesn't have it, and press **Add**.
 Remove a piece with its **×**.
@@ -186,9 +225,9 @@ A chain shift adds several Changes, in the order that keeps the sounds from merg
 Templates use the default Class labels, like ``V`` and ``C``.
 If the parent has no Class with that label, nothing is added. The template goes in the form with what's wrong, so you can fix it and press **Add Change**.
 
-A few templates are simpler than the real thing for now.
-Dissimilation only looks at the sound right next to it, syncope can't tell which vowels are stressed,
-compensatory lengthening needs one Change for each vowel, and tonogenesis drops the sound but can't add the tone yet.
+Dissimilation is simpler than the real thing for now: it only looks at the sound right next to it.
+Syncope, compensatory lengthening, and tonogenesis use syllables and Suprasegmentals (see above),
+so they need the parent to have Syllable Structures, and syncope also needs it to use Stress.
 
 Previewing and tracing
 ^^^^^^^^^^^^^^^^^^^^^^
@@ -249,6 +288,7 @@ A word like *kat*, *kati* has no *o* to change, so its plural comes out *kat*, j
 - A cell that evolves into nothing is left regular.
 - An Entry whose Form you've edited, so an Exception keeps it, inflects by the daughter's rules, and Recalculating keeps no Irregular Forms for it.
   The ones you made by hand stay. Remove the Exception and Recalculate to get the Irregular Forms back.
+  Picking one of two parents' Competing Forms is different: the Entry takes that parent's Irregular Forms (see Competing Forms).
 
 Intermediate Stages
 ~~~~~~~~~~~~~~~~~~~
@@ -295,7 +335,26 @@ It's checked against the Phonotactics as you type.
 When the Form can't be made to fit, the dialog says so and shows what it still breaks, and you can fix it by hand or borrow it anyway.
 
 The Loanword gets the source word's Definitions, and its Etymon says where it came from, like *Borrowed as a Loanword from Lender: /kat/ 'cat'*.
-Recalculating doesn't change Loanwords, even when a daughter borrows from its own parent.
+Recalculating doesn't change Loanwords, even when a daughter borrows from its own parent, unless they follow their source.
+
+Following the source
+^^^^^^^^^^^^^^^^^^^^
+
+Tick **Follow source** in the Borrow dialog to keep a Loanword in step with the word it came from.
+Each time you Recalculate the borrowing Language, the Loanword gets the source word's Definitions again, and its Form is adapted again from the source word's Form as it is then.
+A Loanword that doesn't follow its source keeps its Form.
+While **Follow source** is ticked, the dialog keeps the adapted Form, since that's what Recalculating would put back.
+
+You can turn it on or off later in the Entry editor: pick the Loanword's Etymon in the **Etymons** row and tick or untick **Follow source**, then press OK.
+Its Etymon then ends in *(follows its source)*.
+An Entry can follow only one source, and only a Loanword can follow one: a Calque is built from your own Morphemes, and an inherited Entry already comes from its parent.
+If you edit a followed Loanword's Form or Definitions by hand, it stops following its source, so Recalculating doesn't undo your edit.
+
+When a followed source word changes, the borrowing Language is out of date, like a daughter whose parent changed.
+Its card on the Overview shows the *Out of date* badge, and hovering over it names the Languages the changed words came from.
+A Language with followed Loanwords has a **Recalculate** button even if it has no parents.
+Changing the borrowing Language's own sounds or Phonotactics in a way that adapts the Form differently counts too.
+After Recalculating, the report lists each updated Loanword under *Changed*.
 
 Calques
 ~~~~~~~

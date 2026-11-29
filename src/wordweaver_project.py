@@ -259,12 +259,12 @@ class Project:
         """
         return self._descents.recalculate(daughter)
 
-    def borrow(self, entry: Entry, borrower: Language, form: Form | str | None=None) -> Entry:
+    def borrow(self, entry: Entry, borrower: Language, form: Form | str | None=None, follows_source: bool=False) -> Entry:
         """Borrow an Entry from another Language as a Loanword, with its Form adapted to the borrower. See Descents.borrow.
 
         :raises ValueError: If the borrower or the Entry isn't in this Project, or the Entry is already the borrower's.
         """
-        return self._descents.borrow(entry, borrower, form)
+        return self._descents.borrow(entry, borrower, form, follows_source)
 
     def calque(self, entry: Entry, borrower: Language, morphemes: Iterable[Entry], form: Form | str | None=None) -> Entry:
         """Make a Calque of an Entry from another Language, built from the borrower's own Morphemes. See Descents.calque.
@@ -304,7 +304,7 @@ class Project:
     def remove_language(self, language: Language):
         """Remove a Language and everything in it. Its IDs are never handed out again.
 
-        Its Descent links go too, and its daughters' inherited Entries from it become ordinary Entries.
+        Its Descent links go too, and its daughters are detached from it, so their inherited Entries from it become ordinary Entries (see Descents.detach).
 
         :raises ValueError: If the Language isn't in this Project.
         """
@@ -472,7 +472,8 @@ class Project:
                 for position, etymon in enumerate(entry.etymons):
                     contents.add_record(ChunkType.ETYMONS, pb.Etymon(
                         id=etymon.id, entry_id=entry.id, kind=int(etymon.kind),  # pyright: ignore[reportArgumentType]  EtymonKind has the proto enum's values.
-                        earlier_entry_id=etymon.earlier_entry_id, descent_id=etymon.descent_id or 0, position=position))
+                        earlier_entry_id=etymon.earlier_entry_id, descent_id=etymon.descent_id or 0, position=position,
+                        follows_source=etymon.follows_source, detached=etymon.is_detached))
                 form = [strings.index(symbol) for symbol in entry.form.phonemes]
                 contents.add_record(ChunkType.ENTRIES, pb.Entry(
                     id=entry.id, language_id=language.id, form=form, tag_ids=entry.tag_ids,
@@ -834,7 +835,13 @@ def _load_etymons(project: "Project", contents: FileContents):
             continue
         kind = EtymonKind(record.kind)
         descent = project._descents.get(record.descent_id) if record.descent_id else None
-        if kind is EtymonKind.INHERITED:
+        if kind is EtymonKind.INHERITED and record.detached:
+            # A detached one names no link, and like a Borrowing its earlier Entry, if it's still there, is in another Language.
+            if record.descent_id:
+                raise CorruptFileError(f"Etymon {record.id} is detached, but names a Descent link")
+            if languages.get(record.earlier_entry_id) is language:
+                raise CorruptFileError(f"Etymon {record.id} is inherited from an Entry in its own Language")
+        elif kind is EtymonKind.INHERITED:
             # An inherited Etymon has to come down a link into its own Language.
             if descent is None or descent.daughter_id != language.id:
                 raise CorruptFileError(f"Etymon {record.id} is inherited, but not down a Descent link into its Language")
@@ -842,12 +849,17 @@ def _load_etymons(project: "Project", contents: FileContents):
             earlier = languages.get(record.earlier_entry_id)
             if earlier is not None and earlier.id != descent.parent_id:
                 raise CorruptFileError(f"Etymon {record.id} is inherited from an Entry that isn't in its parent Language")
+        elif record.detached:
+            raise CorruptFileError(f"Etymon {record.id} is a Borrowing, but says it's detached")
         elif descent is not None:
             raise CorruptFileError(f"Etymon {record.id} is a Borrowing, but names a Descent link")
         elif languages.get(record.earlier_entry_id) is language:
             # A Borrowing comes from another Language, so its earlier Entry can't be in its own.
             raise CorruptFileError(f"Etymon {record.id} is a Borrowing from an Entry in its own Language")
-        etymons.setdefault(record.entry_id, []).append(Etymon(record.id, kind, record.earlier_entry_id, descent.id if descent is not None else None))
+        if record.follows_source and kind is not EtymonKind.LOANWORD:
+            raise CorruptFileError(f"Etymon {record.id} follows its source, but only a Loanword can")
+        etymons.setdefault(record.entry_id, []).append(Etymon(record.id, kind, record.earlier_entry_id, descent.id if descent is not None else None,
+                                                              follows_source=record.follows_source))
     for entry_id, entry_etymons in etymons.items():
         lexicon = languages[entry_id].lexicon
         entry = lexicon.get(entry_id)

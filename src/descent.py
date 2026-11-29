@@ -10,8 +10,11 @@ from dataclasses import dataclass, field
 from types import EllipsisType
 from typing import TYPE_CHECKING
 
+from competing_forms import CompetingForm, SharedAncestors, ancestor_ids, competing_forms, has_competing_forms, is_unpicked
 from descent_exception import DefinitionContent, EntryContent, EntryException
 from descent_fingerprint import fingerprint
+from detach import DetachReport, detach_link, detach_plan
+import follow_source
 from grammar import IrregularForm
 from inherited_paradigms import carry_grammar, recalculate_irregular_forms
 from intermediate_stage import IntermediateStage, check_stage_name
@@ -91,6 +94,8 @@ class RecalculationReport:
     problems: tuple[ChangeProblem, ...] = ()
     # Each changed Entry's Form from before Recalculation, by Entry ID.
     old_forms: Mapping[int, Form] = field(default_factory=dict, compare=False, repr=False)
+    # The inherited Entries whose parents give them different Forms, with none picked yet (see Descents.unpicked_entries).
+    competing: tuple[Entry, ...] = ()
 
     def old_form(self, entry: Entry) -> Form | None:
         """The Form an Entry had before Recalculation: a changed Entry's old Form, or a removed Entry's last one. None for an added Entry."""
@@ -109,17 +114,26 @@ class RecalculationReport:
 
 @dataclass(frozen=True)
 class PreviewRow:
-    """One parent Entry a previewed Change would change: what the link makes of its Form without the Change, and with it."""
+    """One parent Entry a previewed Change would change: what the link makes of its Form without the Change, and with it.
+
+    `problem` says why the previewed Change would skip the Form, like one it can't split into syllables (#77).
+    A row with a problem is listed even when its Form doesn't change, so a skipped Form isn't hidden.
+    """
     entry: Entry
     before: Form
     after: Form
+    problem: str | None = None
 
 @dataclass(frozen=True)
 class TraceStep:
-    """One enabled Change in a Trace, and the Form just before and just after it ran."""
+    """One enabled Change in a Trace, and the Form just before and just after it ran.
+
+    `problem` says why the Change skipped the Form, like one it couldn't split into syllables, or is None if it didn't.
+    """
     change: LanguageChange
     before: Form
     after: Form
+    problem: str | None = None
 
     @property
     def changed(self) -> bool:
@@ -146,6 +160,11 @@ class Trace:
     start: Form
     steps: tuple[TraceStep, ...] = ()
     exception: ExceptionStep | None = None
+
+    @property
+    def problems(self) -> list[str]:
+        """Why Changes skipped the Form along the way, in order, the same as Recalculation reports them."""
+        return [step.problem for step in self.steps if step.problem is not None]
 
     @property
     def end(self) -> Form:
@@ -207,11 +226,12 @@ class Descents:
         return [descent for descent in self.links_into(daughter) if self.is_link_out_of_date(descent)]
 
     def is_out_of_date(self, language: "Language") -> bool:
-        """Whether a daughter should be Recalculated, since a parent's Entries or the Changes on a link into it changed since the last time.
+        """Whether a Language should be Recalculated, since a parent's Entries or the Changes on a link into it changed since the last time,
+        or a Loanword in it follows a source that changed (see out_of_date_borrowings).
 
-        A Language with no parents is never out of date. Nothing changes in the daughter until it's Recalculated (ADR 0001).
+        A Language with no parents and no followed Loanwords is never out of date. Nothing changes until it's Recalculated (ADR 0001).
         """
-        return any(self.is_link_out_of_date(descent) for descent in self.links_into(language))
+        return any(self.is_link_out_of_date(descent) for descent in self.links_into(language)) or bool(self.out_of_date_borrowings(language))
 
     def possible_parents(self, daughter: "Language") -> "list[Language]":
         """Every Language that could be linked as another parent of `daughter`, in Project order."""
@@ -419,7 +439,9 @@ class Descents:
                 draft = draft.with_form(exception.form)
             if change is not None and change.enabled:
                 after = change.run(draft)
-                steps.append(TraceStep(change, draft.form, after.form))
+                # A Change that skipped the Form adds a problem to the Draft, so the step keeps its message.
+                new = after.problems[len(draft.problems):]
+                steps.append(TraceStep(change, draft.form, after.form, new[0].message if new else None))
                 draft = after
         return Trace(entry, start, tuple(steps), exception_step)
 
@@ -453,8 +475,10 @@ class Descents:
             kept = self._kept_form(descent, earlier, at_stage_only=True)
             before = self._run_keeping(Draft.of(earlier), without, kept, descent, place, False)
             after = self._run_keeping(Draft.of(earlier), with_candidate, kept, descent, place, True, candidate)
-            if before.form != after.form:
-                rows.append(PreviewRow(earlier, before.form, after.form))
+            # A Form the candidate had to skip, like one it can't split into syllables (#77), is listed too.
+            problem = next((p.message for p in after.problems if p.change is candidate), None)
+            if before.form != after.form or problem is not None:
+                rows.append(PreviewRow(earlier, before.form, after.form, problem))
         return rows
 
     def _run_keeping(self, draft: Draft, changes: "list[LanguageChange]", kept: "tuple[EntryException, int, IntermediateStage | None] | None",
@@ -594,6 +618,8 @@ class Descents:
         The daughter's own Coinages are left alone.
         A Change that can't run on a Form, like one that needs syllables when the Form can't be split, skips it and is listed in the report's `problems`.
         Hand edits that aren't kept as an Exception (see keep_edits) are overwritten.
+        Last, each Loanword that follows its source is updated from it, running the adaptation again, and is listed as changed
+        (see follow_source.py). That works for a Language with no parents too. Other Borrowings are left alone.
 
         :raises ValueError: If the Language isn't in the Project.
         """
@@ -611,6 +637,8 @@ class Descents:
         old_forms = {entry.id: entry.form for entry in lexicon}
         inherited: list[tuple[Descent, Entry, Entry]] = []
         problems: list[ChangeProblem] = []
+        # A parent Entry that shares an ancestor with one the daughter got down another link joins it, so it has Competing Forms.
+        shared = SharedAncestors(self, daughter)
         for descent in self.links_into(daughter):
             parent = self.parent_of(descent)
             for earlier in parent.lexicon:
@@ -619,11 +647,19 @@ class Descents:
                 draft = self._evolve_inherited(descent, earlier, entry)
                 form = draft.form
                 problems.extend(draft.problems)
-                if entry is None:
+                if entry is None and (entry := shared.match(descent, earlier)) is not None:
+                    self._join(descent, entry, earlier)
+                    if entry not in added and entry not in changed:
+                        changed.append(entry)
+                elif entry is None:
                     etymon = Etymon(self._new_id(), EtymonKind.INHERITED, earlier.id, descent.id)
                     entry = lexicon._add_copy(earlier, [etymon], form)
                     carry_grammar(parent.grammar, daughter.grammar, earlier, entry)
+                    shared.add(entry, ancestor_ids(self, earlier))
                     added.append(entry)
+                elif not self._takes_from(descent, entry):
+                    # It has Competing Forms, and takes its Form and the rest from its first inherited Etymon's link.
+                    pass
                 else:
                     copied = self._rebuild(descent, entry, earlier, form)
                     if (carry_grammar(parent.grammar, daughter.grammar, earlier, entry) or copied) and entry not in changed:
@@ -634,6 +670,7 @@ class Descents:
             etymons = [e for e in entry.etymons if not (e.descent_id == descent_id and e.earlier_entry_id == earlier_id)]
             if etymons:
                 lexicon._set_etymons(entry, etymons)
+                self._rebuild_from_first(entry)
                 if entry not in changed:
                     changed.append(entry)
             else:
@@ -645,11 +682,13 @@ class Descents:
         for descent in self.links_into(daughter):
             descent._exceptions = {e.entry_id: e for e in self.exceptions(descent)}
         irregular = self._recalculate_paradigms(daughter, inherited)
+        changed += [entry for entry in follow_source.update_followed_borrowings(self, daughter) if entry not in changed]
         # The daughter's up to date with each link now. Nothing above touches the parents, so this is what it read.
         for descent in self.links_into(daughter):
             descent._fingerprint = fingerprint(self, descent)
+        competing = tuple(dict.fromkeys(entry for _, _, entry in inherited if entry in lexicon and is_unpicked(self, entry)))
         return RecalculationReport(tuple(added), tuple(changed), tuple(removed), *irregular,
-                                   problems=tuple(problems), old_forms={entry.id: old_forms[entry.id] for entry in changed})
+                                   problems=tuple(problems), old_forms={entry.id: old_forms[entry.id] for entry in changed}, competing=competing)
 
     def _recalculate_paradigms(self, daughter: "Language", inherited: "list[tuple[Descent, Entry, Entry]]"
                                ) -> tuple[tuple[IrregularForm, ...], tuple[IrregularForm, ...], tuple[IrregularForm, ...]]:
@@ -659,15 +698,19 @@ class Descents:
         removed: list[IrregularForm] = []
         done: set[int] = set()
         for descent, earlier, entry in inherited:
-            # An Entry inherited down two links takes its Paradigm from the first one.
+            # An Entry inherited down two links takes its Paradigm from the first one, or from the one whose Form was picked.
             if entry.id in done:
                 continue
             done.add(entry.id)
             exception = descent._exceptions.get(entry.id)
-            if exception is not None and exception.form is not None:
+            picked = self._picked_link(entry, exception.form) if exception is not None and exception.form is not None else None
+            if picked is not None:
+                descent, earlier = picked
+                evolve: Callable[[Form], Form] = lambda form, descent=descent, earlier=earlier: self.evolve(descent, earlier, form).form
+            elif exception is not None and exception.form is not None:
                 # The Form is a hand edit now, so the parent's Paradigm no longer says how it inflects, and it inflects by the daughter's rules.
                 # Evolving every cell into nothing keeps none, and takes off the ones an earlier Recalculation made. Hand-made ones stay.
-                evolve: Callable[[Form], Form] = lambda form: Form(())
+                evolve = lambda form: Form(())
             else:
                 evolve = lambda form, descent=descent, earlier=earlier: self.evolve(descent, earlier, form).form
             result = recalculate_irregular_forms(self.parent_of(descent).grammar, daughter.grammar, earlier, entry, evolve)
@@ -675,6 +718,29 @@ class Descents:
             changed += result.changed
             removed += result.removed
         return tuple(added), tuple(changed), tuple(removed)
+
+    def detach(self, descent: Descent) -> DetachReport:
+        """Detach a daughter from one of its parents, and say what that did. The daughter keeps every Form it has now.
+
+        The link goes, with its Changes, Intermediate Stages, and Exceptions. The Entries that came down it become ordinary Entries:
+        each keeps its inherited Etymon, detached from the link so you can still see where it came from,
+        its Exception is folded into it, and its Irregular Forms from Recalculation turn hand-made.
+        Recalculating the daughter afterwards leaves them alone, so later edits to the parent don't flow down.
+        An Entry that also comes down another link stays inherited from that one. Removing the parent Language does the same.
+        See detach.detach_link.
+
+        :raises ValueError: If the link isn't in this Project.
+        """
+        self._check_descent(descent)
+        return detach_link(self, descent)
+
+    def detach_plan(self, descent: Descent) -> DetachReport:
+        """What detach would do to a link, without changing anything, so the user can be asked first.
+
+        :raises ValueError: If the link isn't in this Project.
+        """
+        self._check_descent(descent)
+        return detach_plan(self, descent)
 
     def exceptions(self, descent: Descent) -> list[EntryException]:
         """The Exceptions kept at the end of a link, oldest first.
@@ -843,6 +909,43 @@ class Descents:
         exception = descent._exceptions.get(entry.id)
         return exception.apply(content) if exception is not None else content
 
+    def competing_forms(self, entry: Entry) -> list[CompetingForm]:
+        """The Form each parent gives an inherited Entry, before any Exception, one per inherited Etymon. See competing_forms.py.
+
+        An Entry has more than one when a parent Entry on another link shares an ancestor with it, so Recalculation joined them.
+        """
+        return competing_forms(self, entry)
+
+    def has_competing_forms(self, entry: Entry) -> bool:
+        """Whether an Entry's parents give it different Forms, picked or not."""
+        return has_competing_forms(self, entry)
+
+    def is_unpicked(self, entry: Entry) -> bool:
+        """Whether an Entry has Competing Forms and none picked yet, so it's flagged. A Form kept as an Exception counts as the pick."""
+        return is_unpicked(self, entry)
+
+    def unpicked_entries(self, daughter: "Language") -> list[Entry]:
+        """The daughter's Entries with Competing Forms and none picked yet, in Lexicon order.
+
+        :raises ValueError: If the Language isn't in the Project.
+        """
+        self._check(daughter)
+        if len(self.links_into(daughter)) < 2:
+            return []
+        return [entry for entry in daughter.lexicon if is_unpicked(self, entry)]
+
+    def pick_form(self, entry: Entry, form: Form) -> EntryException:
+        """Pick an Entry's Form, usually one of its Competing Forms, and keep it as the Entry's Exception so Recalculation keeps it.
+
+        It sets the Entry's Form now too, so you don't have to Recalculate to see it. A pick that's one of the parents' Forms also
+        takes that parent's Paradigm for its Irregular Forms. Picking again replaces the pick, and removing the Exception unpicks it.
+
+        :raises ValueError: If the Entry isn't an inherited Entry in this Project.
+        """
+        exception = self.add_exception(entry, form=form)
+        self.daughter_of(self._inheriting_link(entry)).lexicon.edit(entry, form=form)
+        return exception
+
     def earlier_entry(self, etymon: Etymon) -> "tuple[Language, Entry] | None":
         """Find an Etymon's earlier Entry and the Language it's in, or None if it was removed."""
         for language in self._languages():
@@ -851,12 +954,13 @@ class Descents:
                 return language, entry
         return None
 
-    def borrow(self, entry: Entry, borrower: "Language", form: Form | str | None=None) -> Entry:
+    def borrow(self, entry: Entry, borrower: "Language", form: Form | str | None=None, follows_source: bool=False) -> Entry:
         """Borrow an Entry from another Language as a Loanword, and get back the new Entry in the borrower's Lexicon.
 
         The new Entry has the source Entry's Definitions and a Loanword Etymon pointing at it.
         Its Form is `form` when given, like one the user adjusted, or else the source's Form adapted to the borrower (see loanwords.adapt).
-        A Loanword isn't inherited, so Recalculation leaves it alone, even when the borrower descends from the source's Language.
+        A Loanword isn't inherited, so Recalculation leaves it alone, even when the borrower descends from the source's Language,
+        unless it `follows_source`: then each Recalculation updates it from the source (see set_follows_source).
 
         :raises ValueError: If the borrower or the Entry isn't in the Project, or the Entry is already in the borrower's Lexicon.
         """
@@ -866,7 +970,7 @@ class Descents:
         elif not isinstance(form, Form):
             form = Form.parse(form, borrower.inventory.symbols)
         lexicon = borrower.lexicon
-        loanword = lexicon._add_copy(entry, [Etymon(self._new_id(), EtymonKind.LOANWORD, entry.id)])
+        loanword = lexicon._add_copy(entry, [Etymon(self._new_id(), EtymonKind.LOANWORD, entry.id, follows_source=follows_source)])
         lexicon.edit(loanword, form=form)
         return loanword
 
@@ -924,19 +1028,66 @@ class Descents:
         return etymon
 
     def remove_etymon(self, entry: Entry, etymon: Etymon):
-        """Take a Borrowing off an Entry's Etymons. An Entry left with none is a Coinage.
+        """Take a Borrowing, or an inherited Etymon that's been detached (see detach), off an Entry's Etymons.
+
+        An Entry left with none is a Coinage.
 
         :raises ValueError: If the Entry isn't in the Project, the Etymon isn't one of its Etymons,
-            or it's inherited, since Recalculation would only put it back.
+            or it's inherited down a link, since Recalculation would only put it back.
         """
         language = self.language_of(entry)
         if language is None:
             raise ValueError(f"/{entry.form}/ isn't in this Project")
         if etymon not in entry.etymons:
             raise ValueError(f"Etymon {etymon.id} isn't one of /{entry.form}/'s Etymons")
-        if etymon.kind is EtymonKind.INHERITED:
-            raise ValueError("Inherited Etymons come from Recalculating the daughter, so removing one would only bring it back")
+        if etymon.kind is EtymonKind.INHERITED and etymon.descent_id is not None:
+            raise ValueError("Inherited Etymons come from Recalculating the daughter, so removing one would only bring it back. Detach the daughter first")
         language.lexicon._set_etymons(entry, [e for e in entry.etymons if e != etymon])
+
+    def set_follows_source(self, entry: Entry, etymon: Etymon, follows: bool=True) -> Etymon:
+        """Turn "follow source" on or off for a Loanword Etymon, and give back the Etymon as it is now (Etymons are frozen, so it's a new one).
+
+        A followed Loanword is updated from its source each time its Language is Recalculated, running the adaptation again.
+        Only a Loanword on an Entry that isn't inherited can follow its source, and an Entry follows at most one:
+        turning it on turns it off for the Entry's other Etymons. See follow_source.py.
+
+        :raises ValueError: If the Entry isn't in the Project, the Etymon isn't one of its own,
+            or it's turned on for one that can't follow (a Calque, an inherited Etymon or Entry, or a source that was removed).
+        """
+        return follow_source.set_follows_source(self, entry, etymon, follows)
+
+    def follow_problem(self, entry: Entry, etymon: Etymon) -> str | None:
+        """Why set_follows_source would refuse to turn following on for this Etymon, or None if it wouldn't."""
+        return follow_source.follow_problem(self, entry, etymon)
+
+    def is_borrowing_out_of_date(self, entry: Entry) -> bool:
+        """Whether an Entry follows a source that changed, so Recalculating its Language would update it."""
+        return follow_source.is_borrowing_out_of_date(self, entry)
+
+    def out_of_date_borrowings(self, language: "Language") -> list[Entry]:
+        """The followed Loanwords in a Language whose sources changed, so Recalculating it would update them, in Lexicon order."""
+        return follow_source.out_of_date_borrowings(self, language)
+
+    def out_of_date_lenders(self, language: "Language") -> "list[Language]":
+        """The Languages whose Entries the out-of-date followed Loanwords in `language` come from, in Project order."""
+        ids = set()
+        for entry in self.out_of_date_borrowings(language):
+            etymon = follow_source.followed_etymon(entry)
+            found = self.earlier_entry(etymon) if etymon is not None else None
+            if found is not None:
+                ids.add(found[0].id)
+        return [lender for lender in self._languages() if lender.id in ids]
+
+    def follows_any_source(self, language: "Language") -> bool:
+        """Whether any Entry in a Language follows a Borrowing's source, so Recalculating it can update something."""
+        return any(follow_source.followed_etymon(entry) is not None for entry in language.lexicon)
+
+    def keep_borrowing_edits(self, entry: Entry, before: EntryContent) -> bool:
+        """Stop following the source if a followed Loanword's Form or Definitions were hand-edited since `before`, and say whether it stopped.
+
+        Like keep_edits, take `before` with EntryContent.of(entry) just before editing. Safe to call after editing any Entry.
+        """
+        return follow_source.keep_borrowing_edits(self, entry, before)
 
     def lenders(self, borrower: "Language") -> "list[Language]":
         """Every Language that `borrower` can take a Loanword or a Calque from, which is every other one, in Project order."""
@@ -969,15 +1120,12 @@ class Descents:
             raise ValueError(f"/{entry.form}/ is already in {borrower.name}, so it can't be borrowed into it")
 
     def _language_removed(self, language: "Language"):
-        # Drop every link to or from a removed Language. Its daughters' inherited Entries stay, as ordinary Entries.
+        # Drop every link to or from a removed Language. Its daughters are detached from it, the same as with detach.
         for descent in [d for d in self._links.values() if language.id in (d.parent_id, d.daughter_id)]:
-            del self._links[descent.id]
-            if descent.parent_id != language.id:
-                continue
-            lexicon = self._language(descent.daughter_id).lexicon
-            for entry in lexicon:
-                if any(etymon.descent_id == descent.id for etymon in entry.etymons):
-                    lexicon._set_etymons(entry, [e for e in entry.etymons if e.descent_id != descent.id])
+            if descent.parent_id == language.id:
+                detach_link(self, descent)
+            else:
+                del self._links[descent.id]
 
     def _rebuild(self, descent: Descent, entry: Entry, earlier: Entry, form: Form) -> bool:
         # Rebuild an inherited Entry that's already there from its parent Entry and the evolved Form, then put its Exception on.
@@ -990,6 +1138,36 @@ class Descents:
         # The Lexicon copies from an Entry, so the kept content goes in a stand-in that's never added anywhere.
         source = Entry(earlier.id, content.form, [Definition(0, d.glosses, d.terms, d.description, d.concept_reference) for d in content.definitions])
         return lexicon._copy_into(entry, source, content.form)
+
+    def _join(self, descent: Descent, entry: Entry, earlier: Entry):
+        # Give an inherited Entry another inherited Etymon, for a parent Entry on another link that shares an ancestor with it.
+        # It goes last, so the Entry still takes its Form, Definitions, and Grammar from its first link.
+        etymon = Etymon(self._new_id(), EtymonKind.INHERITED, earlier.id, descent.id)
+        self.daughter_of(descent).lexicon._set_etymons(entry, [*entry.etymons, etymon])
+
+    def _takes_from(self, descent: Descent, entry: Entry) -> bool:
+        # Whether Recalculation rebuilds an inherited Entry from this link: the one its first inherited Etymon is on.
+        found = self._inherited_from(entry)
+        return found is None or found[0] is descent
+
+    def _rebuild_from_first(self, entry: Entry):
+        # An Entry that lost its first inherited Etymon now takes everything from the next one, so rebuild it from there.
+        found = self._inherited_from(entry)
+        if found is None:
+            return
+        descent, earlier_id = found
+        parent = self.parent_of(descent)
+        earlier = parent.lexicon.get(earlier_id)
+        if earlier is not None:
+            self._rebuild(descent, entry, earlier, self.evolve(descent, earlier).form)
+            carry_grammar(parent.grammar, self.daughter_of(descent).grammar, earlier, entry)
+
+    def _picked_link(self, entry: Entry, form: Form) -> tuple[Descent, Entry] | None:
+        # The link and parent Entry whose Form was picked for an Entry with Competing Forms, or None if it isn't one of theirs.
+        candidates = competing_forms(self, entry)
+        if len({candidate.form for candidate in candidates}) < 2:
+            return None
+        return next(((c.descent, c.earlier) for c in candidates if c.form == form), None)
 
     def _evolve_inherited(self, descent: Descent, earlier: Entry, entry: Entry | None) -> Draft:
         # What Recalculation makes of a parent Entry for the daughter's `entry`, putting on a Form its Exception keeps at a Stage.
@@ -1137,4 +1315,5 @@ def calque_form(morphemes: Iterable[Entry]) -> Form:
     """
     return Form(phoneme for morpheme in morphemes for phoneme in morpheme.form.phonemes)
 
-__all__ = ["Descent", "Descents", "ExceptionStep", "IntermediateStage", "PreviewRow", "RecalculationReport", "Trace", "TraceStep", "calque_form"]
+__all__ = ["CompetingForm", "Descent", "Descents", "DetachReport", "ExceptionStep", "IntermediateStage", "PreviewRow", "RecalculationReport", "Trace",
+           "TraceStep", "calque_form"]

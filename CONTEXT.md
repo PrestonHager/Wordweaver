@@ -19,6 +19,14 @@ A Language can have any number of parents and daughters.
 A Project's Descent links make a family tree, or a graph when a Language has more than one parent.
 _Avoid_: Inheritance (as a Language-level link), child, fork
 
+**Detach**:
+Taking away a Descent link while keeping every Form in the daughter, so the Entries that came down it become ordinary Entries you edit by hand.
+The link's Language Changes and Intermediate Stages go with it, its Exceptions are folded into their Entries, and Irregular Forms from Recalculation turn hand-made.
+The Entries keep their inherited Etymons, which are **detached**: they name no link, so Recalculation leaves them alone.
+An Entry that also comes down another link stays inherited from that one, and its Exception moves there.
+Removing a parent Language detaches its daughters from it the same way.
+_Avoid_: Unlink, fork, freeze
+
 **Language Kind**:
 A label the user picks to describe a Language: Proto-Language, Language, Dialect, or Creole.
 It's only a description and doesn't change how the Language works.
@@ -138,8 +146,10 @@ _Avoid_: Duplicate
 An earlier Entry that an Entry came from.
 Each Etymon is marked inherited (from a parent Language, down one Descent link) or borrowed (from any other Language), and an Entry can have several.
 A compound or a blend has one for each word it came from, in order.
-Borrowed Etymons can be added and removed by hand, but only Recalculation adds or removes inherited ones.
-An Entry with an inherited Etymon is an **inherited Entry**: Recalculation made it, and rebuilds it from that Etymon each time.
+Borrowed Etymons can be added and removed by hand, but only Recalculation adds or removes inherited ones, except that a detached one can be removed by hand.
+An Entry with an inherited Etymon down a Descent link is an **inherited Entry**: Recalculation made it, and rebuilds it from that Etymon each time.
+An inherited Entry has two or more inherited Etymons when its Language's parents both inherited the same word (see Competing Forms).
+One whose Etymons are all detached (see Detach) is an ordinary Entry again.
 _Avoid_: Source, origin, ancestor
 
 **Coinage**:
@@ -148,12 +158,15 @@ _Avoid_: New word, original
 
 **Borrowing**:
 An Entry one Language takes from another Language, usually one it doesn't descend from.
-Recalculation never rebuilds it, even when it was taken from a parent.
+Recalculation never rebuilds it, even when it was taken from a parent, unless it's a Loanword that follows its source.
 _Avoid_: Import, copy
 
 **Loanword**:
 A Borrowing that takes the source Entry's Form and Definitions, with the Form adapted to the borrower's sounds.
 Adapting swaps each Phoneme the borrower doesn't have for the closest one it does, then drops or adds sounds until the Form passes the borrower's Phonotactics.
+A Loanword can **follow its source**: then each time the borrower is Recalculated, it takes its source Entry's Definitions again and its source's Form adapted again.
+One that doesn't follow its source keeps its Form.
+An Entry follows at most one source, a Calque or an inherited Entry can't follow one, and a hand edit to the Form or Definitions stops it following.
 _Avoid_: Loan, foreign word
 
 **Calque**:
@@ -214,6 +227,7 @@ _Avoid_: Conjugation table
 A cell in an Entry's Paradigm that doesn't follow its Inflection rules, so it's stored on the Entry.
 It either comes out of Recalculation, when Changes reshape an inflected form, or is filled in by hand.
 Recalculation replaces the ones it made each time, and leaves the hand-made ones and Suppletion alone.
+Detaching a daughter turns the ones Recalculation made into hand-made ones.
 _Avoid_: Exception (that's a hand edit on a Descent link), override
 
 **Suppletion**:
@@ -321,6 +335,7 @@ _Avoid_: Dry run, simulation
 **Trace**:
 One Entry's history along a Descent link: its Form to start with, then its Form after each enabled Language Change, in order.
 If the inherited Entry has an Exception that keeps the Form, the Trace shows it going on where it's attached, and the later Changes run on it, so the last Form is what Recalculation gives the inherited Entry. Nothing is saved.
+Preview and Trace both show a Form a Change had to skip, like one it can't split into syllables, the same as Recalculation reports it.
 _Avoid_: Derivation (that's a word-building term), history log
 
 **Intermediate Stage**:
@@ -364,13 +379,16 @@ A Language Change that alters sentence structure, like a shift in Word Order.
 Rebuilding a daughter Language's inherited Entries from its parents by running the Language Changes again.
 It only happens when the user asks for it.
 Each parent Entry gives one inherited Entry, which keeps its record ID from one Recalculation to the next, and one whose parent Entry is gone is removed.
+With two parents, a parent Entry that shares an ancestor Entry with one the daughter already got down another link joins it instead, as another inherited Etymon (see Competing Forms).
 The inherited Entry takes its parent Entry's Morpheme role, and the daughter's own Part of Speech and Inflection Class with the same names.
 The Changes also run on every cell of the parent Entry's Paradigm, and a cell that comes out different from what the daughter's own Inflection rules make is kept as an Irregular Form.
 Cells are matched across the two Grammars by their Categories' and Values' names.
 Then the Entry's Exception, if it has one, goes on top. One attached at an Intermediate Stage puts its Form on there instead: the Changes before the Stage run, then the kept Form replaces what they made, then the Changes after the Stage run on it.
 It reports the inherited Entries it added, changed, and removed, with their old and new Forms, and how many Irregular Forms it added, changed, and removed.
-A daughter is **out of date** when anything a link into it reads has changed since its last Recalculation: the parent's Entries with their Grammar and Paradigms, the Changes and their Scopes, the link's Exceptions and the Stages they're attached at, and what the daughter's own Inflection rules make of its inherited Entries.
+A daughter is **out of date** when anything a link into it reads has changed since its last Recalculation: the parent's Entries with their Grammar and Paradigms, the Changes and their Scopes, the parent's Phonotactics when a Change needs syllables, the link's Exceptions and the Stages they're attached at, and what the daughter's own Inflection rules make of its inherited Entries.
 Intermediate Stages without Exceptions don't count, and neither does a Stage's name.
+Recalculating a Language also updates its Loanwords that follow their source, even when it has no parents.
+It's out of date, too, when updating one would change it: when its source Entry's Form or Definitions changed, or the borrower's own Phonotactics now adapt the Form differently.
 _Avoid_: Refresh, sync, regenerate
 
 **Exception**:
@@ -379,8 +397,20 @@ Changes after that point still apply to it, so a Form kept at a Stage is the For
 New Exceptions go at the end, and the user can move one to a Stage. It moves with its Stage.
 It keeps the Form, the Definitions, or both, and the parts it doesn't keep still come from the parent.
 Removing it brings back what the Changes make the next time the daughter is Recalculated.
+Detaching the daughter from the link folds it into its Entry.
 An Exception that keeps the Form, wherever it's attached, also stops Recalculation from making Irregular Forms for the Entry, since its Form no longer comes from the parent's, so it inflects by the daughter's own rules. Hand-made Irregular Forms stay.
+A pick of one of the parents' Competing Forms is different: it takes that parent's Paradigm instead.
 _Avoid_: Override, irregular (that's a grammar term)
+
+**Competing Forms**:
+The different Forms that two parents give one inherited Entry.
+A daughter's Entry gets an inherited Etymon from each parent whose Entry shares an ancestor Entry with it, like a Proto-Language word that came down two lines of descent. Entries that only mean the same thing aren't joined.
+They're joined when the second one is first inherited, and Entries made separately stay separate.
+Recalculation never guesses: until you pick, the Entry has its first parent's Form, Definitions, Grammar, and Paradigm, and it's flagged.
+The **pick** is kept as an Exception that keeps the Form, so it survives Recalculation; a hand-edited Form counts as a pick too.
+A pick that is one of the parents' Forms takes that parent's Paradigm, so its Irregular Forms come from there. Any other Form inherits none, like any Exception that keeps a Form.
+Removing the Exception unpicks it, and losing the first parent's Entry makes the Entry take everything from the next one.
+_Avoid_: Conflict, clash, merge
 
 ## Translation
 

@@ -45,6 +45,7 @@ ICONS = [
     "save-all",
     "sun",
     "trash-2",
+    "unlink",
     "wand-sparkles",
     "x",
 ]

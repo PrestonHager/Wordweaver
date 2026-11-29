@@ -15,6 +15,9 @@ from descent_fingerprint import scope_inputs
 from grammar import IrregularOrigin
 from language_change import Scope
 from lexicon import Form
+from phonotactics import StressRule
+from recalculation_report_dialog import report_summary
+from suprasegmentals import Suprasegmentals
 from test.test_inherited_paradigms import InheritedParadigmTestCase  # pyright: ignore[reportMissingImports]  Run from the repo root, like unittest discover.
 from wordweaver_project import Project
 
@@ -222,6 +225,59 @@ class TestLookingAlongTheLink(InheritedParadigmTestCase):
         self.project.recalculate(self.daughter)
         self.assertEqual([(row.entry, str(row.after)) for row in rows], [(self.plural_suffix, "")])
         self.assertEqual(self.daughter_form(self.plural_suffix), "")
+
+class TestSyllableChanges(unittest.TestCase):
+    """#77's Changes that split Forms into syllables, with the fingerprint (#80), Trace and Preview (#76), and the report."""
+
+    def setUp(self):
+        self.project = Project("Family")
+        self.proto = self.project.add_language("Proto-Test")
+        self.proto.inventory.set_symbols(["p", "t", "k", "x", "s", "a", "i", "u"])
+        self.proto.phonotactics.add_syllable_structure("(C)V(C)")
+        self.proto.suprasegmentals = Suprasegmentals(stress=True)
+        self.good = self.proto.lexicon.add("pak", ["good"])
+        # Two consonants can't end a (C)V(C) syllable, so this one can't be split.
+        self.bad = self.proto.lexicon.add("kakk", ["bad"])
+        self.daughter = self.project.add_daughter(self.proto, "Test")
+        self.descents = self.project.descents
+        self.link = self.descents.links_into(self.daughter)[0]
+
+    def up_to_date(self):
+        self.project.recalculate(self.daughter)
+        self.assertFalse(self.descents.is_out_of_date(self.daughter))
+
+    def test_the_parents_phonotactics_count_for_a_syllable_change(self):
+        self.descents.add_sound_change(self.link, "k > x / {Coda}")
+        self.up_to_date()
+        self.proto.phonotactics.stress_rule = StressRule.FINAL
+        self.assertTrue(self.descents.is_out_of_date(self.daughter))
+        self.up_to_date()
+        self.proto.phonotactics.add_syllable_structure("(C)V(C)(C)")
+        self.assertTrue(self.descents.is_out_of_date(self.daughter))
+        self.assertEqual(self.project.recalculate(self.daughter).problems, ())
+
+    def test_they_dont_count_for_plain_changes(self):
+        self.descents.add_sound_change(self.link, "k > x / _#")
+        self.up_to_date()
+        self.proto.phonotactics.stress_rule = StressRule.FINAL
+        self.proto.phonotactics.add_syllable_structure("(C)V(C)(C)")
+        self.assertFalse(self.descents.is_out_of_date(self.daughter))
+
+    def test_trace_preview_and_the_report_keep_skipped_forms(self):
+        change = self.descents.add_sound_change(self.link, "k > x / {Coda}")
+        report = self.project.recalculate(self.daughter)
+        [problem] = report.problems
+        self.assertIs(problem.entry, self.bad)
+        self.assertIn("Some Changes skipped 1 Form", report_summary(self.daughter, report))
+        trace = self.descents.trace(self.link, self.bad)
+        self.assertEqual(trace.problems, [problem.message])
+        self.assertEqual(trace.steps[0].problem, problem.message)
+        self.assertEqual(self.descents.trace(self.link, self.good).problems, [])
+        rows = {row.entry: row for row in self.descents.preview_change(change)}
+        self.assertEqual(str(rows[self.good].after), "pax")
+        self.assertIsNone(rows[self.good].problem)
+        self.assertEqual(rows[self.bad].before, rows[self.bad].after)
+        self.assertEqual(rows[self.bad].problem, problem.message)
 
 if __name__ == "__main__":
     unittest.main()
