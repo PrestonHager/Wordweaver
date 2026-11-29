@@ -501,6 +501,30 @@ enum WritingSystemType {
   WRITING_SYSTEM_TYPE_FEATURAL = 5;
 }
 
+// Whether an Orthography capitalizes the first word of a Sentence. The values match Capitalization in conventions.py.
+// NONE is 0, so an Orthography saved before conventions loads with capitalization off.
+enum Capitalization {
+  CAPITALIZATION_NONE = 0;
+  CAPITALIZATION_SENTENCE_START = 1;
+}
+
+// What an Orthography writes between two words. The values match WordBreak in conventions.py.
+// SPACE is 0, so an Orthography saved before conventions loads with spaces.
+enum WordBreak {
+  WORD_BREAK_SPACE = 0;
+  WORD_BREAK_SEPARATOR = 1;
+  WORD_BREAK_NONE = 2;
+}
+
+// A punctuation mark an Orthography writes with its own Graphemes.
+message PunctuationMark {
+  // The mark as it's typed in a Sentence, like "?".
+  uint32 mark = 1;
+  // The Graphemes it's written with, in order. Empty means the mark is left out.
+  // An ID that isn't in the Orthography's Script is a Grapheme that was removed, so the mark is written as typed.
+  repeated uint64 grapheme_ids = 2;
+}
+
 // A Language's conventions for writing its Forms in one of the Project's Scripts.
 // A Language's Orthographies are kept in `position` order, then ID order for any ties.
 // Which one is primary is on the Language.
@@ -511,6 +535,14 @@ message Orthography {
   uint64 script_id = 4;
   WritingSystemType writing_system_type = 5;
   uint32 position = 6;
+  // Fields 10-19 are the conventions for written text.
+  Capitalization capitalization = 10;
+  WordBreak word_break = 11;
+  // The separator Grapheme, when word_break is SEPARATOR. 0 otherwise.
+  // An ID that isn't in the Script is a Grapheme that was removed, so words are split by spaces until it's fixed.
+  uint64 separator_id = 12;
+  // Marks written with their own Graphemes, in order. Marks not here are written as typed.
+  repeated PunctuationMark punctuation = 13;
 }
 
 // Chunk ORTHOGRAPHIES.

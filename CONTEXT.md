@@ -283,6 +283,15 @@ Reading can be ambiguous, like an abjad that leaves vowels out or two rules that
 so each word gets every **Candidate Form** that spells it, with Forms that Lexicon Entries have listed first.
 _Avoid_: Parsing, transliteration, decoding
 
+**Capitalization**:
+An Orthography's convention for capitals: off, or a capital on the first word of a Sentence.
+It only uses capitals the Script has, so Scripts without case are never capitalized.
+_Avoid_: Case, title case
+
+**Word Break**:
+What an Orthography writes between two words of a Sentence: a space, a separator Grapheme like ·, or nothing.
+_Avoid_: Delimiter, spacing
+
 **Writing System Type**:
 A label on an Orthography saying how it uses its Script: alphabet, abjad, abugida, syllabary, logography, or featural.
 _Avoid_: Script type

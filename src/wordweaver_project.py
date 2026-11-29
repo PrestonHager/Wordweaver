@@ -11,6 +11,7 @@ from allophones import AllophoneRule, AllophoneRules
 from grammar import DerivationRule, Grammar, GrammaticalCategory, InflectionAction, InflectionClass, InflectionRule, IrregularForm, IrregularOrigin, MorphologicalType, Paradigm, PartOfSpeech, Value, WordOrder
 from lexicon import AffixType, ConceptReference, ConceptSource, Definition, Entry, Form, Lexicon, MorphemeRole
 from lexicon_csv import export_csv
+from conventions import Capitalization, Conventions, WordBreak
 from orthography import EntrySpellingRule, Orthographies, Orthography, SpellingGap, SpellingRule, SpellingUnit, WritingSystemType
 from phoneme_classes import DEFAULT_CLASS_ID_BLOCK, PhonemeClass, PhonemeClasses
 from phonology import Phoneme, PhonemeInventory
@@ -429,7 +430,8 @@ class Project:
             for position, orthography in enumerate(language.orthographies):
                 contents.add_record(ChunkType.ORTHOGRAPHIES, pb.Orthography(
                     id=orthography.id, language_id=language.id, name=strings.index(orthography.name), script_id=orthography.script.id,
-                    writing_system_type=int(orthography.writing_system_type), position=position))  # pyright: ignore[reportArgumentType]  WritingSystemType has the proto enum's values.
+                    writing_system_type=int(orthography.writing_system_type), position=position,  # pyright: ignore[reportArgumentType]  WritingSystemType has the proto enum's values.
+                    **_conventions_fields(orthography.conventions, strings)))
                 # Rules broken by a removed Grapheme are saved too, so fixing the Script doesn't lose them.
                 # A rule whose context lost its Phoneme or Class isn't saved, the same as an Allophone Rule.
                 for rule_position, rule in enumerate(orthography.rules):
@@ -887,6 +889,7 @@ def _load_orthographies(project: "Project", contents: FileContents, languages: d
         kind = (WritingSystemType(record.writing_system_type) if record.writing_system_type in WritingSystemType._value2member_map_
                 else WritingSystemType.ALPHABET)
         orthography = Orthography(record.id, name, script, project._new_id, kind)
+        _load_conventions(project, orthography.conventions, record, strings)
         language.orthographies._restore(orthography)
         orthographies[record.id] = orthography
         orthography_languages[record.id] = language
@@ -941,6 +944,42 @@ def _load_entry_spelling_rules(project: "Project", contents: FileContents, ortho
             if grapheme is not None and grapheme.script_id != orthography.script.id:
                 raise CorruptFileError(f"Entry-level Spelling Rule {record.id} writes a Grapheme from another Script")
         orthography._restore_entry_rule(EntrySpellingRule(record.id, record.entry_id, tuple(record.grapheme_ids)))
+
+def _conventions_fields(conventions: Conventions, strings: StringTable) -> dict:
+    # The Orthography record's fields for its conventions. Broken Grapheme IDs are saved too, like broken rules.
+    return dict(capitalization=int(conventions.capitalization), word_break=int(conventions.word_break),
+                separator_id=conventions.separator_id or 0,
+                punctuation=[pb.PunctuationMark(mark=strings.index(mark), grapheme_ids=ids) for mark, ids in conventions.punctuation.items()])
+
+def _load_conventions(project: "Project", conventions: Conventions, record: pb.Orthography, strings: StringTable):
+    # Files from before conventions don't have the fields, so they load as no capitals, marks as typed, and spaces.
+    # A value from a newer version that we don't know about falls back the same way.
+    capitalization = (Capitalization(record.capitalization) if record.capitalization in Capitalization._value2member_map_
+                      else Capitalization.NONE)
+    word_break = WordBreak(record.word_break) if record.word_break in WordBreak._value2member_map_ else WordBreak.SPACE
+    script_id = conventions.script.id
+
+    def check(grapheme_id: int, what: str):
+        # A Grapheme from another Script can't be right. One that's in no Script was removed, so it's just broken.
+        grapheme = project.scripts.grapheme(grapheme_id)
+        if grapheme is not None and grapheme.script_id != script_id:
+            raise CorruptFileError(f"Orthography {record.id}'s {what} is a Grapheme from another Script")
+
+    separator_id = None
+    if word_break is WordBreak.SEPARATOR:
+        if not record.separator_id:
+            raise CorruptFileError(f"Orthography {record.id} splits words with a separator, but doesn't say which")
+        check(record.separator_id, "separator")
+        separator_id = record.separator_id
+    punctuation = {}
+    for mark_record in record.punctuation:
+        mark = strings[mark_record.mark].strip()
+        if not mark or any(c.isspace() for c in mark) or mark in punctuation:
+            raise CorruptFileError(f"Orthography {record.id} has a punctuation mark that's blank or there twice")
+        for grapheme_id in mark_record.grapheme_ids:
+            check(grapheme_id, f"punctuation for {mark!r}")
+        punctuation[mark] = tuple(mark_record.grapheme_ids)
+    conventions._restore(capitalization, word_break, separator_id, punctuation)
 
 def _token_to_record(token: Token, strings: StringTable) -> pb.SentenceToken:
     if isinstance(token, WordToken):

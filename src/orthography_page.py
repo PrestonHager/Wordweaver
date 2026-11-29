@@ -9,6 +9,7 @@ from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QFrame, QHBoxLayout, 
                              QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from context_picker import ContextSidePicker
+from conventions_card import ConventionsCard
 from entry_rules_card import EntryRulesCard
 from lexicon import Form
 from orthography import Orthography, SpellingRule, SpellingUnit, WritingSystemType
@@ -724,6 +725,9 @@ class OrthographyPage(QWidget):
         self.entry_rules_card = EntryRulesCard(body)
         self.entry_rules_card.changed.connect(self._on_orthography_changed)
         layout.addWidget(self.entry_rules_card)
+        self.conventions_card = ConventionsCard(body)
+        self.conventions_card.changed.connect(self._on_conventions_changed)
+        layout.addWidget(self.conventions_card)
         self.gap_card = GapCard(body)
         layout.addWidget(self.gap_card)
         self.read_card = ReadBackCard(body)
@@ -766,10 +770,15 @@ class OrthographyPage(QWidget):
         else:
             self.orthography_card.refresh()
             self.entry_rules_card.refresh()
+        if orthography is not self.conventions_card.orthography:
+            self.conventions_card.set_orthography(self.language, orthography)
+        else:
+            self.conventions_card.refresh()
         self.gap_card.show_gaps(self.language, orthography)
         self.read_card.set_orthography(self.language, orthography)
         self.orthography_card.setVisible(orthography is not None)
         self.entry_rules_card.setVisible(orthography is not None)
+        self.conventions_card.setVisible(orthography is not None)
         self.gap_card.setVisible(orthography is not None)
         self.read_card.setVisible(orthography is not None)
         self.empty.setVisible(orthography is None)
@@ -784,6 +793,13 @@ class OrthographyPage(QWidget):
         # The list shows each one's Writing System Type, and the gaps follow the rules.
         self.list_card.refresh()
         self.gap_card.show_gaps(self.language, self.orthography_card.orthography)
+        self.read_card.set_orthography(self.language, self.orthography_card.orthography)
+        # The preview of how a Sentence is written follows the Spelling Rules too.
+        self.conventions_card.refresh()
+        self.changed.emit()
+
+    def _on_conventions_changed(self):
+        # Texts are written with the conventions, so the Texts page follows, and Read Back splits words with them.
         self.read_card.set_orthography(self.language, self.orthography_card.orthography)
         self.changed.emit()
 

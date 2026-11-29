@@ -145,6 +145,27 @@ Otherwise it's spelled by its sound.
 An Entry without an Entry Rule falls back to the Spelling Rules. In a logography with no Spelling Rules at all, it's listed under **Gaps**, so you can see which words still need a logogram.
 Removing an Entry from the Lexicon also removes its Entry Rules. If you remove a Grapheme an Entry Rule writes, the rule is shown in red and the Entry is spelled by its sound until you fix it.
 
+Conventions
+^^^^^^^^^^^
+
+Under the rules, **Conventions** says how Texts are written in the Orthography.
+They don't change how a Form is spelled, only how a Sentence is written out on the **Texts** page.
+
+- **Capitalization** is **Off**, or **Start of a Sentence** to give the first word a capital, like *Shati mira.*
+  Only the word's first Grapheme changes, so ⟨sh⟩ becomes ⟨Sh⟩.
+  A letter is capitalized only if its capital is in the Script too, so Scripts without case, like Hebrew, Arabic,
+  or an invented script in Private Use code points, are left as they are. The card says so.
+- **Between words** is a **Space**, a **Separator**, or **Nothing**.
+  For a separator, type its Grapheme, like ``·``, and click **Set**. It goes between two words,
+  but not next to punctuation, since the mark already splits the words. Pick **Nothing** for scripts written without breaks.
+- **Punctuation** lists the marks written with Graphemes of their own. Type the mark as you type it in Sentences, like ``?``,
+  and the Graphemes to write it with, like ``;`` for Greek, and click **Set**. Leave the Graphemes empty to leave the mark out.
+  Marks that aren't in the table are written as typed.
+
+Under the table, the first Sentence of the Language's Texts is written out with the conventions, so you can check them.
+You still type Sentences with spaces between words and the marks as you usually type them.
+If you remove a Grapheme the conventions use, the separator falls back to a space and the mark is written as typed until you fix it.
+
 Gaps
 ^^^^
 

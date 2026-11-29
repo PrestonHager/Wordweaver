@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from enum import IntEnum
 from typing import TYPE_CHECKING
 
+from conventions import Conventions
 from entry_spelling import EntrySpellingRule, entry_rules_spelling
 from lexicon import Entry, Form
 from phoneme_classes import PhonemeClasses
@@ -206,6 +207,7 @@ class Orthography:
         self._syllabify = syllabify
         # Entry-level rules, by Entry ID, in the order they were added. An Entry has at most one.
         self._entry_rules: dict[int, EntrySpellingRule] = {}
+        self._conventions = Conventions(script)
 
     @property
     def id(self) -> int:
@@ -228,6 +230,11 @@ class Orthography:
     @writing_system_type.setter
     def writing_system_type(self, writing_system_type: WritingSystemType):
         self._writing_system_type = WritingSystemType(writing_system_type)
+
+    @property
+    def conventions(self) -> Conventions:
+        """Its capitalization, punctuation, and word-break conventions, used when a Sentence is written out in it."""
+        return self._conventions
 
     @property
     def rules(self) -> list[SpellingRule]:
