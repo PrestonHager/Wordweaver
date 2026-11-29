@@ -30,8 +30,8 @@ from semantic_change_dialog import SemanticChangeDialog, kind_text
 from sound_change import NotationError, SoundChange
 from sound_change_builder import SoundChangeBuilder
 from theme import theme
-from sound_change_catalog import (ANALOGY, FILLED_IN, FUSION, GRAMMATICALIZATION, LEVELING, POLYSEMY_KINDS, REANALYSIS, SEMANTIC,
-                                  SEMANTIC_SPLIT, WORD_ORDER_SHIFT, CatalogEntry, catalog)
+from sound_change_catalog import (ANALOGY, FILLED_IN, FUSION, GRAMMATICALIZATION, LEVELING, POLYSEMY_KINDS, REANALYSIS, SEMANTIC, SEMANTIC_SPLIT,
+                                  WORD_ORDER_SHIFT, CatalogEntry, catalog)
 from sound_change_catalog_dialog import SoundChangeCatalogDialog
 from widgets import Button, DialogBody, fit_to_screen, label
 from word_order_shift import WordOrderShift, add_word_order_shift, set_word_order_shift, word_order_before
@@ -289,11 +289,11 @@ class SoundChangesDialog(QDialog):
         if entry.kind == REANALYSIS:
             self.edit_reanalysis(new=True)
             return
-        if entry.kind == GRAMMATICALIZATION:
-            self.open_grammaticalization_builder(new=True, name=entry.name, description=entry.description)
-            return
         if entry.kind == WORD_ORDER_SHIFT:
             self.open_word_order(name=entry.name, description=entry.description)
+            return
+        if entry.kind == GRAMMATICALIZATION:
+            self.open_grammaticalization_builder(new=True, name=entry.name, description=entry.description)
             return
         link = self.link
         if link is None:
@@ -714,13 +714,13 @@ class SoundChangesDialog(QDialog):
         self.scope_button.setEnabled(change is not None and change.has_scope
                                      and not isinstance(change, (InflectionClassMerge, CategoryChange, GrammaticalizationChange)))
         link = self.link
-        if isinstance(change, GrammaticalizationChange):
+        if change is not None and not change.has_scope:
+            self.scope_label.setText("Scope: the whole Language. It reorders every carried Sentence it can.")
+        elif isinstance(change, GrammaticalizationChange):
             carries = link is not None and self.project.descents.grammar_link(self.daughter) is link
             self.scope_label.setText("Scope: the word it turns into an Affix." if carries else
                                      f"Scope: the word it turns into an Affix. Only {self.daughter.name}'s first link carries its Grammar, "
                                      "so no rule attaches the Affix here.")
-        elif change is not None and not change.has_scope:
-            self.scope_label.setText("Scope: the whole Language. It reorders every carried Sentence it can.")
         elif isinstance(change, CategoryChange):
             carries = link is not None and self.project.descents.grammar_link(self.daughter) is link
             self.scope_label.setText("Scope: the whole Grammar." if carries else
@@ -795,10 +795,10 @@ class SoundChangesDialog(QDialog):
             self.edit_polysemy()
         elif isinstance(change, CategoryChange):
             self.open_category_builder()
-        elif isinstance(change, GrammaticalizationChange):
-            self.open_grammaticalization_builder()
         elif isinstance(change, WordOrderShift):
             self.open_word_order(change)
+        elif isinstance(change, GrammaticalizationChange):
+            self.open_grammaticalization_builder()
         else:
             return False
         return True

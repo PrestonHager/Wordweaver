@@ -1065,10 +1065,10 @@ def _change_to_record(change: LanguageChange, descent: Descent, descents: Descen
     if isinstance(change, SemanticMerger):
         record.merger_first = change.first
         record.merger_second = change.second
-    if isinstance(change, GrammaticalizationChange):
-        _grammaticalization_to_record(change, record, strings)
     if isinstance(change, WordOrderShift):
         _word_order_shift_to_record(change, parent, record)
+    if isinstance(change, GrammaticalizationChange):
+        _grammaticalization_to_record(change, record, strings)
     return record
 
 def _definition_content_to_record(definition: DefinitionContent, strings: StringTable) -> pb.ExceptionDefinition:
