@@ -83,6 +83,7 @@ class App(QMainWindow):
         self.overview_page.parent_requested.connect(self.add_parent)
         self.overview_page.recalculate_requested.connect(self.recalculate)
         self.overview_page.changes_requested.connect(self.edit_sound_changes)
+        self.overview_page.language_picked.connect(lambda language: self._open_page("lexicon", language))
         # The last Recalculation's report, while it's open.
         self.report_dialog: RecalculationReportDialog | None = None
         self.phonology_page = PhonologyPage(self.pages)
