@@ -328,13 +328,13 @@ _Avoid_: Preset, library, rule list
 
 **Preview**:
 What a Language Change would do to a daughter before it's kept: every Entry whose Form would come out differently, with its Form from the link without the Change and with it.
-The Forms with it are what the Changes then give the daughter, before any Exception goes on top. Nothing is saved.
+The Forms with it are what the Changes then give the daughter. A Form an Exception keeps at an Intermediate Stage goes on there, so the Changes after it run on it, but one kept at the end doesn't show. Nothing is saved.
 It runs the Changes the way Recalculation does, with their Scopes and skipping ones that are off, except that the previewed Change runs even when it's off.
 _Avoid_: Dry run, simulation
 
 **Trace**:
 One Entry's history along a Descent link: its Form to start with, then its Form after each enabled Language Change, in order.
-The last Form is what the Changes give the inherited Entry, before any Exception goes on top. Nothing is saved.
+If the inherited Entry has an Exception that keeps the Form, the Trace shows it going on where it's attached, and the later Changes run on it, so the last Form is what Recalculation gives the inherited Entry. Nothing is saved.
 Preview and Trace both show a Form a Change had to skip, like one it can't split into syllables, the same as Recalculation reports it.
 _Avoid_: Derivation (that's a word-building term), history log
 
@@ -343,6 +343,8 @@ A named point partway through a Descent link's Changes, like "Middle Proto-X", t
 It has no Lexicon, Grammar, or Texts of its own.
 Only its name and place are kept: its place is how many of the link's Changes come before it, and its Lexicon is worked out from the parent's by running them.
 Reordering the Changes doesn't move it, but adding or removing a Change before it keeps the same Changes before it.
+Its Lexicon shows the Forms kept by Exceptions attached at it, or at a Stage before it.
+Removing it asks whether the Exceptions attached at it move to the end of the link or are removed too.
 _Avoid_: Checkpoint, snapshot, sub-language
 
 **Promotion**:
@@ -381,21 +383,22 @@ With two parents, a parent Entry that shares an ancestor Entry with one the daug
 The inherited Entry takes its parent Entry's Morpheme role, and the daughter's own Part of Speech and Inflection Class with the same names.
 The Changes also run on every cell of the parent Entry's Paradigm, and a cell that comes out different from what the daughter's own Inflection rules make is kept as an Irregular Form.
 Cells are matched across the two Grammars by their Categories' and Values' names.
-Then the Entry's Exception, if it has one, goes on top.
+Then the Entry's Exception, if it has one, goes on top. One attached at an Intermediate Stage puts its Form on there instead: the Changes before the Stage run, then the kept Form replaces what they made, then the Changes after the Stage run on it.
 It reports the inherited Entries it added, changed, and removed, with their old and new Forms, and how many Irregular Forms it added, changed, and removed.
-A daughter is **out of date** when anything a link into it reads has changed since its last Recalculation: the parent's Entries with their Grammar and Paradigms, the Changes and their Scopes, the parent's Phonotactics when a Change needs syllables, the link's Exceptions, and what the daughter's own Inflection rules make of its inherited Entries.
-Intermediate Stages don't count, since Recalculation runs the whole link.
+A daughter is **out of date** when anything a link into it reads has changed since its last Recalculation: the parent's Entries with their Grammar and Paradigms, the Changes and their Scopes, the parent's Phonotactics when a Change needs syllables, the link's Exceptions and the Stages they're attached at, and what the daughter's own Inflection rules make of its inherited Entries.
+Intermediate Stages without Exceptions don't count, and neither does a Stage's name.
 Recalculating a Language also updates its Loanwords that follow their source, even when it has no parents.
 It's out of date, too, when updating one would change it: when its source Entry's Form or Definitions changed, or the borrower's own Phonotactics now adapt the Form differently.
 _Avoid_: Refresh, sync, regenerate
 
 **Exception**:
 A hand edit to an inherited Entry, attached at a point on a Descent link (an Intermediate Stage or the end), that's kept through Recalculation.
-Changes after that point still apply to it.
+Changes after that point still apply to it, so a Form kept at a Stage is the Form there, and the Entry's Form is what the later Changes make of it.
+New Exceptions go at the end, and the user can move one to a Stage. It moves with its Stage.
 It keeps the Form, the Definitions, or both, and the parts it doesn't keep still come from the parent.
 Removing it brings back what the Changes make the next time the daughter is Recalculated.
 Detaching the daughter from the link folds it into its Entry.
-An Exception that keeps the Form also stops Recalculation from making Irregular Forms for the Entry, since its Form no longer comes from the parent's, so it inflects by the daughter's own rules. Hand-made Irregular Forms stay.
+An Exception that keeps the Form, wherever it's attached, also stops Recalculation from making Irregular Forms for the Entry, since its Form no longer comes from the parent's, so it inflects by the daughter's own rules. Hand-made Irregular Forms stay.
 A pick of one of the parents' Competing Forms is different: it takes that parent's Paradigm instead.
 _Avoid_: Override, irregular (that's a grammar term)
 

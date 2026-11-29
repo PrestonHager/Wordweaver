@@ -49,8 +49,8 @@ classDiagram
     Etymon ..> Descent : inherited down
     ChangeException ..> Entry : hand edit kept
     ChangeException ..> IntermediateStage : attached at
-    Descent "1" *-- "*" ChangeException : attached at the end
-    Recalculation ..> ChangeException : puts back after the Changes
+    Descent "1" *-- "*" ChangeException : attached at the end or a Stage
+    Recalculation ..> ChangeException : puts back at its Stage or after the Changes
     ChangeException ..> IrregularForm : a kept Form stops Recalculated ones
     Recalculation ..> CompetingForms : joins Entries that share an ancestor
     CompetingForms ..> Entry : two inherited Etymons, different Forms

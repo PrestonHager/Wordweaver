@@ -2,11 +2,12 @@
 #
 # The Descent module: the links from parent Languages to their daughters, the ordered Language Changes on each link,
 # and Recalculating a daughter from its parents through them (ADR 0001).
-# Exceptions, hand edits to inherited Entries, are kept at the end of a link (descent_exception.py),
+# Exceptions, hand edits to inherited Entries, are kept at the end of a link or at one of its Stages (descent_exception.py),
 # and Intermediate Stages mark named points along a link's Changes (intermediate_stage.py).
 
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
+from types import EllipsisType
 from typing import TYPE_CHECKING
 
 from competing_forms import CompetingForm, SharedAncestors, ancestor_ids, competing_forms, has_competing_forms, is_unpicked
@@ -140,11 +141,25 @@ class TraceStep:
         return self.before != self.after
 
 @dataclass(frozen=True)
+class ExceptionStep:
+    """Where a Trace puts the inherited Entry's kept Form on: its Exception, the Stage it's at (None for the end of the link),
+    how many of the Trace's steps come before it, and the Form just before and just after."""
+    exception: EntryException
+    stage: IntermediateStage | None
+    index: int
+    before: Form
+    after: Form
+
+@dataclass(frozen=True)
 class Trace:
-    """One parent Entry's history along a Descent link: its Form to start with, then a step for each enabled Change, in order."""
+    """One parent Entry's history along a Descent link: its Form to start with, then a step for each enabled Change, in order.
+
+    `exception` is where the inherited Entry's Exception puts its kept Form on, if it keeps one. The steps after it run on that Form.
+    """
     entry: Entry
     start: Form
     steps: tuple[TraceStep, ...] = ()
+    exception: ExceptionStep | None = None
 
     @property
     def problems(self) -> list[str]:
@@ -154,6 +169,8 @@ class Trace:
     @property
     def end(self) -> Form:
         """The Form after every step, which is what Recalculation gives the inherited Entry."""
+        if self.exception is not None and self.exception.index == len(self.steps):
+            return self.exception.after
         return self.steps[-1].after if self.steps else self.start
 
 class Descents:
@@ -401,23 +418,32 @@ class Descents:
     def trace(self, descent: Descent, entry: Entry, form: Form | None=None) -> "Trace":
         """Step one parent Entry through a link's enabled Changes, in order, keeping its Form after each one.
 
-        The last step's Form is the one Recalculation gives the inherited Entry (see evolve).
-        `form` starts from another Form, like one of its Paradigm cells. Nothing in the daughter changes.
+        If the Entry it gives the daughter has an Exception that keeps the Form, the Trace puts it on where it's attached,
+        at a Stage or at the end, and the later Changes run on it, the same as Recalculation.
+        So the end Form is the one Recalculation gives the inherited Entry.
+        `form` starts from another Form, like one of its Paradigm cells, and then no Exception goes on. Nothing in the daughter changes.
 
         :raises ValueError: If the link isn't in this Project.
         """
         self._check_descent(descent)
         draft = Draft.of(entry, form)
         start = draft.form
-        steps = []
-        for change in self.changes(descent):
-            if change.enabled:
+        kept = self._kept_form(descent, entry) if form is None else None
+        steps: list[TraceStep] = []
+        exception_step = None
+        for index, change in enumerate([*self.changes(descent), None]):
+            if kept is not None and exception_step is None and kept[1] <= index:
+                exception, position, stage = kept
+                assert exception.form is not None
+                exception_step = ExceptionStep(exception, stage, len(steps), draft.form, exception.form)
+                draft = draft.with_form(exception.form)
+            if change is not None and change.enabled:
                 after = change.run(draft)
                 # A Change that skipped the Form adds a problem to the Draft, so the step keeps its message.
                 new = after.problems[len(draft.problems):]
                 steps.append(TraceStep(change, draft.form, after.form, new[0].message if new else None))
                 draft = after
-        return Trace(entry, start, tuple(steps))
+        return Trace(entry, start, tuple(steps), exception_step)
 
     def _at(self, descent: Descent, index: int | None) -> LanguageChange | None:
         # The Change a new one put at `index` among the live ones would go just before, or None for the end.
@@ -445,18 +471,42 @@ class Descents:
             with_candidate.append(candidate)
         rows = []
         for earlier in parent.lexicon:
-            before, after = Draft.of(earlier), Draft.of(earlier)
-            for change in without:
-                before = change.run(before)
-            problem = None
-            for change in with_candidate:
-                ran = change.run(after)
-                if change is candidate and len(ran.problems) > len(after.problems):
-                    problem = ran.problems[-1].message
-                after = ran
+            # A Form kept at a Stage goes on there in both runs, so the later Changes, and the candidate if it's later, run on it.
+            kept = self._kept_form(descent, earlier, at_stage_only=True)
+            before = self._run_keeping(Draft.of(earlier), without, kept, descent, place, False)
+            after = self._run_keeping(Draft.of(earlier), with_candidate, kept, descent, place, True, candidate)
+            # A Form the candidate had to skip, like one it can't split into syllables (#77), is listed too.
+            problem = next((p.message for p in after.problems if p.change is candidate), None)
             if before.form != after.form or problem is not None:
                 rows.append(PreviewRow(earlier, before.form, after.form, problem))
         return rows
+
+    def _run_keeping(self, draft: Draft, changes: "list[LanguageChange]", kept: "tuple[EntryException, int, IntermediateStage | None] | None",
+                     descent: Descent, place: LanguageChange | None, with_candidate: bool, candidate: LanguageChange | None=None) -> Draft:
+        # Run `changes` in order, putting the kept Form on just before the first one that comes after its Stage on the link.
+        # Where a Change sits on the link is how many of the live Changes come before it. The candidate goes just before `place`,
+        # and a Stage right there stays before it, the same as when a Change is added (see _insert).
+        if kept is None:
+            for change in changes:
+                draft = change.run(draft)
+            return draft
+        exception, position, _ = kept
+        assert exception.form is not None
+        live = self.changes(descent)
+        end = len(live)
+        done = False
+        for change in changes:
+            if change is candidate:
+                at = live.index(place) if place is not None and place in live else end
+            else:
+                at = live.index(change)
+            if not done and position <= at:
+                draft = draft.with_form(exception.form)
+                done = True
+            draft = change.run(draft)
+        if not done:
+            draft = draft.with_form(exception.form)
+        return draft
 
     def stages(self, descent: Descent) -> list[IntermediateStage]:
         """A link's Intermediate Stages, in order along it. Ones at the same place keep the order they were put there.
@@ -495,12 +545,20 @@ class Descents:
         stage._position = self._clamp(descent, position)
         self._place(descent, stage)
 
-    def remove_stage(self, stage: IntermediateStage):
+    def remove_stage(self, stage: IntermediateStage, drop_exceptions: bool=False):
         """Take a Stage off its link. The Changes around it stay as they are, and its ID is never handed out again.
+
+        The Exceptions attached at it move to the end of the link, keeping what they keep, or are removed if `drop_exceptions`.
+        See exceptions_at to ask the user first.
 
         :raises ValueError: If the Stage isn't on a link in this Project.
         """
         descent = self.descent_of_stage(stage)
+        for exception in self.exceptions_at(stage):
+            if drop_exceptions:
+                del descent._exceptions[exception.entry_id]
+            else:
+                descent._exceptions[exception.entry_id] = exception._at(None)
         descent._stages = [s for s in descent._stages if s is not stage]
 
     def descent_of_stage(self, stage: IntermediateStage) -> Descent:
@@ -525,11 +583,21 @@ class Descents:
         """The whole Lexicon as it was at a Stage: each of the parent's Entries, in Lexicon order, after the enabled Changes before the Stage.
 
         Each Draft's `earlier` is the parent Entry and its `form` is the Form at the Stage. It's worked out each time, and nothing is stored.
+        An Exception attached at this Stage, or at one before it, puts its kept Form on where it's attached, and the Changes up to here run on it.
+        Ones at the end of the link, or at a later Stage, don't show yet.
 
         :raises ValueError: If the Stage isn't on a link in this Project.
         """
         descent = self.descent_of_stage(stage)
-        return [self.evolve(descent, earlier, until=stage.position) for earlier in self.parent_of(descent).lexicon]
+        order = self.stages(descent)
+        drafts = []
+        for earlier in self.parent_of(descent).lexicon:
+            kept = self._kept_form(descent, earlier, at_stage_only=True)
+            if kept is not None and kept[2] is not None and order.index(kept[2]) <= order.index(stage):
+                drafts.append(self._evolve_keeping(descent, earlier, kept[0], kept[1], stage.position))
+            else:
+                drafts.append(self.evolve(descent, earlier, until=stage.position))
+        return drafts
 
     def recalculate(self, daughter: "Language") -> RecalculationReport:
         """Rebuild a daughter's inherited Entries from its parents' Lexicons, and say what changed.
@@ -538,6 +606,7 @@ class Descents:
         Its Form is the parent Entry's after the link's enabled Changes run on it in order (see evolve),
         so one Change can feed or bleed the ones after it.
         Then the Entry's Exception, if it has one, puts back the Form or Definitions it keeps, so hand edits survive.
+        One attached at an Intermediate Stage puts its Form on there instead, and the Changes after the Stage run on it.
         It also gets the parent Entry's Morpheme role, and the daughter's Part of Speech and Inflection Class with the same names
         (see inherited_paradigms.carry_grammar).
         Then the Changes run on every cell of the parent Entry's Paradigm too, and each cell that comes out different from what
@@ -574,7 +643,8 @@ class Descents:
             parent = self.parent_of(descent)
             for earlier in parent.lexicon:
                 entry = made.pop((descent.id, earlier.id), None)
-                draft = self.evolve(descent, earlier)
+                # An Exception at a Stage puts its Form on partway along, so the later Changes still run on it (see _evolve_inherited).
+                draft = self._evolve_inherited(descent, earlier, entry)
                 form = draft.form
                 problems.extend(draft.problems)
                 if entry is None and (entry := shared.match(descent, earlier)) is not None:
@@ -701,42 +771,52 @@ class Descents:
         assert entry is not None
         return entry
 
-    def add_exception(self, entry: Entry, form: Form | None=None, definitions: Iterable[DefinitionContent] | None=None) -> EntryException:
-        """Keep a hand-edited Form, Definitions, or both for an inherited Entry, so Recalculation puts them back after the link's Changes.
+    def add_exception(self, entry: Entry, form: Form | None=None, definitions: Iterable[DefinitionContent] | None=None,
+                      stage: "IntermediateStage | None | EllipsisType"=...) -> EntryException:
+        """Keep a hand-edited Form, Definitions, or both for an inherited Entry, so Recalculation puts them back.
 
-        It's attached at the end of the link that made the Entry. If the Entry already has an Exception, the parts given here replace
-        that one's, it keeps the parts that aren't given, and it keeps its ID. The Entry itself isn't changed: this only says what to keep.
+        It's attached to the link that made the Entry, at `stage`, or at the end for None. Left out, a new one goes at the end and
+        one that's there stays where it is. A Form kept at a Stage is the Form there, and the Changes after the Stage still run on it.
+        If the Entry already has an Exception, the parts given here replace that one's, it keeps the parts that aren't given,
+        and it keeps its ID. The Entry itself isn't changed: this only says what to keep.
 
-        :raises ValueError: If neither part is given, the Definitions are empty, or the Entry isn't an inherited Entry in this Project.
+        :raises ValueError: If neither part is given, the Definitions are empty, the Entry isn't an inherited Entry in this Project,
+            or the Stage isn't on the Entry's link.
         """
         if form is None and definitions is None:
             raise ValueError("Give the Form, the Definitions, or both, to keep as an Exception")
         descent = self._inheriting_link(entry)
         existing = descent._exceptions.get(entry.id)
+        stage_id = self._stage_id(descent, existing, stage)
         kept_definitions = tuple(definitions) if definitions is not None else None
         if existing is None:
-            exception = EntryException(self._new_id(), descent.id, entry.id, form, kept_definitions)
+            exception = EntryException(self._new_id(), descent.id, entry.id, form, kept_definitions, stage_id)
         else:
             exception = existing._with(form if form is not None else existing.form,
-                                       kept_definitions if kept_definitions is not None else existing.definitions)
+                                       kept_definitions if kept_definitions is not None else existing.definitions)._at(stage_id)
         descent._exceptions[entry.id] = exception
         return exception
 
-    def keep_edits(self, entry: Entry, before: EntryContent) -> EntryException | None:
+    def keep_edits(self, entry: Entry, before: EntryContent, stage: "IntermediateStage | None | EllipsisType"=...) -> EntryException | None:
         """Keep whatever was hand-edited on an inherited Entry since `before` as its Exception, and give back the Exception, if any.
 
         Take `before` with EntryContent.of(entry) just before editing. The Form and the Definitions are each kept if they changed since then,
         and dropped from the Exception if they were edited back to what Recalculation would make. A part that wasn't touched stays as it was,
         so a stale Form, left over from before the parent changed, isn't kept by accident.
+        `stage` attaches it at an Intermediate Stage, or at the end for None, like add_exception. Then an edited Form is the Form at the Stage,
+        and it's dropped if it's what the Changes before the Stage make.
         Nothing happens for an Entry that isn't inherited, so it's safe to call after editing any Entry.
+
+        :raises ValueError: If the Stage isn't on the Entry's link.
         """
         found = self._inherited_from(entry)
         if found is None or entry not in self.daughter_of(found[0]).lexicon:
             return None
         descent, _ = found
         now = EntryContent.of(entry)
-        computed = self.computed(entry)
         existing = self.exception_of(entry)
+        stage_id = self._stage_id(descent, existing, stage)
+        computed = self.computed(entry, self._stage_by_id(descent, stage_id))
         form = existing.form if existing is not None else None
         definitions = existing.definitions if existing is not None else None
         if now.form != before.form:
@@ -748,11 +828,45 @@ class Descents:
                 self.remove_exception(existing)
             return None
         if existing is None:
-            exception = EntryException(self._new_id(), descent.id, entry.id, form, definitions)
+            exception = EntryException(self._new_id(), descent.id, entry.id, form, definitions, stage_id)
         else:
-            exception = existing._with(form, definitions)
+            exception = existing._with(form, definitions)._at(stage_id)
         descent._exceptions[entry.id] = exception
         return exception
+
+    def exception_link(self, entry: Entry) -> Descent | None:
+        """The link an inherited Entry's Exception goes on, which is the one its first inherited Etymon came down, or None if it isn't inherited.
+
+        Its Stages are where the Exception can be attached (see add_exception).
+        """
+        found = self._inherited_from(entry)
+        return found[0] if found is not None and entry in self.daughter_of(found[0]).lexicon else None
+
+    def exception_stage(self, exception: EntryException) -> IntermediateStage | None:
+        """The Intermediate Stage an Exception is attached at, or None if it's at the end of its link.
+
+        :raises ValueError: If the Exception isn't in this Project.
+        """
+        return self._stage_by_id(self._exception_descent(exception), exception.stage_id)
+
+    def exceptions_at(self, stage: IntermediateStage) -> list[EntryException]:
+        """The Exceptions attached at a Stage, oldest first.
+
+        :raises ValueError: If the Stage isn't on a link in this Project.
+        """
+        return [e for e in self.exceptions(self.descent_of_stage(stage)) if e.stage_id == stage.id]
+
+    def attach_exception(self, exception: EntryException, stage: IntermediateStage | None) -> EntryException:
+        """Move an Exception to an Intermediate Stage on its link, or to the end for None, and give back the moved one.
+
+        It keeps its ID and what it keeps. A kept Form then goes on at the new place, so the Changes after it run on it.
+
+        :raises ValueError: If the Exception isn't in this Project, or the Stage isn't on its link.
+        """
+        descent = self._exception_descent(exception)
+        moved = exception._at(self._stage_id(descent, exception, stage))
+        descent._exceptions[exception.entry_id] = moved
+        return moved
 
     def remove_exception(self, exception: EntryException):
         """Take an Exception off its link. The Entry goes back to what the Changes make the next time the daughter is Recalculated.
@@ -762,9 +876,10 @@ class Descents:
         descent = self._exception_descent(exception)
         del descent._exceptions[exception.entry_id]
 
-    def computed(self, entry: Entry) -> EntryContent | None:
+    def computed(self, entry: Entry, stage: IntermediateStage | None=None) -> EntryContent | None:
         """What Recalculation would make of an inherited Entry without its Exception, from its parent Entry as it is now.
 
+        With `stage`, a Stage on the Entry's link, it's the Form at that Stage instead of the end.
         None if the Entry isn't inherited, or its parent Entry is gone. Nothing in the daughter changes.
         """
         found = self._inherited_from(entry)
@@ -774,7 +889,8 @@ class Descents:
         earlier = self.parent_of(descent).lexicon.get(earlier_id)
         if earlier is None:
             return None
-        return EntryContent(self.evolve(descent, earlier).form, tuple(DefinitionContent.of(d) for d in earlier.definitions))
+        until = stage.position if stage is not None and any(s is stage for s in descent._stages) else None
+        return EntryContent(self.evolve(descent, earlier, until=until).form, tuple(DefinitionContent.of(d) for d in earlier.definitions))
 
     def competing_forms(self, entry: Entry) -> list[CompetingForm]:
         """The Form each parent gives an inherited Entry, before any Exception, one per inherited Etymon. See competing_forms.py.
@@ -1036,6 +1152,57 @@ class Descents:
             return None
         return next(((c.descent, c.earlier) for c in candidates if c.form == form), None)
 
+    def _evolve_inherited(self, descent: Descent, earlier: Entry, entry: Entry | None) -> Draft:
+        # What Recalculation makes of a parent Entry for the daughter's `entry`, putting on a Form its Exception keeps at a Stage.
+        # A Form kept at the end goes on later, in _rebuild.
+        exception = descent._exceptions.get(entry.id) if entry is not None else None
+        stage = self._stage_by_id(descent, exception.stage_id) if exception is not None else None
+        if exception is None or stage is None or exception.form is None:
+            return self.evolve(descent, earlier)
+        return self._evolve_keeping(descent, earlier, exception, stage.position)
+
+    def _evolve_keeping(self, descent: Descent, earlier: Entry, exception: EntryException, position: int, until: int | None=None) -> Draft:
+        # Run the link's enabled Changes on a parent Entry, putting the Exception's kept Form on after `position` of them.
+        assert exception.form is not None
+        draft = self.evolve(descent, earlier, until=position).with_form(exception.form)
+        for change in self.changes(descent)[position:until]:
+            if change.enabled:
+                draft = change.run(draft)
+        return draft
+
+    def _kept_form(self, descent: Descent, earlier: Entry, at_stage_only: bool=False
+                   ) -> "tuple[EntryException, int, IntermediateStage | None] | None":
+        # The Exception that keeps a Form for the Entry a parent Entry gives the daughter down this link, if there's one,
+        # with how many of the live Changes run before it goes on, and its Stage. `at_stage_only` leaves out ones at the end.
+        daughter = self.daughter_of(descent)
+        for exception in descent._exceptions.values():
+            if exception.form is None:
+                continue
+            entry = self._exception_entry(descent, daughter, exception.entry_id)
+            if entry is None or not any(e.kind is EtymonKind.INHERITED and e.descent_id == descent.id and e.earlier_entry_id == earlier.id
+                                        for e in entry.etymons):
+                continue
+            stage = self._stage_by_id(descent, exception.stage_id)
+            if stage is None and at_stage_only:
+                return None
+            return exception, stage.position if stage is not None else len(self.changes(descent)), stage
+        return None
+
+    def _stage_by_id(self, descent: Descent, stage_id: int | None) -> IntermediateStage | None:
+        # The Stage on the link with this ID. An ID that isn't one counts as the end of the link.
+        return next((s for s in descent._stages if s.id == stage_id), None) if stage_id is not None else None
+
+    def _stage_id(self, descent: Descent, existing: EntryException | None, stage: "IntermediateStage | None | EllipsisType") -> int | None:
+        # Where an Exception goes: `stage` (None for the end), or where `existing` is when it's left out (...).
+        if stage is ...:
+            return existing.stage_id if existing is not None else None
+        if stage is None:
+            return None
+        assert isinstance(stage, IntermediateStage)
+        if not any(s is stage for s in descent._stages):
+            raise ValueError(f"Stage {stage.id} isn't on the link the Entry comes down, so its Exception can't go there")
+        return stage.id
+
     def _inherited_from(self, entry: Entry) -> tuple[Descent, int] | None:
         # The link that made an inherited Entry, and the ID of the parent Entry it came from. The first inherited Etymon counts.
         for etymon in entry.etymons:
@@ -1131,5 +1298,5 @@ def calque_form(morphemes: Iterable[Entry]) -> Form:
     """
     return Form(phoneme for morpheme in morphemes for phoneme in morpheme.form.phonemes)
 
-__all__ = ["CompetingForm", "Descent", "Descents", "DetachReport", "IntermediateStage", "PreviewRow", "RecalculationReport", "Trace", "TraceStep",
-           "calque_form"]
+__all__ = ["CompetingForm", "Descent", "Descents", "DetachReport", "ExceptionStep", "IntermediateStage", "PreviewRow", "RecalculationReport", "Trace",
+           "TraceStep", "calque_form"]

@@ -682,8 +682,9 @@ class Project:
             raise CorruptFileError("A Definition belongs to an Entry that isn't in the file")
         _load_etymons(project, contents)
         _load_changes(project, contents)
-        _load_exceptions(project, contents)
+        # Exceptions can be attached at a Stage, so the Stages go first.
         _load_stages(project, contents)
+        _load_exceptions(project, contents)
         # Now every Entry is back, check each word's Morphemes are Roots or Affixes in its own Lexicon.
         for language in project._languages:
             for entry in language.lexicon:
@@ -979,7 +980,8 @@ def _load_scope(record: pb.LanguageChange, parent: "Language", project: "Project
     return Scope.regular(*filters)  # pyright: ignore[reportArgumentType]  None was ruled out above.
 
 def _exception_to_record(exception: EntryException, strings: StringTable) -> pb.DescentException:
-    record = pb.DescentException(id=exception.id, descent_id=exception.descent_id, entry_id=exception.entry_id, keeps_form=exception.form is not None)
+    record = pb.DescentException(id=exception.id, descent_id=exception.descent_id, entry_id=exception.entry_id, keeps_form=exception.form is not None,
+                                 stage_id=exception.stage_id or 0)
     if exception.form is not None:
         record.form.extend(strings.index(symbol) for symbol in exception.form.phonemes)
     for definition in exception.definitions or ():
@@ -1010,11 +1012,16 @@ def _load_exceptions(project: "Project", contents: FileContents):
                 raise CorruptFileError(f"Exception {record.id} keeps a Definition without a Gloss")
             definitions.append(DefinitionContent(glosses, tuple(strings[term] for term in kept.terms), strings[kept.description],
                                                  _load_kept_concept_reference(record.id, kept, strings)))
+        # Old files have no Stage, so they're all at the end.
+        stage_id = record.stage_id or None
+        if stage_id is not None and descents._stage_by_id(descent, stage_id) is None:
+            raise CorruptFileError(f"Exception {record.id} is attached at a Stage that isn't on its Descent link")
         form = Form(strings[symbol] for symbol in record.form) if record.keeps_form else None
         # NOTE: one that keeps nothing we know about is from a newer version, so it's skipped, like an unknown Change kind.
         if form is None and not definitions:
             continue
-        descents._restore_exception(descent, EntryException(record.id, descent.id, entry.id, form, tuple(definitions) or None))
+        descents._restore_exception(descent, EntryException(record.id, descent.id, entry.id, form, tuple(definitions) or None,
+                                                                    stage_id))
 
 def _load_kept_concept_reference(exception_id: int, record: pb.ExceptionDefinition, strings: StringTable) -> ConceptReference | None:
     # The same as a Definition's: no source, or one from a newer version, means no reference.

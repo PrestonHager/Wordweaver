@@ -203,7 +203,7 @@ class LexiconPage(QWidget):
         descents = self.project.descents
         is_daughter = bool(descents.links_into(self.language))
         self.exceptions_filter.setVisible(is_daughter)
-        excepted = {exception.entry_id for exception in descents.exceptions_into(self.language)}
+        excepted = {exception.entry_id: exception for exception in descents.exceptions_into(self.language)}
         if self.exceptions_filter.isChecked() and is_daughter:
             entries = [entry for entry in entries if entry.id in excepted]
         # And the ones whose parents give them different Forms, which only a daughter with two parents can have.
@@ -241,8 +241,10 @@ class LexiconPage(QWidget):
             if tag_names:
                 text += f"  [{', '.join(tag_names)}]"
             # A hand-edited inherited Entry is marked, since Recalculation keeps it as it is.
+            # One at an Intermediate Stage says which, since the Changes after it still run on it.
             if entry.id in excepted:
-                text += "  ✎ Exception"
+                stage = descents.exception_stage(excepted[entry.id])
+                text += "  ✎ Exception" + (f" at {stage.name}" if stage is not None else "")
             # One whose parents disagree is marked until you pick its Form.
             if entry.id in unpicked:
                 text += "  ⚠ Competing Forms"

@@ -2,7 +2,7 @@
 #
 # What a Descent link's Recalculation depends on, boiled down to a fingerprint.
 # Each link keeps the fingerprint from its last Recalculation, and a daughter is out of date when any link's fingerprint has changed since.
-# Anything new that Recalculation reads, like Paradigms, Exceptions, or Stages, adds its own lines to link_inputs.
+# Anything new that Recalculation reads, like Paradigms, Exceptions, or the Stages they're attached at, adds its own lines to link_inputs.
 
 import hashlib
 from collections.abc import Iterator
@@ -18,6 +18,7 @@ from sound_change import SoundChange
 if TYPE_CHECKING:
     from descent import Descent, Descents
     from descent_exception import EntryException
+    from intermediate_stage import IntermediateStage
     from language_change import LanguageChange
     from wordweaver_project import Language
 
@@ -40,7 +41,8 @@ def link_inputs(descents: "Descents", descent: "Descent") -> Iterator[object]:
     then every Entry in the parent's Lexicon with its Grammar and Paradigm cells (and, when the daughter has more than one parent,
     the oldest Entries it was inherited from), then the link's Exceptions, then the Paradigm cells of the daughter's Entries inherited down the link.
     Each part is a tuple that starts with what it is, so two kinds of part never look the same.
-    Intermediate Stages aren't here, since Recalculation runs the whole link and doesn't read them.
+    Intermediate Stages only count through the Exceptions attached at them, since Recalculation runs the whole link
+    and only reads a Stage to put an Exception on there.
     """
     parent = descents.parent_of(descent)
     changes = descents.changes(descent)
@@ -59,7 +61,7 @@ def link_inputs(descents: "Descents", descent: "Descent") -> Iterator[object]:
         if joins:
             yield ("ancestors", entry.id, tuple(sorted(ancestor_ids(descents, entry))))
     for exception in descents.exceptions(descent):
-        yield from exception_inputs(exception)
+        yield from exception_inputs(exception, descents.exception_stage(exception))
     yield from daughter_inputs(descents, descent)
 
 def change_inputs(change: "LanguageChange", parent: "Language") -> Iterator[object]:
@@ -114,11 +116,16 @@ def paradigm_inputs(grammar: Grammar, entry: Entry, tagged: bool=False) -> Itera
         if cell.values:
             yield ("cell", _cell_names(grammar, cell), cell.form.phonemes)
 
-def exception_inputs(exception: "EntryException") -> Iterator[object]:
-    """What an Exception adds: the Form and Definitions it keeps, which Recalculation puts on top (see descent_exception.py)."""
+def exception_inputs(exception: "EntryException", stage: "IntermediateStage | None"=None) -> Iterator[object]:
+    """What an Exception adds: the Form and Definitions it keeps, which Recalculation puts on top (see descent_exception.py).
+
+    One attached at an Intermediate Stage also gives the Stage and how many Changes come before it, since that's where its Form goes on.
+    One at the end gives the same parts as before Stages could have Exceptions, so its link's fingerprint doesn't change.
+    """
     definitions = None if exception.definitions is None else tuple(
         (d.glosses, d.terms, d.description, repr(d.concept_reference)) for d in exception.definitions)
-    yield ("exception", exception.entry_id, None if exception.form is None else exception.form.phonemes, definitions)
+    place = () if stage is None else (("stage", stage.id, stage.position),)
+    yield ("exception", exception.entry_id, None if exception.form is None else exception.form.phonemes, definitions, *place)
 
 def daughter_inputs(descents: "Descents", descent: "Descent") -> Iterator[object]:
     """What the daughter's own Grammar makes of each Entry inherited down the link, which Recalculation compares evolved cells with.

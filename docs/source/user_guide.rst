@@ -53,9 +53,10 @@ These make a daughter out of date:
 - adding, editing, moving, removing, or turning off a Sound Change on a link into it, or changing its Scope;
 - changing the parent's Syllable Structures, Stress, or tones, when one of those Sound Changes uses syllables or Suprasegmentals;
 - changing which Phonemes are in a Phoneme Class that one of those Sound Changes uses;
-- adding or removing an Exception, so the daughter shows out of date after you edit an inherited Entry, until you Recalculate it.
+- adding or removing an Exception, so the daughter shows out of date after you edit an inherited Entry, until you Recalculate it;
+- moving an Exception to another Stage, or moving a Stage that has Exceptions attached at it.
 
-Things Recalculation doesn't use, like a Sound Change's name, an Intermediate Stage, or a parent Entry's Tags when no Change's Scope filters by Tags, don't count.
+Things Recalculation doesn't use, like a Sound Change's name, a Stage's name, a Stage without Exceptions, or a parent Entry's Tags when no Change's Scope filters by Tags, don't count.
 A new daughter is out of date until it's first Recalculated, and so is one in a Project saved by an older version of Wordweaver.
 Recalculating a daughter can make its own daughters out of date in turn.
 
@@ -76,6 +77,21 @@ Edit something back to what the Changes make, and the Exception stops keeping it
 
 An Exception goes with its Entry, so it's dropped if you remove the Entry or the parent Entry it came from.
 Only edits made in the Entry editor are kept this way. Other changes to a daughter's Forms, like filling in unfinished Entries, are still overwritten.
+
+Exceptions at a Stage
+^^^^^^^^^^^^^^^^^^^^^
+
+If the link has Intermediate Stages (see below), the Entry editor has a **Keep it at** list, so you can attach the Exception at a Stage instead of the end of the link.
+Then the Form you type is the Form *at that Stage*: Recalculating runs the Changes above the Stage, puts your Form on in place of what they made, and then runs the Changes below the Stage on it.
+So if *kata* became *kete* by Middle Test and *t > d / V_V* comes after it, keeping *kita* at Middle Test gives the daughter *kida*.
+An Exception at the end isn't changed by any Sound Change.
+
+- The Lexicon page marks it **✎ Exception at Middle Test**, and says what the Changes make at the Stage, like *keeps the Form /kita/ at Middle Test (the Changes make /kete/ there)*.
+- Pick **The end of the link** in the editor to move it back to the end.
+- An Exception moves with its Stage, so moving the Stage moves where the Form goes on.
+- The Stage's Lexicon shows the kept Form, marked **✎**, at that Stage and at the Stages after it.
+- A Trace shows a **✎ Exception** row where the Exception goes on, at its Stage or at the end, so the Form it ends on is what Recalculating gives.
+  A Preview runs the Changes below a Stage on the Forms kept there too. Exceptions at the end don't show in a Preview, since no Change touches them.
 
 Competing Forms
 ^^^^^^^^^^^^^^^
@@ -287,6 +303,7 @@ With two parents, pick the link at the top.
 - To rename a Stage, pick it, type the new name, and press **Rename**.
 - The up and down arrows move the picked Stage past one Change.
 - **Remove** takes the Stage off. The Changes around it stay as they are.
+  If Exceptions are attached at the Stage, you're asked whether to **Move to the End** of the link, where the Changes below the Stage no longer run on them, or remove them too.
 
 Pick a Stage to see its parent's whole Lexicon as it was there: each Entry's Form in the parent, next to its Form after the Changes above the Stage.
 A Stage at the very top shows the parent's own Forms, and one at the very bottom shows what Recalculating gives the daughter.
