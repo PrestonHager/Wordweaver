@@ -10,17 +10,18 @@ from unittest import mock
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.append(str(Path(__file__).resolve().parent.parent / "src"))
 
-from PyQt6.QtWidgets import QApplication
+from PyQt6.QtWidgets import QApplication, QMessageBox, QWidget
 
 from main import App
 from pages import LanguageCard
-from stages_dialog import StagesDialog, stage_place_text
+from promote import promotion_plan
+from stages_dialog import StagesDialog, ask_to_promote, promotion_text, stage_place_text
 from theme import theme
 from wordweaver_project import Project
 
 app = QApplication.instance() or QApplication([])
 
-class TestStagesUI(unittest.TestCase):
+class StagesUITestCase(unittest.TestCase):
     def setUp(self):
         # Use a fixed mode so the test doesn't read or write the saved theme.
         theme.mode = "light"
@@ -53,6 +54,7 @@ class TestStagesUI(unittest.TestCase):
         return [[dialog.table.item(row, column).text() for column in range(dialog.table.columnCount())]  # pyright: ignore[reportOptionalMemberAccess]
                 for row in range(dialog.table.rowCount())]
 
+class TestStagesUI(StagesUITestCase):
     def test_stages_show_between_the_changes(self):
         self.descents.add_stage(self.link, "Middle", 1)
         self.descents.add_stage(self.link, "Start", 0)
@@ -147,6 +149,94 @@ class TestStagesUI(unittest.TestCase):
         finally:
             window.project = None
             window.deleteLater()
+
+class TestPromoteUI(StagesUITestCase):
+    def test_promote_asks_first_then_makes_the_language(self):
+        stage = self.descents.add_stage(self.link, "Middle Test", 1)
+        dialog = self.dialog()
+        self.assertFalse(dialog.promote_button.isEnabled())
+        dialog.list.setCurrentRow(1)
+        self.assertTrue(dialog.promote_button.isEnabled())
+        with mock.patch("stages_dialog.ask_to_promote", return_value=False) as ask:
+            dialog.promote_button.click()
+        ask.assert_called_once()
+        self.assertEqual(len(self.project.languages), 2)
+        with mock.patch("stages_dialog.ask_to_promote", return_value=True):
+            dialog.promote_button.click()
+        [middle] = dialog.promoted
+        self.assertEqual(middle.name, "Middle Test")
+        self.assertEqual(self.descents.parents(self.daughter), [middle])
+        self.assertEqual(self.descents.stages(self.link), [])
+        with self.assertRaises(ValueError):
+            self.descents.descent_of_stage(stage)
+        # The list now shows the link from the new Language, with the one Change left on it.
+        self.assertEqual(dialog.link_picker.itemText(0), "From Middle Test")
+        self.assertEqual(self.rows(dialog), ["1.  k > g / V_V"])
+        self.assertIn("Middle Test", dialog.help.text())
+        self.assertIsNone(dialog.selected)
+
+    def test_the_question_says_what_it_does(self):
+        stage = self.descents.add_stage(self.link, "Middle Test", 1)
+        self.project.recalculate(self.daughter)
+        dog = next(iter(self.daughter.lexicon))
+        self.descents.add_exception(dog, form=dog.form, stage=stage)
+        text = promotion_text(stage, promotion_plan(self.descents, stage))
+        self.assertIn("between Proto-Test and Test", text)
+        self.assertIn("The 1 Change before it go on the link from Proto-Test to Middle Test", text)
+        self.assertIn("1 Exception at or before the Stage move", text)
+        self.assertIn("Recalculating it gives the same Forms", text)
+
+        def answer(box: QMessageBox):
+            box.button(QMessageBox.StandardButton.Cancel).click()  # pyright: ignore[reportOptionalMemberAccess]
+            return 0
+        parent = QWidget()
+        try:
+            with mock.patch.object(QMessageBox, "exec", answer):
+                self.assertFalse(ask_to_promote(parent, stage, promotion_plan(self.descents, stage)))
+
+            def accept(box: QMessageBox):
+                next(b for b in box.buttons() if b.text() == "Promote").click()
+                return 0
+            with mock.patch.object(QMessageBox, "exec", accept):
+                self.assertTrue(ask_to_promote(parent, stage, promotion_plan(self.descents, stage)))
+        finally:
+            parent.deleteLater()
+
+    def test_the_window_says_it_promoted(self):
+        self.descents.add_stage(self.link, "Middle Test", 1)
+        window = App(self.project)
+        try:
+            def promote(dialog: StagesDialog):
+                dialog.list.setCurrentRow(1)
+                with mock.patch("stages_dialog.ask_to_promote", return_value=True):
+                    dialog.promote_button.click()
+                return 0
+
+            with mock.patch.object(StagesDialog, "exec", promote):
+                window.overview_page.stages_requested.emit(self.daughter)
+            self.assertEqual([l.name for l in self.project.languages], ["Proto-Test", "Test", "Middle Test"])
+            self.assertIn("Promoted Middle Test to a Language between Proto-Test and Test", window.status_bar.currentMessage())
+        finally:
+            window.project = None
+            window.deleteLater()
+
+    def test_the_buttons_fit(self):
+        self.descents.add_stage(self.link, "Middle Test", 1)
+        for mode in ("light", "dark"):
+            theme.mode = mode
+            theme.apply(app)
+            dialog = self.dialog()
+            dialog.list.setCurrentRow(1)
+            dialog.resize(dialog.minimumWidth(), dialog.height())
+            dialog.show()
+            app.processEvents()
+            for button in (dialog.add_button, dialog.save_button, dialog.remove_button, dialog.down_button, dialog.promote_button):
+                if button.text():
+                    # Icon-only buttons are a fixed 32px by design.
+                    self.assertGreaterEqual(button.width(), button.sizeHint().width(), button.text())
+                right = button.mapToGlobal(button.rect().topRight()).x()
+                self.assertLessEqual(right, dialog.mapToGlobal(dialog.rect().topRight()).x(), f"{button.text() or button.toolTip()} in {mode}")
+            dialog.hide()
 
 if __name__ == "__main__":
     unittest.main()
