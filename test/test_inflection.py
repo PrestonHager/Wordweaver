@@ -125,7 +125,7 @@ class TestInflection(unittest.TestCase):
         self.assertEqual(str(self.grammar.paradigm(self.walk).cell([self.plural, self.past]).form), "maegel")
 
     def test_fusional_affix_marks_two_values(self):
-        # One ending means "past plural" together, and only goes on cells with both.
+        # One Affix means "past plural" together, and only goes on cells with both.
         verb_class = self.grammar.default_inflection_class(self.verb)
         rule = self.grammar.add_inflection_rule(verb_class, [self.past, self.plural], self.affix("tum", "PST.PL"))
         self.assertEqual(self.grammar.values_of_rule(rule), [self.plural, self.past])
@@ -150,14 +150,17 @@ class TestInflection(unittest.TestCase):
             self.grammar.add_inflection_rule(noun_class, [self.past], suffix)
         self.assertEqual(noun_class.rules, ())
 
-    def test_rules_only_attach_prefix_and_suffix_affixes(self):
+    def test_rules_only_attach_affixes(self):
         noun_class = self.grammar.default_inflection_class(self.noun)
         root = self.lexicon.add("ler", ["PL"])
         self.lexicon.set_morpheme_role(root, MorphemeRole.ROOT)
-        for entry in (self.house, root, self.affix("l", "INF", AffixType.INFIX), self.affix("ge", "CIRC", AffixType.CIRCUMFIX)):
+        for entry in (self.house, root):
             with self.assertRaises(ValueError):
                 self.grammar.add_inflection_rule(noun_class, [self.plural], entry)
         self.assertEqual(noun_class.rules, ())
+        # Every Affix type can be attached, circumfixes included.
+        for affix_type in AffixType:
+            self.assertTrue(self.grammar.can_attach(self.affix("ge", "X", affix_type)))
 
     def test_edit_and_remove_rules(self):
         noun_class = self.grammar.default_inflection_class(self.noun)

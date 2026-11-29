@@ -150,6 +150,15 @@ enum AffixType {
   AFFIX_TYPE_CIRCUMFIX = 4;
 }
 
+// Which side of which matching sound in the Root an infix goes on.
+enum InfixEdge {
+  INFIX_EDGE_NONE = 0;
+  INFIX_EDGE_AFTER_FIRST = 1;
+  INFIX_EDGE_BEFORE_FIRST = 2;
+  INFIX_EDGE_AFTER_LAST = 3;
+  INFIX_EDGE_BEFORE_LAST = 4;
+}
+
 message Entry {
   uint64 id = 1;
   uint64 language_id = 2;
@@ -171,6 +180,15 @@ message Entry {
   uint64 derived_from_id = 10;
   // The Derivation rule this Entry was made with. 0 means it wasn't, or the rule was removed.
   uint64 derivation_rule_id = 11;
+  // Where an infix goes into the Root, like after the first sound in a Phoneme Class. Only set on infixes.
+  // NONE means it doesn't have a position yet, and so do files from before Infix Positions.
+  InfixEdge infix_edge = 12;
+  // The ID of the Phoneme Class the infix goes by, in the same Language.
+  uint64 infix_class_id = 13;
+  // How many of a circumfix's Form Phonemes are its front part, like 2 for /get/ as ge-…-t. The rest are its back part.
+  // Only set on circumfixes, and it leaves at least one Phoneme in each part.
+  // 0 means it isn't split yet, and so do files from before circumfix parts.
+  uint32 circumfix_split = 14;
 }
 
 // Chunk ENTRIES.
@@ -225,13 +243,17 @@ enum ContextKind {
   CONTEXT_WORD_BOUNDARY = 1;
   CONTEXT_PHONEME = 2;
   CONTEXT_PHONEME_CLASS = 3;
+  // An IPA sound that doesn't have to be a Phoneme of any Language. Only Sound Changes use it.
+  CONTEXT_SOUND = 4;
 }
 
-// One side of a rule's context. Sound Changes can use this too.
+// One side of a rule's context. Sound Changes use it for their targets too.
 message ContextSide {
   ContextKind kind = 1;
   // The Phoneme's or Phoneme Class's ID, for those kinds.
   uint64 id = 2;
+  // The sound's IPA, as a string index, for CONTEXT_SOUND.
+  uint32 symbol = 3;
 }
 
 // /phoneme/ → [allophone] / before _ after
@@ -356,9 +378,9 @@ message InflectionClassTable {
 message InflectionRule {
   uint64 id = 1;
   uint64 inflection_class_id = 2;
-  // The Values it marks. More than one makes it a fusional ending.
+  // The Values it marks. More than one makes it a fusional Affix.
   repeated uint64 value_ids = 3;
-  // The prefix or suffix Affix Entry it attaches, in the same Language.
+  // The Affix Entry it attaches, in the same Language.
   uint64 affix_id = 4;
   // Where the rule goes among its Class's rules, starting at 0.
   uint32 position = 5;
@@ -373,6 +395,7 @@ message InflectionRule {
   uint64 change_to = 32;
 }
 
+// What a Morpheme action does. Inflection and Derivation rules both use it.
 enum InflectionAction {
   INFLECTION_ACTION_AFFIX = 0;
   INFLECTION_ACTION_ROOT_CHANGE = 1;
@@ -409,19 +432,117 @@ message IrregularFormTable {
   repeated IrregularForm records = 1;
 }
 
-// Makes a new Entry of the target Part of Speech from one of the source Part of Speech by attaching an Affix.
+// Makes a new Entry of the target Part of Speech from one of the source Part of Speech by attaching an Affix or changing a sound.
 // Both Parts of Speech and the Affix are in the same Language.
+// Fields 5-15 are the same Morpheme action an InflectionRule has, with the same meanings.
 message DerivationRule {
   uint64 id = 1;
   uint64 source_part_of_speech_id = 2;
   uint64 target_part_of_speech_id = 3;
-  // The prefix or suffix Affix Entry it attaches.
+  // The Affix Entry it attaches, or 0 for a Root change.
   uint64 affix_id = 4;
+  // The condition, written before _ after, like an InflectionRule's. Both left out means it always applies.
+  ContextSide condition_before = 5;
+  ContextSide condition_after = 6;
+  // What the rule does. Files from before Root changes leave it out, which reads as attaching the Affix.
+  InflectionAction action = 7;
+  // For a Root change, X → Y as Phoneme IDs. A change_to of 0 deletes X.
+  uint64 change_from = 8;
+  uint64 change_to = 9;
 }
 
 // Chunk DERIVATION_RULES.
 message DerivationRuleTable {
   repeated DerivationRule records = 1;
+}
+
+// A Descent link: the daughter Language evolved from the parent Language.
+// A Language can have any number of parents and daughters, but a link never makes a loop.
+// The link's Language Changes are in their own table, LANGUAGE_CHANGES. Stages and Exceptions come in later versions.
+message Descent {
+  uint64 id = 1;
+  uint64 parent_language_id = 2;
+  uint64 daughter_language_id = 3;
+}
+
+// Chunk DESCENTS.
+message DescentTable {
+  repeated Descent records = 1;
+}
+
+// How an Entry came from its Etymon. The values match EtymonKind in descent.py.
+// 0 is never written, so a kind of 0 or one from a newer version is read as unknown.
+enum EtymonKind {
+  ETYMON_KIND_UNKNOWN = 0;
+  ETYMON_KIND_INHERITED = 1;
+  ETYMON_KIND_LOANWORD = 2;
+  ETYMON_KIND_CALQUE = 3;
+}
+
+// One earlier Entry that an Entry came from. An Entry with none is a Coinage.
+message Etymon {
+  uint64 id = 1;
+  // The Entry that came from the earlier one.
+  uint64 entry_id = 2;
+  EtymonKind kind = 3;
+  // The earlier Entry, in another Language.
+  // It can be missing when it was removed since the last Recalculation, which then removes an inherited Entry.
+  uint64 earlier_entry_id = 4;
+  // For an inherited Etymon, the Descent link it came down. 0 for a Borrowing.
+  uint64 descent_id = 5;
+  // Where it sits in the Entry's list of Etymons.
+  uint32 position = 6;
+}
+
+// Chunk ETYMONS.
+message EtymonTable {
+  repeated Etymon records = 1;
+}
+
+// Which kind of Language Change it is. The values match ChangeKind in language_change.py.
+// 0 is never written, so a kind of 0 or one from a newer version is read as unknown.
+enum ChangeKind {
+  CHANGE_KIND_UNKNOWN = 0;
+  CHANGE_KIND_SOUND = 1;
+}
+
+// How a Change's Scope picks Entries. The values match ScopeKind in language_change.py.
+// 0 is never written, and a kind this version doesn't know is read as Regular.
+enum ScopeKind {
+  SCOPE_KIND_UNKNOWN = 0;
+  SCOPE_KIND_REGULAR = 1;
+}
+
+// One Language Change on a Descent link. The link runs them in position order.
+// Fields 1 to 19 are for every kind, and each kind has its own range after that.
+message LanguageChange {
+  uint64 id = 1;
+  uint64 descent_id = 2;
+  // Where it sits in the link's order.
+  uint32 position = 3;
+  ChangeKind kind = 4;
+  // Turned off, so Recalculation skips it. Off is the odd one out, so it's the one that's written.
+  bool disabled = 5;
+  // The technical name, like "Lenition", and the plain description, as string indexes. 0 means blank.
+  uint32 name = 6;
+  uint32 description = 7;
+  ScopeKind scope = 8;
+  // 9 to 19 are held for Scope filters and the like.
+
+  // A Sound Change: target > replacement / before _ after.
+  // Each target sound is CONTEXT_SOUND or CONTEXT_PHONEME_CLASS, and an empty target adds a sound.
+  // The Classes are the parent Language's.
+  repeated ContextSide target = 20;
+  // The sounds it becomes, as string indexes. Empty drops the target.
+  repeated uint32 replacement = 21;
+  ContextSide before = 22;
+  ContextSide after = 23;
+  // 24 to 39 are held for Sound Changes. The other kinds start at 40.
+}
+
+// Chunk LANGUAGE_CHANGES.
+message LanguageChangeTable {
+  repeated LanguageChange records = 1;
 }
 
 // Which way a Script's text runs. The values match WritingDirection in writing.py.
