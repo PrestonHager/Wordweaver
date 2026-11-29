@@ -7,7 +7,8 @@ from PyQt6.QtWidgets import (QBoxLayout, QComboBox, QDialog, QDialogButtonBox, Q
                              QListWidget, QMessageBox, QPlainTextEdit, QPushButton, QSizePolicy, QSpacerItem, QVBoxLayout, QWidget)
 
 from concepticon import concepticon_lookup
-from lexicon import AffixType, ConceptReference, Definition, Entry, Form, FormCheck, InfixEdge, MorphemeRole, check_form
+from descent import Descents
+from lexicon import AffixType, ConceptReference, Definition, Entry, Etymon, EtymonKind, Form, FormCheck, InfixEdge, MorphemeRole, check_form
 from phoneme_classes import PhonemeClass
 from sense_picker import SensePicker
 from senses import Sense, SenseLookup, lookup_for
@@ -130,6 +131,19 @@ def breakdown_text(morphemes: list[Entry]) -> str:
             glosses += f"-{gloss}" if joined else gloss
             joined = True
     return f"{forms}\n{glosses}"
+
+def etymon_text(etymon: Etymon, descents: Descents | None) -> str:
+    """One Etymon as a line of text, like "Inherited from Proto-X: /kata/ 'dog'"."""
+    how = "Inherited from" if etymon.kind is EtymonKind.INHERITED else f"Borrowed as a {etymon.kind} from"
+    if descents is None:
+        return f"{how} Entry {etymon.earlier_entry_id}"
+    found = descents.earlier_entry(etymon)
+    if found is None:
+        # The earlier Entry was removed, and the next Recalculation will catch up.
+        return f"{how} an Entry that's been removed"
+    language, earlier = found
+    glosses = "; ".join(earlier.glosses)
+    return f"{how} {language.name}: /{earlier.form}/ '{glosses}'"
 
 def _morpheme_item_text(entry: Entry) -> str:
     kind = str(entry.affix_type) if entry.affix_type is not None else str(entry.morpheme_role)
@@ -377,12 +391,13 @@ class EntryEditor(QDialog):
 
     def __init__(self, language: Language, entry: Entry | None=None, parent: QWidget | None=None,
                  gloss_language: str=DEFAULT_GLOSS_LANGUAGE, senses: SenseLookup | None=None, concepts: SenseLookup | None=None,
-                 available: QSize | None=None):
+                 available: QSize | None=None, descents: Descents | None=None):
         """
         :param gloss_language: str: The Project's Gloss Language, which picks the dictionary to search.
         :param senses: SenseLookup | None: The dictionary to search, instead of the one for the Gloss Language.
         :param concepts: SenseLookup | None: The Concepticon lookup to search, instead of the app's own.
         :param available: QSize | None: The room to fit the dialog into, instead of the screen it's on.
+        :param descents: Descents | None: The Project's Descent links, to look up where the Entry came from.
         """
         super().__init__(parent)
         self.language = language
@@ -440,6 +455,12 @@ class EntryEditor(QDialog):
         self.morpheme_fields = MorphemeFields(language, entry, self)
         self.form_input.textChanged.connect(self.morpheme_fields.update_form)
         form_layout.addRow("Morpheme:", self.morpheme_fields)
+        # Where the Entry came from. Recalculation sets these, so they're only shown, not edited here.
+        self.etymons_label = None
+        if entry is not None and entry.etymons:
+            self.etymons_label = label("\n".join(etymon_text(e, descents) for e in entry.etymons), "muted", self)
+            self.etymons_label.setWordWrap(True)
+            form_layout.addRow("Etymons:", self.etymons_label)
         layout.addLayout(form_layout)
         # This only stretches when the columns are side by side, so the Entry's fields stay at the top.
         self._column_end = QSpacerItem(0, 0, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
