@@ -5,6 +5,8 @@ from PyQt6.QtGui import QColor, QDropEvent
 from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QLineEdit, QListWidget,
                              QListWidgetItem, QVBoxLayout, QWidget)
 
+from category_change import CategoryChange, is_category_notation
+from category_change_dialog import CategoryChangeBuilder, preview_category_change
 from change_preview_dialog import PreviewDialog, TraceDialog
 from descent import Descent
 from language_change import REGULAR, LanguageChange, Scope
@@ -103,6 +105,11 @@ class SoundChangesDialog(QDialog):
                                      parent=self)
         self.builder_button.clicked.connect(self.open_builder)
         notation_row.addWidget(self.builder_button)
+        # Category Changes (#118) are built the same way, by picking what the daughter gains or loses.
+        self.category_button = Button("Category", "list-plus", tooltip="Add or remove a Grammatical Category or Value, no notation needed",
+                                      parent=self)
+        self.category_button.clicked.connect(self.open_category_builder)
+        notation_row.addWidget(self.category_button)
         layout.addLayout(notation_row)
         names = QHBoxLayout()
         self.name_input = QLineEdit(self)
@@ -184,7 +191,12 @@ class SoundChangesDialog(QDialog):
         if link is None:
             return
         try:
-            change = self.project.descents.add_sound_change(link, self.notation_input.text(), self.name_input.text(), self.description_input.text())
+            if is_category_notation(self.notation_input.text()):
+                change = self.project.descents.add_category_change(link, self.notation_input.text(), self.name_input.text(),
+                                                                   self.description_input.text())
+            else:
+                change = self.project.descents.add_sound_change(link, self.notation_input.text(), self.name_input.text(),
+                                                                self.description_input.text())
         except NotationError as e:
             self._show_error(str(e))
             return
@@ -219,11 +231,18 @@ class SoundChangesDialog(QDialog):
     def save_change(self):
         """Save the form into the picked Change, or add a new one if none is picked."""
         change = self.selected
-        if not isinstance(change, SoundChange):
+        if not isinstance(change, (SoundChange, CategoryChange)):
             self.add_change()
             return
+        text = self.notation_input.text()
         try:
-            self.project.descents.set_notation(change, self.notation_input.text())
+            # A Change keeps its kind, so a Sound Change can't be rewritten as a Category Change, or the other way around.
+            if isinstance(change, CategoryChange) != is_category_notation(text):
+                raise NotationError("A Change keeps its kind. Remove it and add the new one instead")
+            if isinstance(change, CategoryChange):
+                self.project.descents.set_category_notation(change, text)
+            else:
+                self.project.descents.set_notation(change, text)
         except NotationError as e:
             self._show_error(str(e))
             return
@@ -257,6 +276,25 @@ class SoundChangesDialog(QDialog):
             self.notation_input.setText(builder.notation())
             self.save_change()
         builder.deleteLater()
+
+    def open_category_builder(self):
+        """Build a Category Change by picking what to add or remove, starting from the picked one or the notation box, and save it."""
+        link = self.link
+        if link is None:
+            return
+        builder = CategoryChangeBuilder(self.project, link, self._place(), self.notation_input.text(), self)
+        if builder.exec() == QDialog.DialogCode.Accepted:
+            self.notation_input.setText(builder.notation())
+            if isinstance(self.selected, CategoryChange):
+                self.save_change()
+            else:
+                self.add_change()
+        builder.deleteLater()
+
+    def _place(self) -> int | None:
+        # Where Category notation is read: at the picked Category Change, or the end for a new one.
+        changes = self.changes()
+        return changes.index(self.selected) if isinstance(self.selected, CategoryChange) and self.selected in changes else None
 
     def remove_change(self):
         if self.selected is None:
@@ -306,6 +344,13 @@ class SoundChangesDialog(QDialog):
         if not text.strip():
             self._show_error("Write a Change to preview, like p > b / V_V")
             return
+        if is_category_notation(text):
+            # A Category Change only changes the Grammar, so its preview is the Grammar before and after it.
+            try:
+                preview_category_change(self.project, link, text, self._place(), self).exec()
+            except NotationError as e:
+                self._show_error(str(e))
+            return
         try:
             if isinstance(self.selected, SoundChange):
                 rows = self.project.descents.preview_change(self.selected, text)
@@ -328,7 +373,8 @@ class SoundChangesDialog(QDialog):
             parent = self.project.descents.parent_of(link)
             self.help.setText(f"Write each one like p > b / V_V. Classes like V and C are {parent.name}'s, # is the edge of a word, "
                               "and ∅ (or 0) is nothing. Braces name syllable positions and Suprasegmentals, like k > x / {Coda}, "
-                              "V > ə / {unstressed}, or V > {tone ˩} / _b. They run from top to bottom, each on what the ones before it made. "
+                              "V > ə / {unstressed}, or V > {tone ˩} / _b. Category Changes add or remove a Grammatical Category or Value, "
+                              "like +Value Number: dual (DU) or -Category Case. They run from top to bottom, each on what the ones before it made. "
                               "Drag a Change to run it earlier or later, and untick it to turn it off without removing it. "
                               f"Preview or Trace to see what they would do, and Recalculate {self.daughter.name} to make it so.")
         self._refresh(None)
@@ -382,15 +428,20 @@ class SoundChangesDialog(QDialog):
         self.notation_input.blockSignals(False)
         self.name_input.setText(change.name if change is not None else "")
         self.description_input.setText(change.description if change is not None else "")
-        self.save_button.setEnabled(isinstance(change, SoundChange))
+        self.save_button.setEnabled(isinstance(change, (SoundChange, CategoryChange)))
         self.remove_button.setEnabled(change is not None)
         changes = self.changes()
         index = changes.index(change) if change in changes else -1
         self.up_button.setEnabled(index > 0)
         self.down_button.setEnabled(0 <= index < len(changes) - 1)
-        self.scope_button.setEnabled(change is not None)
+        # A Category Change only changes the Grammar, so it has no Entries to pick.
+        self.scope_button.setEnabled(change is not None and not isinstance(change, CategoryChange))
         link = self.link
-        if change is not None and link is not None:
+        if isinstance(change, CategoryChange):
+            carries = link is not None and self.project.descents.grammar_link(self.daughter) is link
+            self.scope_label.setText("Scope: the whole Grammar." if carries else
+                                     f"Only {self.daughter.name}'s first link carries its Grammar, so this Change does nothing here.")
+        elif change is not None and link is not None:
             self.scope_label.setText(f"Scope: {scope_text(change.scope, self.project.descents.parent_of(link))}")
         else:
             self.scope_label.setText("Scope: Regular. Add the Change first to pick its Scope.")
@@ -403,7 +454,10 @@ class SoundChangesDialog(QDialog):
             self._show_error("")
             return
         try:
-            self.project.descents.read_notation(link, text)
+            if is_category_notation(text):
+                self.project.descents.read_category_notation(link, text, self._place())
+            else:
+                self.project.descents.read_notation(link, text)
         except NotationError as e:
             self._show_error(str(e))
             return

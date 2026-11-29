@@ -334,7 +334,7 @@ _Avoid_: Sound rule, transformation
 **Sound Change Catalog**:
 The list of common kinds of Sound Change that ships with the app, like Lenition or Metathesis.
 Each kind has its technical name, a plain description, and template Changes, and picking one adds those Changes to a link for the user to adjust.
-The added Changes keep the kind's name and description, but nothing else ties them to the catalog.
+The added Changes keep the kind's name and description, but nothing else ties them to the catalog. It has Category Changes too, like Value loss.
 _Avoid_: Preset, library, rule list
 
 **Preview**:
@@ -382,6 +382,13 @@ A Language Change that alters an Entry's Definitions, like a meaning getting bro
 
 **Grammatical Change**:
 A Language Change that alters Morphemes or Grammar, like a full word turning into an Affix.
+
+**Category Change**:
+A Grammatical Change that adds or removes a Grammatical Category, or one Value of a Category, like a daughter gaining a dual or losing case.
+Its Category or Value is the parent's, or one an earlier Change on the same link made, and it follows that record even when it's renamed.
+Adding a Value gives the daughter's Paradigms cells for it. Removing one drops its cells, every Inflection rule that marks it (fused ones too), and the Irregular Forms in its cells.
+It changes only the Grammar, so it has no Scope, and it's previewed as the Grammar before and after it.
+_Avoid_: Grammar edit, feature change
 
 **Syntactic Change**:
 A Language Change that alters sentence structure, like a shift in Word Order.

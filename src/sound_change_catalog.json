@@ -1,5 +1,5 @@
 {
-  "about": "The Sound Change catalog. Each entry is a common kind of historical sound change, with its technical name, a plain description, and template Changes in Sound Change notation that run in order. Classes are written by the default labels (C, V, N, S, F, L) and sounds are free IPA. The example is one made-up Form before and after the template Changes. Add an entry here and it shows up in the app.",
+  "about": "The Sound Change catalog. Each entry is a common kind of historical sound change, with its technical name, a plain description, and template Changes in Sound Change notation that run in order. Classes are written by the default labels (C, V, N, S, F, L) and sounds are free IPA. The example is one made-up Form before and after the template Changes. Add an entry here and it shows up in the app. An entry with \"kind\": \"category\" is a Category Change instead, written like +Value Number: dual (DU).",
   "entries": [
     {
       "name": "Assimilation",
@@ -114,6 +114,34 @@
       "changes": ["V > {tone ˩} / _ʔ", "ʔ > ∅"],
       "example": ["kaʔ", "ka˩"],
       "note": "The parent needs Syllable Structures to put the tone on a syllable. Write another tone in place of ˩, like ˥ for a high one."
+    },
+    {
+      "kind": "category",
+      "name": "Category innovation",
+      "description": "the language starts marking a new kind of distinction, like aspect on verbs",
+      "changes": ["+Category Aspect [Verb]: perfective (PFV), imperfective (IPFV)"],
+      "note": "Write the parent's own Part of Speech names in the brackets. No rule marks the new Values yet, so give the daughter rules for them after Recalculating."
+    },
+    {
+      "kind": "category",
+      "name": "Category loss",
+      "description": "the language stops marking a whole kind of distinction, like case",
+      "changes": ["-Category Case"],
+      "note": "Its Values go too, with every Inflection rule and Paradigm cell that marks them."
+    },
+    {
+      "kind": "category",
+      "name": "Value innovation",
+      "description": "a Category gains a new Value, like a dual next to singular and plural",
+      "changes": ["+Value Number: dual (DU)"],
+      "note": "Its Paradigm cells start out as the bare Form, until the daughter has a rule for it."
+    },
+    {
+      "kind": "category",
+      "name": "Value loss",
+      "description": "a Category loses one of its Values, like the dual",
+      "changes": ["-Value Number: dual"],
+      "note": "Its Paradigm cells go, with every Inflection rule that marks it, even one that marks it with other Values."
     }
   ]
 }

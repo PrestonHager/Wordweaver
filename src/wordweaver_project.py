@@ -8,6 +8,7 @@ from enum import IntEnum
 from pathlib import Path
 
 from allophones import AllophoneRule, AllophoneRules
+from category_change import CategoryChange, CategoryEdit, GrammarTarget, NewValue
 from descent import Descent, Descents, RecalculationReport
 from descent_exception import DefinitionContent, EntryException
 from intermediate_stage import IntermediateStage
@@ -906,7 +907,23 @@ def _change_to_record(change: LanguageChange, descent: Descent, descents: Descen
             edit = rule.edit
             record.suprasegmentals.CopyFrom(pb.SuprasegmentalEdit(stress=_requirement(edit.stressed), length=_requirement(edit.long),
                                                                   tone=strings.index(edit.tone), toneless=edit.toneless))
+    if isinstance(change, CategoryChange):
+        _category_change_to_record(change, record, parent, strings)
     return record
+
+def _category_change_to_record(change: CategoryChange, record: pb.LanguageChange, parent: "Language", strings: StringTable):
+    # A Category Change (#118). Only the parent's Parts of Speech that are still there are saved.
+    edit = change.edit
+    record.removes = edit.removes
+    if edit.target is not None:
+        target = edit.target
+        record.grammar_target.CopyFrom(pb.GrammarTarget(source_id=target.key[0], part=target.key[1], from_parent=target.from_parent,
+                                                        name=strings.index(target.name), category_name=strings.index(target.category_name)))
+    if not edit.removes:
+        addition = pb.GrammarAddition(name=strings.index(edit.name), abbreviation=strings.index(edit.abbreviation))
+        addition.part_of_speech_ids.extend(p.key[0] for p in edit.parts_of_speech if parent.grammar.get_part_of_speech(p.key[0]) is not None)
+        addition.values.extend(pb.GrammarAdditionValue(name=strings.index(v.name), abbreviation=strings.index(v.abbreviation)) for v in edit.values)
+        record.grammar_addition.CopyFrom(addition)
 
 def _requirement(value: bool | None) -> "pb.Requirement":
     return pb.REQUIREMENT_ANY if value is None else pb.REQUIREMENT_YES if value else pb.REQUIREMENT_NO
@@ -946,6 +963,11 @@ def _load_changes(project: "Project", contents: FileContents):
         if record.kind not in ChangeKind._value2member_map_:
             continue
         scope = _load_scope(record, project._descents.parent_of(descent), project)
+        if record.kind in (ChangeKind.CATEGORY, ChangeKind.VALUE):
+            change = CategoryChange(record.id, _load_category_edit(record, project._descents.parent_of(descent), strings),
+                                    strings[record.name], strings[record.description], not record.disabled, scope)
+            project._descents._restore_change(descent, change)
+            continue
         classes = {c.id: c for c in project._descents.parent_of(descent).classes}
         owner = f"Sound Change {record.id}"
         target = tuple(_load_change_side(side, strings, classes, owner, target=True) for side in record.target)
@@ -969,6 +991,30 @@ def _load_changes(project: "Project", contents: FileContents):
                          project._descents.parent_of(descent).phonotactics)
         change = SoundChange(record.id, rule, strings[record.name], strings[record.description], not record.disabled, scope)
         project._descents._restore_change(descent, change)
+
+def _load_category_edit(record: pb.LanguageChange, parent: "Language", strings: StringTable) -> CategoryEdit:
+    # A Category Change (#118). A target that's the parent's has to be in it, since only live Changes are saved.
+    owner = f"Category Change {record.id}"
+    kind = ChangeKind(record.kind)
+    target = None
+    if record.HasField("grammar_target"):
+        t = record.grammar_target
+        target = GrammarTarget((t.source_id, t.part), strings[t.name], t.from_parent, strings[t.category_name])
+        is_value = kind is ChangeKind.VALUE and record.removes
+        if t.from_parent and (parent.grammar.get_value(t.source_id) if is_value else parent.grammar.get_category(t.source_id)) is None:
+            raise CorruptFileError(f"{owner} points at a {'Value' if is_value else 'Category'} that isn't in its parent Language")
+    addition = record.grammar_addition
+    parts = []
+    for id in addition.part_of_speech_ids:
+        part = parent.grammar.get_part_of_speech(id)
+        if part is None:
+            raise CorruptFileError(f"{owner} adds a Category for a Part of Speech that isn't in its parent Language")
+        parts.append(GrammarTarget((id, 0), part.name))
+    values = tuple(NewValue(strings[v.name], strings[v.abbreviation]) for v in addition.values)
+    try:
+        return CategoryEdit(kind, record.removes, target, strings[addition.name], strings[addition.abbreviation], tuple(parts), values)
+    except ValueError as e:
+        raise CorruptFileError(f"{owner} is incomplete: {e}") from e
 
 def _load_scope(record: pb.LanguageChange, parent: "Language", project: "Project") -> Scope:
     # A Change's Scope. What it points at has to be in the parent, or the Project for Tags, since only those are saved.

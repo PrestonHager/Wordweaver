@@ -11,6 +11,7 @@ from dataclasses import dataclass, field, replace
 from types import EllipsisType
 from typing import TYPE_CHECKING
 
+from category_change import CategoryChange, CategoryEdit, read_category_notation
 from competing_forms import CompetingForm, SharedAncestors, ancestor_ids, competing_forms, has_competing_forms, is_unpicked
 from descent_exception import DefinitionContent, EntryContent, EntryException
 from descent_fingerprint import fingerprint
@@ -338,6 +339,56 @@ class Descents:
         :raises ValueError: If the Change isn't on a link in this Project.
         """
         change._rule = self.read_notation(self.descent_of(change), notation)
+
+    # Category Changes (#118): adding or removing a Grammatical Category or a Value. See category_change.py for the notation.
+
+    def read_category_notation(self, descent: Descent, notation: str, index: int | None=None) -> CategoryEdit:
+        """Read Category Change notation, like +Value Number: dual (DU), for the place `index` in a link's order, or the end, without adding it.
+
+        Names are read against the Grammar just before that place, so it can name a Value an earlier Change adds.
+
+        :raises NotationError: If the notation can't be read, or names something that isn't there by then. The message says what's wrong.
+        :raises ValueError: If the link isn't in this Project.
+        """
+        self._check_descent(descent)
+        return read_category_notation(notation, self.evolve_language(descent, until=index).grammar, self.parent_of(descent).grammar)
+
+    def add_category_change(self, descent: Descent, notation: str | CategoryEdit, name: str="", description: str="",
+                            index: int | None=None) -> CategoryChange:
+        """Add a Change that adds or removes a Grammatical Category or Value, from its notation or a CategoryEdit, on the end or at `index`.
+
+        Only a daughter's first link carries its Grammar (see grammar_link), so on any other link it does nothing to the daughter.
+        The daughter doesn't change until it's Recalculated.
+
+        :raises NotationError: If the notation can't be read there. Nothing's added then.
+        :raises ValueError: If the link isn't in this Project.
+        """
+        edit = self.read_category_notation(descent, notation, index) if isinstance(notation, str) else notation
+        change = CategoryChange(self._new_id(), edit, name, description)
+        self._insert(descent, change, index)
+        return change
+
+    def set_category_notation(self, change: CategoryChange, notation: str | CategoryEdit):
+        """Rewrite a Category Change, read at its place in the order. It keeps its ID, place, name, description, and enabled flag.
+
+        :raises NotationError: If the notation can't be read there. The Change stays as it was then.
+        :raises ValueError: If the Change isn't on a link in this Project.
+        """
+        descent = self.descent_of(change)
+        if isinstance(notation, str):
+            live = self.changes(descent)
+            notation = self.read_category_notation(descent, notation, live.index(change) if change in live else None)
+        change.edit = notation
+
+    def preview_grammar(self, descent: Descent, candidate: LanguageChange, index: int | None=None) -> tuple[LanguageDraft, LanguageDraft]:
+        """The whole Language just before `index` in a link's order (or at the end), and what `candidate` makes of it, even if it's turned off.
+
+        This is how a Change that only changes the Grammar is previewed, since preview_change only looks at Entries' Forms. Nothing changes.
+
+        :raises ValueError: If the link isn't in this Project.
+        """
+        before = self.evolve_language(descent, until=index)
+        return before, candidate.run_language(before)
 
     def set_scope(self, change: LanguageChange, scope: Scope):
         """Change which Entries a Change applies to. See Scope for how Regular and Sporadic Scopes and their filters work.

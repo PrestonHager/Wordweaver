@@ -26,6 +26,10 @@ classDiagram
     SoundChange ..> Form : rewrites
     SoundChange ..> PhonemeClass : contexts from the parent
     SoundChangeCatalog ..> SoundChange : templates for
+    CategoryChange --|> GrammaticalChange
+    CategoryChange ..> GrammaticalCategory : adds or removes
+    CategoryChange ..> Value : adds or removes
+    SoundChangeCatalog ..> CategoryChange : templates for
     Preview ..> LanguageChange : without and with
     Preview ..> Entry : lists changed
     Trace ..> Entry : follows one

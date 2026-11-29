@@ -10,12 +10,15 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from sound_change import SoundChange, SoundRule
+from language_change import LanguageChange
+from sound_change import NotationError, SoundRule
 
 if TYPE_CHECKING:
     from descent import Descent, Descents
 
 CATALOG_PATH = Path(__file__).parent / "sound_change_catalog.json"
+# The kinds of Change a catalog entry's template can be.
+KINDS = ("sound", "category")
 
 @dataclass(frozen=True)
 class CatalogEntry:
@@ -24,12 +27,15 @@ class CatalogEntry:
     `changes` is the template, one or more Sound Changes in notation that run in order, like p > b / V_V.
     Classes in it are written by the default labels, like V and C, so they're the parent Language's own once it's added.
     `example` is a Form before and after the template, and `note` says anything the template can't do yet.
+    `kind` says which kind of Language Change the template is: "sound" for Sound Changes, or "category" for Category Changes,
+    written like +Value Number: dual (DU) (see category_change.py). Their names are the parent's Categories, Values, and Parts of Speech.
     """
     name: str
     description: str
     changes: tuple[str, ...]
     example: tuple[str, str] | None = None
     note: str = ""
+    kind: str = "sound"
 
     @property
     def title(self) -> str:
@@ -41,16 +47,22 @@ class CatalogEntry:
         """The template Changes on one line, in order, like "e > i, ɛ > e"."""
         return ", ".join(self.changes)
 
-    def read(self, descents: "Descents", descent: "Descent") -> list[SoundRule]:
+    def read(self, descents: "Descents", descent: "Descent", index: int | None=None) -> list[SoundRule]:
         """Read the template for a link, with the parent's Phoneme Classes, without adding anything.
+
+        A Category Change's template has no Sound Rules, so it gives none, but its first Change is still checked against the Grammar at `index`.
 
         :raises NotationError: If a template Change can't be read there, like when the parent has no Class labelled V.
         :raises ValueError: If the link isn't in that Project.
         """
+        if self.kind == "category":
+            # A Category Change's template has no Sound Rules. Only the first is checked, since later ones can name what it makes.
+            descents.read_category_notation(descent, self.changes[0], index)
+            return []
         return [descents.read_notation(descent, notation) for notation in self.changes]
 
-    def add_to(self, descents: "Descents", descent: "Descent", index: int | None=None) -> list[SoundChange]:
-        """Add the template's Sound Changes to a link, in order, on the end or from `index`.
+    def add_to(self, descents: "Descents", descent: "Descent", index: int | None=None) -> list[LanguageChange]:
+        """Add the template's Changes to a link, in order, on the end or from `index`: Sound Changes, or Category Changes for that kind.
 
         Each one keeps the catalog's technical name and plain description, and is ready to edit like any other Change.
         Either every Change is added or none are.
@@ -58,11 +70,21 @@ class CatalogEntry:
         :raises NotationError: If a template Change can't be read for that link's parent. Nothing's added then.
         :raises ValueError: If the link isn't in that Project.
         """
-        self.read(descents, descent)
-        added = []
+        if self.kind != "category":
+            self.read(descents, descent)
+        added: list[LanguageChange] = []
         for i, notation in enumerate(self.changes):
             at = None if index is None else index + i
-            added.append(descents.add_sound_change(descent, notation, self.name, self.description, at))
+            if self.kind == "category":
+                # Each one is read after the ones before it are added, since a later one can name what an earlier one makes.
+                try:
+                    added.append(descents.add_category_change(descent, notation, self.name, self.description, at))
+                except NotationError:
+                    for change in added:
+                        descents.remove_change(change)
+                    raise
+            else:
+                added.append(descents.add_sound_change(descent, notation, self.name, self.description, at))
         return added
 
 def read_catalog(path: str | Path=CATALOG_PATH) -> list[CatalogEntry]:
@@ -104,10 +126,13 @@ def _entry(item: Any, path: str | Path) -> CatalogEntry:
     note = item.get("note", "")
     if not isinstance(note, str):
         raise ValueError(f"{name} in {path} has a note that isn't text")
+    kind = item.get("kind", "sound")
+    if kind not in KINDS:
+        raise ValueError(f"{name} in {path} is a kind of Change this version doesn't know: {kind}")
     return CatalogEntry(name.strip(), description.strip(), tuple(c.strip() for c in changes),
-                        (example[0], example[1]) if example is not None else None, note.strip())
+                        (example[0], example[1]) if example is not None else None, note.strip(), kind)
 
 def _is_pair(value: Any) -> bool:
     return isinstance(value, Sequence) and not isinstance(value, str) and len(value) == 2 and all(isinstance(v, str) for v in value)
 
-__all__ = ["CATALOG_PATH", "CatalogEntry", "catalog", "read_catalog"]
+__all__ = ["CATALOG_PATH", "KINDS", "CatalogEntry", "catalog", "read_catalog"]

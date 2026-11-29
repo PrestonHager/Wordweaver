@@ -34,6 +34,7 @@ ICONS = [
     "info",
     "languages",
     "layout-dashboard",
+    "list-plus",
     "log-out",
     "milestone",
     "moon",

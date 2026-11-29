@@ -8,6 +8,7 @@ import hashlib
 from collections.abc import Iterator
 from typing import TYPE_CHECKING
 
+from category_change import CategoryChange
 from competing_forms import ancestor_ids
 from grammar import Grammar, ParadigmCell
 from grammar_draft import GrammarDraft
@@ -85,6 +86,9 @@ def change_inputs(change: "LanguageChange", parent: "Language") -> Iterator[obje
             members = tuple(sorted(phoneme.symbol for phoneme in phoneme_class.phonemes))
             untouched = phoneme_class.is_default and not phoneme_class.is_hand_edited
             yield ("class", phoneme_class.id, untouched, members)
+    if isinstance(change, CategoryChange):
+        # It follows its Category or Value by key, which the notation's names don't show.
+        yield ("category-change", *change.fingerprint_inputs())
 
 def entry_inputs(entry: Entry) -> Iterator[object]:
     """What one parent Entry adds to its link's fingerprint: what Recalculation copies or evolves from it."""

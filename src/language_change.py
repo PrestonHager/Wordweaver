@@ -24,6 +24,9 @@ class ChangeKind(IntEnum):
     """Which kind of Language Change it is. The values match the file format's, and 0 is never used."""
     SOUND = 1
     # SEMANTIC, GRAMMATICAL, and SYNTACTIC come with the Changes spec, from 2 on.
+    # Grammatical Changes that add or remove a Grammatical Category, or one of its Values (category_change.py).
+    CATEGORY = 10
+    VALUE = 11
 
 class ScopeKind(IntEnum):
     """How a Scope picks Entries. The values match the file format's, and 0 is never used."""
