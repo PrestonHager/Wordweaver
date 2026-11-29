@@ -16,6 +16,7 @@ ICON_COLORS: dict[str | None, tuple[str, str | None]] = {
     "nav": ("muted", "accent"),
     "danger": ("danger", None),
     "dashed": ("muted", None),
+    "tool": ("text", "accent"),
 }
 
 def label(text: str, role: str | None = None, parent: QWidget | None = None) -> QLabel:
@@ -28,7 +29,7 @@ def label(text: str, role: str | None = None, parent: QWidget | None = None) -> 
 class Button(QPushButton):
     """A push button with an optional Lucide icon and a style variant.
 
-    Variants are "primary", "ghost", "danger", "nav", "big", "dashed", or None for a plain button.
+    Variants are "primary", "ghost", "danger", "nav", "big", "dashed", "tool" (a plain button that shows when it's checked), or None for a plain button.
     """
 
     def __init__(self, text: str = "", icon: str | None = None, variant: str | None = None,
