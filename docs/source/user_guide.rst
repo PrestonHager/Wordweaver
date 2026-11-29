@@ -77,6 +77,18 @@ A sound an earlier Change made still counts as a vowel or a stop for the default
 A Change whose Phoneme Class you remove from the parent stops counting and is dropped.
 
 If the notation can't be read, the dialog says what's wrong as you type.
+
+You don't have to know the notation. The **Build** button opens a builder that asks four plain questions:
+
+- **What changes?** Pick sounds or Phoneme Classes from the list and press **Add**. Leave it empty to add a new sound.
+- **What does it become?** Pick the sounds it becomes. Leave it empty to drop it.
+- **What comes before?** and **What comes after?** Pick *anything*, *# edge of a word*, a Phoneme Class, or a sound.
+
+You can also type an IPA sound into a list, like ``ɛ``, even if the parent doesn't have it, and press **Add**.
+Remove a piece with its **×**.
+As you go, the builder shows the notation it's writing, like ``p > b / V_V``, and says what it does in words, like *"/p/ becomes /b/ after a Vowel and before a Vowel"*, so you can learn the notation from it.
+Press **OK** to save it.
+If a Change is picked, the builder opens with its parts and saving updates it. Otherwise it adds a new Change.
 Each Change can also have a technical name, like *Lenition*, and a plain description, like *a sound softens between vowels*.
 
 Changes run from top to bottom, each one on what the ones before it made, so their order matters.
@@ -85,6 +97,11 @@ For example, with ``a > e`` and then ``k > s / _e``, /ka/ becomes /se/. In the o
 Each Change changes every place it matches at once, so it can't feed itself.
 
 Editing the Changes doesn't change the daughter until you Recalculate it.
+
+To try a different order, drag a Change up or down the list, or pick it and use the up and down arrows.
+To see what a Change does, untick it to turn it off without removing it.
+A Change that's off is greyed out and marked *(off)*. It keeps its place in the order, but Recalculation skips it until you tick it again.
+The order and the on/off switches are saved with the Project.
 
 Loanwords
 ~~~~~~~~~
@@ -108,3 +125,27 @@ When the Form can't be made to fit, the dialog says so and shows what it still b
 
 The Loanword gets the source word's Definitions, and its Etymon says where it came from, like *Borrowed as a Loanword from Lender: /kat/ 'cat'*.
 Recalculating doesn't change Loanwords, even when a daughter borrows from its own parent.
+
+Calques
+~~~~~~~
+
+A Calque, or loan translation, borrows a word's meaning but builds it from the borrowing Language's own Morphemes, the way English *skyscraper* became French *gratte-ciel* ("scrapes-sky").
+On the Lexicon page, press **Calque**, pick the Language and the word, then press **Add Morpheme…** to pick each of your Language's Roots and Affixes in order.
+Only Entries whose Morpheme role is Root or Affix can be picked, so set that in the Entry editor first.
+
+The Form starts as the Morphemes' Forms joined together, and you can change it before you make the Calque, for example to add a linking vowel.
+It's checked against the Phonotactics as you type.
+The Calque gets the source word's Definitions, the Morphemes as its Morpheme breakdown, and an Etymon like *Borrowed as a Calque from Lender: /skaiskreipa/ 'skyscraper'*.
+Like Loanwords, Recalculating doesn't change Calques.
+
+Several Etymons
+~~~~~~~~~~~~~~~
+
+An Entry can have more than one Etymon, for compounds and blends that came from several words, like a *television* built from a word for "far" in one Language and a word for "sight" in another.
+In the Entry editor, the **Etymons** row lists where the Entry came from.
+Press **Add Etymon…**, pick whether it came as a Loanword or a Calque, and pick the word.
+Press **Remove** to take one off. An Entry with no Etymons left is a Coinage.
+The changes are saved when you press OK, and new Etymons go after the ones already there.
+
+Inherited Etymons come from Recalculating, so they can't be added or removed by hand.
+You can still add a borrowed Etymon to an inherited Entry, and Recalculating keeps it.
