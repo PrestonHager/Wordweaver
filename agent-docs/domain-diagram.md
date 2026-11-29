@@ -24,6 +24,7 @@ classDiagram
     SyntacticChange --|> LanguageChange
     SoundChange ..> Form : rewrites
     SoundChange ..> PhonemeClass : contexts from the parent
+    SoundChangeCatalog ..> SoundChange : templates for
     LanguageChange "1" --> "1" Scope
     RegularChange ..> Scope : all matching Entries
     SporadicChange ..> Scope : chosen Entries
@@ -199,5 +200,7 @@ classDiagram
     Sentence "1" *-- "*" UnknownWord : flagged until coined
     UnknownWord ..> Entry : coined as
     InterlinearGloss ..> Sentence : lays out
+    InterlinearGloss ..> Orthography : first line spelled in
+    InterlinearGloss ..> Value : glosses by abbreviation
     GrammarSketch ..> Language : describes
 ```

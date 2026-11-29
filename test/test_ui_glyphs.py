@@ -19,7 +19,6 @@ from PyQt6.QtWidgets import QApplication, QDialog
 from glyph_editor import GlyphDrawing, GlyphEditor, Tool, glyph_pixmap, outline_path
 from glyphs import Contour, Outline, Point, PointKind, SegmentKind
 from main import App
-from scripts_page import NOT_DISPLAYABLE
 from theme import theme
 from wordweaver_project import Project
 
@@ -269,7 +268,8 @@ class TestGlyphEditor(unittest.TestCase):
         self.assertFalse(editor.clear_button.isEnabled())
         editor.accept()
         self.assertFalse(self.grapheme.has_glyph)
-        self.assertFalse(self.grapheme.is_displayable)
+        # It keeps its automatic code point.
+        self.assertEqual(self.grapheme.code_point, 0xE000)
 
     def test_glyph_pixmap(self):
         drawing = GlyphDrawing()
@@ -301,8 +301,9 @@ class TestScriptsPageGlyphs(unittest.TestCase):
 
     def test_draw_a_glyph_from_the_grapheme_list(self):
         table = self.card.table
-        self.assertEqual(table.item(0, 0).text(), NOT_DISPLAYABLE)  # pyright: ignore[reportOptionalMemberAccess]  The row is there.
-        self.assertEqual(table.item(0, 2).text(), "none, not displayable")  # pyright: ignore[reportOptionalMemberAccess]  The row is there.
+        # Added without a code point, it has an automatic Private Use one, shown as text until it's drawn.
+        self.assertEqual(table.item(0, 0).text(), "\ue000")  # pyright: ignore[reportOptionalMemberAccess]  The row is there.
+        self.assertEqual(table.item(0, 2).text(), "U+E000  Private Use")  # pyright: ignore[reportOptionalMemberAccess]  The row is there.
         self.assertFalse(self.card.glyph_button.isEnabled())
         table.selectRow(0)
         self.assertTrue(self.card.glyph_button.isEnabled())
@@ -314,12 +315,12 @@ class TestScriptsPageGlyphs(unittest.TestCase):
             self.card.glyph_button.click()
         self.assertTrue(self.tinco.has_glyph)
         self.assertTrue(self.project.is_dirty)
-        # The list now draws it from its Glyph, and it's no longer marked not displayable.
+        # The list now draws it from its Glyph, and keeps its code point.
         shown = table.item(0, 0)
         assert shown is not None
         self.assertEqual(shown.text(), "")
         self.assertFalse(shown.icon().isNull())
-        self.assertEqual(table.item(0, 2).text(), "none")  # pyright: ignore[reportOptionalMemberAccess]  The row is there.
+        self.assertEqual(table.item(0, 2).text(), "U+E000  Private Use")  # pyright: ignore[reportOptionalMemberAccess]  The row is there.
         # A Grapheme with only a code point still shows as text.
         self.assertEqual(table.item(1, 0).text(), "a")  # pyright: ignore[reportOptionalMemberAccess]  The row is there.
         self.assertTrue(table.item(1, 0).icon().isNull())  # pyright: ignore[reportOptionalMemberAccess]  The row is there.

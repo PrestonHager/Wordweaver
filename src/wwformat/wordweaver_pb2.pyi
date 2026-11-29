@@ -213,14 +213,16 @@ class StringTable(_message.Message):
     def __init__(self, strings: _Optional[_Iterable[str]] = ...) -> None: ...
 
 class ProjectInfo(_message.Message):
-    __slots__ = ("name", "next_id", "gloss_language")
+    __slots__ = ("name", "next_id", "gloss_language", "last_private_use_code_point")
     NAME_FIELD_NUMBER: _ClassVar[int]
     NEXT_ID_FIELD_NUMBER: _ClassVar[int]
     GLOSS_LANGUAGE_FIELD_NUMBER: _ClassVar[int]
+    LAST_PRIVATE_USE_CODE_POINT_FIELD_NUMBER: _ClassVar[int]
     name: int
     next_id: int
     gloss_language: int
-    def __init__(self, name: _Optional[int] = ..., next_id: _Optional[int] = ..., gloss_language: _Optional[int] = ...) -> None: ...
+    last_private_use_code_point: int
+    def __init__(self, name: _Optional[int] = ..., next_id: _Optional[int] = ..., gloss_language: _Optional[int] = ..., last_private_use_code_point: _Optional[int] = ...) -> None: ...
 
 class Language(_message.Message):
     __slots__ = ("id", "name", "kind", "default_class_ids_start", "stress", "tones", "length", "stress_rule", "word_order", "morphological_type", "primary_orthography_id")
