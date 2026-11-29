@@ -133,6 +133,8 @@ class LexiconPage(QWidget):
         self.paradigm_table = ParadigmTable(self.paradigm_card)
         self.paradigm_table.setMinimumHeight(90)
         self.paradigm_table.setMaximumHeight(240)
+        # The notice only shows when there are no Syllable Structures to check the cells with.
+        self.paradigm_card.content.addWidget(self.paradigm_table.notice)
         self.paradigm_card.content.addWidget(self.paradigm_table)
         self.paradigm_card.content.addWidget(label("Double-click a cell to give it an Irregular Form.", "muted", self.paradigm_card))
         layout.addWidget(self.paradigm_card)
@@ -225,6 +227,7 @@ class LexiconPage(QWidget):
         self.paradigm_title.setText(f"PARADIGM OF /{entry.form}/")
         self.paradigm_table.symbols = self.language.inventory.symbols
         self.paradigm_table.paradigm_of = self.language.paradigm
+        self.paradigm_table.phonotactics = self.language.phonotactics
         self.paradigm_table.show_paradigm(self.language.paradigm(entry), self.language.grammar)
 
     def _refresh_part_of_speech_filter(self) -> PartOfSpeech | None:
