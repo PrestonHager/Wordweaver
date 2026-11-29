@@ -14,6 +14,10 @@
 #   the vowel's own Phoneme rule writes it, which is the independent vowel letter.
 #   A vowel mark rule that writes nothing is the inherent vowel, like /a/ in Devanagari.
 #
+# Contexts (spelling_context.py) apply here the same way as in Orthography.spell: rules come in longest first,
+# then most specific context, then in order, and a rule only fits where its context does. The context looks at
+# the whole Form's Phonemes, so # is the word edge, not a syllable edge, and a context can see across a syllable break.
+#
 # A Form the Phonotactics can't split is spelled without syllables: syllable rules don't fit anywhere,
 # and a vowel mark goes on any vowel right after a consonant.
 
@@ -21,6 +25,7 @@ from collections.abc import Iterable, Sequence
 
 from orthography import SpelledPiece, SpellingRule, SpellingUnit
 from phonotactics import Syllable
+from spelling_context import rule_fits
 from writing import Grapheme
 
 # A rule that isn't broken, with the Graphemes it writes.
@@ -54,7 +59,8 @@ def syllable_bounds(phonemes: Sequence[str], syllables: list[Syllable] | None) -
 def spell(phonemes: tuple[str, ...], syllables: list[Syllable] | None, live: list[LiveRule]) -> tuple[SpelledPiece, ...]:
     """Spell a Form's Phonemes with Phoneme, syllable, and vowel mark rules.
 
-    `live` is the Orthography's unbroken rules, longest first, with rules of the same length in their order.
+    `live` is the Orthography's unbroken rules, sorted by spelling_context.rule_order_key: longest first,
+    then the most specific context, with rules that tie in their order.
     """
     bounds = syllable_bounds(phonemes, syllables)
     syllable_rules = [pair for pair in live if pair[0].unit is SpellingUnit.SYLLABLE]
@@ -72,7 +78,8 @@ def spell(phonemes: tuple[str, ...], syllables: list[Syllable] | None, live: lis
     pieces: list[SpelledPiece] = []
 
     def fits(rule: SpellingRule, position: int, end: int) -> bool:
-        return position + len(rule.phonemes) <= end and phonemes[position:position + len(rule.phonemes)] == rule.phonemes
+        # The rule has to stay inside the stretch, and its context has to fit around it in the whole Form.
+        return position + len(rule.phonemes) <= end and rule_fits(rule, phonemes, position)
 
     def after_consonant(position: int) -> bool:
         # The piece right before was written by a Phoneme rule, and it's in the same syllable when we know the syllables.

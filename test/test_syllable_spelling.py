@@ -9,6 +9,7 @@ from os import path
 sys.path.append(path.abspath(path.join(path.dirname(__file__), '../src')))
 
 from orthography import SpellingUnit, WritingSystemType
+from sound_context import WORD_BOUNDARY, Context
 from wordweaver_project import Project
 from wwformat import ChunkType, CorruptFileError, FileContents
 
@@ -208,6 +209,42 @@ class TestSyllableSpelling(unittest.TestCase):
         contents.write(self.file)
         with self.assertRaises(CorruptFileError):
             Project.load(self.file)
+
+    def test_contexts_apply_to_syllable_and_vowel_mark_rules(self):
+        # #98's contexts and ordering hold on the syllable path too.
+        kana = self.syllabary()
+        script = kana.script
+        word_start = Context(WORD_BOUNDARY, None)
+        # A second sign for /ka/ only at the start of a word. It's lower in the list, but more specific, so it wins there.
+        kana.add_rule("ka", [script.add_grapheme("カ")], word_start, unit=SYLLABLE)
+        self.assertEqual(self.spell(kana, "kaka"), "カか")
+        # A syllable rule whose context doesn't fit isn't used, and the syllable falls back to the general rule or a gap.
+        kana.add_rule("su", [script.add_grapheme("す")], Context(None, WORD_BOUNDARY), unit=SYLLABLE)
+        self.assertEqual(self.spell(kana, "kasu"), "カす")
+        self.assertEqual(self.spell(kana, "suka"), "?か")
+        # The context looks across the syllable break, at the whole Form.
+        kana.add_rule("na", [script.add_grapheme("ナ")], Context("n", None), unit=SYLLABLE)  # pyright: ignore[reportArgumentType]  A Phoneme can be given as its symbol.
+        self.assertEqual(self.spell(kana, "kanna"), "カんナ")
+        # Vowel marks too: /u/ is written with a different mark at the end of a word.
+        devanagari = self.abugida()
+        devanagari.add_rule("u", [devanagari.script.add_grapheme("ू")], Context(None, WORD_BOUNDARY), unit=MARK)
+        self.assertEqual(self.spell(devanagari, "kutu"), "कुतू")
+
+    def test_broken_context_on_the_syllable_path(self):
+        # A syllable rule whose context names a removed Phoneme or Class is broken, the same as a Phoneme rule.
+        kana = self.syllabary()
+        before_t = kana.add_rule("ki", [kana.script.add_grapheme("キ")], Context(None, "t"), unit=SYLLABLE)  # pyright: ignore[reportArgumentType]  A Phoneme can be given as its symbol.
+        fronts = self.language.add_class("High front")
+        fronts.add("i")
+        after_i = kana.add_rule("n", [kana.script.add_grapheme("ン")], Context(fronts, None))
+        self.assertEqual(self.spell(kana, "kita"), "キた")
+        self.assertEqual(self.spell(kana, "kin"), "きン")
+        self.language.inventory.remove("t")
+        self.language.remove_class(fronts)
+        self.assertTrue(kana.is_broken(before_t))
+        self.assertTrue(kana.is_broken(after_i))
+        self.assertEqual(self.spell(kana, "kin"), "きん")
+        self.assertEqual(self.spell(kana, "kika"), "きか")
 
 if __name__ == "__main__":
     unittest.main()
