@@ -335,8 +335,8 @@ class ScriptCard(Card):
         self.remove_button.clicked.connect(self.remove_grapheme)
         row.addWidget(self.remove_button)
         self.content.addLayout(row)
-        hint = label("Leave the code point empty for a symbol of your own. It gets the next free Private Use Area code point, "
-                     "which never changes, so text you've typed keeps working.", "muted", self)
+        hint = label("Leave the code point empty for a symbol of your own, and draw its Glyph. It gets the next free Private Use Area "
+                     "code point, which never changes, so text you've typed keeps working.", "muted", self)
         hint.setWordWrap(True)
         self.content.addWidget(hint)
         self.error = label("", "error", self)
