@@ -10,7 +10,8 @@ from PyQt6.QtCore import QPointF, QRectF, QSize, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QKeyEvent, QMouseEvent, QPainter, QPainterPath, QPaintEvent, QPen, QPixmap
 from PyQt6.QtWidgets import QDialog, QDialogButtonBox, QHBoxLayout, QSizePolicy, QVBoxLayout, QWidget
 
-from glyphs import ASCENDER, DEFAULT_ADVANCE_WIDTH, DESCENDER, EM, MAX_COORDINATE, MIN_COORDINATE, Contour, Outline, Point, PointKind, Segment, SegmentKind
+from glyphs import ASCENDER, DEFAULT_ADVANCE_WIDTH, EM, MAX_COORDINATE, MIN_COORDINATE, Contour, Outline, Point, PointKind, Segment, SegmentKind
+from guide_lines import DEFAULT_GUIDE_LINES
 from theme import theme
 from widgets import Button, label
 from wordweaver_project import Project
@@ -322,6 +323,9 @@ class GlyphCanvas(QWidget):
         super().__init__(parent)  # pyright: ignore[reportArgumentType]  PyQt6 stub bug, see pyproject.
         self.drawing = drawing
         self.tool = Tool.PEN
+        # The Script's guide lines and the Glyph's width, which the editor's metrics panel keeps up to date.
+        self.guide_lines = DEFAULT_GUIDE_LINES
+        self.advance_width = DEFAULT_ADVANCE_WIDTH
         self._dragging: str | None = None
         self._press: QPointF | None = None
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -346,8 +350,8 @@ class GlyphCanvas(QWidget):
 
     def _view(self) -> tuple[float, float, float]:
         # The scale, and where em (0, 0) lands on the widget.
-        left, right = -self.MARGIN, DEFAULT_ADVANCE_WIDTH + self.MARGIN
-        bottom, top = DESCENDER - self.MARGIN, ASCENDER + self.MARGIN
+        left, right = -self.MARGIN, max(self.advance_width, 0) + self.MARGIN
+        bottom, top = self.guide_lines.bottom - self.MARGIN, self.guide_lines.top + self.MARGIN
         scale = min(self.width() / (right - left), self.height() / (top - bottom))
         x0 = (self.width() - (right - left) * scale) / 2 - left * scale
         y0 = (self.height() - (top - bottom) * scale) / 2 + top * scale
@@ -425,16 +429,10 @@ class GlyphCanvas(QWidget):
         painter.fillRect(self.rect(), QColor(colors["surface"]))
         scale, x0, y0 = self._view()
 
-        # First, a light grid every 100 units, then the em square and the baseline.
-        painter.setPen(QPen(QColor(colors["border"]), 1))
-        for x in range(-100, DEFAULT_ADVANCE_WIDTH + 101, 100):
-            painter.drawLine(self.to_widget(x, DESCENDER - 100), self.to_widget(x, ASCENDER + 100))
-        for y in range(DESCENDER - 100, ASCENDER + 101, 100):
-            painter.drawLine(self.to_widget(-100, y), self.to_widget(DEFAULT_ADVANCE_WIDTH + 100, y))
-        painter.setPen(QPen(QColor(colors["muted"]), 1, Qt.PenStyle.DashLine))
-        painter.drawRect(QRectF(self.to_widget(0, ASCENDER), self.to_widget(DEFAULT_ADVANCE_WIDTH, DESCENDER)))
-        painter.setPen(QPen(QColor(colors["muted"]), 1.5))
-        painter.drawLine(self.to_widget(-self.MARGIN, 0), self.to_widget(DEFAULT_ADVANCE_WIDTH + self.MARGIN, 0))
+        # First, the grid, the guide lines, and the metric lines.
+        # Imported here, since the metrics panel's preview needs outline_path from this module.
+        from glyph_metrics_panel import paint_guides
+        paint_guides(self, painter)
 
         # Then the outline, filled the way it'll show, in em units.
         painter.save()
@@ -548,10 +546,17 @@ class GlyphEditor(QDialog):
         tools.addWidget(self.clear_button)
         outer.addLayout(tools)
 
-        # Then the canvas, and what's picked on it.
+        # Then the canvas, and what's picked on it, with the spacing and guide lines beside it.
+        from glyph_metrics_panel import GlyphMetricsPanel
         self.canvas = GlyphCanvas(self.drawing, self)
         self.canvas.changed.connect(self._update)
-        outer.addWidget(self.canvas, 1)
+        self.metrics = GlyphMetricsPanel(project, grapheme, self.canvas, self)
+        self.canvas.changed.connect(self.metrics.refresh)
+        self.metrics.changed.connect(self._update)
+        middle = QHBoxLayout()
+        middle.addWidget(self.canvas, 1)
+        middle.addWidget(self.metrics)
+        outer.addLayout(middle, 1)
         self.status = label("", "muted", self)
         self.status.setWordWrap(True)
         outer.addWidget(self.status)
@@ -620,6 +625,7 @@ class GlyphEditor(QDialog):
             self.project.glyphs.remove(self.grapheme)
         else:
             self.project.glyphs.set_outline(self.grapheme, outline)
+        self.metrics.save()
         super().accept()
 
 __all__ = ["GlyphCanvas", "GlyphDrawing", "GlyphEditor", "Tool", "glyph_pixmap", "outline_path"]

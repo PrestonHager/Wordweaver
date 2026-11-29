@@ -434,6 +434,13 @@ message Script {
   WritingDirection direction = 3;
   // The font family its Graphemes are shown in, so Private Use Area code points get a shape. 0 is the app's own.
   uint32 font = 4;
+  // Fields 20-24 are for Glyphs (spec #24).
+  // The guide lines its Glyphs line up on, in em units above the baseline (y = 0). Left out means the default:
+  // 500, 700, 800, and -200.
+  optional sint32 x_height = 20;
+  optional sint32 cap_height = 21;
+  optional sint32 ascender = 22;
+  optional sint32 descender = 23;
 }
 
 // Chunk SCRIPTS.
@@ -484,6 +491,9 @@ message Glyph {
   uint64 id = 1;
   uint64 grapheme_id = 2;
   repeated GlyphContour contours = 3;
+  // How far, in em units, the next Glyph starts from the start of this one. Left out means 1000, the em square.
+  // The side bearings aren't saved, since they come from where the outline is.
+  optional uint32 advance_width = 4;
 }
 
 // Chunk GLYPHS.

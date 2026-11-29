@@ -121,6 +121,8 @@ classDiagram
     Project "1" *-- "*" Script
     Script "1" *-- "*" Grapheme
     Grapheme "1" --> "0..1" Glyph
+    Script "1" *-- "1" GuideLines
+    Glyph "1" *-- "1" GlyphMetrics
     FreehandGlyph --|> Glyph
     FreehandGlyph "1" --> "1" Smoothness
     Grapheme "1" *-- "*" Component

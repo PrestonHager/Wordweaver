@@ -46,7 +46,7 @@ A Glyph is the drawn shape of a Grapheme.
 Pick a Grapheme in the table and click **Draw Glyph**, or double-click it, to open the Glyph editor.
 Once a Grapheme has a Glyph, the table shows it drawn from the Glyph, even if it has no code point.
 
-The editor shows the em square, a dashed box 1000 units tall, with the baseline as a solid line across it.
+The editor shows the Script's guide lines across the canvas, with the baseline as a solid line.
 Draw each shape as a closed outline:
 
 - With the **Pen**, click to add a corner point. Click and drag to add a smooth point, pulling out its handles.
@@ -59,3 +59,24 @@ Draw each shape as a closed outline:
 
 Shapes inside other shapes are cut out as holes, like the middle of an "o".
 Click **Save** to keep the Glyph. Saving an empty drawing takes the Glyph away.
+
+Guide lines and spacing
+^^^^^^^^^^^^^^^^^^^^^^^
+
+Guide lines help your Glyphs line up with each other.
+There are five: the **ascender** (the top of the tallest Glyphs), the **cap height**, the **x-height**,
+the **baseline** that every Glyph sits on, and the **descender** (the bottom of Glyphs that hang below the baseline).
+Each Script has its own, and you change them under **Guide lines** beside the canvas.
+The heights are in em units above the baseline, which is always at 0.
+A new Script starts with an ascender of 800, a cap height of 700, an x-height of 500, and a descender of -200.
+
+Each Glyph also has spacing, set under **Spacing**:
+
+- The **width** is how far along the next Glyph starts. A new Glyph is 1000 units wide.
+- The **left side** is the gap before the shape. Changing it moves the shape sideways, and the width changes to keep the right side the same.
+- The **right side** is the gap after the shape. Changing it changes the width.
+
+The two solid lines on the canvas are where the Glyph starts and where the next one starts, and the dotted lines are the edges of the shape,
+so the gaps between them are the side bearings. A side can be less than 0, so a shape can reach into the Glyph next to it.
+The preview under them shows the Script's Glyphs next to each other with your changes, and the Script's preview on the Scripts page shows them the same way.
+Guide lines and spacing are only kept when you click **Save**.

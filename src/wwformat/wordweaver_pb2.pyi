@@ -524,16 +524,24 @@ class DerivationRuleTable(_message.Message):
     def __init__(self, records: _Optional[_Iterable[_Union[DerivationRule, _Mapping]]] = ...) -> None: ...
 
 class Script(_message.Message):
-    __slots__ = ("id", "name", "direction", "font")
+    __slots__ = ("id", "name", "direction", "font", "x_height", "cap_height", "ascender", "descender")
     ID_FIELD_NUMBER: _ClassVar[int]
     NAME_FIELD_NUMBER: _ClassVar[int]
     DIRECTION_FIELD_NUMBER: _ClassVar[int]
     FONT_FIELD_NUMBER: _ClassVar[int]
+    X_HEIGHT_FIELD_NUMBER: _ClassVar[int]
+    CAP_HEIGHT_FIELD_NUMBER: _ClassVar[int]
+    ASCENDER_FIELD_NUMBER: _ClassVar[int]
+    DESCENDER_FIELD_NUMBER: _ClassVar[int]
     id: int
     name: int
     direction: WritingDirection
     font: int
-    def __init__(self, id: _Optional[int] = ..., name: _Optional[int] = ..., direction: _Optional[_Union[WritingDirection, str]] = ..., font: _Optional[int] = ...) -> None: ...
+    x_height: int
+    cap_height: int
+    ascender: int
+    descender: int
+    def __init__(self, id: _Optional[int] = ..., name: _Optional[int] = ..., direction: _Optional[_Union[WritingDirection, str]] = ..., font: _Optional[int] = ..., x_height: _Optional[int] = ..., cap_height: _Optional[int] = ..., ascender: _Optional[int] = ..., descender: _Optional[int] = ...) -> None: ...
 
 class ScriptTable(_message.Message):
     __slots__ = ("records",)
@@ -570,14 +578,16 @@ class GlyphContour(_message.Message):
     def __init__(self, kinds: _Optional[_Iterable[_Union[GlyphPointKind, str]]] = ..., deltas: _Optional[_Iterable[int]] = ...) -> None: ...
 
 class Glyph(_message.Message):
-    __slots__ = ("id", "grapheme_id", "contours")
+    __slots__ = ("id", "grapheme_id", "contours", "advance_width")
     ID_FIELD_NUMBER: _ClassVar[int]
     GRAPHEME_ID_FIELD_NUMBER: _ClassVar[int]
     CONTOURS_FIELD_NUMBER: _ClassVar[int]
+    ADVANCE_WIDTH_FIELD_NUMBER: _ClassVar[int]
     id: int
     grapheme_id: int
     contours: _containers.RepeatedCompositeFieldContainer[GlyphContour]
-    def __init__(self, id: _Optional[int] = ..., grapheme_id: _Optional[int] = ..., contours: _Optional[_Iterable[_Union[GlyphContour, _Mapping]]] = ...) -> None: ...
+    advance_width: int
+    def __init__(self, id: _Optional[int] = ..., grapheme_id: _Optional[int] = ..., contours: _Optional[_Iterable[_Union[GlyphContour, _Mapping]]] = ..., advance_width: _Optional[int] = ...) -> None: ...
 
 class GlyphTable(_message.Message):
     __slots__ = ("records",)

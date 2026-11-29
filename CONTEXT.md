@@ -236,6 +236,16 @@ The drawn shape of a Grapheme, made of closed outlines of straight lines and Bé
 A Grapheme has at most one.
 _Avoid_: Grapheme, icon
 
+**Glyph Metrics**:
+How a Glyph is spaced in text: its **Advance Width**, how far along the next Glyph starts, and its left and right **Side Bearings**, the gaps between the shape and the start and end of that width.
+Only the Advance Width is kept, and the Side Bearings come from where the shape is.
+_Avoid_: Kerning (that's spacing between particular pairs), padding
+
+**Guide Lines**:
+The heights a Script's Glyphs line up on: the baseline at 0, x-height, cap height, ascender, and descender.
+Each Script has its own.
+_Avoid_: Vertical metrics (fine for fonts), rulers
+
 **Freehand Glyph**:
 A Glyph the user draws by hand, which the app fits to smooth curves.
 It can be drawn as pen strokes with a width, or as closed shapes.

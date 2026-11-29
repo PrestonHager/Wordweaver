@@ -7,19 +7,20 @@
 # The Project's Glyphs collection is the one place outlines are set and read, so later specs can grow it
 # (fitting Freehand Glyphs, composing Glyphs from Components) without callers changing.
 
+import math
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from enum import IntEnum
 
+from guide_lines import DEFAULT_GUIDE_LINES
 from writing import Grapheme, Scripts
 
 # How many units tall the em square is.
 EM = 1000
-# Where the em square sits on the y axis until Scripts get their own guide heights.
-# NOTE: these are a starting point, and per-Script guide lines replace them later (#129).
-ASCENDER = 800
-DESCENDER = -200
-# How wide a Glyph is drawn until Glyphs have their own metrics (#129).
+# Where the em square sits on the y axis for a new Script. Each Script has its own guide lines (see guide_lines.py).
+ASCENDER = DEFAULT_GUIDE_LINES.ascender
+DESCENDER = DEFAULT_GUIDE_LINES.descender
+# How wide a new Glyph is: the em square. Each Glyph has its own advance width after that.
 DEFAULT_ADVANCE_WIDTH = EM
 # Coordinates have to fit in 16 bits, which is what an OpenType font can hold.
 MIN_COORDINATE = -32768
@@ -143,6 +144,13 @@ class Contour:
                 controls.append(point)
         return segments
 
+    def moved(self, dx: int, dy: int) -> "Contour":
+        """The same contour shifted by dx, dy.
+
+        :raises ValueError: If that takes it off the em grid.
+        """
+        return Contour(tuple(point.moved(point.x + dx, point.y + dy) for point in self.points))
+
     def __len__(self) -> int:
         return len(self.points)
 
@@ -173,6 +181,83 @@ class Outline:
         xs = [p.x for p in points]
         ys = [p.y for p in points]
         return min(xs), min(ys), max(xs), max(ys)
+
+    def ink_bounds(self) -> tuple[int, int, int, int] | None:
+        """The box (left, bottom, right, top) around the drawn shape itself, or None for an empty outline.
+
+        Unlike bounds, control points that stick out past a curve don't count, only how far the curve really goes.
+        It's rounded outwards to whole em units.
+        """
+        if self.is_empty:
+            return None
+        xs: list[float] = []
+        ys: list[float] = []
+        for contour in self.contours:
+            for segment in contour.segments():
+                for x, y in _segment_extremes(segment):
+                    xs.append(x)
+                    ys.append(y)
+        # Rounding first stops a tiny float error from pushing a whole-number edge out by one.
+        return (math.floor(round(min(xs), 6)), math.floor(round(min(ys), 6)), math.ceil(round(max(xs), 6)), math.ceil(round(max(ys), 6)))
+
+    def moved(self, dx: int, dy: int) -> "Outline":
+        """The same outline shifted by dx, dy.
+
+        :raises ValueError: If that takes it off the em grid.
+        """
+        return Outline(tuple(contour.moved(dx, dy) for contour in self.contours))
+
+def _segment_extremes(segment: Segment) -> list[tuple[float, float]]:
+    # The segment's ends, plus the points where its curve turns round in x or in y, which are its furthest points.
+    ends: list[tuple[float, float]] = [(segment.start.x, segment.start.y), (segment.end.x, segment.end.y)]
+    if segment.kind is SegmentKind.LINE:
+        return ends
+    points = [(p.x, p.y) for p in (segment.start, *segment.controls, segment.end)]
+    turns: list[float] = []
+    for axis in (0, 1):
+        values: list[float] = [p[axis] for p in points]
+        turns += _turning_points(values)
+    return ends + [_bezier_at(points, t) for t in turns]
+
+def _turning_points(values: list[float]) -> list[float]:
+    # Where the Bézier's derivative is 0 along one axis, for 0 < t < 1.
+    if len(values) == 3:
+        p0, p1, p2 = values
+        divisor = p0 - 2 * p1 + p2
+        candidates = [(p0 - p1) / divisor] if divisor else []
+    else:
+        p0, p1, p2, p3 = values
+        # The derivative is a quadratic, a t² + b t + c.
+        first, second, third = p1 - p0, p2 - p1, p3 - p2
+        a, b, c = first - 2 * second + third, 2 * (second - first), first
+        if abs(a) < 1e-12:
+            candidates = [-c / b] if b else []
+        else:
+            discriminant = b * b - 4 * a * c
+            if discriminant < 0:
+                candidates = []
+            else:
+                root = math.sqrt(discriminant)
+                candidates = [(-b + root) / (2 * a), (-b - root) / (2 * a)]
+    return [t for t in candidates if 0 < t < 1]
+
+def _bezier_at(points: list[tuple[int, int]], t: float) -> tuple[float, float]:
+    # De Casteljau: keep taking the points part way between each two until one is left.
+    current = [(float(x), float(y)) for x, y in points]
+    while len(current) > 1:
+        current = [(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t) for a, b in zip(current, current[1:])]
+    return current[0]
+
+def check_advance_width(value: int) -> int:
+    """Make sure a number can be a Glyph's advance width, and give it back.
+
+    :raises ValueError: If it isn't a whole number from 0 up to what fits in 16 bits.
+    """
+    if not isinstance(value, int) or isinstance(value, bool):
+        raise ValueError("A Glyph's width has to be a whole number of em units")
+    if not 0 <= value <= MAX_COORDINATE:
+        raise ValueError("A Glyph's width has to be from 0 up to 32767 em units")
+    return value
 
 def outline_to_deltas(outline: Outline) -> list[tuple[list[int], list[int]]]:
     """Turn an outline into what's saved: for each contour, its point kinds and the x and y of each point
@@ -210,13 +295,19 @@ def outline_from_deltas(saved: Iterable[tuple[Iterable[int], Iterable[int]]]) ->
     return Outline(tuple(contours))
 
 class Glyph:
-    """The drawn shape of one Grapheme. Each Grapheme has at most one."""
+    """The drawn shape of one Grapheme. Each Grapheme has at most one.
 
-    def __init__(self, id: int, grapheme_id: int, outline: Outline):
+    Its metrics say how it's spaced in text. The advance width is how far along the next Glyph starts.
+    The left side bearing is the gap from x = 0 to the left edge of the shape, and the right side bearing is the gap
+    from its right edge to the advance width. Only the advance width is kept: the side bearings come from where the shape is.
+    """
+
+    def __init__(self, id: int, grapheme_id: int, outline: Outline, advance_width: int = DEFAULT_ADVANCE_WIDTH):
         # Glyphs are made and changed by the Project's Glyphs, which hands out the ID.
         self._id = id
         self._grapheme_id = grapheme_id
         self._outline = outline
+        self._advance_width = advance_width
 
     @property
     def id(self) -> int:
@@ -229,6 +320,21 @@ class Glyph:
     @property
     def outline(self) -> Outline:
         return self._outline
+
+    @property
+    def advance_width(self) -> int:
+        """How far, in em units, the next Glyph starts from the start of this one."""
+        return self._advance_width
+
+    @property
+    def left_side_bearing(self) -> int:
+        """The gap from x = 0 to the left edge of the shape. It's 0 for a blank Glyph."""
+        return side_bearings(self._outline, self._advance_width)[0]
+
+    @property
+    def right_side_bearing(self) -> int:
+        """The gap from the right edge of the shape to the advance width. It's the whole width for a blank Glyph."""
+        return side_bearings(self._outline, self._advance_width)[1]
 
     def __repr__(self) -> str:
         return f"<Glyph {self.id} of Grapheme {self.grapheme_id}: {len(self._outline.contours)} contours>"
@@ -266,6 +372,37 @@ class Glyphs:
             glyph._outline = outline
         return glyph
 
+    def set_advance_width(self, grapheme: Grapheme, width: int) -> Glyph:
+        """Set how wide a Grapheme's Glyph is. The shape stays where it is, so the right side bearing changes.
+
+        :raises KeyError: If the Grapheme isn't in this Project or doesn't have a Glyph.
+        :raises ValueError: If the width isn't a whole number from 0 to 32767.
+        """
+        glyph = self._glyph_of(grapheme)
+        glyph._advance_width = check_advance_width(width)
+        return glyph
+
+    def set_side_bearings(self, grapheme: Grapheme, left: int | None = None, right: int | None = None) -> Glyph:
+        """Set the gaps on either side of a Grapheme's Glyph. Leave one out to keep it.
+
+        Changing the left side bearing moves the shape sideways and keeps the right side bearing, so the width changes too.
+        Changing the right side bearing changes the width. A blank Glyph has no shape to move, so only its right side bearing,
+        which is its whole width, can change.
+
+        :raises KeyError: If the Grapheme isn't in this Project or doesn't have a Glyph.
+        :raises ValueError: If that would move the shape off the em grid or make the width less than 0. Nothing changes then.
+        """
+        glyph = self._glyph_of(grapheme)
+        outline, width = with_side_bearings(glyph.outline, glyph.advance_width, left, right)
+        glyph._outline, glyph._advance_width = outline, width
+        return glyph
+
+    def _glyph_of(self, grapheme: Grapheme) -> Glyph:
+        self._check(grapheme)
+        if grapheme._glyph is None:
+            raise KeyError(f"Grapheme {grapheme.id} doesn't have a Glyph")
+        return grapheme._glyph
+
     def outline(self, grapheme: Grapheme) -> Outline | None:
         """The Grapheme's outline, or None if it doesn't have a Glyph."""
         glyph = self.get(grapheme)
@@ -287,9 +424,9 @@ class Glyphs:
         if self._scripts.grapheme(grapheme.id) is not grapheme:
             raise KeyError(f"Grapheme {grapheme.id} isn't in this Project")
 
-    def _restore(self, id: int, grapheme: Grapheme, outline: Outline):
+    def _restore(self, id: int, grapheme: Grapheme, outline: Outline, advance_width: int = DEFAULT_ADVANCE_WIDTH):
         # Put back a Glyph loaded from a file, keeping its ID.
-        grapheme._glyph = Glyph(id, grapheme.id, outline)
+        grapheme._glyph = Glyph(id, grapheme.id, outline, advance_width)
 
     def __iter__(self) -> Iterator[Glyph]:
         """Every Glyph in the Project, in Script and Grapheme order."""
@@ -298,5 +435,26 @@ class Glyphs:
     def __len__(self) -> int:
         return len(list(iter(self)))
 
+def side_bearings(outline: Outline, advance_width: int) -> tuple[int, int]:
+    """The (left, right) side bearings of a shape that's advance_width wide. A blank shape counts as a point at x = 0."""
+    bounds = outline.ink_bounds()
+    left, right = (bounds[0], bounds[2]) if bounds is not None else (0, 0)
+    return left, advance_width - right
+
+def with_side_bearings(outline: Outline, advance_width: int, left: int | None = None, right: int | None = None) -> tuple[Outline, int]:
+    """The shape and width you get from setting a shape's side bearings, like Glyphs.set_side_bearings does.
+
+    :raises ValueError: If that would move the shape off the em grid or make the width less than 0.
+    """
+    current_left, current_right = side_bearings(outline, advance_width)
+    if left is not None and not outline.is_empty and left != current_left:
+        shift = left - current_left
+        outline = outline.moved(shift, 0)
+        advance_width += shift
+    if right is not None:
+        advance_width += right - current_right
+    return outline, check_advance_width(advance_width)
+
 __all__ = ["ASCENDER", "Contour", "DEFAULT_ADVANCE_WIDTH", "DESCENDER", "EM", "Glyph", "Glyphs", "MAX_COORDINATE", "MIN_COORDINATE",
-           "Outline", "Point", "PointKind", "Segment", "SegmentKind", "check_coordinate", "outline_from_deltas", "outline_to_deltas"]
+           "Outline", "Point", "PointKind", "Segment", "SegmentKind", "check_advance_width", "check_coordinate", "outline_from_deltas", "outline_to_deltas",
+           "side_bearings", "with_side_bearings"]

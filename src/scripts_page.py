@@ -8,6 +8,7 @@ from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QFrame, QHBo
                              QMessageBox, QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from glyph_editor import GlyphEditor, glyph_pixmap
+from glyph_run import GlyphRunView, drawn_glyphs
 from theme import theme
 from widgets import Button, Card, EmptyState, PageHeader, label
 from wordweaver_project import Project
@@ -245,6 +246,10 @@ class ScriptCard(Card):
         self.preview.setWordWrap(True)
         self.preview.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.content.addWidget(self.preview)
+        # And the drawn Glyphs strung together, spaced by their widths.
+        self.glyph_preview = GlyphRunView(40, self)
+        self.glyph_preview.setToolTip("The Graphemes you've drawn, spaced by their Glyphs' widths and side bearings")
+        self.content.addWidget(self.glyph_preview)
 
         # Now the Graphemes.
         grapheme_title = QHBoxLayout()
@@ -330,6 +335,11 @@ class ScriptCard(Card):
         right_to_left = script.direction is WritingDirection.RIGHT_TO_LEFT
         self.preview.setLayoutDirection(Qt.LayoutDirection.RightToLeft if right_to_left else Qt.LayoutDirection.LeftToRight)
         self.preview.setAlignment(Qt.AlignmentFlag.AlignRight if right_to_left else Qt.AlignmentFlag.AlignLeft)
+        glyphs = drawn_glyphs(self.project.glyphs, script) if self.project is not None else []
+        self.glyph_preview.set_glyphs([(glyph.outline, glyph.advance_width) for glyph in glyphs], script.direction, script.guide_lines)
+        self.glyph_preview.setVisible(bool(glyphs))
+        # With only drawn Graphemes, the drawn preview is all there is to show.
+        self.preview.setVisible(bool(text) or not glyphs)
         self._fill_table(script, font)
 
     def _fill_fonts(self, script: Script):
