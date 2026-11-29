@@ -41,9 +41,9 @@
     {
       "name": "Syncope",
       "description": "a sound in the middle of a word is dropped, a kind of elision",
-      "changes": ["i > ∅ / C_C"],
+      "changes": ["V > ∅ / C_C {unstressed}"],
       "example": ["kalida", "kalda"],
-      "note": "Syncope usually drops unstressed vowels. Stress can't go in a context yet, so this drops every i between two consonants."
+      "note": "It finds Stress with the parent's stress rule, so the parent needs Stress turned on and Syllable Structures to split Forms with. The example has Stress on the first syllable."
     },
     {
       "name": "Aphaeresis",
@@ -104,16 +104,16 @@
     {
       "name": "Compensatory lengthening",
       "description": "a sound is dropped and the vowel before it gets longer",
-      "changes": ["as > aː / _C"],
+      "changes": ["V > {long} / _s{Coda}", "s > ∅ / {Coda}"],
       "example": ["masta", "maːta"],
-      "note": "Write one Change for each vowel for now, since a Class can't carry over into what it becomes yet."
+      "note": "The parent needs Syllable Structures, so the Changes can tell which /s/ ends a syllable."
     },
     {
       "name": "Tonogenesis",
       "description": "a lost sound leaves a tone on the vowel before it",
-      "changes": ["ʔ > ∅ / V_#"],
-      "example": ["kaʔ", "ka"],
-      "note": "Tone can't be written in a Sound Change yet, so this only drops the glottal stop. Adding the tone comes with Suprasegmentals in Sound Changes."
+      "changes": ["V > {tone ˩} / _ʔ", "ʔ > ∅"],
+      "example": ["kaʔ", "ka˩"],
+      "note": "The parent needs Syllable Structures to put the tone on a syllable. Write another tone in place of ˩, like ˥ for a high one."
     }
   ]
 }

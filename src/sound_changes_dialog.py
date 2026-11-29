@@ -96,7 +96,14 @@ class SoundChangesDialog(QDialog):
         self.notation_input.setPlaceholderText("Like p > b / V_V")
         self.notation_input.textChanged.connect(self._check_notation)
         self.notation_input.returnPressed.connect(self.save_change)
-        layout.addWidget(self.notation_input)
+        # Build fills in the notation by asking plain questions, so it sits next to it, which keeps the button row narrow.
+        notation_row = QHBoxLayout()
+        notation_row.addWidget(self.notation_input, 1)
+        self.builder_button = Button("Build", "wand-sparkles", tooltip="Build a Change by answering plain questions, no notation needed",
+                                     parent=self)
+        self.builder_button.clicked.connect(self.open_builder)
+        notation_row.addWidget(self.builder_button)
+        layout.addLayout(notation_row)
         names = QHBoxLayout()
         self.name_input = QLineEdit(self)
         self.name_input.setPlaceholderText("Name, like Lenition")
@@ -138,10 +145,6 @@ class SoundChangesDialog(QDialog):
         self.save_button = Button("Save Changes", "save", parent=self)
         self.save_button.clicked.connect(self.save_change)
         buttons.addWidget(self.save_button)
-        self.builder_button = Button("Build", "wand-sparkles", tooltip="Build a Change by answering plain questions, no notation needed",
-                                     parent=self)
-        self.builder_button.clicked.connect(self.open_builder)
-        buttons.addWidget(self.builder_button)
         self.up_button = Button(icon="arrow-up", tooltip="Run this Change earlier", parent=self)
         self.up_button.clicked.connect(lambda: self.move_change(-1))
         buttons.addWidget(self.up_button)

@@ -2,12 +2,13 @@
 #
 # What a Descent link's Recalculation depends on, boiled down to a fingerprint.
 # Each link keeps the fingerprint from its last Recalculation, and a daughter is out of date when any link's fingerprint has changed since.
-# Anything new that Recalculation reads, like Paradigms, Exceptions, or Stages, adds its own lines to link_inputs.
+# Anything new that Recalculation reads, like Paradigms, Exceptions, or the Stages they're attached at, adds its own lines to link_inputs.
 
 import hashlib
 from collections.abc import Iterator
 from typing import TYPE_CHECKING
 
+from competing_forms import ancestor_ids
 from grammar import Grammar, ParadigmCell
 from grammar_draft import GrammarDraft
 from language_change import Scope
@@ -22,6 +23,7 @@ if TYPE_CHECKING:
     from descent import Descent, Descents
     from descent_exception import EntryException
     from grammar_exception import GrammarException
+    from intermediate_stage import IntermediateStage
     from language_change import LanguageChange
     from wordweaver_project import Language
 
@@ -41,23 +43,32 @@ def fingerprint(descents: "Descents", descent: "Descent") -> bytes:
 def link_inputs(descents: "Descents", descent: "Descent") -> Iterator[object]:
     """Everything a link's Recalculation reads, as plain values, in a fixed order.
 
-    That's the link's Language Changes, as Descents.changes gives them, then every Entry in the parent's Lexicon with its Grammar and
-    Paradigm cells, then the link's Exceptions, then the Paradigm cells of the daughter's Entries inherited down the link.
+    That's the link's Language Changes, as Descents.changes gives them, and the parent's Phonotactics when one of them needs syllables,
+    then every Entry in the parent's Lexicon with its Grammar and Paradigm cells (and, when the daughter has more than one parent,
+    the oldest Entries it was inherited from), then the link's Exceptions, then the Paradigm cells of the daughter's Entries inherited down the link.
     A daughter's first link carries its Grammar too, so that one also has the parent's Grammar and the link's Grammar Exceptions.
     Each part is a tuple that starts with what it is, so two kinds of part never look the same.
-    Intermediate Stages aren't here, since Recalculation runs the whole link and doesn't read them.
+    Intermediate Stages only count through the Exceptions attached at them, since Recalculation runs the whole link
+    and only reads a Stage to put an Exception on there.
     """
     parent = descents.parent_of(descent)
     changes = descents.changes(descent)
     for change in changes:
         yield from change_inputs(change, parent)
+    # A Change with a syllable position, Stress, or Tone splits Forms with the parent's Phonotactics (#77), so those count too.
+    if any(isinstance(change, SoundChange) and change.rule.needs_syllables for change in changes):
+        yield from phonotactics_inputs(parent)
     # A parent Entry's Tags only matter when a Change's Scope filters by Tags.
     tagged = any(change.scope.tags for change in changes)
+    # With two parents or more, a parent Entry joins the daughter's Entry it shares an ancestor with (see competing_forms.py).
+    joins = len(descents.links_into(descents.daughter_of(descent))) > 1
     for entry in parent.lexicon:
         yield from entry_inputs(entry)
         yield from paradigm_inputs(parent.grammar, entry, tagged)
+        if joins:
+            yield ("ancestors", entry.id, tuple(sorted(ancestor_ids(descents, entry))))
     for exception in descents.exceptions(descent):
-        yield from exception_inputs(exception)
+        yield from exception_inputs(exception, descents.exception_stage(exception))
     if descents.grammar_link(descents.daughter_of(descent)) is descent:
         yield ("grammar carried", descent._grammar_carried)
         yield from grammar_inputs(GrammarDraft.of(parent.grammar))
@@ -80,6 +91,18 @@ def entry_inputs(entry: Entry) -> Iterator[object]:
     yield ("entry", entry.id, entry.form.phonemes)
     for definition in entry.definitions:
         yield ("definition", definition.glosses, definition.terms, definition.description, repr(definition.concept_reference))
+
+def phonotactics_inputs(parent: "Language") -> Iterator[object]:
+    """What splitting Forms into syllables reads from the parent: its Suprasegmentals, stress rule, Phonemes, and Syllable Structures."""
+    phonotactics = parent.phonotactics
+    suprasegmentals = phonotactics.suprasegmentals
+    yield ("syllables", suprasegmentals.stress, int(phonotactics.stress_rule), tuple(suprasegmentals.tones), suprasegmentals.length,
+           tuple(sorted(parent.inventory.symbols)))
+    for structure in phonotactics.syllable_structures:
+        positions = tuple(None if p.phoneme_class is None else
+                          (p.phoneme_class.id, tuple(sorted(p.phoneme_class.symbols)), p.phoneme_class.is_default and not p.phoneme_class.is_hand_edited)
+                          for p in structure.positions)
+        yield ("structure", structure.notation, tuple(sorted(structure.long_positions)), positions)
 
 def scope_inputs(scope: Scope, parent: "Language") -> tuple[object, ...]:
     """A Change's Scope as plain values, by ID and in a fixed order, with only what's still in the parent, which is what Recalculation uses.
@@ -136,11 +159,16 @@ def side_input(side: ContextSide) -> object:
         return ("class", side.name.casefold())
     return None if side is None else str(side)
 
-def exception_inputs(exception: "EntryException") -> Iterator[object]:
-    """What an Exception adds: the Form and Definitions it keeps, which Recalculation puts on top (see descent_exception.py)."""
+def exception_inputs(exception: "EntryException", stage: "IntermediateStage | None"=None) -> Iterator[object]:
+    """What an Exception adds: the Form and Definitions it keeps, which Recalculation puts on top (see descent_exception.py).
+
+    One attached at an Intermediate Stage also gives the Stage and how many Changes come before it, since that's where its Form goes on.
+    One at the end gives the same parts as before Stages could have Exceptions, so its link's fingerprint doesn't change.
+    """
     definitions = None if exception.definitions is None else tuple(
         (d.glosses, d.terms, d.description, repr(d.concept_reference)) for d in exception.definitions)
-    yield ("exception", exception.entry_id, None if exception.form is None else exception.form.phonemes, definitions)
+    place = () if stage is None else (("stage", stage.id, stage.position),)
+    yield ("exception", exception.entry_id, None if exception.form is None else exception.form.phonemes, definitions, *place)
 
 def daughter_inputs(descents: "Descents", descent: "Descent") -> Iterator[object]:
     """What the daughter's own Grammar makes of each Entry inherited down the link, which Recalculation compares evolved cells with.
@@ -165,4 +193,4 @@ def _cell_names(grammar: Grammar, cell: ParadigmCell) -> tuple[tuple[str, str], 
     return tuple(sorted((grammar.category_of(value).name.casefold(), value.name.casefold()) for value in cell.values))
 
 __all__ = ["VERSION", "change_inputs", "daughter_inputs", "entry_inputs", "exception_inputs", "fingerprint", "grammar_exception_inputs",
-           "grammar_inputs", "link_inputs", "paradigm_inputs", "scope_inputs", "side_input"]
+           "grammar_inputs", "link_inputs", "paradigm_inputs", "phonotactics_inputs", "scope_inputs", "side_input"]

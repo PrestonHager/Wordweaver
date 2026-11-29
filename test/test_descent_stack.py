@@ -16,6 +16,10 @@ from grammar import IrregularOrigin
 from grammar_exception import GrammarContent
 from language_change import Scope
 from lexicon import Form
+from phonotactics import StressRule
+from recalculation_report_dialog import report_summary
+from suprasegmentals import Suprasegmentals
+from test.test_competing_forms import CompetingFormsTestCase  # pyright: ignore[reportMissingImports]  Run from the repo root, like unittest discover.
 from test.test_inherited_paradigms import InheritedParadigmTestCase  # pyright: ignore[reportMissingImports]  Run from the repo root, like unittest discover.
 from wordweaver_project import Project
 
@@ -226,6 +230,184 @@ class TestLookingAlongTheLink(InheritedParadigmTestCase):
         self.project.recalculate(self.daughter)
         self.assertEqual([(row.entry, str(row.after)) for row in rows], [(self.plural_suffix, "")])
         self.assertEqual(self.daughter_form(self.plural_suffix), "")
+
+class TestSyllableChanges(unittest.TestCase):
+    """#77's Changes that split Forms into syllables, with the fingerprint (#80), Trace and Preview (#76), and the report."""
+
+    def setUp(self):
+        self.project = Project("Family")
+        self.proto = self.project.add_language("Proto-Test")
+        self.proto.inventory.set_symbols(["p", "t", "k", "x", "s", "a", "i", "u"])
+        self.proto.phonotactics.add_syllable_structure("(C)V(C)")
+        self.proto.suprasegmentals = Suprasegmentals(stress=True)
+        self.good = self.proto.lexicon.add("pak", ["good"])
+        # Two consonants can't end a (C)V(C) syllable, so this one can't be split.
+        self.bad = self.proto.lexicon.add("kakk", ["bad"])
+        self.daughter = self.project.add_daughter(self.proto, "Test")
+        self.descents = self.project.descents
+        self.link = self.descents.links_into(self.daughter)[0]
+
+    def up_to_date(self):
+        self.project.recalculate(self.daughter)
+        self.assertFalse(self.descents.is_out_of_date(self.daughter))
+
+    def test_the_parents_phonotactics_count_for_a_syllable_change(self):
+        self.descents.add_sound_change(self.link, "k > x / {Coda}")
+        self.up_to_date()
+        self.proto.phonotactics.stress_rule = StressRule.FINAL
+        self.assertTrue(self.descents.is_out_of_date(self.daughter))
+        self.up_to_date()
+        self.proto.phonotactics.add_syllable_structure("(C)V(C)(C)")
+        self.assertTrue(self.descents.is_out_of_date(self.daughter))
+        self.assertEqual(self.project.recalculate(self.daughter).problems, ())
+
+    def test_they_dont_count_for_plain_changes(self):
+        self.descents.add_sound_change(self.link, "k > x / _#")
+        self.up_to_date()
+        self.proto.phonotactics.stress_rule = StressRule.FINAL
+        self.proto.phonotactics.add_syllable_structure("(C)V(C)(C)")
+        self.assertFalse(self.descents.is_out_of_date(self.daughter))
+
+    def test_trace_preview_and_the_report_keep_skipped_forms(self):
+        change = self.descents.add_sound_change(self.link, "k > x / {Coda}")
+        report = self.project.recalculate(self.daughter)
+        [problem] = report.problems
+        self.assertIs(problem.entry, self.bad)
+        self.assertIn("Some Changes skipped 1 Form", report_summary(self.daughter, report))
+        trace = self.descents.trace(self.link, self.bad)
+        self.assertEqual(trace.problems, [problem.message])
+        self.assertEqual(trace.steps[0].problem, problem.message)
+        self.assertEqual(self.descents.trace(self.link, self.good).problems, [])
+        rows = {row.entry: row for row in self.descents.preview_change(change)}
+        self.assertEqual(str(rows[self.good].after), "pax")
+        self.assertIsNone(rows[self.good].problem)
+        self.assertEqual(rows[self.bad].before, rows[self.bad].after)
+        self.assertEqual(rows[self.bad].problem, problem.message)
+
+class TestDetachWithStageExceptions(unittest.TestCase):
+    """#88 Detach folding a #85 Exception kept at an Intermediate Stage."""
+
+    def setUp(self):
+        self.project = Project("Family")
+        self.proto = self.project.add_language("Proto-Test")
+        self.proto.inventory.set_symbols(["k", "t", "d", "a", "e", "i"])
+        self.cat = self.proto.lexicon.add("kata", ["cat"])
+        self.daughter = self.project.add_daughter(self.proto, "Test")
+        self.descents = self.project.descents
+        self.link = self.descents.links_into(self.daughter)[0]
+        self.descents.add_sound_change(self.link, "a > e")
+        self.descents.add_sound_change(self.link, "t > d / V_V")
+        self.stage = self.descents.add_stage(self.link, "Middle Test", 1)
+        self.project.recalculate(self.daughter)
+        self.entry = self.daughter.lexicon.search("cat")[0]
+        self.assertEqual(str(self.entry.form), "kede")
+
+    def test_a_stage_form_gets_the_later_changes_when_folded(self):
+        # kita is kept at Middle Test, after a > e, so t > d still runs on it: kida. It isn't Recalculated first.
+        self.descents.add_exception(self.entry, form=Form.parse("kita"), stage=self.stage)
+        report = self.descents.detach(self.link)
+        self.assertEqual(report.folded, (self.entry,))
+        self.assertEqual(str(self.entry.form), "kida")
+        self.assertFalse(self.entry.is_inherited)
+        self.assertEqual(self.descents.exceptions_into(self.daughter), [])
+
+    def test_it_matches_recalculating_first(self):
+        self.descents.add_exception(self.entry, form=Form.parse("kita"), stage=self.stage)
+        self.project.recalculate(self.daughter)
+        self.assertEqual(str(self.entry.form), "kida")
+        self.descents.detach(self.link)
+        self.assertEqual(str(self.entry.form), "kida")
+
+class TestDetachWithCompetingForms(CompetingFormsTestCase):
+    """#88 Detach on a #89 Creole whose dog has Competing Forms, /kada/ from West and /gata/ from East."""
+
+    def setUp(self):
+        super().setUp()
+        self.project.recalculate(self.creole)
+        self.dog_entry = self.entry("dog")
+        self.assertEqual(len([e for e in self.dog_entry.etymons if e.descent_id is not None]), 2)
+
+    def test_detaching_the_picks_link_drops_the_pick(self):
+        self.descents.pick_form(self.dog_entry, self.form("gata"))
+        self.assertEqual(self.descents.exception_of(self.dog_entry).descent_id, self.west_link.id)
+        self.descents.detach(self.west_link)
+        # The Entry still comes down East, so it stays inherited, and the pick goes, since nothing competes any more.
+        self.assertTrue(self.dog_entry.is_inherited)
+        self.assertIsNone(self.descents.exception_of(self.dog_entry))
+        self.project.recalculate(self.creole)
+        self.assertEqual(str(self.dog_entry.form), "gata")
+        self.assertFalse(self.descents.has_competing_forms(self.dog_entry))
+
+    def test_a_stage_exception_never_moves_to_the_other_link(self):
+        stage = self.descents.add_stage(self.west_link, "Early Creole", 0)
+        self.descents.add_exception(self.dog_entry, form=self.form("kida"), definitions=[DefinitionContent(("hound",), (), "", None)], stage=stage)
+        self.descents.detach(self.west_link)
+        moved = self.descents.exception_of(self.dog_entry)
+        assert moved is not None and moved.definitions is not None
+        # It's folded and goes to East's end: kida at Early Creole, then West's t > d / V_V, gives kida, which East keeps as it is.
+        self.assertEqual((moved.descent_id, moved.stage_id, str(moved.form), moved.definitions[0].glosses),
+                         (self.east_link.id, None, "kida", ("hound",)))
+        self.assertEqual(self.descents.exceptions_into(self.creole), [moved])
+        self.project.recalculate(self.creole)
+        self.assertEqual(str(self.dog_entry.form), "kida")
+
+    def test_detaching_the_other_link_keeps_the_pick_as_a_form_exception(self):
+        self.descents.pick_form(self.dog_entry, self.form("gata"))
+        self.descents.detach(self.east_link)
+        exception = self.descents.exception_of(self.dog_entry)
+        assert exception is not None
+        self.assertEqual(str(exception.form), "gata")
+        self.project.recalculate(self.creole)
+        self.assertEqual(str(self.dog_entry.form), "gata")
+
+class TestPickingWithAStageException(CompetingFormsTestCase):
+    def test_a_pick_wins_over_a_stage_exception(self):
+        self.project.recalculate(self.creole)
+        dog = self.entry("dog")
+        stage = self.descents.add_stage(self.west_link, "Early Creole", 0)
+        self.descents.add_exception(dog, form=self.form("kati"), stage=stage)
+        exception = self.descents.pick_form(dog, self.form("gata"))
+        # The pick goes at the end of the link, so no later Change runs on it, and it's the Form the Entry keeps.
+        self.assertIsNone(exception.stage_id)
+        self.project.recalculate(self.creole)
+        self.assertEqual(str(dog.form), "gata")
+        self.assertFalse(self.descents.is_unpicked(dog))
+
+class TestDetachAndFollowSource(unittest.TestCase):
+    """#88 Detach with #92's Loanwords that follow their source."""
+
+    def setUp(self):
+        self.project = Project("Family")
+        self.proto = self.project.add_language("Proto-Test")
+        self.proto.inventory.set_symbols(["k", "t", "s", "p", "a", "o"])
+        self.cat = self.proto.lexicon.add("kata", ["cat"])
+        self.lender = self.project.add_language("Lender")
+        self.lender.inventory.set_symbols(["s", "p", "a", "o"])
+        self.frog = self.lender.lexicon.add("sapo", ["frog"])
+        self.daughter = self.project.add_daughter(self.proto, "Test")
+        self.descents = self.project.descents
+        self.link = self.descents.links_into(self.daughter)[0]
+        self.project.recalculate(self.daughter)
+        self.entry = self.daughter.lexicon.search("cat")[0]
+        self.loan = self.descents.add_etymon(self.entry, self.frog)
+
+    def test_a_detached_entrys_loanword_can_follow_its_source(self):
+        # While it's inherited, Recalculation rebuilds it from the parent, so it can't follow.
+        self.assertIsNotNone(self.descents.follow_problem(self.entry, self.loan))
+        self.descents.detach(self.link)
+        self.assertIsNone(self.descents.follow_problem(self.entry, self.loan))
+        self.descents.set_follows_source(self.entry, self.loan)
+        self.assertTrue(self.descents.is_out_of_date(self.daughter))
+        self.project.recalculate(self.daughter)
+        self.assertEqual(str(self.entry.form), "sapo")
+        self.assertFalse(self.descents.is_out_of_date(self.daughter))
+        # The detached link doesn't count any more, but the source does.
+        self.proto.lexicon.edit(self.cat, form="kato")
+        self.assertFalse(self.descents.is_out_of_date(self.daughter))
+        self.lender.lexicon.edit(self.frog, form="sopo")
+        self.assertTrue(self.descents.is_out_of_date(self.daughter))
+        self.project.recalculate(self.daughter)
+        self.assertEqual(str(self.entry.form), "sopo")
 
 if __name__ == "__main__":
     unittest.main()

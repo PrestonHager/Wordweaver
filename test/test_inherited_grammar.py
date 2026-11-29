@@ -233,6 +233,30 @@ class TestComputedGrammar(InheritedGrammarTestCase):
         self.assertFalse(any(p.is_inherited for p in self.daughter.grammar.parts_of_speech))
         self.assertFalse(any(r.is_inherited for r in self.daughter.grammar.inflection_rules))
 
+    def test_detaching_keeps_the_grammar_as_the_daughters_own(self):
+        self.project.recalculate(self.daughter)
+        plural = self.daughter_value(self.plural)
+        self.edit(lambda g: g.rename_value(plural, "many"))
+        self.project.recalculate(self.daughter)
+        ids = self.ids()
+        self.descents.detach(self.link)
+        self.assertEqual(self.ids(), ids)
+        self.assertEqual(plural.name, "many")
+        self.assertFalse(any(v.is_inherited for c in self.daughter.grammar.categories for v in c.values))
+        self.assertIsNone(self.descents.grammar_link(self.daughter))
+
+    def test_after_detaching_the_next_link_carries_the_grammar(self):
+        other = self.project.add_language("Other")
+        noun = other.grammar.add_part_of_speech("noun")
+        self.descents.link(other, self.daughter)
+        self.project.recalculate(self.daughter)
+        own = self.daughter.grammar.parts_of_speech[0]
+        self.descents.detach(self.link)
+        self.project.recalculate(self.daughter)
+        # The daughter's Noun is taken over by the other parent's, keeping its ID and its own spelling.
+        self.assertEqual(own.origin, GrammarOrigin(self.descents.links_into(self.daughter)[0].id, noun.id))
+        self.assertEqual(own.name, "Noun")
+
     def test_sound_changes_still_run_entry_by_entry(self):
         self.descents.add_sound_change(self.link, "o > a")
         self.project.recalculate(self.daughter)

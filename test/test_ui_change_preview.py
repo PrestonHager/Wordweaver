@@ -151,10 +151,10 @@ class TestChangePreviewUI(unittest.TestCase):
 
     def test_the_changes_dialog_fits_its_buttons_on_a_small_screen(self):
         # Reorder, catalog, Scope, Preview, and Trace all added buttons, so the look-only ones share the Scope row.
-        dialog = SoundChangesDialog(self.project, self.daughter, available=QSize(700, 600))
+        dialog = SoundChangesDialog(self.project, self.daughter, available=QSize(660, 600))
         dialog.show()
         app.processEvents()
-        self.assertLessEqual(dialog.minimumSizeHint().width(), 700)
+        self.assertLessEqual(dialog.minimumSizeHint().width(), 660)
         for button in dialog.findChildren(QPushButton):
             if button.isVisible() and button.text():
                 self.assertGreaterEqual(button.width(), button.sizeHint().width(), button.text())

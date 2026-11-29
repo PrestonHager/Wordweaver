@@ -1,15 +1,17 @@
 # entry_editor.py
 
 from dataclasses import dataclass, field
+from types import EllipsisType
 
 from PyQt6.QtCore import QSize, pyqtSignal
-from PyQt6.QtWidgets import (QBoxLayout, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
+from PyQt6.QtWidgets import (QBoxLayout, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
                              QListWidget, QMessageBox, QPlainTextEdit, QPushButton, QSizePolicy, QSpacerItem, QVBoxLayout, QWidget)
 
 from concepticon import concepticon_lookup
 from descent import Descents
 from descent_exception import EntryContent, EntryException
 from etymon_dialog import AddEtymonDialog, borrowing_text
+from intermediate_stage import IntermediateStage
 from lexicon import AffixType, ConceptReference, Definition, Entry, Etymon, EtymonKind, Form, FormCheck, MorphemeRole, check_form
 from sense_picker import SensePicker
 from senses import Sense, SenseLookup, lookup_for
@@ -110,16 +112,26 @@ def breakdown_text(morphemes: list[Entry]) -> str:
     glosses = "-".join(m.glosses[0] if m.glosses else "?" for m in morphemes)
     return f"{forms}\n{glosses}"
 
-def etymon_text(etymon: Etymon, descents: Descents | None) -> str:
-    """One Etymon as a line of text, like "Inherited from Proto-X: /kata/ 'dog'"."""
+# Goes after a Loanword that follows its source.
+FOLLOWS_SOURCE_TEXT = " (follows its source)"
+
+def etymon_text(etymon: Etymon, descents: Descents | None, following: bool=True) -> str:
+    """One Etymon as a line of text, like "Inherited from Proto-X: /kata/ 'dog'".
+
+    A Loanword that follows its source says so at the end, unless `following` is off, and one whose link is gone says "(detached)".
+    """
+    if following and etymon.follows_source:
+        return etymon_text(etymon, descents, False) + FOLLOWS_SOURCE_TEXT
     how = "Inherited from" if etymon.kind is EtymonKind.INHERITED else f"Borrowed as a {etymon.kind} from"
     if descents is None:
         return f"{how} Entry {etymon.earlier_entry_id}"
+    # A detached one says so, since Recalculation doesn't follow it any more.
+    detached = " (detached)" if etymon.is_detached else ""
     found = descents.earlier_entry(etymon)
     if found is None:
-        # The earlier Entry was removed, and the next Recalculation will catch up.
-        return f"{how} an Entry that's been removed"
-    return borrowing_text(etymon.kind, *found)
+        # The earlier Entry was removed. For an inherited Etymon down a link, the next Recalculation will catch up.
+        return f"{how} an Entry that's been removed{detached}"
+    return borrowing_text(etymon.kind, *found) + detached
 
 @dataclass
 class _EtymonDraft:
@@ -128,6 +140,9 @@ class _EtymonDraft:
     etymon: Etymon | None = None
     kind: EtymonKind | None = None
     earlier: Entry | None = None
+    # Whether it follows its source, as it's been ticked here, and as it was when the editor opened.
+    follows: bool = False
+    followed: bool = False
 
     @property
     def earlier_id(self) -> int | None:
@@ -140,6 +155,7 @@ class EtymonFields(QWidget):
 
     An Entry can have several, like a compound with one for each word it came from.
     Inherited Etymons come from Recalculation, so they can't be removed here.
+    A Loanword can be ticked to follow its source, so Recalculating updates the Entry from it. Only one Etymon can be ticked.
     Like the rest of the editor, nothing changes until EntryEditor.accept calls `apply`.
     Without the Project's Descent links, the Etymons are only shown.
     """
@@ -148,7 +164,9 @@ class EtymonFields(QWidget):
         super().__init__(parent)  # pyright: ignore[reportArgumentType]  PyQt6 stub bug, see pyproject.
         self.language = language
         self.descents = descents
-        self._drafts = [_EtymonDraft(etymon_text(e, descents), e) for e in entry.etymons] if entry is not None else []
+        self.entry = entry
+        self._drafts = [_EtymonDraft(etymon_text(e, descents, False), e, follows=e.follows_source, followed=e.follows_source)
+                        for e in entry.etymons] if entry is not None else []
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         self.etymon_list = QListWidget(self)
@@ -167,13 +185,20 @@ class EtymonFields(QWidget):
         buttons.addWidget(self.remove_button)
         buttons.addStretch()
         layout.addLayout(buttons)
+        self.follow_box = QCheckBox("Follow source", self)
+        self.follow_box.toggled.connect(self._follow_toggled)
+        layout.addWidget(self.follow_box)
         self.add_button.setVisible(descents is not None)
         self.remove_button.setVisible(descents is not None)
+        self.follow_box.setVisible(descents is not None)
         self._refresh_list(0)
 
     def texts(self) -> list[str]:
         """Each Etymon as it's listed, in order."""
-        return [draft.text for draft in self._drafts]
+        return [self._text(draft) for draft in self._drafts]
+
+    def _text(self, draft: _EtymonDraft) -> str:
+        return draft.text + (FOLLOWS_SOURCE_TEXT if draft.follows else "")
 
     def add_etymon(self):
         if self.descents is None:
@@ -200,40 +225,83 @@ class EtymonFields(QWidget):
         """Make the Entry's Etymons match the list: remove the ones taken off, then add the new ones after the rest."""
         if self.descents is None:
             return
-        kept = [draft.etymon for draft in self._drafts if draft.etymon is not None]
+        # By ID, since turning "follow source" off for a hand edit (see Descents.keep_borrowing_edits) swaps in a new Etymon.
+        kept = {draft.etymon.id for draft in self._drafts if draft.etymon is not None}
         for etymon in entry.etymons:
-            if etymon not in kept:
+            if etymon.id not in kept:
                 self.descents.remove_etymon(entry, etymon)
         for draft in self._drafts:
             if draft.etymon is None and draft.kind is not None and draft.earlier is not None:
                 draft.etymon = self.descents.add_etymon(entry, draft.earlier, draft.kind)
+        # Then only what was ticked or unticked here, so a hand edit that stopped following isn't undone. Offs first, since an on turns off the rest.
+        for follows in (False, True):
+            for draft in self._drafts:
+                if draft.etymon is not None and draft.follows == follows and draft.follows != draft.followed:
+                    current = next((e for e in entry.etymons if e.id == draft.etymon.id), None)
+                    if current is not None and current.follows_source != follows:
+                        draft.etymon = self.descents.set_follows_source(entry, current, follows)
 
     def _can_remove(self, draft: _EtymonDraft) -> bool:
-        return draft.etymon is None or draft.etymon.kind is not EtymonKind.INHERITED
+        # A detached inherited Etymon can go too, since no link would bring it back.
+        return draft.etymon is None or draft.etymon.kind is not EtymonKind.INHERITED or draft.etymon.is_detached
+
+    def _follow_problem(self, draft: _EtymonDraft) -> str | None:
+        # Why the Etymon can't follow its source, or None if it can. One added here isn't in the Project yet, so it's checked by hand.
+        if self.descents is not None and draft.etymon is not None and self.entry is not None:
+            return self.descents.follow_problem(self.entry, draft.etymon)
+        if draft.kind is not EtymonKind.LOANWORD:
+            return "Only a Loanword can follow its source"
+        if self.entry is not None and self.entry.is_inherited:
+            return "An inherited Entry comes from its parent, so it can't follow a Borrowing's source too"
+        return None
+
+    def _follow_toggled(self, follows: bool):
+        row = self.etymon_list.currentRow()
+        if not 0 <= row < len(self._drafts) or self._drafts[row].follows == follows:
+            return
+        # An Entry follows one source at most.
+        for i, draft in enumerate(self._drafts):
+            draft.follows = follows if i == row else draft.follows and not follows
+        self._refresh_list(row)
 
     def _update_buttons(self, row: int):
         draft = self._drafts[row] if 0 <= row < len(self._drafts) else None
         self.remove_button.setEnabled(draft is not None and self._can_remove(draft))
         self.remove_button.setToolTip("Inherited Etymons come from Recalculating, so they stay" if draft is not None and not self._can_remove(draft) else "")
+        # Turning it off is always fine, so a ticked one can be unticked even when it couldn't be ticked again.
+        problem = self._follow_problem(draft) if draft is not None else "Pick a Loanword to follow its source"
+        self.follow_box.blockSignals(True)
+        self.follow_box.setChecked(draft is not None and draft.follows)
+        self.follow_box.blockSignals(False)
+        self.follow_box.setEnabled(draft is not None and (draft.follows or problem is None))
+        self.follow_box.setToolTip(problem + "." if problem is not None and not (draft is not None and draft.follows) else
+                                   "Recalculating this Language updates the Entry from this source, adapting its Form again. "
+                                   "Editing the Form or Definitions by hand stops that")
 
     def _refresh_list(self, row: int):
         self.etymon_list.clear()
         for draft in self._drafts:
-            self.etymon_list.addItem(draft.text)
+            self.etymon_list.addItem(self._text(draft))
         self.etymon_list.setVisible(bool(self._drafts))
         self.empty_label.setVisible(not self._drafts)
         self.etymon_list.setCurrentRow(row)
         self._update_buttons(self.etymon_list.currentRow())
 
 def exception_text(exception: EntryException, descents: Descents) -> str:
-    """What an Exception keeps, like "keeps the Form /gada/ (the Changes make /kada/) and the Definitions"."""
+    """What an Exception keeps, and where, like "keeps the Form /gada/ (the Changes make /kada/) and the Definitions".
+
+    One at an Intermediate Stage says so, like "keeps the Form /gita/ at Middle Test (the Changes make /keta/ there)".
+    """
+    stage = descents.exception_stage(exception)
     kept = []
     if exception.form is not None:
-        computed = descents.computed(descents.entry_of(exception))
-        made = f" (the Changes make /{computed.form}/)" if computed is not None and computed.form != exception.form else ""
-        kept.append(f"the Form /{exception.form}/{made}")
+        computed = descents.computed(descents.entry_of(exception), stage)
+        where = "" if stage is None else f" at {stage.name}"
+        there = "" if stage is None else " there"
+        made = f" (the Changes make /{computed.form}/{there})" if computed is not None and computed.form != exception.form else ""
+        kept.append(f"the Form /{exception.form}/{where}{made}")
     if exception.definitions is not None:
-        kept.append("the Definitions")
+        kept.append("the Definitions" + (f" at {stage.name}" if stage is not None and exception.form is None else ""))
     return f"keeps {' and '.join(kept)}"
 
 def morpheme_item_text(entry: Entry) -> str:
@@ -473,6 +541,21 @@ class EntryEditor(QDialog):
             self.exception_label = label(text, "muted", self)
             self.exception_label.setWordWrap(True)
             form_layout.addRow("Exception:", self.exception_label)
+        # With Intermediate Stages on the link, the Exception can go at one of them instead of the end.
+        # Then the Form here is the Form at that Stage, and the Changes after it still run on it when you Recalculate.
+        self.stage_picker = None
+        link = descents.exception_link(entry) if entry is not None and descents is not None else None
+        if link is not None and descents is not None and descents.stages(link):
+            exception = descents.exception_of(entry) if entry is not None else None
+            current = descents.exception_stage(exception) if exception is not None else None
+            self.stage_picker = QComboBox(self)
+            self.stage_picker.addItem("The end of the link", None)
+            for stage in descents.stages(link):
+                self.stage_picker.addItem(f"At {stage.name}", stage.id)
+                if stage is current:
+                    self.stage_picker.setCurrentIndex(self.stage_picker.count() - 1)
+            self.stage_picker.setToolTip("At a Stage, the Form you keep is the Form there, and the Changes after the Stage still run on it")
+            form_layout.addRow("Keep it at:", self.stage_picker)
         layout.addLayout(form_layout)
         # This only stretches when the columns are side by side, so the Entry's fields stay at the top.
         self._column_end = QSpacerItem(0, 0, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
@@ -746,10 +829,21 @@ class EntryEditor(QDialog):
             grammar.set_inflection_class(self.entry, inflection_class)
         if self.tag_picker is not None:
             self.tag_picker.apply(lexicon, self.entry)
+        # A hand edit to a Loanword that follows its source stops it following, unless it was ticked here (see EtymonFields.apply).
+        if before is not None and self.descents is not None:
+            self.descents.keep_borrowing_edits(self.entry, before)
         self.etymon_fields.apply(self.entry)
         if before is not None and self.descents is not None:
-            self.descents.keep_edits(self.entry, before)
+            self.descents.keep_edits(self.entry, before, self._picked_stage())
         super().accept()
+
+    def _picked_stage(self) -> "IntermediateStage | None | EllipsisType":
+        # Where the Stage picker says the Exception goes, or ... to leave it where it is when there's no picker.
+        if self.stage_picker is None or self.descents is None or self.entry is None:
+            return ...
+        link = self.descents.exception_link(self.entry)
+        stage_id = self.stage_picker.currentData()
+        return next((s for s in self.descents.stages(link) if s.id == stage_id), None) if link is not None else ...
 
     def _check_homophones(self, form: Form) -> bool:
         # Only warn when the Form is new, so editing a known Homophone's Glosses doesn't nag every time.
@@ -802,5 +896,5 @@ class HomophoneWarning(QDialog):
         self.opened = self.matches[max(self.match_list.currentRow(), 0)]
         self.reject()
 
-__all__ = ["EntryEditor", "EtymonFields", "FormWarnings", "HomophoneWarning", "MorphemeFields", "MorphemePicker", "breakdown_text", "etymon_text", "exception_text",
+__all__ = ["FOLLOWS_SOURCE_TEXT", "EntryEditor", "EtymonFields", "FormWarnings", "HomophoneWarning", "MorphemeFields", "MorphemePicker", "breakdown_text", "etymon_text", "exception_text",
            "morpheme_item_text", "morpheme_notation"]

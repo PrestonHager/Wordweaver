@@ -35,7 +35,10 @@ class EntryContent:
 class EntryException:
     """An Exception: a hand edit to an inherited Entry, kept through Recalculation.
 
-    It's attached at the end of the Descent link that made the Entry, so Recalculation runs the link's Changes and then puts it on.
+    It's attached to the Descent link that made the Entry, at the end of it or at one of its Intermediate Stages (`stage_id`).
+    At the end, Recalculation runs the link's Changes and then puts it on.
+    At a Stage, Recalculation runs the Changes before the Stage, puts the kept Form on there, and then runs the later Changes on it,
+    so a kept Form is the Form at the Stage and can still change. The Definitions are the same at any point, since no Change edits them.
     It keeps the Form, the Definitions, or both. A part it doesn't keep (None) still comes from the parent Entry.
     It keeps its ID when it's edited again, and Descents is what makes, changes, and removes one.
     """
@@ -45,6 +48,8 @@ class EntryException:
     entry_id: int
     form: Form | None = None
     definitions: tuple[DefinitionContent, ...] | None = None
+    # The Intermediate Stage on the link it's attached at, or None for the end of the link.
+    stage_id: int | None = None
 
     def __post_init__(self):
         if self.form is None and self.definitions is None:
@@ -60,12 +65,23 @@ class EntryException:
     def keeps_definitions(self) -> bool:
         return self.definitions is not None
 
+    @property
+    def at_stage(self) -> bool:
+        """Whether it's attached at an Intermediate Stage instead of the end of the link."""
+        return self.stage_id is not None
+
     def apply(self, computed: EntryContent) -> EntryContent:
-        """Put the hand edit on what the link's Changes made, keeping the parts it doesn't hold."""
-        return EntryContent(computed.form if self.form is None else self.form,
-                            computed.definitions if self.definitions is None else self.definitions)
+        """Put the hand edit on what the link's Changes made, keeping the parts it doesn't hold.
+
+        A Form kept at a Stage was already put on partway along (see Descents.recalculate), so only the Definitions go on here.
+        """
+        form = computed.form if self.form is None or self.at_stage else self.form
+        return EntryContent(form, computed.definitions if self.definitions is None else self.definitions)
 
     def _with(self, form: Form | None, definitions: tuple[DefinitionContent, ...] | None) -> "EntryException":
         return replace(self, form=form, definitions=definitions)
+
+    def _at(self, stage_id: int | None) -> "EntryException":
+        return replace(self, stage_id=stage_id)
 
 __all__ = ["DefinitionContent", "EntryContent", "EntryException"]

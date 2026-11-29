@@ -2,16 +2,20 @@
 #
 # The Descent module: the links from parent Languages to their daughters, the ordered Language Changes on each link,
 # and Recalculating a daughter from its parents through them (ADR 0001).
-# Exceptions, hand edits to inherited Entries, are kept at the end of a link (descent_exception.py),
+# Exceptions, hand edits to inherited Entries, are kept at the end of a link or at one of its Stages (descent_exception.py),
 # and Intermediate Stages mark named points along a link's Changes (intermediate_stage.py).
 # A daughter's first link also carries its Grammar (inherited_grammar.py, ADR 0005), and Grammar Exceptions keep hand edits to it (grammar_exception.py).
 
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
+from types import EllipsisType
 from typing import TYPE_CHECKING
 
+from competing_forms import CompetingForm, SharedAncestors, ancestor_ids, competing_forms, has_competing_forms, is_unpicked
 from descent_exception import DefinitionContent, EntryContent, EntryException
 from descent_fingerprint import fingerprint
+from detach import DetachReport, detach_link, detach_plan
+import follow_source
 from grammar import IrregularForm
 from grammar_draft import GrammarDraft
 from grammar_exception import KEPT_PARTS, SETTINGS, GrammarContent, GrammarException, GrammarRecordKind
@@ -101,12 +105,14 @@ class RecalculationReport:
     irregular_removed: tuple[IrregularForm, ...] = ()
     # What the Changes couldn't do, like Forms they couldn't split into syllables, so the user can be told instead of them being skipped quietly.
     problems: tuple[ChangeProblem, ...] = ()
+    # Each changed Entry's Form from before Recalculation, by Entry ID.
+    old_forms: Mapping[int, Form] = field(default_factory=dict, compare=False, repr=False)
+    # The inherited Entries whose parents give them different Forms, with none picked yet (see Descents.unpicked_entries).
+    competing: tuple[Entry, ...] = ()
     grammar_added: tuple[GrammarRecord, ...] = ()
     grammar_changed: tuple[GrammarRecord, ...] = ()
     grammar_removed: tuple[GrammarRecord, ...] = ()
     grammar_settings_changed: tuple[GrammarRecordKind, ...] = ()
-    # Each changed Entry's Form from before Recalculation, by Entry ID.
-    old_forms: Mapping[int, Form] = field(default_factory=dict, compare=False, repr=False)
 
     def old_form(self, entry: Entry) -> Form | None:
         """The Form an Entry had before Recalculation: a changed Entry's old Form, or a removed Entry's last one. None for an added Entry."""
@@ -126,17 +132,26 @@ class RecalculationReport:
 
 @dataclass(frozen=True)
 class PreviewRow:
-    """One parent Entry a previewed Change would change: what the link makes of its Form without the Change, and with it."""
+    """One parent Entry a previewed Change would change: what the link makes of its Form without the Change, and with it.
+
+    `problem` says why the previewed Change would skip the Form, like one it can't split into syllables (#77).
+    A row with a problem is listed even when its Form doesn't change, so a skipped Form isn't hidden.
+    """
     entry: Entry
     before: Form
     after: Form
+    problem: str | None = None
 
 @dataclass(frozen=True)
 class TraceStep:
-    """One enabled Change in a Trace, and the Form just before and just after it ran."""
+    """One enabled Change in a Trace, and the Form just before and just after it ran.
+
+    `problem` says why the Change skipped the Form, like one it couldn't split into syllables, or is None if it didn't.
+    """
     change: LanguageChange
     before: Form
     after: Form
+    problem: str | None = None
 
     @property
     def changed(self) -> bool:
@@ -144,15 +159,36 @@ class TraceStep:
         return self.before != self.after
 
 @dataclass(frozen=True)
+class ExceptionStep:
+    """Where a Trace puts the inherited Entry's kept Form on: its Exception, the Stage it's at (None for the end of the link),
+    how many of the Trace's steps come before it, and the Form just before and just after."""
+    exception: EntryException
+    stage: IntermediateStage | None
+    index: int
+    before: Form
+    after: Form
+
+@dataclass(frozen=True)
 class Trace:
-    """One parent Entry's history along a Descent link: its Form to start with, then a step for each enabled Change, in order."""
+    """One parent Entry's history along a Descent link: its Form to start with, then a step for each enabled Change, in order.
+
+    `exception` is where the inherited Entry's Exception puts its kept Form on, if it keeps one. The steps after it run on that Form.
+    """
     entry: Entry
     start: Form
     steps: tuple[TraceStep, ...] = ()
+    exception: ExceptionStep | None = None
+
+    @property
+    def problems(self) -> list[str]:
+        """Why Changes skipped the Form along the way, in order, the same as Recalculation reports them."""
+        return [step.problem for step in self.steps if step.problem is not None]
 
     @property
     def end(self) -> Form:
         """The Form after every step, which is what Recalculation gives the inherited Entry."""
+        if self.exception is not None and self.exception.index == len(self.steps):
+            return self.exception.after
         return self.steps[-1].after if self.steps else self.start
 
 class Descents:
@@ -208,11 +244,12 @@ class Descents:
         return [descent for descent in self.links_into(daughter) if self.is_link_out_of_date(descent)]
 
     def is_out_of_date(self, language: "Language") -> bool:
-        """Whether a daughter should be Recalculated, since a parent's Entries or the Changes on a link into it changed since the last time.
+        """Whether a Language should be Recalculated, since a parent's Entries or the Changes on a link into it changed since the last time,
+        or a Loanword in it follows a source that changed (see out_of_date_borrowings).
 
-        A Language with no parents is never out of date. Nothing changes in the daughter until it's Recalculated (ADR 0001).
+        A Language with no parents and no followed Loanwords is never out of date. Nothing changes until it's Recalculated (ADR 0001).
         """
-        return any(self.is_link_out_of_date(descent) for descent in self.links_into(language))
+        return any(self.is_link_out_of_date(descent) for descent in self.links_into(language)) or bool(self.out_of_date_borrowings(language))
 
     def possible_parents(self, daughter: "Language") -> "list[Language]":
         """Every Language that could be linked as another parent of `daughter`, in Project order."""
@@ -365,19 +402,25 @@ class Descents:
                 draft = change.run(draft)
         return draft
 
-    def evolve_language(self, descent: Descent, until: int | None=None) -> LanguageDraft:
+    def evolve_language(self, descent: Descent, until: int | None=None, kept: "Mapping[int, tuple[Form, int]] | None"=None) -> LanguageDraft:
         """Run a link's enabled Changes, in order, on the whole parent Language, and give back what they make of it: every Entry, and the Grammar.
 
         Each Change runs on everything the ones before it made (see LanguageChange.run_language), so it's the same pass Recalculation makes.
-        `until` stops after that many of the link's Changes, counting the ones turned off, like evolve. Nothing in the daughter changes.
+        `until` stops after that many of the link's Changes, counting the ones turned off, like evolve.
+        `kept` puts Forms on partway along, the way Exceptions at an Intermediate Stage do: by parent Entry ID, the Form and how many of the
+        link's Changes run before it goes on. The Changes after that run on it. Nothing in the daughter changes.
 
         :raises ValueError: If the link isn't in this Project.
         """
         self._check_descent(descent)
         draft = LanguageDraft.of(self.parent_of(descent))
-        for change in self.changes(descent)[:until]:
-            if change.enabled:
-                draft = change.run_language(draft)
+        changes = self.changes(descent)
+        end = len(changes) if until is None else max(0, min(until, len(changes)))
+        for index in range(end + 1):
+            if kept:
+                draft = _put_kept(draft, kept, index)
+            if index < end and changes[index].enabled:
+                draft = changes[index].run_language(draft)
         return draft
 
     def grammar_link(self, daughter: "Language") -> Descent | None:
@@ -431,21 +474,32 @@ class Descents:
     def trace(self, descent: Descent, entry: Entry, form: Form | None=None) -> "Trace":
         """Step one parent Entry through a link's enabled Changes, in order, keeping its Form after each one.
 
-        The last step's Form is the one Recalculation gives the inherited Entry (see evolve).
-        `form` starts from another Form, like one of its Paradigm cells. Nothing in the daughter changes.
+        If the Entry it gives the daughter has an Exception that keeps the Form, the Trace puts it on where it's attached,
+        at a Stage or at the end, and the later Changes run on it, the same as Recalculation.
+        So the end Form is the one Recalculation gives the inherited Entry.
+        `form` starts from another Form, like one of its Paradigm cells, and then no Exception goes on. Nothing in the daughter changes.
 
         :raises ValueError: If the link isn't in this Project.
         """
         self._check_descent(descent)
         draft = Draft.of(entry, form)
         start = draft.form
-        steps = []
-        for change in self.changes(descent):
-            if change.enabled:
+        kept = self._kept_form(descent, entry) if form is None else None
+        steps: list[TraceStep] = []
+        exception_step = None
+        for index, change in enumerate([*self.changes(descent), None]):
+            if kept is not None and exception_step is None and kept[1] <= index:
+                exception, position, stage = kept
+                assert exception.form is not None
+                exception_step = ExceptionStep(exception, stage, len(steps), draft.form, exception.form)
+                draft = draft.with_form(exception.form)
+            if change is not None and change.enabled:
                 after = change.run(draft)
-                steps.append(TraceStep(change, draft.form, after.form))
+                # A Change that skipped the Form adds a problem to the Draft, so the step keeps its message.
+                new = after.problems[len(draft.problems):]
+                steps.append(TraceStep(change, draft.form, after.form, new[0].message if new else None))
                 draft = after
-        return Trace(entry, start, tuple(steps))
+        return Trace(entry, start, tuple(steps), exception_step)
 
     def _at(self, descent: Descent, index: int | None) -> LanguageChange | None:
         # The Change a new one put at `index` among the live ones would go just before, or None for the end.
@@ -473,14 +527,42 @@ class Descents:
             with_candidate.append(candidate)
         rows = []
         for earlier in parent.lexicon:
-            before, after = Draft.of(earlier), Draft.of(earlier)
-            for change in without:
-                before = change.run(before)
-            for change in with_candidate:
-                after = change.run(after)
-            if before.form != after.form:
-                rows.append(PreviewRow(earlier, before.form, after.form))
+            # A Form kept at a Stage goes on there in both runs, so the later Changes, and the candidate if it's later, run on it.
+            kept = self._kept_form(descent, earlier, at_stage_only=True)
+            before = self._run_keeping(Draft.of(earlier), without, kept, descent, place, False)
+            after = self._run_keeping(Draft.of(earlier), with_candidate, kept, descent, place, True, candidate)
+            # A Form the candidate had to skip, like one it can't split into syllables (#77), is listed too.
+            problem = next((p.message for p in after.problems if p.change is candidate), None)
+            if before.form != after.form or problem is not None:
+                rows.append(PreviewRow(earlier, before.form, after.form, problem))
         return rows
+
+    def _run_keeping(self, draft: Draft, changes: "list[LanguageChange]", kept: "tuple[EntryException, int, IntermediateStage | None] | None",
+                     descent: Descent, place: LanguageChange | None, with_candidate: bool, candidate: LanguageChange | None=None) -> Draft:
+        # Run `changes` in order, putting the kept Form on just before the first one that comes after its Stage on the link.
+        # Where a Change sits on the link is how many of the live Changes come before it. The candidate goes just before `place`,
+        # and a Stage right there stays before it, the same as when a Change is added (see _insert).
+        if kept is None:
+            for change in changes:
+                draft = change.run(draft)
+            return draft
+        exception, position, _ = kept
+        assert exception.form is not None
+        live = self.changes(descent)
+        end = len(live)
+        done = False
+        for change in changes:
+            if change is candidate:
+                at = live.index(place) if place is not None and place in live else end
+            else:
+                at = live.index(change)
+            if not done and position <= at:
+                draft = draft.with_form(exception.form)
+                done = True
+            draft = change.run(draft)
+        if not done:
+            draft = draft.with_form(exception.form)
+        return draft
 
     def stages(self, descent: Descent) -> list[IntermediateStage]:
         """A link's Intermediate Stages, in order along it. Ones at the same place keep the order they were put there.
@@ -519,12 +601,20 @@ class Descents:
         stage._position = self._clamp(descent, position)
         self._place(descent, stage)
 
-    def remove_stage(self, stage: IntermediateStage):
+    def remove_stage(self, stage: IntermediateStage, drop_exceptions: bool=False):
         """Take a Stage off its link. The Changes around it stay as they are, and its ID is never handed out again.
+
+        The Exceptions attached at it move to the end of the link, keeping what they keep, or are removed if `drop_exceptions`.
+        See exceptions_at to ask the user first.
 
         :raises ValueError: If the Stage isn't on a link in this Project.
         """
         descent = self.descent_of_stage(stage)
+        for exception in self.exceptions_at(stage):
+            if drop_exceptions:
+                del descent._exceptions[exception.entry_id]
+            else:
+                descent._exceptions[exception.entry_id] = exception._at(None)
         descent._stages = [s for s in descent._stages if s is not stage]
 
     def descent_of_stage(self, stage: IntermediateStage) -> Descent:
@@ -549,6 +639,8 @@ class Descents:
         """The whole Lexicon as it was at a Stage: each of the parent's Entries, in Lexicon order, after the enabled Changes before the Stage.
 
         Each Draft's `earlier` is the parent Entry and its `form` is the Form at the Stage. It's worked out each time, and nothing is stored.
+        An Exception attached at this Stage, or at one before it, puts its kept Form on where it's attached, and the Changes up to here run on it.
+        Ones at the end of the link, or at a later Stage, don't show yet. See stage_language.
 
         :raises ValueError: If the Stage isn't on a link in this Project.
         """
@@ -564,12 +656,31 @@ class Descents:
     def stage_language(self, stage: IntermediateStage) -> LanguageDraft:
         """The whole Language as it was at a Stage, its Lexicon and its Grammar, after the enabled Changes before the Stage (see evolve_language).
 
+        Forms kept by Exceptions at this Stage or one before it go on where they're attached, as in stage_lexicon.
         The Grammar's records still name the parent's ones, and its Inflection rules the parent's Affix Entries, since nothing at a Stage is stored.
 
         :raises ValueError: If the Stage isn't on a link in this Project.
         """
         descent = self.descent_of_stage(stage)
-        return self.evolve_language(descent, until=stage.position)
+        return self.evolve_language(descent, until=stage.position, kept=self._stage_forms(descent, stage))
+
+    def _stage_forms(self, descent: Descent, upto: IntermediateStage | None=None) -> dict[int, tuple[Form, int]]:
+        # The Forms Exceptions keep at the link's Stages, by the parent Entry they're for, with how many Changes run before each goes on.
+        # `upto` leaves out the ones at Stages after it. Ones at the end of the link go on later, in _rebuild.
+        daughter = self.daughter_of(descent)
+        order = self.stages(descent)
+        kept: dict[int, tuple[Form, int]] = {}
+        for exception in descent._exceptions.values():
+            stage = self._stage_by_id(descent, exception.stage_id)
+            if exception.form is None or stage is None or (upto is not None and order.index(stage) > order.index(upto)):
+                continue
+            entry = self._exception_entry(descent, daughter, exception.entry_id)
+            if entry is None:
+                continue
+            for etymon in entry.etymons:
+                if etymon.kind is EtymonKind.INHERITED and etymon.descent_id == descent.id:
+                    kept[etymon.earlier_entry_id] = (exception.form, stage.position)
+        return kept
 
     def recalculate(self, daughter: "Language") -> RecalculationReport:
         """Rebuild a daughter's inherited Entries and Grammar from its parents, and say what changed.
@@ -577,6 +688,8 @@ class Descents:
         Each link's enabled Changes run in order on the whole parent Language (see evolve_language), so one Change can feed or bleed the ones after it.
         Each parent Entry gives the daughter one inherited Entry with the same Definitions, an inherited Etymon pointing back at it,
         and the Form the Changes made. Then the Entry's Exception, if it has one, puts back the Form or Definitions it keeps, so hand edits survive.
+        One attached at an Intermediate Stage puts its Form on there instead, and the Changes after the Stage run on it.
+        A parent Entry that shares an ancestor with one the daughter got down another link joins it instead, so it has Competing Forms.
         The first link also carries the Grammar: the Parts of Speech, Grammatical Categories and Values, Inflection Classes and rules,
         Word Order, and Morphological Type, as the Changes left them, with Grammar Exceptions on top (see inherited_grammar.carry_grammar_down).
         Each inherited Entry gets the parent Entry's Morpheme role, and the daughter's Part of Speech and Inflection Class for the parent Entry's ones
@@ -590,10 +703,13 @@ class Descents:
         The daughter's own Coinages and Grammar records are left alone.
         A Change that can't run on a Form, like one that needs syllables when the Form can't be split, skips it and is listed in the report's `problems`.
         Hand edits that aren't kept as an Exception (see keep_edits and keep_grammar_edits) are overwritten.
+        Last, each Loanword that follows its source is updated from it, running the adaptation again, and is listed as changed
+        (see follow_source.py). That works for a Language with no parents too. Other Borrowings are left alone.
 
-        It goes in steps, each a method of its own: evolve each link's parent Language, rebuild the Entries (_recalculate_entries),
-        drop what came from parent Entries that are gone (_drop_orphans), carry the Grammar (_recalculate_grammar), give the Entries
-        their Grammar (_carry_entry_grammar), recalculate the Paradigms (_recalculate_paradigms), and store the fingerprints.
+        It goes in steps, each a method of its own: evolve each link's parent Language (evolve_language), rebuild the Entries
+        (_recalculate_entries), drop what came from parent Entries that are gone (_drop_orphans), carry the Grammar (_recalculate_grammar),
+        give the Entries their Grammar from it (_carry_entry_grammar), recalculate the Paradigms (_recalculate_paradigms),
+        update followed Borrowings, and store the fingerprints.
 
         :raises ValueError: If the Language isn't in the Project.
         """
@@ -601,9 +717,10 @@ class Descents:
         lexicon = daughter.lexicon
         # Each Entry's Form before this Recalculation, for the report.
         old_forms = {entry.id: entry.form for entry in lexicon}
-        # First, run each link's Changes on its parent, then rebuild the Entries from what they made.
-        states = {descent.id: self.evolve_language(descent) for descent in self.links_into(daughter)}
+        # First, run each link's Changes on its whole parent, putting on the Forms Exceptions keep at Stages as it goes.
+        states = {descent.id: self.evolve_language(descent, kept=self._stage_forms(descent)) for descent in self.links_into(daughter)}
         problems = [problem for state in states.values() for problem in state.problems]
+        # Then rebuild the Entries from what that made.
         made = self._made_entries(daughter)
         inherited, added, changed = self._recalculate_entries(daughter, states, made)
         removed = self._drop_orphans(daughter, made, changed)
@@ -611,19 +728,21 @@ class Descents:
         # Exceptions for Entries that are gone now go with them.
         for descent in self.links_into(daughter):
             descent._exceptions = {e.entry_id: e for e in self.exceptions(descent)}
-        # Then the Grammar, which attaches the Entries just made as its Affixes, and the Entries' own Grammar from it.
+        # Then the Grammar, whose rules attach the Entries just made as their Affixes, and the Entries' own Grammar from it.
         carried, grammar = self._recalculate_grammar(daughter, states, inherited)
         for entry in self._carry_entry_grammar(daughter, inherited, carried):
             if entry not in changed and entry not in added:
                 changed.append(entry)
         irregular = self._recalculate_paradigms(daughter, inherited, carried)
+        changed += [entry for entry in follow_source.update_followed_borrowings(self, daughter) if entry not in changed]
         # The daughter's up to date with each link now. Nothing above touches the parents, so this is what it read.
         for descent in self.links_into(daughter):
             descent._fingerprint = fingerprint(self, descent)
+        competing = tuple(dict.fromkeys(entry for _, _, entry in inherited if entry in lexicon and is_unpicked(self, entry)))
         return RecalculationReport(tuple(added), tuple(changed), tuple(removed), *irregular,
-                                   problems=tuple(problems), grammar_added=grammar.added, grammar_changed=grammar.changed,
-                                   grammar_removed=grammar.removed, grammar_settings_changed=grammar.settings_changed,
-                                   old_forms={entry.id: old_forms[entry.id] for entry in changed})
+                                   problems=tuple(problems), old_forms={entry.id: old_forms[entry.id] for entry in changed}, competing=competing,
+                                   grammar_added=grammar.added, grammar_changed=grammar.changed, grammar_removed=grammar.removed,
+                                   grammar_settings_changed=grammar.settings_changed)
 
     def _made_entries(self, daughter: "Language") -> dict[tuple[int, int], Entry]:
         # The Entries each link made last time, by the link and the parent Entry they came from.
@@ -637,19 +756,30 @@ class Descents:
     def _recalculate_entries(self, daughter: "Language", states: Mapping[int, LanguageDraft], made: dict[tuple[int, int], Entry]
                              ) -> "tuple[list[tuple[Descent, Entry, Entry]], list[Entry], list[Entry]]":
         # Walk each parent's evolved Lexicon, updating the Entries that are there and adding the ones that aren't.
-        # What's left in `made` afterwards came from parent Entries that are gone. Gives (link, parent Entry, Entry) for each, and the added and changed ones.
+        # What's left in `made` afterwards came from parent Entries that are gone.
+        # Gives (link, parent Entry, Entry) for each parent Entry, then the added and changed Entries.
         lexicon = daughter.lexicon
         inherited: list[tuple[Descent, Entry, Entry]] = []
         added: list[Entry] = []
         changed: list[Entry] = []
+        # A parent Entry that shares an ancestor with one the daughter got down another link joins it, so it has Competing Forms.
+        shared = SharedAncestors(self, daughter)
         for descent in self.links_into(daughter):
             for draft in states[descent.id].entries:
                 earlier = draft.earlier
                 entry = made.pop((descent.id, earlier.id), None)
-                if entry is None:
+                if entry is None and (entry := shared.match(descent, earlier)) is not None:
+                    self._join(descent, entry, earlier)
+                    if entry not in added and entry not in changed:
+                        changed.append(entry)
+                elif entry is None:
                     etymon = Etymon(self._new_id(), EtymonKind.INHERITED, earlier.id, descent.id)
                     entry = lexicon._add_copy(earlier, [etymon], draft.form)
+                    shared.add(entry, ancestor_ids(self, earlier))
                     added.append(entry)
+                elif not self._takes_from(descent, entry):
+                    # It has Competing Forms, and takes its Form and the rest from its first inherited Etymon's link.
+                    pass
                 elif self._rebuild(descent, entry, earlier, draft.form) and entry not in changed:
                     changed.append(entry)
                 inherited.append((descent, earlier, entry))
@@ -663,6 +793,7 @@ class Descents:
             etymons = [e for e in entry.etymons if not (e.descent_id == descent_id and e.earlier_entry_id == earlier_id)]
             if etymons:
                 lexicon._set_etymons(entry, etymons)
+                self._rebuild_from_first(entry)
                 if entry not in changed:
                     changed.append(entry)
             else:
@@ -695,8 +826,8 @@ class Descents:
         changed: list[Entry] = []
         done: set[int] = set()
         for descent, earlier, entry in inherited:
-            # An Entry inherited down two links takes its Grammar from the first one.
-            if entry.id in done:
+            # An Entry inherited down two links takes its Grammar from the link its first inherited Etymon is on.
+            if entry.id in done or not self._takes_from(descent, entry):
                 continue
             done.add(entry.id)
             by_origin = descent is grammar_link and carried is not None
@@ -708,6 +839,7 @@ class Descents:
     def _recalculate_paradigms(self, daughter: "Language", inherited: "list[tuple[Descent, Entry, Entry]]", carried: CarriedGrammar | None=None
                                ) -> tuple[tuple[IrregularForm, ...], tuple[IrregularForm, ...], tuple[IrregularForm, ...]]:
         # The daughter's Inflection rules attach its own inherited Affixes, so this waits until every Entry has its new Form.
+        # Down the Grammar link, cells are matched up by where their Values came from (`carried`), and down any other by name.
         added: list[IrregularForm] = []
         changed: list[IrregularForm] = []
         removed: list[IrregularForm] = []
@@ -715,15 +847,19 @@ class Descents:
         grammar_link = self.grammar_link(daughter)
         values = carried.parent_values() if carried is not None else None
         for descent, earlier, entry in inherited:
-            # An Entry inherited down two links takes its Paradigm from the first one.
+            # An Entry inherited down two links takes its Paradigm from the first one, or from the one whose Form was picked.
             if entry.id in done:
                 continue
             done.add(entry.id)
             exception = descent._exceptions.get(entry.id)
-            if exception is not None and exception.form is not None:
+            picked = self._picked_link(entry, exception.form) if exception is not None and exception.form is not None else None
+            if picked is not None:
+                descent, earlier = picked
+                evolve: Callable[[Form], Form] = lambda form, descent=descent, earlier=earlier: self.evolve(descent, earlier, form).form
+            elif exception is not None and exception.form is not None:
                 # The Form is a hand edit now, so the parent's Paradigm no longer says how it inflects, and it inflects by the daughter's rules.
                 # Evolving every cell into nothing keeps none, and takes off the ones an earlier Recalculation made. Hand-made ones stay.
-                evolve: Callable[[Form], Form] = lambda form: Form(())
+                evolve = lambda form: Form(())
             else:
                 evolve = lambda form, descent=descent, earlier=earlier: self.evolve(descent, earlier, form).form
             result = recalculate_irregular_forms(self.parent_of(descent).grammar, daughter.grammar, earlier, entry, evolve,
@@ -732,6 +868,29 @@ class Descents:
             changed += result.changed
             removed += result.removed
         return tuple(added), tuple(changed), tuple(removed)
+
+    def detach(self, descent: Descent) -> DetachReport:
+        """Detach a daughter from one of its parents, and say what that did. The daughter keeps every Form it has now.
+
+        The link goes, with its Changes, Intermediate Stages, and Exceptions. The Entries that came down it become ordinary Entries:
+        each keeps its inherited Etymon, detached from the link so you can still see where it came from,
+        its Exception is folded into it, and its Irregular Forms from Recalculation turn hand-made.
+        Recalculating the daughter afterwards leaves them alone, so later edits to the parent don't flow down.
+        An Entry that also comes down another link stays inherited from that one. Removing the parent Language does the same.
+        See detach.detach_link.
+
+        :raises ValueError: If the link isn't in this Project.
+        """
+        self._check_descent(descent)
+        return detach_link(self, descent)
+
+    def detach_plan(self, descent: Descent) -> DetachReport:
+        """What detach would do to a link, without changing anything, so the user can be asked first.
+
+        :raises ValueError: If the link isn't in this Project.
+        """
+        self._check_descent(descent)
+        return detach_plan(self, descent)
 
     def grammar_exceptions(self, descent: Descent) -> list[GrammarException]:
         """The Grammar Exceptions kept on a link, oldest first. Only a daughter's first link carries its Grammar, so any other link's are left out.
@@ -877,42 +1036,52 @@ class Descents:
         assert entry is not None
         return entry
 
-    def add_exception(self, entry: Entry, form: Form | None=None, definitions: Iterable[DefinitionContent] | None=None) -> EntryException:
-        """Keep a hand-edited Form, Definitions, or both for an inherited Entry, so Recalculation puts them back after the link's Changes.
+    def add_exception(self, entry: Entry, form: Form | None=None, definitions: Iterable[DefinitionContent] | None=None,
+                      stage: "IntermediateStage | None | EllipsisType"=...) -> EntryException:
+        """Keep a hand-edited Form, Definitions, or both for an inherited Entry, so Recalculation puts them back.
 
-        It's attached at the end of the link that made the Entry. If the Entry already has an Exception, the parts given here replace
-        that one's, it keeps the parts that aren't given, and it keeps its ID. The Entry itself isn't changed: this only says what to keep.
+        It's attached to the link that made the Entry, at `stage`, or at the end for None. Left out, a new one goes at the end and
+        one that's there stays where it is. A Form kept at a Stage is the Form there, and the Changes after the Stage still run on it.
+        If the Entry already has an Exception, the parts given here replace that one's, it keeps the parts that aren't given,
+        and it keeps its ID. The Entry itself isn't changed: this only says what to keep.
 
-        :raises ValueError: If neither part is given, the Definitions are empty, or the Entry isn't an inherited Entry in this Project.
+        :raises ValueError: If neither part is given, the Definitions are empty, the Entry isn't an inherited Entry in this Project,
+            or the Stage isn't on the Entry's link.
         """
         if form is None and definitions is None:
             raise ValueError("Give the Form, the Definitions, or both, to keep as an Exception")
         descent = self._inheriting_link(entry)
         existing = descent._exceptions.get(entry.id)
+        stage_id = self._stage_id(descent, existing, stage)
         kept_definitions = tuple(definitions) if definitions is not None else None
         if existing is None:
-            exception = EntryException(self._new_id(), descent.id, entry.id, form, kept_definitions)
+            exception = EntryException(self._new_id(), descent.id, entry.id, form, kept_definitions, stage_id)
         else:
             exception = existing._with(form if form is not None else existing.form,
-                                       kept_definitions if kept_definitions is not None else existing.definitions)
+                                       kept_definitions if kept_definitions is not None else existing.definitions)._at(stage_id)
         descent._exceptions[entry.id] = exception
         return exception
 
-    def keep_edits(self, entry: Entry, before: EntryContent) -> EntryException | None:
+    def keep_edits(self, entry: Entry, before: EntryContent, stage: "IntermediateStage | None | EllipsisType"=...) -> EntryException | None:
         """Keep whatever was hand-edited on an inherited Entry since `before` as its Exception, and give back the Exception, if any.
 
         Take `before` with EntryContent.of(entry) just before editing. The Form and the Definitions are each kept if they changed since then,
         and dropped from the Exception if they were edited back to what Recalculation would make. A part that wasn't touched stays as it was,
         so a stale Form, left over from before the parent changed, isn't kept by accident.
+        `stage` attaches it at an Intermediate Stage, or at the end for None, like add_exception. Then an edited Form is the Form at the Stage,
+        and it's dropped if it's what the Changes before the Stage make.
         Nothing happens for an Entry that isn't inherited, so it's safe to call after editing any Entry.
+
+        :raises ValueError: If the Stage isn't on the Entry's link.
         """
         found = self._inherited_from(entry)
         if found is None or entry not in self.daughter_of(found[0]).lexicon:
             return None
         descent, _ = found
         now = EntryContent.of(entry)
-        computed = self.computed(entry)
         existing = self.exception_of(entry)
+        stage_id = self._stage_id(descent, existing, stage)
+        computed = self.computed(entry, self._stage_by_id(descent, stage_id))
         form = existing.form if existing is not None else None
         definitions = existing.definitions if existing is not None else None
         if now.form != before.form:
@@ -924,11 +1093,45 @@ class Descents:
                 self.remove_exception(existing)
             return None
         if existing is None:
-            exception = EntryException(self._new_id(), descent.id, entry.id, form, definitions)
+            exception = EntryException(self._new_id(), descent.id, entry.id, form, definitions, stage_id)
         else:
-            exception = existing._with(form, definitions)
+            exception = existing._with(form, definitions)._at(stage_id)
         descent._exceptions[entry.id] = exception
         return exception
+
+    def exception_link(self, entry: Entry) -> Descent | None:
+        """The link an inherited Entry's Exception goes on, which is the one its first inherited Etymon came down, or None if it isn't inherited.
+
+        Its Stages are where the Exception can be attached (see add_exception).
+        """
+        found = self._inherited_from(entry)
+        return found[0] if found is not None and entry in self.daughter_of(found[0]).lexicon else None
+
+    def exception_stage(self, exception: EntryException) -> IntermediateStage | None:
+        """The Intermediate Stage an Exception is attached at, or None if it's at the end of its link.
+
+        :raises ValueError: If the Exception isn't in this Project.
+        """
+        return self._stage_by_id(self._exception_descent(exception), exception.stage_id)
+
+    def exceptions_at(self, stage: IntermediateStage) -> list[EntryException]:
+        """The Exceptions attached at a Stage, oldest first.
+
+        :raises ValueError: If the Stage isn't on a link in this Project.
+        """
+        return [e for e in self.exceptions(self.descent_of_stage(stage)) if e.stage_id == stage.id]
+
+    def attach_exception(self, exception: EntryException, stage: IntermediateStage | None) -> EntryException:
+        """Move an Exception to an Intermediate Stage on its link, or to the end for None, and give back the moved one.
+
+        It keeps its ID and what it keeps. A kept Form then goes on at the new place, so the Changes after it run on it.
+
+        :raises ValueError: If the Exception isn't in this Project, or the Stage isn't on its link.
+        """
+        descent = self._exception_descent(exception)
+        moved = exception._at(self._stage_id(descent, exception, stage))
+        descent._exceptions[exception.entry_id] = moved
+        return moved
 
     def remove_exception(self, exception: EntryException):
         """Take an Exception off its link. The Entry goes back to what the Changes make the next time the daughter is Recalculated.
@@ -938,9 +1141,10 @@ class Descents:
         descent = self._exception_descent(exception)
         del descent._exceptions[exception.entry_id]
 
-    def computed(self, entry: Entry) -> EntryContent | None:
+    def computed(self, entry: Entry, stage: IntermediateStage | None=None) -> EntryContent | None:
         """What Recalculation would make of an inherited Entry without its Exception, from its parent Entry as it is now.
 
+        With `stage`, a Stage on the Entry's link, it's the Form at that Stage instead of the end.
         None if the Entry isn't inherited, or its parent Entry is gone. Nothing in the daughter changes.
         """
         found = self._inherited_from(entry)
@@ -950,7 +1154,64 @@ class Descents:
         earlier = self.parent_of(descent).lexicon.get(earlier_id)
         if earlier is None:
             return None
-        return EntryContent(self.evolve(descent, earlier).form, tuple(DefinitionContent.of(d) for d in earlier.definitions))
+        until = stage.position if stage is not None and any(s is stage for s in descent._stages) else None
+        return EntryContent(self.evolve(descent, earlier, until=until).form, tuple(DefinitionContent.of(d) for d in earlier.definitions))
+
+    def competing_forms(self, entry: Entry) -> list[CompetingForm]:
+        """The Form each parent gives an inherited Entry, before any Exception, one per inherited Etymon. See competing_forms.py.
+
+        An Entry has more than one when a parent Entry on another link shares an ancestor with it, so Recalculation joined them.
+        """
+        return competing_forms(self, entry)
+
+    def has_competing_forms(self, entry: Entry) -> bool:
+        """Whether an Entry's parents give it different Forms, picked or not."""
+        return has_competing_forms(self, entry)
+
+    def is_unpicked(self, entry: Entry) -> bool:
+        """Whether an Entry has Competing Forms and none picked yet, so it's flagged. A Form kept as an Exception counts as the pick."""
+        return is_unpicked(self, entry)
+
+    def unpicked_entries(self, daughter: "Language") -> list[Entry]:
+        """The daughter's Entries with Competing Forms and none picked yet, in Lexicon order.
+
+        :raises ValueError: If the Language isn't in the Project.
+        """
+        self._check(daughter)
+        if len(self.links_into(daughter)) < 2:
+            return []
+        return [entry for entry in daughter.lexicon if is_unpicked(self, entry)]
+
+    def pick_form(self, entry: Entry, form: Form) -> EntryException:
+        """Pick an Entry's Form, usually one of its Competing Forms, and keep it as the Entry's Exception so Recalculation keeps it.
+
+        It sets the Entry's Form now too, so you don't have to Recalculate to see it. A pick that's one of the parents' Forms also
+        takes that parent's Paradigm for its Irregular Forms. Picking again replaces the pick, and removing the Exception unpicks it.
+        The pick always goes at the end of the link, so it's the Form the Entry ends up with. If the Entry's Exception was at an
+        Intermediate Stage, it moves to the end, and the pick replaces the Form it kept there.
+
+        :raises ValueError: If the Entry isn't an inherited Entry in this Project.
+        """
+        exception = self.add_exception(entry, form=form, stage=None)
+        self.daughter_of(self._inheriting_link(entry)).lexicon.edit(entry, form=form)
+        return exception
+
+    def recalculated(self, entry: Entry) -> EntryContent | None:
+        """What Recalculation would give an inherited Entry now, with its Exception, from its parent Entry as it is now.
+
+        A Form kept at a Stage has the Changes after the Stage run on it, so this is the way to fold any Exception into its Entry,
+        like when its link goes. None if the Entry isn't inherited, or its parent Entry is gone. Nothing in the daughter changes.
+        """
+        found = self._inherited_from(entry)
+        if found is None or entry not in self.daughter_of(found[0]).lexicon:
+            return None
+        descent, earlier_id = found
+        earlier = self.parent_of(descent).lexicon.get(earlier_id)
+        if earlier is None:
+            return None
+        content = EntryContent(self._evolve_inherited(descent, earlier, entry).form, tuple(DefinitionContent.of(d) for d in earlier.definitions))
+        exception = descent._exceptions.get(entry.id)
+        return exception.apply(content) if exception is not None else content
 
     def earlier_entry(self, etymon: Etymon) -> "tuple[Language, Entry] | None":
         """Find an Etymon's earlier Entry and the Language it's in, or None if it was removed."""
@@ -960,12 +1221,13 @@ class Descents:
                 return language, entry
         return None
 
-    def borrow(self, entry: Entry, borrower: "Language", form: Form | str | None=None) -> Entry:
+    def borrow(self, entry: Entry, borrower: "Language", form: Form | str | None=None, follows_source: bool=False) -> Entry:
         """Borrow an Entry from another Language as a Loanword, and get back the new Entry in the borrower's Lexicon.
 
         The new Entry has the source Entry's Definitions and a Loanword Etymon pointing at it.
         Its Form is `form` when given, like one the user adjusted, or else the source's Form adapted to the borrower (see loanwords.adapt).
-        A Loanword isn't inherited, so Recalculation leaves it alone, even when the borrower descends from the source's Language.
+        A Loanword isn't inherited, so Recalculation leaves it alone, even when the borrower descends from the source's Language,
+        unless it `follows_source`: then each Recalculation updates it from the source (see set_follows_source).
 
         :raises ValueError: If the borrower or the Entry isn't in the Project, or the Entry is already in the borrower's Lexicon.
         """
@@ -975,7 +1237,7 @@ class Descents:
         elif not isinstance(form, Form):
             form = Form.parse(form, borrower.inventory.symbols)
         lexicon = borrower.lexicon
-        loanword = lexicon._add_copy(entry, [Etymon(self._new_id(), EtymonKind.LOANWORD, entry.id)])
+        loanword = lexicon._add_copy(entry, [Etymon(self._new_id(), EtymonKind.LOANWORD, entry.id, follows_source=follows_source)])
         lexicon.edit(loanword, form=form)
         return loanword
 
@@ -1033,19 +1295,66 @@ class Descents:
         return etymon
 
     def remove_etymon(self, entry: Entry, etymon: Etymon):
-        """Take a Borrowing off an Entry's Etymons. An Entry left with none is a Coinage.
+        """Take a Borrowing, or an inherited Etymon that's been detached (see detach), off an Entry's Etymons.
+
+        An Entry left with none is a Coinage.
 
         :raises ValueError: If the Entry isn't in the Project, the Etymon isn't one of its Etymons,
-            or it's inherited, since Recalculation would only put it back.
+            or it's inherited down a link, since Recalculation would only put it back.
         """
         language = self.language_of(entry)
         if language is None:
             raise ValueError(f"/{entry.form}/ isn't in this Project")
         if etymon not in entry.etymons:
             raise ValueError(f"Etymon {etymon.id} isn't one of /{entry.form}/'s Etymons")
-        if etymon.kind is EtymonKind.INHERITED:
-            raise ValueError("Inherited Etymons come from Recalculating the daughter, so removing one would only bring it back")
+        if etymon.kind is EtymonKind.INHERITED and etymon.descent_id is not None:
+            raise ValueError("Inherited Etymons come from Recalculating the daughter, so removing one would only bring it back. Detach the daughter first")
         language.lexicon._set_etymons(entry, [e for e in entry.etymons if e != etymon])
+
+    def set_follows_source(self, entry: Entry, etymon: Etymon, follows: bool=True) -> Etymon:
+        """Turn "follow source" on or off for a Loanword Etymon, and give back the Etymon as it is now (Etymons are frozen, so it's a new one).
+
+        A followed Loanword is updated from its source each time its Language is Recalculated, running the adaptation again.
+        Only a Loanword on an Entry that isn't inherited can follow its source, and an Entry follows at most one:
+        turning it on turns it off for the Entry's other Etymons. See follow_source.py.
+
+        :raises ValueError: If the Entry isn't in the Project, the Etymon isn't one of its own,
+            or it's turned on for one that can't follow (a Calque, an inherited Etymon or Entry, or a source that was removed).
+        """
+        return follow_source.set_follows_source(self, entry, etymon, follows)
+
+    def follow_problem(self, entry: Entry, etymon: Etymon) -> str | None:
+        """Why set_follows_source would refuse to turn following on for this Etymon, or None if it wouldn't."""
+        return follow_source.follow_problem(self, entry, etymon)
+
+    def is_borrowing_out_of_date(self, entry: Entry) -> bool:
+        """Whether an Entry follows a source that changed, so Recalculating its Language would update it."""
+        return follow_source.is_borrowing_out_of_date(self, entry)
+
+    def out_of_date_borrowings(self, language: "Language") -> list[Entry]:
+        """The followed Loanwords in a Language whose sources changed, so Recalculating it would update them, in Lexicon order."""
+        return follow_source.out_of_date_borrowings(self, language)
+
+    def out_of_date_lenders(self, language: "Language") -> "list[Language]":
+        """The Languages whose Entries the out-of-date followed Loanwords in `language` come from, in Project order."""
+        ids = set()
+        for entry in self.out_of_date_borrowings(language):
+            etymon = follow_source.followed_etymon(entry)
+            found = self.earlier_entry(etymon) if etymon is not None else None
+            if found is not None:
+                ids.add(found[0].id)
+        return [lender for lender in self._languages() if lender.id in ids]
+
+    def follows_any_source(self, language: "Language") -> bool:
+        """Whether any Entry in a Language follows a Borrowing's source, so Recalculating it can update something."""
+        return any(follow_source.followed_etymon(entry) is not None for entry in language.lexicon)
+
+    def keep_borrowing_edits(self, entry: Entry, before: EntryContent) -> bool:
+        """Stop following the source if a followed Loanword's Form or Definitions were hand-edited since `before`, and say whether it stopped.
+
+        Like keep_edits, take `before` with EntryContent.of(entry) just before editing. Safe to call after editing any Entry.
+        """
+        return follow_source.keep_borrowing_edits(self, entry, before)
 
     def lenders(self, borrower: "Language") -> "list[Language]":
         """Every Language that `borrower` can take a Loanword or a Calque from, which is every other one, in Project order."""
@@ -1078,16 +1387,12 @@ class Descents:
             raise ValueError(f"/{entry.form}/ is already in {borrower.name}, so it can't be borrowed into it")
 
     def _language_removed(self, language: "Language"):
-        # Drop every link to or from a removed Language. Its daughters' inherited Entries and Grammar stay, as their own.
+        # Drop every link to or from a removed Language. Its daughters are detached from it, the same as with detach.
         for descent in [d for d in self._links.values() if language.id in (d.parent_id, d.daughter_id)]:
-            del self._links[descent.id]
-            if descent.parent_id != language.id:
-                continue
-            forget_origins(self._language(descent.daughter_id).grammar, descent.id)
-            lexicon = self._language(descent.daughter_id).lexicon
-            for entry in lexicon:
-                if any(etymon.descent_id == descent.id for etymon in entry.etymons):
-                    lexicon._set_etymons(entry, [e for e in entry.etymons if e.descent_id != descent.id])
+            if descent.parent_id == language.id:
+                detach_link(self, descent)
+            else:
+                del self._links[descent.id]
 
     def _rebuild(self, descent: Descent, entry: Entry, earlier: Entry, form: Form) -> bool:
         # Rebuild an inherited Entry that's already there from its parent Entry and the evolved Form, then put its Exception on.
@@ -1100,6 +1405,87 @@ class Descents:
         # The Lexicon copies from an Entry, so the kept content goes in a stand-in that's never added anywhere.
         source = Entry(earlier.id, content.form, [Definition(0, d.glosses, d.terms, d.description, d.concept_reference) for d in content.definitions])
         return lexicon._copy_into(entry, source, content.form)
+
+    def _join(self, descent: Descent, entry: Entry, earlier: Entry):
+        # Give an inherited Entry another inherited Etymon, for a parent Entry on another link that shares an ancestor with it.
+        # It goes last, so the Entry still takes its Form, Definitions, and Grammar from its first link.
+        etymon = Etymon(self._new_id(), EtymonKind.INHERITED, earlier.id, descent.id)
+        self.daughter_of(descent).lexicon._set_etymons(entry, [*entry.etymons, etymon])
+
+    def _takes_from(self, descent: Descent, entry: Entry) -> bool:
+        # Whether Recalculation rebuilds an inherited Entry from this link: the one its first inherited Etymon is on.
+        found = self._inherited_from(entry)
+        return found is None or found[0] is descent
+
+    def _rebuild_from_first(self, entry: Entry):
+        # An Entry that lost its first inherited Etymon now takes everything from the next one, so rebuild it from there.
+        found = self._inherited_from(entry)
+        if found is None:
+            return
+        descent, earlier_id = found
+        parent = self.parent_of(descent)
+        earlier = parent.lexicon.get(earlier_id)
+        if earlier is not None:
+            self._rebuild(descent, entry, earlier, self.evolve(descent, earlier).form)
+            carry_grammar(parent.grammar, self.daughter_of(descent).grammar, earlier, entry)
+
+    def _picked_link(self, entry: Entry, form: Form) -> tuple[Descent, Entry] | None:
+        # The link and parent Entry whose Form was picked for an Entry with Competing Forms, or None if it isn't one of theirs.
+        candidates = competing_forms(self, entry)
+        if len({candidate.form for candidate in candidates}) < 2:
+            return None
+        return next(((c.descent, c.earlier) for c in candidates if c.form == form), None)
+
+    def _evolve_inherited(self, descent: Descent, earlier: Entry, entry: Entry | None) -> Draft:
+        # What Recalculation makes of a parent Entry for the daughter's `entry`, putting on a Form its Exception keeps at a Stage.
+        # A Form kept at the end goes on later, in _rebuild.
+        exception = descent._exceptions.get(entry.id) if entry is not None else None
+        stage = self._stage_by_id(descent, exception.stage_id) if exception is not None else None
+        if exception is None or stage is None or exception.form is None:
+            return self.evolve(descent, earlier)
+        return self._evolve_keeping(descent, earlier, exception, stage.position)
+
+    def _evolve_keeping(self, descent: Descent, earlier: Entry, exception: EntryException, position: int, until: int | None=None) -> Draft:
+        # Run the link's enabled Changes on a parent Entry, putting the Exception's kept Form on after `position` of them.
+        assert exception.form is not None
+        draft = self.evolve(descent, earlier, until=position).with_form(exception.form)
+        for change in self.changes(descent)[position:until]:
+            if change.enabled:
+                draft = change.run(draft)
+        return draft
+
+    def _kept_form(self, descent: Descent, earlier: Entry, at_stage_only: bool=False
+                   ) -> "tuple[EntryException, int, IntermediateStage | None] | None":
+        # The Exception that keeps a Form for the Entry a parent Entry gives the daughter down this link, if there's one,
+        # with how many of the live Changes run before it goes on, and its Stage. `at_stage_only` leaves out ones at the end.
+        daughter = self.daughter_of(descent)
+        for exception in descent._exceptions.values():
+            if exception.form is None:
+                continue
+            entry = self._exception_entry(descent, daughter, exception.entry_id)
+            if entry is None or not any(e.kind is EtymonKind.INHERITED and e.descent_id == descent.id and e.earlier_entry_id == earlier.id
+                                        for e in entry.etymons):
+                continue
+            stage = self._stage_by_id(descent, exception.stage_id)
+            if stage is None and at_stage_only:
+                return None
+            return exception, stage.position if stage is not None else len(self.changes(descent)), stage
+        return None
+
+    def _stage_by_id(self, descent: Descent, stage_id: int | None) -> IntermediateStage | None:
+        # The Stage on the link with this ID. An ID that isn't one counts as the end of the link.
+        return next((s for s in descent._stages if s.id == stage_id), None) if stage_id is not None else None
+
+    def _stage_id(self, descent: Descent, existing: EntryException | None, stage: "IntermediateStage | None | EllipsisType") -> int | None:
+        # Where an Exception goes: `stage` (None for the end), or where `existing` is when it's left out (...).
+        if stage is ...:
+            return existing.stage_id if existing is not None else None
+        if stage is None:
+            return None
+        assert isinstance(stage, IntermediateStage)
+        if not any(s is stage for s in descent._stages):
+            raise ValueError(f"Stage {stage.id} isn't on the link the Entry comes down, so its Exception can't go there")
+        return stage.id
 
     def _inherited_from(self, entry: Entry) -> tuple[Descent, int] | None:
         # The link that made an inherited Entry, and the ID of the parent Entry it came from. The first inherited Etymon counts.
@@ -1206,6 +1592,13 @@ def _draft_keys(grammar: GrammarDraft) -> "Iterator[tuple[GrammarRecordKind, tup
         for rule in inflection_class.rules:
             yield GrammarRecordKind.INFLECTION_RULE, rule.key
 
+def _put_kept(draft: LanguageDraft, kept: "Mapping[int, tuple[Form, int]]", index: int) -> LanguageDraft:
+    # Put on the kept Forms that go on after `index` of the Changes.
+    if not any(position == index for _, position in kept.values()):
+        return draft
+    return draft.with_entries(d.with_form(kept[d.earlier.id][0]) if d.earlier.id in kept and kept[d.earlier.id][1] == index else d
+                              for d in draft.entries)
+
 def calque_form(morphemes: Iterable[Entry]) -> Form:
     """The Form a Calque starts with: its Morphemes' Forms joined in order.
 
@@ -1213,4 +1606,5 @@ def calque_form(morphemes: Iterable[Entry]) -> Form:
     """
     return Form(phoneme for morpheme in morphemes for phoneme in morpheme.form.phonemes)
 
-__all__ = ["Descent", "Descents", "IntermediateStage", "PreviewRow", "RecalculationReport", "Trace", "TraceStep", "calque_form"]
+__all__ = ["CompetingForm", "Descent", "Descents", "DetachReport", "ExceptionStep", "IntermediateStage", "PreviewRow", "RecalculationReport", "Trace",
+           "TraceStep", "calque_form"]

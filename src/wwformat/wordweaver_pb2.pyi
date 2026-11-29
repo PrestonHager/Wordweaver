@@ -656,20 +656,24 @@ class DescentTable(_message.Message):
     def __init__(self, records: _Optional[_Iterable[_Union[Descent, _Mapping]]] = ...) -> None: ...
 
 class Etymon(_message.Message):
-    __slots__ = ("id", "entry_id", "kind", "earlier_entry_id", "descent_id", "position")
+    __slots__ = ("id", "entry_id", "kind", "earlier_entry_id", "descent_id", "position", "follows_source", "detached")
     ID_FIELD_NUMBER: _ClassVar[int]
     ENTRY_ID_FIELD_NUMBER: _ClassVar[int]
     KIND_FIELD_NUMBER: _ClassVar[int]
     EARLIER_ENTRY_ID_FIELD_NUMBER: _ClassVar[int]
     DESCENT_ID_FIELD_NUMBER: _ClassVar[int]
     POSITION_FIELD_NUMBER: _ClassVar[int]
+    FOLLOWS_SOURCE_FIELD_NUMBER: _ClassVar[int]
+    DETACHED_FIELD_NUMBER: _ClassVar[int]
     id: int
     entry_id: int
     kind: EtymonKind
     earlier_entry_id: int
     descent_id: int
     position: int
-    def __init__(self, id: _Optional[int] = ..., entry_id: _Optional[int] = ..., kind: _Optional[_Union[EtymonKind, str]] = ..., earlier_entry_id: _Optional[int] = ..., descent_id: _Optional[int] = ..., position: _Optional[int] = ...) -> None: ...
+    follows_source: bool
+    detached: bool
+    def __init__(self, id: _Optional[int] = ..., entry_id: _Optional[int] = ..., kind: _Optional[_Union[EtymonKind, str]] = ..., earlier_entry_id: _Optional[int] = ..., descent_id: _Optional[int] = ..., position: _Optional[int] = ..., follows_source: _Optional[bool] = ..., detached: _Optional[bool] = ...) -> None: ...
 
 class EtymonTable(_message.Message):
     __slots__ = ("records",)
@@ -738,20 +742,22 @@ class ExceptionDefinition(_message.Message):
     def __init__(self, glosses: _Optional[_Iterable[int]] = ..., terms: _Optional[_Iterable[int]] = ..., description: _Optional[int] = ..., concept_source: _Optional[_Union[ConceptSource, str]] = ..., concept_id: _Optional[int] = ...) -> None: ...
 
 class DescentException(_message.Message):
-    __slots__ = ("id", "descent_id", "entry_id", "keeps_form", "form", "definitions")
+    __slots__ = ("id", "descent_id", "entry_id", "keeps_form", "form", "definitions", "stage_id")
     ID_FIELD_NUMBER: _ClassVar[int]
     DESCENT_ID_FIELD_NUMBER: _ClassVar[int]
     ENTRY_ID_FIELD_NUMBER: _ClassVar[int]
     KEEPS_FORM_FIELD_NUMBER: _ClassVar[int]
     FORM_FIELD_NUMBER: _ClassVar[int]
     DEFINITIONS_FIELD_NUMBER: _ClassVar[int]
+    STAGE_ID_FIELD_NUMBER: _ClassVar[int]
     id: int
     descent_id: int
     entry_id: int
     keeps_form: bool
     form: _containers.RepeatedScalarFieldContainer[int]
     definitions: _containers.RepeatedCompositeFieldContainer[ExceptionDefinition]
-    def __init__(self, id: _Optional[int] = ..., descent_id: _Optional[int] = ..., entry_id: _Optional[int] = ..., keeps_form: _Optional[bool] = ..., form: _Optional[_Iterable[int]] = ..., definitions: _Optional[_Iterable[_Union[ExceptionDefinition, _Mapping]]] = ...) -> None: ...
+    stage_id: int
+    def __init__(self, id: _Optional[int] = ..., descent_id: _Optional[int] = ..., entry_id: _Optional[int] = ..., keeps_form: _Optional[bool] = ..., form: _Optional[_Iterable[int]] = ..., definitions: _Optional[_Iterable[_Union[ExceptionDefinition, _Mapping]]] = ..., stage_id: _Optional[int] = ...) -> None: ...
 
 class DescentExceptionTable(_message.Message):
     __slots__ = ("records",)

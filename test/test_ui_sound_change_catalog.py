@@ -70,7 +70,7 @@ class TestSoundChangeCatalogUI(unittest.TestCase):
         self.assertFalse(dialog.note.isVisibleTo(dialog))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug, see pyproject.
         dialog.pick("Tonogenesis")
         self.assertTrue(dialog.note.isVisibleTo(dialog))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug, see pyproject.
-        self.assertIn("Tone", dialog.note.text())
+        self.assertIn("Syllable Structures", dialog.note.text())
 
     def test_add_accepts_only_with_a_pick(self):
         dialog = self.catalog_dialog()
