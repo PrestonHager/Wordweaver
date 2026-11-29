@@ -6,6 +6,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import replace
 from enum import IntEnum
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from allophones import AllophoneRule, AllophoneRules
 from descent import Descent, Descents, RecalculationReport
@@ -13,7 +14,8 @@ from language_change import REGULAR, ChangeKind, LanguageChange, Scope, ScopeKin
 from grammar import DerivationRule, Grammar, GrammaticalCategory, InflectionAction, InflectionClass, InflectionRule, IrregularForm, IrregularOrigin, MorphemeAction, MorphologicalType, Paradigm, PartOfSpeech, Value, WordOrder
 from lexicon import AffixType, ConceptReference, ConceptSource, Definition, Entry, Etymon, EtymonKind, Form, InfixEdge, InfixPosition, Lexicon, MorphemeRole
 from lexicon_csv import export_csv
-from orthography import Orthographies, Orthography, SpellingGap, SpellingRule, SpellingUnit, WritingSystemType
+from conventions import Capitalization, Conventions, WordBreak
+from orthography import CompositionRule, EntrySpellingRule, Orthographies, Orthography, SpellingGap, SpellingRule, SpellingUnit, WritingSystemType
 from phoneme_classes import DEFAULT_CLASS_ID_BLOCK, PhonemeClass, PhonemeClasses
 from phonology import Phoneme, PhonemeInventory
 from sound_change import NotationError, SoundChange, SoundRule
@@ -21,14 +23,19 @@ from sound_context import WORD_BOUNDARY, Context, ContextSide, Sound
 from spelling_reader import TextReading
 from phonotactics import ConstraintAtom, ConstraintMode, IPAFeature, Phonotactics, StressRule, Syllable, SyllablePart, SyllablePosition, SyllableStructure, Violation, parse_notation
 from suprasegmentals import Suprasegmentals
+from texts import PunctuationToken, Sentence, Text, Texts, Token, UnknownWordToken, WordToken
 from keyboard import KEYS, Key, KeyboardLayout, Layer, key as keyboard_key
 from keyboard_suggestion import KeyboardSuggestion, fill_suggested
-from texts import PunctuationToken, Sentence, Text, Texts, Token, UnknownWordToken, WordToken
 from tags import Tag, Tags
-from glyphs import Glyph, Glyphs, Outline, check_fitted_count, outline_from_deltas, outline_to_deltas
+from glyphs import DEFAULT_ADVANCE_WIDTH, Glyph, Glyphs, Outline, check_advance_width, check_fitted_count, outline_from_deltas, outline_to_deltas
+from guide_lines import DEFAULT_GUIDE_LINES, GuideLines
 from freehand import FreehandDrawing, drawing_from_deltas, drawing_to_deltas, strokes_to_deltas
-from writing import Grapheme, Script, Scripts, WritingDirection, check_code_point, is_private_use
+from writing import DEFAULT_FONT_VERSION, FULL_SCALE, Component, FontVersion, ComponentPlacement, ComponentRole, Grapheme, Script, Scripts, WritingDirection, check_code_point, is_private_use
 from wwformat import ChunkType, CorruptFileError, FileContents, NewerVersionError, ProjectFileError, StringTable, UnknownChunkError, pb
+
+if TYPE_CHECKING:
+    # font_export needs fontTools, which is only loaded once a font is exported.
+    from font_export import ExportedFont
 
 DEFAULT_GLOSS_LANGUAGE = "en"
 
@@ -76,6 +83,8 @@ class Language:
         self._phonotactics = Phonotactics(self.inventory, self._classes, new_id, Suprasegmentals())
         self._grammar = Grammar(self.lexicon, new_id, self.inventory, self._classes)
         self._orthographies = Orthographies(new_id, self.inventory, self._classes, self._phonotactics.syllabify)
+        # Removing an Entry also removes the Entry-level Spelling Rules that spell it.
+        self.lexicon._removed_listeners.append(self._orthographies._drop_entry)
         self._texts = Texts(new_id, self.lexicon, self._grammar, self._orthographies)
 
     @property
@@ -390,6 +399,16 @@ class Project:
             raise ValueError(f"Language {language.id} isn't in this Project")
         return export_csv(language.lexicon, self.tags)
 
+    def export_font(self, script: Script) -> "ExportedFont":
+        """Return a Script exported as an OpenType font, with its name, version, and install instructions. See font_export.
+
+        :raises ValueError: If the Script isn't in this Project.
+        """
+        if script not in self._scripts:
+            raise ValueError(f"Script {script.id} isn't in this Project")
+        from font_export import export_font
+        return export_font(self._glyphs, script)
+
     def _untag_everywhere(self, tag: Tag):
         for language in self._languages:
             for entry in language.lexicon.tagged(tag):
@@ -483,22 +502,35 @@ class Project:
         for tag in self.tags:
             contents.add_record(ChunkType.TAGS, pb.Tag(id=tag.id, name=strings.index(tag.name)))
         for script in self._scripts:
+            guides = script.guide_lines
+            version = script.export_font_version
             contents.add_record(ChunkType.SCRIPTS, pb.Script(
                 id=script.id, name=strings.index(script.name), font=strings.index(script.font),
-                direction=int(script.direction)))  # pyright: ignore[reportArgumentType]  WritingDirection has the proto enum's values.
+                # The default font name and version are left out too, so a Script that never set them saves the same as before.
+                export_font_name=strings.index(script.export_font_name),
+                **({} if version == DEFAULT_FONT_VERSION else dict(export_font_version_major=version.major, export_font_version_minor=version.minor)),
+                direction=int(script.direction),  # pyright: ignore[reportArgumentType]  WritingDirection has the proto enum's values.
+                # The default guide lines are left out, so a Script that never changed them saves the same as before.
+                **({} if guides == DEFAULT_GUIDE_LINES else dict(
+                    x_height=guides.x_height, cap_height=guides.cap_height, ascender=guides.ascender, descender=guides.descender))))
+            # The code point is left out when there isn't one, so it loads back as None.
             for position, grapheme in enumerate(script.graphemes):
                 contents.add_record(ChunkType.GRAPHEMES, pb.Grapheme(
                     id=grapheme.id, script_id=script.id, name=strings.index(grapheme.name),
-                    code_point=grapheme.code_point, position=position))
+                    code_point=grapheme.code_point, position=position,
+                    components=[_save_component(c) for c in grapheme.components]))
             # A Keyboard Layout with nothing in it isn't saved, so Scripts without one don't grow the file.
             layout = script.keyboard_layout
             if not layout.is_empty:
                 contents.add_record(ChunkType.KEYBOARD_LAYOUTS, pb.KeyboardLayout(
                     id=script.id, name=strings.index(layout.custom_name), keys=_save_key_mappings(layout, strings)))
-        for glyph in self._glyphs:
+        # A composed Glyph is saved without contours, since it's built from its Components' Glyphs when it's loaded.
+        for glyph in self._glyphs._stored():
             contents.add_record(ChunkType.GLYPHS, pb.Glyph(
                 id=glyph.id, grapheme_id=glyph.grapheme_id,
-                contours=[pb.GlyphContour(kinds=kinds, deltas=deltas) for kinds, deltas in outline_to_deltas(glyph.outline)]))  # pyright: ignore[reportArgumentType]  PointKind has the proto enum's values.
+                advance_width=None if glyph.advance_width == DEFAULT_ADVANCE_WIDTH else glyph.advance_width,
+                composed=glyph.is_composed,
+                contours=[] if glyph.is_composed else [pb.GlyphContour(kinds=kinds, deltas=deltas) for kinds, deltas in outline_to_deltas(glyph.outline)]))  # pyright: ignore[reportArgumentType]  PointKind has the proto enum's values.
             if glyph.drawing is not None:
                 # The drawing shares its Glyph's ID, since a Glyph has at most one.
                 contents.add_record(ChunkType.FREEHAND_DRAWINGS, pb.FreehandDrawing(  # pyright: ignore[reportAttributeAccessIssue]  Generated protobuf module.
@@ -517,7 +549,8 @@ class Project:
             for position, orthography in enumerate(language.orthographies):
                 contents.add_record(ChunkType.ORTHOGRAPHIES, pb.Orthography(
                     id=orthography.id, language_id=language.id, name=strings.index(orthography.name), script_id=orthography.script.id,
-                    writing_system_type=int(orthography.writing_system_type), position=position))  # pyright: ignore[reportArgumentType]  WritingSystemType has the proto enum's values.
+                    writing_system_type=int(orthography.writing_system_type), position=position,  # pyright: ignore[reportArgumentType]  WritingSystemType has the proto enum's values.
+                    **_conventions_fields(orthography.conventions, strings)))
                 # Rules broken by a removed Grapheme are saved too, so fixing the Script doesn't lose them.
                 # A rule whose context lost its Phoneme or Class isn't saved, the same as an Allophone Rule.
                 for rule_position, rule in enumerate(orthography.rules):
@@ -527,6 +560,14 @@ class Project:
                         id=rule.id, orthography_id=orthography.id, phonemes=[strings.index(symbol) for symbol in rule.phonemes],
                         grapheme_ids=rule.grapheme_ids, position=rule_position, unit=int(rule.unit),  # pyright: ignore[reportArgumentType]  SpellingUnit has the proto enum's values.
                         context_before=_side_to_record(rule.context.before), context_after=_side_to_record(rule.context.after)))
+                for rule_position, rule in enumerate(orthography.entry_rules):
+                    contents.add_record(ChunkType.ENTRY_SPELLING_RULES, pb.EntrySpellingRule(
+                        id=rule.id, orthography_id=orthography.id, entry_id=rule.entry_id,
+                        grapheme_ids=rule.grapheme_ids, position=rule_position))
+                for rule_position, rule in enumerate(orthography.composition_rules):
+                    contents.add_record(ChunkType.COMPOSITION_RULES, pb.CompositionRule(
+                        id=rule.id, orthography_id=orthography.id, position=rule_position,
+                        placements=[int(p) for p in rule.placements]))  # pyright: ignore[reportArgumentType]  ComponentPlacement has the proto enum's values.
             for position, text in enumerate(language.texts):
                 contents.add_record(ChunkType.TEXTS, pb.Text(id=text.id, language_id=language.id, name=strings.index(text.name), position=position))
                 for sentence_position, sentence in enumerate(text.sentences):
@@ -1048,10 +1089,13 @@ def _load_scripts(project: "Project", contents: FileContents):
         # A direction from a newer version that we don't know about falls back to left to right.
         direction = WritingDirection(record.direction) if record.direction in WritingDirection._value2member_map_ else WritingDirection.LEFT_TO_RIGHT
         script = Script(record.id, name, project._new_id, direction, strings[record.font])
+        script.guide_lines = _load_guide_lines(record)
+        _load_export_font(script, record, strings)
         project.scripts._restore(script)
         scripts[record.id] = script
     # The records come in ID order, so sorting by position keeps ID order for ties.
-    for record in sorted(contents.records(ChunkType.GRAPHEMES), key=lambda record: record.position):
+    records = sorted(contents.records(ChunkType.GRAPHEMES), key=lambda record: record.position)
+    for record in records:
         script = scripts.get(record.script_id)
         if script is None:
             raise CorruptFileError(f"Grapheme {record.id} belongs to a Script that isn't in the file")
@@ -1067,6 +1111,29 @@ def _load_scripts(project: "Project", contents: FileContents):
         if not name:
             raise CorruptFileError(f"Grapheme {record.id} doesn't have a name")
         script._restore(Grapheme(record.id, script.id, name, code_point))
+    # Components point at other Graphemes, which may come later, so they're put back once every Grapheme is in.
+    for record in records:
+        script = scripts[record.script_id]
+        grapheme = script.get_grapheme(record.id)
+        assert grapheme is not None
+        for component in record.components:
+            if script.get_grapheme(component.grapheme_id) is None:
+                raise CorruptFileError(f"Grapheme {record.id} has a Component that isn't in its Script")
+            # A role or placement from a newer version that we don't know about falls back to the default.
+            role = ComponentRole(component.role) if component.role in ComponentRole._value2member_map_ else ComponentRole.SHAPE
+            placement = (ComponentPlacement(component.placement) if component.placement in ComponentPlacement._value2member_map_
+                         else ComponentPlacement.LEFT)
+            # Scales left out are the normal size.
+            scale = (component.x_scale if component.HasField("x_scale") else FULL_SCALE,
+                     component.y_scale if component.HasField("y_scale") else FULL_SCALE)
+            try:
+                grapheme._components.append(Component(component.grapheme_id, role, placement, (component.x_offset, component.y_offset), scale))
+            except ValueError as e:
+                raise CorruptFileError(f"Grapheme {record.id} has a Component moved or scaled too far") from e
+    for script in scripts.values():
+        for grapheme in script:
+            if script.contains(grapheme, grapheme):
+                raise CorruptFileError(f"Grapheme {grapheme.id} is built from itself")
     _load_keyboard_layouts(scripts, contents)
     # Then carry on handing out automatic code points after the last one, which gives the Graphemes
     # from older files that don't have a code point theirs.
@@ -1085,19 +1152,57 @@ def _load_glyphs(project: "Project", contents: FileContents):
         grapheme = project.scripts.grapheme(record.grapheme_id)
         if grapheme is None:
             raise CorruptFileError(f"Glyph {record.id} belongs to a Grapheme that isn't in the file")
-        if grapheme.has_glyph:
+        if grapheme._glyph is not None:
             raise CorruptFileError(f"Glyph {record.id} belongs to a Grapheme that already has one")
-        try:
-            outline = outline_from_deltas((contour.kinds, contour.deltas) for contour in record.contours)
-        except ValueError as e:
-            raise CorruptFileError(f"Glyph {record.id} has an outline that isn't valid") from e
-        project.glyphs._restore(record.id, grapheme, outline)
+        outline: Outline | None = None
+        if record.composed:
+            # A composed Glyph is built from the Components, so it can't have contours of its own.
+            if record.contours:
+                raise CorruptFileError(f"Glyph {record.id} is composed but has contours of its own")
+        else:
+            try:
+                outline = outline_from_deltas((contour.kinds, contour.deltas) for contour in record.contours)
+            except ValueError as e:
+                raise CorruptFileError(f"Glyph {record.id} has an outline that isn't valid") from e
+        advance_width = DEFAULT_ADVANCE_WIDTH
+        if record.HasField("advance_width"):
+            try:
+                advance_width = check_advance_width(record.advance_width)
+            except ValueError as e:
+                raise CorruptFileError(f"Glyph {record.id} has a width that isn't valid") from e
+        project.glyphs._restore(record.id, grapheme, outline, advance_width)
     _load_freehand_drawings(project, contents)
+
+def _save_component(component: Component) -> pb.Component:  # pyright: ignore[reportAttributeAccessIssue]  Generated protobuf module.
+    # Defaults are left out, so a Component that was never moved or scaled saves the same bytes as before.
+    x_scale, y_scale = component.scale
+    return pb.Component(grapheme_id=component.grapheme_id, role=int(component.role), placement=int(component.placement),  # pyright: ignore[reportArgumentType]  The enums have the proto enums' values.
+                        x_offset=component.offset[0], y_offset=component.offset[1],
+                        x_scale=None if x_scale == FULL_SCALE else x_scale, y_scale=None if y_scale == FULL_SCALE else y_scale)
+
+def _load_guide_lines(record) -> GuideLines:
+    # Each guide height that's left out keeps its default, so Scripts from before guide lines get the defaults.
+    heights = {name: getattr(record, name) for name in ("x_height", "cap_height", "ascender", "descender") if record.HasField(name)}
+    try:
+        return DEFAULT_GUIDE_LINES.changed(**heights)
+    except ValueError as e:
+        raise CorruptFileError(f"Script {record.id} has guide lines that aren't valid") from e
+
+def _load_export_font(script: Script, record, strings: StringTable):
+    # The exported font's name and version. Left out, they're the defaults: named after the Script, version 1.000.
+    try:
+        script.export_font_name = strings[record.export_font_name]
+        if record.HasField("export_font_version_major") or record.HasField("export_font_version_minor"):
+            script.export_font_version = FontVersion(record.export_font_version_major if record.HasField("export_font_version_major") else 1,
+                                                     record.export_font_version_minor)
+    except ValueError as e:
+        raise CorruptFileError(f"Script {record.id} has an exported font name or version that isn't valid") from e
 
 def _load_freehand_drawings(project: "Project", contents: FileContents):
     # Put back each Freehand Glyph's drawing. The chunk is ancillary, so a drawing that doesn't fit its Glyph is dropped
     # instead of refusing the file: the Glyph keeps its outline, it just can't be refitted.
-    glyphs = {glyph.id: glyph for glyph in project.glyphs}
+    # A composed Glyph isn't drawn, so it can't have a drawing.
+    glyphs = {glyph.id: glyph for glyph in project.glyphs._stored() if not glyph.is_composed}
     for record in contents.records(ChunkType.FREEHAND_DRAWINGS):
         glyph = glyphs.get(record.id)
         if glyph is None:
@@ -1199,6 +1304,7 @@ def _load_orthographies(project: "Project", contents: FileContents, languages: d
         kind = (WritingSystemType(record.writing_system_type) if record.writing_system_type in WritingSystemType._value2member_map_
                 else WritingSystemType.ALPHABET)
         orthography = Orthography(record.id, name, script, project._new_id, kind)
+        _load_conventions(project, orthography.conventions, record, strings)
         language.orthographies._restore(orthography)
         orthographies[record.id] = orthography
         orthography_languages[record.id] = language
@@ -1231,6 +1337,80 @@ def _load_orthographies(project: "Project", contents: FileContents, languages: d
         if record.unit not in set(SpellingUnit):
             raise CorruptFileError(f"Spelling Rule {record.id} has a unit this version doesn't know")
         orthography._restore_rule(SpellingRule(record.id, phonemes, tuple(record.grapheme_ids), context, SpellingUnit(record.unit)))
+    _load_entry_spelling_rules(project, contents, orthographies)
+    _load_composition_rules(contents, orthographies)
+
+def _load_composition_rules(contents: FileContents, orthographies: dict[int, Orthography]):
+    # Put back each Orthography's Composition Rules. Files from before them don't have the chunk, so nothing is composed.
+    for record in sorted(contents.records(ChunkType.COMPOSITION_RULES), key=lambda record: record.position):
+        orthography = orthographies.get(record.orthography_id)
+        if orthography is None:
+            raise CorruptFileError(f"Composition Rule {record.id} belongs to an Orthography that isn't in the file")
+        # An unknown placement can't fall back like a Component's can, since it changes which blocks are found.
+        if not all(placement in set(ComponentPlacement) for placement in record.placements):
+            raise CorruptFileError(f"Composition Rule {record.id} has a placement this version doesn't know")
+        try:
+            layout = orthography._check_layout(record.placements)
+        except ValueError as e:
+            raise CorruptFileError(f"Composition Rule {record.id} isn't a layout of its own: {e}") from e
+        orthography._restore_composition_rule(CompositionRule(record.id, layout))
+
+def _load_entry_spelling_rules(project: "Project", contents: FileContents, orthographies: dict[int, Orthography]):
+    # Put back each Orthography's Entry-level Spelling Rules, once its Language's Entries are loaded.
+    # Files from before them don't have the chunk, so their Orthographies load with none.
+    languages = {orthography.id: language for language in project.languages for orthography in language.orthographies}
+    for record in sorted(contents.records(ChunkType.ENTRY_SPELLING_RULES), key=lambda record: record.position):
+        orthography = orthographies.get(record.orthography_id)
+        if orthography is None:
+            raise CorruptFileError(f"Entry-level Spelling Rule {record.id} belongs to an Orthography that isn't in the file")
+        if languages[orthography.id].lexicon.get(record.entry_id) is None:
+            raise CorruptFileError(f"Entry-level Spelling Rule {record.id} spells an Entry that isn't in its Language")
+        if orthography.entry_rule_for(record.entry_id) is not None:
+            raise CorruptFileError(f"Entry-level Spelling Rule {record.id} spells an Entry that already has one")
+        if not record.grapheme_ids:
+            raise CorruptFileError(f"Entry-level Spelling Rule {record.id} doesn't write any Graphemes")
+        # Like the sound-level rules, a Grapheme from another Script is corrupt, and one in no Script was removed.
+        for grapheme_id in record.grapheme_ids:
+            grapheme = project.scripts.grapheme(grapheme_id)
+            if grapheme is not None and grapheme.script_id != orthography.script.id:
+                raise CorruptFileError(f"Entry-level Spelling Rule {record.id} writes a Grapheme from another Script")
+        orthography._restore_entry_rule(EntrySpellingRule(record.id, record.entry_id, tuple(record.grapheme_ids)))
+
+def _conventions_fields(conventions: Conventions, strings: StringTable) -> dict:
+    # The Orthography record's fields for its conventions. Broken Grapheme IDs are saved too, like broken rules.
+    return dict(capitalization=int(conventions.capitalization), word_break=int(conventions.word_break),
+                separator_id=conventions.separator_id or 0,
+                punctuation=[pb.PunctuationMark(mark=strings.index(mark), grapheme_ids=ids) for mark, ids in conventions.punctuation.items()])
+
+def _load_conventions(project: "Project", conventions: Conventions, record: pb.Orthography, strings: StringTable):
+    # Files from before conventions don't have the fields, so they load as no capitals, marks as typed, and spaces.
+    # A value from a newer version that we don't know about falls back the same way.
+    capitalization = (Capitalization(record.capitalization) if record.capitalization in Capitalization._value2member_map_
+                      else Capitalization.NONE)
+    word_break = WordBreak(record.word_break) if record.word_break in WordBreak._value2member_map_ else WordBreak.SPACE
+    script_id = conventions.script.id
+
+    def check(grapheme_id: int, what: str):
+        # A Grapheme from another Script can't be right. One that's in no Script was removed, so it's just broken.
+        grapheme = project.scripts.grapheme(grapheme_id)
+        if grapheme is not None and grapheme.script_id != script_id:
+            raise CorruptFileError(f"Orthography {record.id}'s {what} is a Grapheme from another Script")
+
+    separator_id = None
+    if word_break is WordBreak.SEPARATOR:
+        if not record.separator_id:
+            raise CorruptFileError(f"Orthography {record.id} splits words with a separator, but doesn't say which")
+        check(record.separator_id, "separator")
+        separator_id = record.separator_id
+    punctuation = {}
+    for mark_record in record.punctuation:
+        mark = strings[mark_record.mark].strip()
+        if not mark or any(c.isspace() for c in mark) or mark in punctuation:
+            raise CorruptFileError(f"Orthography {record.id} has a punctuation mark that's blank or there twice")
+        for grapheme_id in mark_record.grapheme_ids:
+            check(grapheme_id, f"punctuation for {mark!r}")
+        punctuation[mark] = tuple(mark_record.grapheme_ids)
+    conventions._restore(capitalization, word_break, separator_id, punctuation)
 
 def _token_to_record(token: Token, strings: StringTable) -> pb.SentenceToken:
     if isinstance(token, WordToken):
@@ -1377,4 +1557,4 @@ def _load_inflection_class_id(record, grammar: Grammar, part_of_speech_id: int |
     # The default is kept as None in memory, so the Entry follows it.
     return None if inflection_class.is_default else inflection_class.id
 
-__all__ = ["DEFAULT_GLOSS_LANGUAGE", "ChangeKind", "Descent", "Descents", "Etymon", "EtymonKind", "LanguageChange", "NotationError", "Scope", "ScopeKind", "SoundChange", "Language", "RecalculationReport", "LanguageKind", "Project", "ProjectFileError", "CorruptFileError", "NewerVersionError", "UnknownChunkError", "Tag", "normalize_language_code", "WORD_BOUNDARY", "AllophoneRule", "Context", "SyllableStructure", "Grammar", "GrammaticalCategory", "PartOfSpeech", "Value", "FreehandDrawing", "Glyph", "Glyphs", "Grapheme", "Outline", "Script", "Scripts", "WritingDirection", "Orthography", "Orthographies", "SpellingRule", "SpellingUnit", "WritingSystemType", "Text", "Texts", "Sentence"]
+__all__ = ["DEFAULT_GLOSS_LANGUAGE", "ChangeKind", "Descent", "Descents", "Etymon", "EtymonKind", "LanguageChange", "NotationError", "Scope", "ScopeKind", "SoundChange", "Language", "RecalculationReport", "LanguageKind", "Project", "ProjectFileError", "CorruptFileError", "NewerVersionError", "UnknownChunkError", "Tag", "normalize_language_code", "FreehandDrawing", "Glyph", "Glyphs", "Grapheme", "Outline", "Script", "Scripts", "WritingDirection", "Orthography", "Orthographies", "SpellingRule", "SpellingUnit", "EntrySpellingRule", "WritingSystemType", "Text", "Texts", "Sentence", "WORD_BOUNDARY", "AllophoneRule", "Context", "SyllableStructure", "Grammar", "GrammaticalCategory", "PartOfSpeech", "Value"]

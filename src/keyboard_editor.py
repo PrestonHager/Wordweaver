@@ -14,6 +14,8 @@ from PyQt6.QtWidgets import (QAbstractButton, QButtonGroup, QComboBox, QFileDial
 from keyboard import KEY_ROWS, Key, KeyboardLayout, Layer
 from keyboard_export import KEYBOARD_FORMATS, KeyboardFormat
 from keyboard_suggestion import fill_suggested
+from script_fonts import script_fonts, set_text_font
+from script_text import ScriptWriter, TextLayout, WrittenText
 from theme import theme
 from widgets import Button, Card, label
 from writing import Script
@@ -46,7 +48,8 @@ def _font(script: Script, point_size: int) -> QFont:
 class KeyCap(QAbstractButton):
     """One key on the drawn keyboard: its US label in the corner and what it types in the middle.
 
-    A key with a Grapheme shows it in the Script's font. One without shows what it types on a US keyboard, faded.
+    A key with a Grapheme shows it in the Script's font, or drawn from its Glyph if it has one (#133).
+    One without shows what it types on a US keyboard, faded.
     A dead key has a dot in its top-right corner. Keys like Tab and Shift are drawn without a key behind them, and can't be picked.
     """
 
@@ -58,6 +61,8 @@ class KeyCap(QAbstractButton):
         self.mapped = False
         self.dead = False
         self.output_font = QFont()
+        # What a mapped key types, written with the Script's Glyphs, if any of them are drawn.
+        self.written: WrittenText | None = None
         self.setFixedSize(QSize(round(width * KEY_UNIT + (width - 1) * KEY_GAP), KEY_UNIT + 8))
         self.setCheckable(key is not None)
         self.setEnabled(key is not None)
@@ -66,11 +71,12 @@ class KeyCap(QAbstractButton):
             if key.iso_only:
                 self.setToolTip("Only ISO keyboards have this key, between left Shift and Z")
 
-    def show_output(self, output: str | None, mapped: bool, font: QFont, dead: bool = False):
+    def show_output(self, output: str | None, mapped: bool, font: QFont, dead: bool = False, written: WrittenText | None = None):
         self.output = output or ""
         self.mapped = mapped
         self.dead = dead
         self.output_font = font
+        self.written = written if mapped and written is not None and written.has_glyphs else None
         self.update()
 
     def paintEvent(self, a0: QPaintEvent | None):
@@ -98,7 +104,10 @@ class KeyCap(QAbstractButton):
             painter.setBrush(QColor(theme.color("accent")))
             painter.drawEllipse(QRectF(rect.right() - 10, rect.top() + 5, 5, 5))
         # Then what it types, in the middle.
-        if self.output.strip():
+        if self.written is not None:
+            TextLayout((self.written,), self.output_font).paint(
+                painter, rect.adjusted(2, 10, -2, 0), QColor(theme.color("text")), Qt.AlignmentFlag.AlignCenter)
+        elif self.output.strip():
             painter.setFont(self.output_font if self.mapped else self.font())
             painter.setPen(QColor(theme.color("text" if self.mapped else "muted")))
             painter.drawText(rect.adjusted(2, 10, -2, 0), Qt.AlignmentFlag.AlignCenter, self.output)
@@ -330,6 +339,8 @@ class KeyboardLayoutCard(Card):
         self.name_input.setPlaceholderText(self.script.name)
         self.count.setText(str(len(layout)))
         font = _font(self.script, 15)
+        # Drawn Graphemes show their Glyphs on the keys.
+        writer = ScriptWriter(self.project.glyphs if self.project is not None else None)
         dead = layout.dead_key(*self.dead_spot) if self.dead_spot is not None else None
         self.dead_banner.setVisible(dead is not None)
         if dead is not None:
@@ -338,13 +349,15 @@ class KeyboardLayoutCard(Card):
         for name, cap in self.key_caps.items():
             if dead is not None:
                 result = dead.result(name, self.layer)
-                cap.show_output(result.text if result is not None else layout.output(name, self.layer), result is not None, font,
-                                (cap.key, self.layer) == self.dead_spot)
+                output = result.text if result is not None else layout.output(name, self.layer)
+                cap.show_output(output, result is not None, font, (cap.key, self.layer) == self.dead_spot,
+                                writer.write(output, self.script) if output else None)
                 cap.setToolTip(f"After the dead key: {result.name}, {result.notation}" if result is not None else "")
                 continue
             grapheme = layout.grapheme_at(name, self.layer)
             is_dead = layout.is_dead(name, self.layer)
-            cap.show_output(layout.output(name, self.layer), grapheme is not None, font, is_dead)
+            output = layout.output(name, self.layer)
+            cap.show_output(output, grapheme is not None, font, is_dead, writer.write(output, self.script) if output else None)
             tip = f"{grapheme.name}, {grapheme.notation}" if grapheme is not None else \
                 ("Only ISO keyboards have this key, between left Shift and Z" if cap.key is not None and cap.key.iso_only else "")
             cap.setToolTip(f"{tip} (dead key)".strip() if is_dead else tip)
@@ -443,6 +456,8 @@ class KeyboardLayoutCard(Card):
         fallback = key.us_output(self.layer)
         self.grapheme_picker.addItem(f"Nothing, so it types {fallback!r}" if fallback and fallback.strip() else
                                      ("Nothing, so it types a space" if fallback else "Nothing"), None)
+        # A combo box can only show text, so drawn Graphemes come from the Glyphs loaded as a font.
+        set_text_font(self.grapheme_picker, script_fonts.with_glyphs(QFont(self.grapheme_picker.font()), self.project.glyphs if self.project is not None else None, self.script))
         for grapheme in self.script:
             self.grapheme_picker.addItem(f"{grapheme.text or ''}    {grapheme.name}  {grapheme.notation}", grapheme.id)
         current = layout.grapheme_at(key, self.layer)

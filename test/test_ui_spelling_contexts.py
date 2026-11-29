@@ -53,7 +53,7 @@ class TestSpellingContextUI(unittest.TestCase):
         self.card.add_button.click()
 
     def where(self, row: int) -> str:
-        return self.card.table.item(row, 3).text()  # pyright: ignore[reportOptionalMemberAccess]  None would fail the test anyway.
+        return self.card.table.item(row, 4).text()  # pyright: ignore[reportOptionalMemberAccess]  None would fail the test anyway.
 
     def test_pickers_offer_the_languages_phonemes_and_classes(self):
         choices = [self.card.before_picker.itemText(i) for i in range(self.card.before_picker.count())]

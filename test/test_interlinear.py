@@ -7,6 +7,7 @@ import sys
 from os import path
 sys.path.append(path.abspath(path.join(path.dirname(__file__), '../src')))
 
+from conventions import Capitalization, WordBreak
 from interlinear import PRIMARY, display_width, interlinear_gloss
 from lexicon import AffixType, Form, MorphemeRole
 from texts import PunctuationToken, UnknownWordToken, WordToken
@@ -74,6 +75,32 @@ class TestInterlinearGloss(unittest.TestCase):
         self.assertEqual([(w.text, w.morphemes, w.gloss) for w in gloss.words],
                          [("shati", "ʃat-i", "cat-PL"), ("miranu.", "mira-nu", "see-PST.PL")])
         self.assertTrue(gloss.is_complete)
+
+    def test_word_columns_follow_the_orthographys_conventions(self):
+        # #105's capitals and punctuation Graphemes show in the word columns too, so they agree with the first line.
+        romanization = self.romanization()
+        conventions = romanization.conventions
+        conventions.capitalization = Capitalization.SENTENCE_START
+        conventions.set_punctuation(".", [romanization.script.add_grapheme(0x0589)])
+        conventions.set_punctuation("¿", [romanization.script.add_grapheme(0x00A1)])
+        sentence = self.cats_saw()
+        gloss = interlinear_gloss(self.language, sentence)
+        self.assertEqual(gloss.lines()[0], "Shati miranu։")
+        self.assertEqual([w.text for w in gloss.words], ["Shati", "miranu։"])
+        self.assertEqual(" ".join(w.text for w in gloss.words), gloss.text)
+        # An opening mark still goes against its word, even written with another Grapheme.
+        question = self.text.add_sentence([PunctuationToken("¿"), WordToken(self.cat.id, (self.plural.id,)), PunctuationToken(".")])
+        self.assertEqual([w.text for w in interlinear_gloss(self.language, question).words], ["¡Shati։"])
+        # A mark the conventions leave out isn't in its column either.
+        conventions.set_punctuation(".", [])
+        self.assertEqual([w.text for w in interlinear_gloss(self.language, sentence).words], ["Shati", "miranu"])
+        # The word break only goes between columns in the first line.
+        conventions.set_word_break(WordBreak.SEPARATOR, romanization.script.add_grapheme(0x00B7))
+        gloss = interlinear_gloss(self.language, sentence)
+        self.assertEqual(gloss.lines()[0], "Shati·miranu")
+        self.assertEqual([w.text for w in gloss.words], ["Shati", "miranu"])
+        # IPA has no conventions.
+        self.assertEqual([w.text for w in interlinear_gloss(self.language, sentence, None).words], ["ʃati", "miranu."])
 
     def test_first_line_uses_the_primary_orthography_or_the_one_picked(self):
         sentence = self.cats_saw()
@@ -143,6 +170,26 @@ class TestInterlinearGloss(unittest.TestCase):
         self.lexicon.set_morphemes(wrote, [write, actor])
         sentence = self.text.add_sentence([WordToken(wrote.id)])
         self.assertEqual(interlinear_gloss(self.language, sentence).lines()[1:3], ("s<um>ulat", "write<AV>"))
+
+    def test_circumfix_goes_around_with_its_gloss_on_both_sides(self):
+        # An Inflection rule with a split circumfix (#184): lo-…-n marks the past singular, like ge-spiel-t.
+        circumfix = self.affix("lon", "PST.SG", AffixType.CIRCUMFIX)
+        self.lexicon.set_circumfix_split(circumfix, 2)
+        self.grammar.add_inflection_rule(self.grammar.default_inflection_class(self.verb), [self.past, self.verb_singular], circumfix)
+        sentence = self.text.add_sentence([WordToken(self.see.id, (self.past.id, self.verb_singular.id))])
+        self.assertEqual(interlinear_gloss(self.language, sentence).lines()[:3], ("lomiran", "lo-mira-n", "PST.SG-see-PST.SG"))
+        # A word built from Morphemes with a circumfix is split around its stem too.
+        sun = self.lexicon.add("sol", ["sun"])
+        self.lexicon.set_morpheme_role(sun, MorphemeRole.ROOT)
+        made = self.affix("ue", "MADE", AffixType.CIRCUMFIX)
+        self.lexicon.set_circumfix_split(made, 1)
+        sunny = self.lexicon.add("usole", ["sunny"])
+        self.lexicon.set_morphemes(sunny, [sun, made])
+        word = self.text.add_sentence([WordToken(sunny.id)])
+        self.assertEqual(interlinear_gloss(self.language, word).lines()[1:3], ("u-sol-e", "MADE-sun-MADE"))
+        # Until a circumfix is split, it can't be placed, so the word stays whole.
+        self.lexicon.set_circumfix_split(made, None)
+        self.assertEqual(interlinear_gloss(self.language, word).lines()[1:3], ("usole", "sunny"))
 
     def circumfix(self):
         # ge-…-t, like the German participle.

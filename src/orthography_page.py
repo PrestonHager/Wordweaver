@@ -8,9 +8,15 @@ from PyQt6.QtGui import QBrush, QColor
 from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QFrame, QHBoxLayout, QHeaderView, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
                              QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
+from composition_card import CompositionCard
 from context_picker import ContextSidePicker
+from conventions_card import ConventionsCard
+from entry_rules_card import EntryRulesCard
 from lexicon import Form
-from orthography import Orthography, SpellingRule, SpellingUnit, WritingSystemType
+from orthography import Orthography, SpelledPiece, SpellingRule, SpellingUnit, WritingSystemType
+from glyphs import Glyphs
+from script_fonts import script_fonts, set_text_font
+from script_text import ScriptWriter, WrittenTextDelegate, set_written
 from scripts_page import script_font
 from sound_context import Context
 from spelling_reader import Candidate, TextReading
@@ -21,6 +27,11 @@ from wordweaver_project import Language, Project
 # What a rule shows for a Grapheme that was removed from its Script.
 REMOVED_GRAPHEME = "(removed)"
 BROKEN_TIP = "A Grapheme this rule writes was removed from the Script, so the rule spells nothing until you fix it."
+# What a rule shows when its context names a Phoneme or Class that was removed from the Language.
+BROKEN_CONTEXT_TIP = ("This rule's context names a Phoneme or Class that was removed from the Language, so the rule spells nothing. "
+                      "Give it a new context, or it won't be saved.")
+# What the Where column shows for a rule with no context.
+EVERYWHERE = "everywhere"
 # What each unit does, for the unit picker and the rule table.
 UNIT_TIPS = {
     SpellingUnit.PHONEMES: "Writes these Phonemes wherever they are.",
@@ -29,11 +40,6 @@ UNIT_TIPS = {
     SpellingUnit.VOWEL_MARK: "Writes a vowel that comes right after a consonant in its syllable, as a mark, for an abugida. "
                              "Leave the Graphemes empty for the inherent vowel. Elsewhere the vowel's Phoneme rule writes it.",
 }
-# What a rule shows when its context names a Phoneme or Class that was removed from the Language.
-BROKEN_CONTEXT_TIP = ("This rule's context names a Phoneme or Class that was removed from the Language, so the rule spells nothing. "
-                      "Give it a new context, or it won't be saved.")
-# What the Where column shows for a rule with no context.
-EVERYWHERE = "everywhere"
 # The size Read Back shows typed text in, in the Script's font.
 READ_POINT_SIZE = 14
 # How many candidate Forms Read Back lists for one word before saying how many more there are.
@@ -221,8 +227,9 @@ class OrthographyListCard(Card):
         picked = self.picked()
         if picked is None or self.language is None:
             return
-        if len(picked):
-            answer = QMessageBox.question(self, "Remove Orthography", f"Remove {picked.name} and its {_plural(len(picked), 'Spelling Rule')}?")
+        rule_count = len(picked) + len(picked.entry_rules)
+        if rule_count:
+            answer = QMessageBox.question(self, "Remove Orthography", f"Remove {picked.name} and its {_plural(rule_count, 'Spelling Rule')}?")
             if answer != QMessageBox.StandardButton.Yes:
                 return
         self.language.orthographies.remove(picked)
@@ -239,6 +246,8 @@ class OrthographyCard(Card):
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
+        # The Project's Glyphs, which the page sets, so spellings are drawn with them.
+        self.glyphs: Glyphs | None = None
         self.language: Language | None = None
         self.orthography: Orthography | None = None
 
@@ -274,11 +283,13 @@ class OrthographyCard(Card):
         how_to.setWordWrap(True)
         self.content.addWidget(how_to)
         self.table = QTableWidget(0, 5, self)
-        self.table.setHorizontalHeaderLabels(["Phonemes", "Spelling", "Graphemes", "Where", "Unit"])
+        self.table.setHorizontalHeaderLabels(["Phonemes", "Spelling", "Graphemes", "Unit", "Where"])
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.table.setMinimumHeight(200)
+        # The spellings are drawn with the Script's Glyphs.
+        self.table.setItemDelegate(WrittenTextDelegate(self.table))
         vertical = self.table.verticalHeader()
         if vertical is not None:
             vertical.hide()
@@ -380,6 +391,7 @@ class OrthographyCard(Card):
     def _fill_table(self, orthography: Orthography):
         picked = self.picked()
         font = script_font(orthography.script)
+        writer = ScriptWriter(self.glyphs)
         muted = QBrush(QColor(theme.color("muted")))
         danger = QBrush(QColor(theme.color("danger")))
         rules = orthography.rules
@@ -390,29 +402,29 @@ class OrthographyCard(Card):
             phonemes.setData(Qt.ItemDataRole.UserRole, rule.id)
             self.table.setItem(row, 0, phonemes)
             graphemes = orthography.graphemes_of(rule)
-            spelled = "".join(g.text for g in graphemes if g is not None and g.text is not None)
-            shown = QTableWidgetItem(spelled if graphemes else ("(inherent vowel)" if rule.unit is SpellingUnit.VOWEL_MARK else "(not written)"))
+            shown = QTableWidgetItem("(inherent vowel)" if rule.unit is SpellingUnit.VOWEL_MARK else "(not written)")
             if graphemes:
+                set_written(shown, (writer.graphemes(graphemes, orthography.script),))
                 shown.setFont(font)
             else:
                 shown.setForeground(muted)
             self.table.setItem(row, 1, shown)
             names = QTableWidgetItem(" + ".join(g.name if g is not None else REMOVED_GRAPHEME for g in graphemes) or "nothing")
-            where = QTableWidgetItem(EVERYWHERE if rule.context.is_empty else str(rule.context))
-            if rule.context.is_empty:
-                where.setForeground(muted)
             unit = QTableWidgetItem(str(rule.unit))
             unit.setToolTip(UNIT_TIPS[rule.unit])
             if rule.unit is SpellingUnit.PHONEMES:
                 unit.setForeground(muted)
-            self.table.setItem(row, 4, unit)
+            self.table.setItem(row, 3, unit)
+            where = QTableWidgetItem(EVERYWHERE if rule.context.is_empty else str(rule.context))
+            if rule.context.is_empty:
+                where.setForeground(muted)
             if orthography.is_broken(rule):
                 tip = BROKEN_CONTEXT_TIP if not orthography.context_is_live(rule) else BROKEN_TIP
-                for item in (phonemes, shown, names, where, unit):
+                for item in (phonemes, shown, names, unit, where):
                     item.setForeground(danger)
                     item.setToolTip(tip)
             self.table.setItem(row, 2, names)
-            self.table.setItem(row, 3, where)
+            self.table.setItem(row, 4, where)
         self.table.resizeRowsToContents()
         self.table.clearSelection()
         if picked is not None and picked in rules:
@@ -537,11 +549,18 @@ class OrthographyCard(Card):
         self.refresh()
         self.changed.emit()
 
+def _block_notation(piece: SpelledPiece) -> str:
+    # A missing block, as its syllable and the Graphemes it would be built from, like /kan/ (ㄱ + ㅏ + ㄴ).
+    parts = " + ".join(g.text if g.text is not None else g.name for part in piece.parts for g in part.graphemes)
+    return f"/{''.join(piece.phonemes)}/ ({parts})"
+
 class GapCard(Card):
     """The gap report: every Form the picked Orthography can't fully spell, and the Phonemes that had no rule."""
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
+        # The Project's Glyphs, which the page sets, so spellings are drawn with them.
+        self.glyphs: Glyphs | None = None
         title_row = QHBoxLayout()
         title_row.addWidget(label("GAPS", "section", self))
         self.count = label("0", "badge")
@@ -553,6 +572,7 @@ class GapCard(Card):
         self.content.addWidget(self.summary)
         self.list = QListWidget(self)
         self.list.setObjectName("EntryList")
+        self.list.setItemDelegate(WrittenTextDelegate(self.list, "text"))
         self.list.setMinimumHeight(80)
         self.list.setMaximumHeight(220)
         self.content.addWidget(self.list)
@@ -562,16 +582,32 @@ class GapCard(Card):
         if language is None or orthography is None:
             return
         gaps = language.spelling_gaps(orthography)
+        writer = ScriptWriter(self.glyphs)
         for gap in gaps:
-            missing = ", ".join(f"/{symbol}/" for symbol in gap.missing)
-            item = QListWidgetItem(f"/{gap.entry.form}/  {gap.spelling.text()}    no rule for {missing}", self.list)
+            # A syllable the rules spelled, but that has no block, needs a Grapheme in the Script rather than a rule.
+            no_block = set(gap.spelling.missing_blocks)
+            reasons = []
+            no_rule = [f"/{symbol}/" for symbol in gap.missing if symbol not in no_block]
+            if no_rule:
+                reasons.append(f"no rule for {', '.join(no_rule)}")
+            if no_block:
+                reasons.append(f"no block for {', '.join(_block_notation(piece) for piece in gap.spelling.gaps if piece.is_missing_block)}")
+            item = QListWidgetItem(self.list)
+            set_written(item, (f"/{gap.entry.form}/  ", writer.write(gap.spelling.text(), orthography.script), f"    {'; '.join(reasons)}"))
             item.setData(Qt.ItemDataRole.UserRole, gap.entry.id)
-        missing = list(dict.fromkeys(symbol for gap in gaps for symbol in gap.missing))
+        missing_blocks = set(symbol for gap in gaps for symbol in gap.spelling.missing_blocks)
+        missing = list(dict.fromkeys(symbol for gap in gaps for symbol in gap.missing if symbol not in missing_blocks))
         self.count.setText(str(len(gaps)))
         self.list.setVisible(bool(gaps))
         if gaps:
+            fixes = []
+            if missing:
+                fixes.append(f"Add rules for {', '.join(f'/{symbol}/' for symbol in missing)}")
+            if missing_blocks:
+                fixes.append(f"build {_plural(len(missing_blocks), 'block')} from Components on the Scripts page, or add a Composition Rule for their layout,")
+            fix = " and ".join(fixes)
             self.summary.setText(f"{_plural(len(gaps), 'Form')} can't be fully spelled. "
-                                 f"Add rules for {', '.join(f'/{symbol}/' for symbol in missing)} to fill the gaps. A ? marks each one.")
+                                 f"{fix[0].upper()}{fix[1:]} to fill the gaps. A ? marks each one.")
         else:
             self.summary.setText(f"{orthography.name} can spell every Form in the Lexicon.")
 
@@ -580,6 +616,8 @@ class ReadBackCard(Card):
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
+        # The Project's Glyphs, which the page sets, so spellings are drawn with them.
+        self.glyphs: Glyphs | None = None
         self.language: Language | None = None
         self.orthography: Orthography | None = None
         self.reading: TextReading | None = None
@@ -603,6 +641,7 @@ class ReadBackCard(Card):
         self.content.addWidget(self.summary)
         self.list = QListWidget(self)
         self.list.setObjectName("EntryList")
+        self.list.setItemDelegate(WrittenTextDelegate(self.list, "text"))
         self.list.setMinimumHeight(80)
         self.list.setMaximumHeight(320)
         self.list.hide()
@@ -614,7 +653,8 @@ class ReadBackCard(Card):
         self.language = language
         self.orthography = orthography
         if orthography is not None:
-            self.text_input.setFont(script_font(orthography.script, READ_POINT_SIZE))
+            # A line edit can only show text, so drawn Graphemes come from the Glyphs loaded as a font.
+            set_text_font(self.text_input, script_fonts.with_glyphs(script_font(orthography.script, READ_POINT_SIZE), self.glyphs, orthography.script))
         if self.text_input.text().strip():
             self.read()
         else:
@@ -638,8 +678,10 @@ class ReadBackCard(Card):
         muted = QBrush(QColor(theme.color("muted")))
         danger = QBrush(QColor(theme.color("danger")))
         font = script_font(self.orthography.script, READ_POINT_SIZE)
+        writer = ScriptWriter(self.glyphs)
         for word in reading.words:
-            heading = QListWidgetItem(f"⟨{word.text}⟩", self.list)
+            heading = QListWidgetItem(self.list)
+            set_written(heading, ("⟨", writer.write(word.text, self.orthography.script), "⟩"))
             heading.setFont(font)
             if word.failure is not None:
                 item = QListWidgetItem(f"    {word.failure.message}", self.list)
@@ -719,6 +761,15 @@ class OrthographyPage(QWidget):
         self.orthography_card = OrthographyCard(body)
         self.orthography_card.changed.connect(self._on_orthography_changed)
         layout.addWidget(self.orthography_card)
+        self.entry_rules_card = EntryRulesCard(body)
+        self.entry_rules_card.changed.connect(self._on_orthography_changed)
+        layout.addWidget(self.entry_rules_card)
+        self.composition_card = CompositionCard(body)
+        self.composition_card.changed.connect(self._on_orthography_changed)
+        layout.addWidget(self.composition_card)
+        self.conventions_card = ConventionsCard(body)
+        self.conventions_card.changed.connect(self._on_conventions_changed)
+        layout.addWidget(self.conventions_card)
         self.gap_card = GapCard(body)
         layout.addWidget(self.gap_card)
         self.read_card = ReadBackCard(body)
@@ -731,6 +782,10 @@ class OrthographyPage(QWidget):
     def set_language(self, project: Project | None, language: Language | None):
         self.project = project
         self.language = language
+        # Spellings are drawn with the Project's Glyphs on every card.
+        glyphs = project.glyphs if project is not None else None
+        for card in (self.orthography_card, self.entry_rules_card, self.conventions_card, self.gap_card, self.read_card):
+            card.glyphs = glyphs
         self.list_card.set_language(project, language)
         self._update_header()
         # Start on the primary Orthography, so there's something to look at.
@@ -757,11 +812,22 @@ class OrthographyPage(QWidget):
         # Picking the same one again keeps the picked rule and what's typed in the boxes.
         if orthography is not self.orthography_card.orthography:
             self.orthography_card.set_orthography(self.language, orthography)
+            self.entry_rules_card.set_orthography(self.language, orthography)
+            self.composition_card.set_orthography(orthography)
         else:
             self.orthography_card.refresh()
+            self.entry_rules_card.refresh()
+            self.composition_card.refresh()
+        if orthography is not self.conventions_card.orthography:
+            self.conventions_card.set_orthography(self.language, orthography)
+        else:
+            self.conventions_card.refresh()
         self.gap_card.show_gaps(self.language, orthography)
         self.read_card.set_orthography(self.language, orthography)
         self.orthography_card.setVisible(orthography is not None)
+        self.entry_rules_card.setVisible(orthography is not None)
+        self.composition_card.setVisible(orthography is not None)
+        self.conventions_card.setVisible(orthography is not None)
         self.gap_card.setVisible(orthography is not None)
         self.read_card.setVisible(orthography is not None)
         self.empty.setVisible(orthography is None)
@@ -776,6 +842,13 @@ class OrthographyPage(QWidget):
         # The list shows each one's Writing System Type, and the gaps follow the rules.
         self.list_card.refresh()
         self.gap_card.show_gaps(self.language, self.orthography_card.orthography)
+        self.read_card.set_orthography(self.language, self.orthography_card.orthography)
+        # The preview of how a Sentence is written follows the Spelling Rules too.
+        self.conventions_card.refresh()
+        self.changed.emit()
+
+    def _on_conventions_changed(self):
+        # Texts are written with the conventions, so the Texts page follows, and Read Back splits words with them.
         self.read_card.set_orthography(self.language, self.orthography_card.orthography)
         self.changed.emit()
 

@@ -14,7 +14,9 @@
 #   the vowel's own Phoneme rule writes it, which is the independent vowel letter.
 #   A vowel mark rule that writes nothing is the inherent vowel, like /a/ in Devanagari.
 #
-# Every kind of rule can have a context (see spelling_context.py), which is checked against the whole Form.
+# Contexts (spelling_context.py) apply here the same way as in Orthography.spell: rules come in longest first,
+# then most specific context, then in order, and a rule only fits where its context does. The context looks at
+# the whole Form's Phonemes, so # is the word edge, not a syllable edge, and a context can see across a syllable break.
 #
 # A Form the Phonotactics can't split is spelled without syllables: syllable rules don't fit anywhere,
 # and a vowel mark goes on any vowel right after a consonant.
@@ -54,11 +56,13 @@ def syllable_bounds(phonemes: Sequence[str], syllables: list[Syllable] | None) -
         bounds.append((start, position))
     return bounds if position == len(phonemes) else None
 
-def spell(phonemes: tuple[str, ...], syllables: list[Syllable] | None, live: list[LiveRule]) -> tuple[SpelledPiece, ...]:
+def spell(phonemes: tuple[str, ...], syllables: list[Syllable] | None, live: list[LiveRule],
+          each_syllable: bool = False) -> tuple[SpelledPiece, ...]:
     """Spell a Form's Phonemes with Phoneme, syllable, and vowel mark rules.
 
-    `live` is the Orthography's unbroken rules in the order Orthography.spell sorts them: longest first,
-    then the most specific context, then their order in the Orthography.
+    `live` is the Orthography's unbroken rules, sorted by spelling_context.rule_order_key: longest first,
+    then the most specific context, with rules that tie in their order.
+    `each_syllable` spells each syllable on its own even without syllable rules, as blocks need (block_composition.py).
     """
     bounds = syllable_bounds(phonemes, syllables)
     syllable_rules = [pair for pair in live if pair[0].unit is SpellingUnit.SYLLABLE]
@@ -69,14 +73,14 @@ def spell(phonemes: tuple[str, ...], syllables: list[Syllable] | None, live: lis
     for index, (start, end) in enumerate(bounds or []):
         for position in range(start, end):
             syllable_of[position] = index
-    # With syllable rules, each syllable is spelled on its own. Otherwise the whole Form is one stretch.
-    by_syllable = bounds is not None and bool(syllable_rules)
+    # With syllable rules, or blocks to compose, each syllable is spelled on its own. Otherwise the whole Form is one stretch.
+    by_syllable = bounds is not None and (bool(syllable_rules) or each_syllable)
     stretches = bounds if by_syllable and bounds is not None else [(0, len(phonemes))]
 
     pieces: list[SpelledPiece] = []
 
     def fits(rule: SpellingRule, position: int, end: int) -> bool:
-        # The rule has to stay inside the stretch, and its context, if it has one, has to fit around it in the whole Form.
+        # The rule has to stay inside the stretch, and its context has to fit around it in the whole Form.
         return position + len(rule.phonemes) <= end and rule_fits(rule, phonemes, position)
 
     def after_consonant(position: int) -> bool:
@@ -84,7 +88,7 @@ def spell(phonemes: tuple[str, ...], syllables: list[Syllable] | None, live: lis
         if not pieces:
             return False
         before = pieces[-1]
-        if before.rule is None or before.rule.unit is not SpellingUnit.PHONEMES:
+        if not isinstance(before.rule, SpellingRule) or before.rule.unit is not SpellingUnit.PHONEMES:
             return False
         return bounds is None or syllable_of.get(before.start) == syllable_of.get(position)
 

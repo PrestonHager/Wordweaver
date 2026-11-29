@@ -65,7 +65,7 @@ class TestSyllableRulesOnThePage(unittest.TestCase):
         for syllable, sign in (("ka", "か"), ("na", "な"), ("ki", "き")):
             self.add_rule(SpellingUnit.SYLLABLE, syllable, sign)
         self.assertEqual([rule.unit for rule in orthography.rules], [SpellingUnit.SYLLABLE] * 3)
-        self.assertEqual([self.cell(0, column) for column in (0, 1, 4)], ["/ka/", "か", "Syllable"])
+        self.assertEqual([self.cell(0, column) for column in (0, 1, 3)], ["/ka/", "か", "Syllable"])
         # The gap report asks for a rule for the whole syllable.
         gaps = self.page.gap_card
         self.assertEqual(gaps.count.text(), "1")
@@ -81,7 +81,7 @@ class TestSyllableRulesOnThePage(unittest.TestCase):
             self.add_rule(SpellingUnit.PHONEMES, phoneme, letter)
         self.add_rule(SpellingUnit.VOWEL_MARK, "i", "ि")
         self.add_rule(SpellingUnit.VOWEL_MARK, "a", "")
-        self.assertEqual([self.cell(4, column) for column in (0, 1, 4)], ["/a/", "(inherent vowel)", "Vowel mark"])
+        self.assertEqual([self.cell(4, column) for column in (0, 1, 3)], ["/a/", "(inherent vowel)", "Vowel mark"])
         self.assertEqual(orthography.spell(Form(["k", "i", "t", "a"])).text(), "कित")
         self.assertIn("⟨कित⟩", self.window.lexicon_page.lexicon_list.item(0).text())  # pyright: ignore[reportOptionalMemberAccess]  None would fail the test anyway.
         # Picking a rule shows its unit, and Update can change it.
@@ -90,7 +90,7 @@ class TestSyllableRulesOnThePage(unittest.TestCase):
         self.card.unit_picker.setCurrentIndex(list(SpellingUnit).index(SpellingUnit.PHONEMES))
         self.card.update_button.click()
         self.assertIs(orthography.rules[3].unit, SpellingUnit.PHONEMES)
-        self.assertEqual(self.cell(3, 4), "Phonemes")
+        self.assertEqual(self.cell(3, 3), "Phonemes")
 
 if __name__ == "__main__":
     unittest.main()
