@@ -92,6 +92,8 @@ class Language:
         self._id = id
         self.name = name
         self.kind = kind
+        # A short description, like "The language of the river people", shown on the title page of exports like the dictionary.
+        self.description = ""
         self.inventory = PhonemeInventory(new_id)
         self._classes = PhonemeClasses(self.inventory, new_id, default_class_ids_start)
         self.lexicon = Lexicon(new_id, tags=tags)
@@ -441,6 +443,21 @@ class Project:
             raise ValueError(f"Language {language.id} isn't in this Project")
         return export_csv(language.lexicon, self.tags)
 
+    def export_dictionary_pdf(self, language: Language) -> bytes:
+        """Return a Language's printable dictionary as the bytes of a PDF, from the Lexicon to the Gloss Language. See dictionary_export.
+
+        It has a title page with the Language's name and description, and the Entries sorted by their primary Orthography's spelling.
+        The bundled IPA font is embedded in it.
+
+        :raises ValueError: If the Language isn't in this Project.
+        """
+        if language not in self._languages:
+            raise ValueError(f"Language {language.id} isn't in this Project")
+        # ReportLab is only loaded once a PDF is exported.
+        from dictionary_export import build_dictionary
+        from pdf_document import render_pdf
+        return render_pdf(build_dictionary(language, self._descents))
+
     def export_font(self, script: Script) -> "ExportedFont":
         """Return a Script exported as an OpenType font, with its name, version, and install instructions. See font_export.
 
@@ -587,7 +604,8 @@ class Project:
                 stress=suprasegmentals.stress, tones=[strings.index(tone) for tone in suprasegmentals.tones], length=suprasegmentals.length,
                 stress_rule=int(language.phonotactics.stress_rule),  # pyright: ignore[reportArgumentType]  StressRule has the proto enum's values.
                 word_order=int(language.grammar.word_order), morphological_type=int(language.grammar.morphological_type),  # pyright: ignore[reportArgumentType]  Same for these.
-                primary_orthography_id=language.orthographies.primary.id if language.orthographies.primary is not None else 0))
+                primary_orthography_id=language.orthographies.primary.id if language.orthographies.primary is not None else 0,
+                description=strings.index(language.description)))
             for position, orthography in enumerate(language.orthographies):
                 contents.add_record(ChunkType.ORTHOGRAPHIES, pb.Orthography(
                     id=orthography.id, language_id=language.id, name=strings.index(orthography.name), script_id=orthography.script.id,
@@ -775,6 +793,7 @@ class Project:
             # Files from before Phoneme Classes don't have default Class IDs yet, so give them some now.
             class_ids_start = record.default_class_ids_start or project._reserve_ids(DEFAULT_CLASS_ID_BLOCK)
             language = Language(record.id, strings[record.name], project._new_id, kind, class_ids_start, tags=project.tags)
+            language.description = strings[record.description]
             try:
                 language.suprasegmentals = Suprasegmentals(record.stress, [strings[tone] for tone in record.tones], record.length)
             except ValueError as e:

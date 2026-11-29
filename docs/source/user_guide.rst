@@ -1389,3 +1389,29 @@ Each word gets a column with three lines, and the free translation goes undernea
 - A word that isn't in the Lexicon shows as typed, with ``?`` for its Gloss, in red.
 
 Click **Copy** to copy the Interlinear Gloss as plain text, with the columns lined up for a fixed-width font.
+
+Exporting
+---------
+
+Printable dictionary
+~~~~~~~~~~~~~~~~~~~~
+
+To print or share a Language's Lexicon, open the Language and click **File** → **Export Dictionary as PDF…**.
+Write a short description of the Language for the title page, like who speaks it and where, then click **Export…** and pick where to save the PDF.
+Wordweaver keeps the description with the Language, so it's filled in next time.
+
+The dictionary starts with a title page with the Language's name and description. After it, every Entry gets a paragraph like this one:
+
+.. code-block:: text
+
+    shati /ʃati/ noun 1. cat. 2. small wild animal. From Proto-Testish /ʃata/ ‘cat’.
+
+- The headword is the Entry's spelling in the primary Orthography, in bold. Without an Orthography, it's the Form.
+- Then the Form in IPA, between slashes, and the Part of Speech in italics. An Affix without a Part of Speech shows its kind, like *suffix*.
+- Then the Definitions, numbered when there's more than one. Each has its Glosses, its technical terms in brackets, and its description.
+- Last, where the word came from: *From* a parent Language for an inherited Entry, or *Loanword from* and *Calque from* for a borrowed one.
+
+Entries are sorted by their spelling, ignoring capitals, with a heading for each first letter. Homophones each get their own paragraph.
+Entries that don't have a Form yet, like ones seeded from a Concept List, are left out.
+
+The PDF is set in Charis SIL, a font made for IPA, and the font is saved inside the PDF, so it looks the same on any computer and prints as it shows.

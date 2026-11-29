@@ -8,3 +8,5 @@ PyInstaller
 wn
 fonttools
 skia-pathops
+reportlab
+pypdf

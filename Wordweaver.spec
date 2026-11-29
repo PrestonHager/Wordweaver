@@ -1,12 +1,15 @@
 # -*- mode: python ; coding: utf-8 -*-
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
-datas = [('src/icons/', 'icons/'), ('VERSION', '.'), ('src/default.wwproj', '.'), ('src/concept_lists/', 'concept_lists/'), ('src/sound_change_catalog.json', '.')]
+datas = [('src/icons/', 'icons/'), ('VERSION', '.'), ('src/default.wwproj', '.'), ('src/concept_lists/', 'concept_lists/'), ('src/sound_change_catalog.json', '.'), ('src/fonts/', 'fonts/')]
 datas += collect_data_files('ipapy')
 # wn reads its schema and download index from package files when you first search for a sense.
 datas += collect_data_files('wn')
 # Font export (font_export.py) is only imported once a font is exported, and fontTools loads each font table's module by name.
 hiddenimports = ['font_export', 'pathops'] + collect_submodules('fontTools.ttLib.tables')
+# PDF exports (pdf_document.py) only load ReportLab once a PDF is exported, and ReportLab reads some of its own data files.
+hiddenimports += ['dictionary_export', 'pdf_document', 'exports']
+datas += collect_data_files('reportlab')
 
 
 a = Analysis(
