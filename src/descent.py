@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 from descent_exception import DefinitionContent, EntryContent, EntryException
 from language_change import Draft, LanguageChange
 from lexicon import Definition, Entry, Etymon, EtymonKind, Form
+from loanwords import adapt
 from sound_change import SoundChange, SoundRule, parse_notation
 
 # The Project module imports this one, so we only import the Language back for type checking.
@@ -391,6 +392,34 @@ class Descents:
             if entry is not None:
                 return language, entry
         return None
+
+    def borrow(self, entry: Entry, borrower: "Language", form: Form | str | None=None) -> Entry:
+        """Borrow an Entry from another Language as a Loanword, and get back the new Entry in the borrower's Lexicon.
+
+        The new Entry has the source Entry's Definitions and a Loanword Etymon pointing at it.
+        Its Form is `form` when given, like one the user adjusted, or else the source's Form adapted to the borrower (see loanwords.adapt).
+        A Loanword isn't inherited, so Recalculation leaves it alone, even when the borrower descends from the source's Language.
+
+        :raises ValueError: If the borrower or the Entry isn't in the Project, or the Entry is already in the borrower's Lexicon.
+        """
+        self._check(borrower)
+        source = self.language_of(entry)
+        if source is None:
+            raise ValueError(f"/{entry.form}/ isn't in this Project")
+        if source is borrower:
+            raise ValueError(f"/{entry.form}/ is already in {borrower.name}, so it can't be borrowed into it")
+        if form is None:
+            form = adapt(entry.form, borrower.phonotactics).form
+        elif not isinstance(form, Form):
+            form = Form.parse(form, borrower.inventory.symbols)
+        lexicon = borrower.lexicon
+        loanword = lexicon._add_copy(entry, [Etymon(self._new_id(), EtymonKind.LOANWORD, entry.id)])
+        lexicon.edit(loanword, form=form)
+        return loanword
+
+    def language_of(self, entry: Entry) -> "Language | None":
+        """Find which of the Project's Languages has an Entry in its Lexicon, or None if none of them do."""
+        return next((language for language in self._languages() if language.lexicon.get(entry.id) is entry), None)
 
     def _link_problem(self, parent: "Language", daughter: "Language") -> str | None:
         # Why the link can't be made, or None if it can. Loading uses this too, to catch broken files.

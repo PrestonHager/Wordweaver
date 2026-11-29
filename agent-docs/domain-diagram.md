@@ -97,6 +97,8 @@ classDiagram
     Borrowing --|> Etymon
     Loanword --|> Borrowing
     Calque --|> Borrowing
+    Loanword ..> Phonotactics : Form adapted to
+    Loanword ..> PhonemeInventory : sounds swapped into
     WordGenerator ..> Form : coins
     Entry "*" --> "*" Tag
     ConceptList ..> Lexicon : seeds unfinished Entries
