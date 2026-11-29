@@ -191,6 +191,7 @@ classDiagram
     Grammar "1" *-- "*" DerivationRule
     Grammar "1" --> "1" WordOrder
     Grammar "1" --> "1" MorphologicalType
+    MorphologicalTypeHint ..> MorphologicalType : says the Grammar no longer fits
     GrammaticalCategory "1" *-- "*" Value
     GrammaticalCategory "*" --> "*" PartOfSpeech : applies to
     PartOfSpeech "1" *-- "1..*" InflectionClass

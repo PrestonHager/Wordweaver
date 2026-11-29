@@ -158,6 +158,32 @@ When you open such a Project, its daughters show as out of date. The first time 
 
 The same happens when you link an existing Language to a new parent with **Parent**, and it's the Language's first parent.
 
+When the Morphological Type no longer fits
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The **Morphological Type** on the Grammar page is a label you pick, and Wordweaver never changes it for you.
+But a Language's Grammar can drift away from it, most often in a daughter after a Grammatical Change like a Fusion.
+So when the Grammar looks like another type, a note under the label says so and why, like
+"This Grammar looks fusional, but it's labelled agglutinative. All 3 of its Inflection rules mark more than one Value at once, or change the Root, like -tapi for past and plural."
+Press **Use Fusional** (or whichever type it names) to pick that type, or leave the label as it is. In a daughter, picking it is kept as a Grammar Exception like any other edit.
+After a Recalculation, the report says so too.
+
+It's a rough guess from two things:
+
+- **Morphemes per word.** Each form in the Paradigm of every Entry that inflects, and each word built from Morphemes, counts its Morphemes:
+  the Root (or the word's Morphemes) and each Affix its rules attach. Affixes, and words with no Paradigm and no Morphemes, aren't counted.
+  Only the first 300 such Entries are read, to keep the page quick.
+- **Fused rules.** An Inflection rule that marks Values from more than one Category with one Affix, like a past plural *-tapi*, or that changes the Root, like *sing* → *sang*.
+
+Then:
+
+- 3.5 Morphemes per word or more looks **polysynthetic**.
+- Otherwise, if at least half the Inflection rules are fused, it looks **fusional**.
+- Otherwise, under 1.25 Morphemes per word looks **isolating**. That includes a Grammar with Categories but no Inflection rules.
+- Anything else looks **agglutinative**.
+
+Irregular Forms aren't counted, since they're single words. A Language with no Categories, Inflection rules, or words built from Morphemes yet gets no note.
+
 Detaching a daughter
 ~~~~~~~~~~~~~~~~~~~~
 
@@ -314,7 +340,7 @@ When you Recalculate:
   So every Affix in the Paradigm now marks a tense and a number together.
 - A word built from *-ta* right before *-pi*, like *kat-ta-pi*, is built from *-tapi* instead.
 - Changes after the Fusion run on the fused Affix like on any other Entry.
-- The Morphological Type label isn't changed for you, since it's yours to set.
+- The Morphological Type label isn't changed for you, since it's yours to set. The Grammar page points out that the Grammar now looks fusional, though.
 
 A Fusion changes the Grammar, not any Entry's Form, so **Preview** shows the daughter's Grammar before and after it, with how many Inflection rules it adds and drops.
 If no Inflection Class uses the two Affixes together, nothing fuses. If you remove one of the Affixes from the parent, or it stops being a prefix or suffix, the Fusion is dropped.

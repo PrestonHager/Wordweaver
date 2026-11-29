@@ -305,7 +305,14 @@ The basic order of subject, verb, and object in a sentence, like SOV or SVO.
 
 **Morphological Type**:
 How a Language builds words: isolating, agglutinative, fusional, or polysynthetic.
+It's a label the user picks, and the app never sets it. When the Grammar looks like another type, the Grammar page shows a Morphological Type hint.
 _Avoid_: Language type
+
+**Morphological Type hint**:
+A note on the Grammar page, and in the Recalculation report, that a Language's Grammar looks like another Morphological Type than its label, with why and a button to use that type.
+The type it looks like comes from the Morphemes per word form and the share of Inflection rules that mark more than one Value or change the Root (`morphological_type.read_type`).
+It's a hint, never an error, and only the user's pick changes the label.
+_Avoid_: Type warning, Type error
 
 **Inherited Grammar**:
 The part of a daughter's Grammar that's computed from its parent's through Recalculation, like its inherited Entries (ADR 0005): the Parts of Speech, Grammatical Categories and Values, Inflection Classes, Inflection rules, Word Order, and Morphological Type.
