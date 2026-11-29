@@ -51,7 +51,12 @@ class LanguageCard(Card):
     """One Language on the Overview, with its kind, a preview of its sounds, and actions."""
 
     def __init__(self, language: Language, current: bool, page: "OverviewPage", parents: list[Language] | None=None,
-                 out_of_date: list[Language] | None=None):
+                 out_of_date: list[Language] | None=None, lenders: list[Language] | None=None, follows: bool=False):
+        """
+        :param out_of_date: list[Language] | None: The parents whose links changed since the Language was last Recalculated.
+        :param lenders: list[Language] | None: The Languages whose Entries changed under its Loanwords that follow their source.
+        :param follows: bool: Whether any of its Loanwords follow their source, so it can be Recalculated without parents.
+        """
         super().__init__(page, padding=16, spacing=10)
         self.language = language
         self.setFixedWidth(300)
@@ -64,12 +69,17 @@ class LanguageCard(Card):
         if current:
             top.addWidget(label("Editing", "badge"), 0, Qt.AlignmentFlag.AlignTop)
         # A daughter whose parents or Changes moved on since it was last Recalculated says so, naming those parents.
+        # A followed Loanword's source that changed shows on the same badge, with its own line in the tooltip.
         out_of_date = out_of_date or []
+        lenders = lenders or []
         self.out_of_date_badge = None
-        if out_of_date:
+        if out_of_date or lenders:
             self.out_of_date_badge = label("Out of date", "badge")
             self.out_of_date_badge.setProperty("tone", "warning")
-            self.out_of_date_badge.setToolTip("Changed since it was last Recalculated: " + ", ".join(parent.name for parent in out_of_date))
+            lines = ["Changed since it was last Recalculated: " + ", ".join(parent.name for parent in out_of_date)] if out_of_date else []
+            if lenders:
+                lines.append("Loanwords that follow their source changed in: " + ", ".join(lender.name for lender in lenders))
+            self.out_of_date_badge.setToolTip("\n".join(lines))
             top.addWidget(self.out_of_date_badge, 0, Qt.AlignmentFlag.AlignTop)
         self.content.addLayout(top)
         # Then the Language Kind picker.
@@ -83,14 +93,16 @@ class LanguageCard(Card):
         parents = parents or []
         self.descent_label = None
         self.recalculate_button = None
-        if parents:
+        if parents or follows:
             descent = QHBoxLayout()
-            self.descent_label = label("Descends from " + ", ".join(parent.name for parent in parents), "muted")
+            text = "Descends from " + ", ".join(parent.name for parent in parents) if parents else "Has Loanwords that follow their source"
+            self.descent_label = label(text, "muted")
             self.descent_label.setWordWrap(True)
             descent.addWidget(self.descent_label, 1)
             # It stands out when there's something to catch up on.
-            self.recalculate_button = Button("Recalculate", "refresh-cw", "primary" if out_of_date else None, parent=self,
-                                             tooltip="Rebuild its inherited Entries from its parents")
+            self.recalculate_button = Button("Recalculate", "refresh-cw", "primary" if out_of_date or lenders else None, parent=self,
+                                             tooltip="Rebuild its inherited Entries from its parents" if parents else
+                                             "Update its Loanwords that follow their source")
             self.recalculate_button.clicked.connect(lambda: page.recalculate_requested.emit(language))
             descent.addWidget(self.recalculate_button)
             self.content.addLayout(descent)
@@ -212,7 +224,8 @@ class OverviewPage(QWidget):
         for language in project.languages:
             descents = project.descents
             out_of_date = [descents.parent_of(descent) for descent in descents.out_of_date_links(language)]
-            self.cards.addWidget(LanguageCard(language, language is current, self, descents.parents(language), out_of_date))
+            self.cards.addWidget(LanguageCard(language, language is current, self, descents.parents(language), out_of_date,
+                                              descents.out_of_date_lenders(language), descents.follows_any_source(language)))
         # The last card is a big dashed button for adding another Language.
         add = Button("Add a Language", "plus", "dashed", parent=self.cards_box)
         add.setFixedSize(300, 200)
