@@ -1,0 +1,390 @@
+# glyphs.py
+#
+# Glyphs: the drawn shapes of Graphemes (see ADR 0003).
+# A Glyph's outline is a list of closed contours made of quadratic or cubic Bézier segments and straight lines,
+# with integer coordinates on a 1000-unit em grid. The y axis points up and the baseline is at y = 0, like in a font.
+#
+# The Project's Glyphs collection is the one place outlines are set and read, so later specs can grow it
+# (fitting Freehand Glyphs, composing Glyphs from Components) without callers changing.
+
+from collections.abc import Callable, Iterable, Iterator
+from dataclasses import dataclass
+from enum import IntEnum
+from typing import TYPE_CHECKING
+
+from writing import Grapheme, Scripts
+
+if TYPE_CHECKING:
+    # freehand.py builds on the outlines here, so it's imported where it's used.
+    from freehand import FreehandDrawing
+
+# How many units tall the em square is.
+EM = 1000
+# Where the em square sits on the y axis until Scripts get their own guide heights.
+# NOTE: these are a starting point, and per-Script guide lines replace them later (#129).
+ASCENDER = 800
+DESCENDER = -200
+# How wide a Glyph is drawn until Glyphs have their own metrics (#129).
+DEFAULT_ADVANCE_WIDTH = EM
+# Coordinates have to fit in 16 bits, which is what an OpenType font can hold.
+MIN_COORDINATE = -32768
+MAX_COORDINATE = 32767
+
+class PointKind(IntEnum):
+    """What a point in a contour is."""
+    # The values match GlyphPointKind in the .proto, so they can be saved as is.
+    # A point the outline passes through.
+    ON_CURVE = 0
+    # The one control point of a quadratic segment.
+    QUADRATIC = 1
+    # One of the two control points (handles) of a cubic segment.
+    CUBIC = 2
+
+class SegmentKind(IntEnum):
+    """What kind of piece joins two on-curve points."""
+    LINE = 0
+    QUADRATIC = 1
+    CUBIC = 2
+
+    def __str__(self) -> str:
+        return {SegmentKind.LINE: "Straight line", SegmentKind.QUADRATIC: "Quadratic curve", SegmentKind.CUBIC: "Cubic curve"}[self]
+
+# How many control points each kind of segment has, and which kind they are.
+_CONTROLS = {SegmentKind.LINE: (), SegmentKind.QUADRATIC: (PointKind.QUADRATIC,), SegmentKind.CUBIC: (PointKind.CUBIC, PointKind.CUBIC)}
+
+def check_coordinate(value: int) -> int:
+    """Make sure a number can be a coordinate, and give it back.
+
+    :raises ValueError: If it isn't a whole number that fits in 16 bits.
+    """
+    if not isinstance(value, int) or isinstance(value, bool):
+        raise ValueError(f"{value!r} isn't a whole number, and Glyph coordinates are on the em grid")
+    if not MIN_COORDINATE <= value <= MAX_COORDINATE:
+        raise ValueError(f"{value} is too far off the em grid")
+    return value
+
+@dataclass(frozen=True)
+class Point:
+    """One point of a contour, in em units."""
+    x: int
+    y: int
+    kind: PointKind = PointKind.ON_CURVE
+
+    def __post_init__(self):
+        check_coordinate(self.x)
+        check_coordinate(self.y)
+        object.__setattr__(self, "kind", PointKind(self.kind))
+
+    @property
+    def is_on_curve(self) -> bool:
+        return self.kind is PointKind.ON_CURVE
+
+    def moved(self, x: int, y: int) -> "Point":
+        """The same kind of point somewhere else."""
+        return Point(x, y, self.kind)
+
+@dataclass(frozen=True)
+class Segment:
+    """One piece of a contour, from an on-curve point to the next, with its control points in between."""
+    start: Point
+    controls: tuple[Point, ...]
+    end: Point
+
+    @property
+    def kind(self) -> SegmentKind:
+        return SegmentKind(len(self.controls))
+
+@dataclass(frozen=True)
+class Contour:
+    """A closed loop of points. The last point joins back to the first.
+
+    Between each two on-curve points there's either nothing (a straight line), one QUADRATIC point, or two CUBIC points.
+    """
+    points: tuple[Point, ...]
+
+    def __post_init__(self):
+        points = tuple(self.points)
+        object.__setattr__(self, "points", points)
+        if len(points) < 2:
+            raise ValueError("A contour needs at least two points")
+        first = next((i for i, point in enumerate(points) if point.is_on_curve), None)
+        if first is None:
+            raise ValueError("A contour needs at least one on-curve point")
+        # Walk round from the first on-curve point, checking what's between each two.
+        controls: list[PointKind] = []
+        for point in points[first + 1:] + points[:first + 1]:
+            if not point.is_on_curve:
+                controls.append(point.kind)
+                continue
+            if tuple(controls) not in _CONTROLS.values():
+                raise ValueError("Between two on-curve points there has to be nothing, one quadratic control point, or two cubic ones")
+            controls = []
+
+    @classmethod
+    def from_segments(cls, segments: Iterable[tuple[tuple[int, int], SegmentKind, list[tuple[int, int]]]]) -> "Contour":
+        """Build a contour from (start point, segment kind, control points) for each segment, in order.
+
+        Each segment ends where the next one starts, and the last one ends at the first.
+        """
+        points = []
+        for (x, y), kind, controls in segments:
+            points.append(Point(x, y))
+            if len(controls) != len(_CONTROLS[kind]):
+                raise ValueError(f"A {str(kind).lower()} needs {len(_CONTROLS[kind])} control points")
+            points.extend(Point(cx, cy, control) for (cx, cy), control in zip(controls, _CONTROLS[kind]))
+        return cls(tuple(points))
+
+    def segments(self) -> list[Segment]:
+        """The contour's segments in order, starting at its first on-curve point and going all the way round."""
+        first = next(i for i, point in enumerate(self.points) if point.is_on_curve)
+        ordered = self.points[first:] + self.points[:first]
+        segments = []
+        start, controls = ordered[0], []
+        for point in ordered[1:] + ordered[:1]:
+            if point.is_on_curve:
+                segments.append(Segment(start, tuple(controls), point))
+                start, controls = point, []
+            else:
+                controls.append(point)
+        return segments
+
+    def __len__(self) -> int:
+        return len(self.points)
+
+@dataclass(frozen=True)
+class Outline:
+    """A Glyph's shape: any number of closed contours.
+
+    Where contours overlap, they're drawn with the even-odd rule, so a contour inside another makes a hole whichever way it runs.
+    """
+    contours: tuple[Contour, ...] = ()
+
+    def __post_init__(self):
+        object.__setattr__(self, "contours", tuple(self.contours))
+
+    @property
+    def is_empty(self) -> bool:
+        return not self.contours
+
+    def points(self) -> list[Point]:
+        """Every point of every contour, in order."""
+        return [point for contour in self.contours for point in contour.points]
+
+    def bounds(self) -> tuple[int, int, int, int] | None:
+        """The box (left, bottom, right, top) around every point, controls included, or None for an empty outline."""
+        points = self.points()
+        if not points:
+            return None
+        xs = [p.x for p in points]
+        ys = [p.y for p in points]
+        return min(xs), min(ys), max(xs), max(ys)
+
+def outline_to_deltas(outline: Outline) -> list[tuple[list[int], list[int]]]:
+    """Turn an outline into what's saved: for each contour, its point kinds and the x and y of each point
+    as the change from the point before it (the first point is from 0, 0), so small moves take few bytes as varints.
+    """
+    saved = []
+    x = y = 0
+    for contour in outline.contours:
+        kinds, deltas = [], []
+        for point in contour.points:
+            kinds.append(int(point.kind))
+            deltas += [point.x - x, point.y - y]
+            x, y = point.x, point.y
+        saved.append((kinds, deltas))
+    return saved
+
+def outline_from_deltas(saved: Iterable[tuple[Iterable[int], Iterable[int]]]) -> Outline:
+    """Read back what outline_to_deltas made.
+
+    :raises ValueError: If it isn't a valid outline.
+    """
+    contours = []
+    x = y = 0
+    for kinds, deltas in saved:
+        kinds, deltas = list(kinds), list(deltas)
+        if len(deltas) != 2 * len(kinds):
+            raise ValueError("A contour needs an x and a y for each point")
+        points = []
+        for i, kind in enumerate(kinds):
+            if kind not in PointKind._value2member_map_:
+                raise ValueError(f"{kind} isn't a kind of point")
+            x, y = x + deltas[2 * i], y + deltas[2 * i + 1]
+            points.append(Point(x, y, PointKind(kind)))
+        contours.append(Contour(tuple(points)))
+    return Outline(tuple(contours))
+
+def check_fitted_count(drawing: "FreehandDrawing", fitted_count: int):
+    """Make sure a number of fitted contours can go with a freehand drawing: one for each shape, and then however many
+    its pen strokes made, which is none if it doesn't have any.
+
+    :raises ValueError: If it can't.
+    """
+    strokes = fitted_count - len(drawing.shapes) if isinstance(fitted_count, int) and not isinstance(fitted_count, bool) else -1
+    if strokes < 0 or (strokes > 0 and not drawing.strokes):
+        raise ValueError(f"A freehand drawing with {len(drawing.shapes)} shapes and {len(drawing.strokes)} strokes can't be fitted to {fitted_count!r} contours")
+
+class Glyph:
+    """The drawn shape of one Grapheme. Each Grapheme has at most one.
+
+    A Freehand Glyph also keeps the drawing it was fitted from. Its outline starts with the contours fitted from the drawing
+    (fitted_count of them): one for each of the drawing's shapes, in order, then the ones its pen strokes were fitted to.
+    They may have been fixed up by hand since, and the outline can have more contours after them drawn with the Bézier tools.
+    """
+
+    def __init__(self, id: int, grapheme_id: int, outline: Outline, drawing: "FreehandDrawing | None" = None, fitted_count: int = 0):
+        # Glyphs are made and changed by the Project's Glyphs, which hands out the ID.
+        self._id = id
+        self._grapheme_id = grapheme_id
+        self._outline = outline
+        self._drawing = drawing
+        self._fitted_count = fitted_count if drawing is not None else 0
+
+    @property
+    def id(self) -> int:
+        return self._id
+
+    @property
+    def grapheme_id(self) -> int:
+        return self._grapheme_id
+
+    @property
+    def outline(self) -> Outline:
+        return self._outline
+
+    @property
+    def drawing(self) -> "FreehandDrawing | None":
+        """The freehand drawing the Glyph was fitted from, or None if it was only drawn with the Bézier tools."""
+        return self._drawing
+
+    @property
+    def is_freehand(self) -> bool:
+        return self._drawing is not None
+
+    @property
+    def fitted_count(self) -> int:
+        """How many contours, at the start of the outline, were fitted from the drawing. 0 for a Glyph without one.
+
+        It's kept rather than worked out again, so a fit that changes in a later version can't mix up which contours are which.
+        """
+        return self._fitted_count
+
+    def __repr__(self) -> str:
+        return f"<Glyph {self.id} of Grapheme {self.grapheme_id}: {len(self._outline.contours)} contours>"
+
+class Glyphs:
+    """The Project's Glyphs. Set and get a Grapheme's outline here.
+
+    A Glyph goes with its Grapheme, so removing the Grapheme (or its Script) removes its Glyph too.
+    """
+
+    def __init__(self, new_id: Callable[[], int], scripts: Scripts):
+        """
+        :param new_id: Callable[[], int]: Gives out a new record ID each time it's called, so IDs are unique in the Project.
+        :param scripts: Scripts: The Project's Scripts, which hold the Graphemes.
+        """
+        self._new_id = new_id
+        self._scripts = scripts
+
+    def set_outline(self, grapheme: Grapheme, outline: Outline, drawing: "FreehandDrawing | None" = None, fitted_count: int | None = None) -> Glyph:
+        """Give a Grapheme this outline, making its Glyph if it doesn't have one yet. The Glyph keeps its ID.
+
+        An empty outline still makes a Glyph, for a Grapheme that's drawn blank on purpose.
+
+        :param drawing: The freehand drawing the outline was fitted from, kept so it can be refitted later.
+            The contours fitted from it have to come first in the outline (see Glyph). Without one, the Glyph is drawn only with Bézier tools.
+        :param fitted_count: How many contours at the start of the outline were fitted from the drawing: one for each shape, then
+            however many its pen strokes made. By default, as many as the drawing fits to now.
+        :raises KeyError: If the Grapheme isn't in this Project.
+        :raises TypeError: If it isn't an Outline, or the drawing isn't a FreehandDrawing.
+        :raises ValueError: If the outline has fewer contours than were fitted, or fitted_count doesn't fit the drawing.
+        """
+        from freehand import FreehandDrawing
+        self._check(grapheme)
+        if not isinstance(outline, Outline):
+            raise TypeError("A Glyph's outline has to be an Outline")
+        if drawing is not None:
+            if not isinstance(drawing, FreehandDrawing):
+                raise TypeError("A Glyph's drawing has to be a FreehandDrawing")
+            if fitted_count is None:
+                fitted_count = drawing.fitted_count
+            check_fitted_count(drawing, fitted_count)
+            if len(outline.contours) < fitted_count:
+                raise ValueError("A Freehand Glyph's outline needs the contours fitted from its drawing")
+        glyph = grapheme._glyph
+        if glyph is None:
+            glyph = Glyph(self._new_id(), grapheme.id, outline, drawing, fitted_count or 0)
+            grapheme._glyph = glyph
+        else:
+            glyph._outline = outline
+            glyph._drawing = drawing
+            glyph._fitted_count = (fitted_count or 0) if drawing is not None else 0
+        return glyph
+
+    def fit_drawing(self, grapheme: Grapheme, drawing: "FreehandDrawing", smoothness: int | None = None) -> Glyph:
+        """Make a Grapheme a Freehand Glyph: fit a freehand drawing at a Smoothness, and keep the drawing so it can be refitted.
+
+        The fitted outline replaces whatever outline the Glyph had.
+
+        :param smoothness: How much wobble to ignore, from 0 to 100. By default, the drawing's own Smoothness.
+        :raises KeyError: If the Grapheme isn't in this Project.
+        :raises ValueError: If the Smoothness isn't valid.
+        """
+        if smoothness is not None:
+            drawing = drawing.at(smoothness)
+        return self.set_outline(grapheme, drawing.fit(), drawing, drawing.fitted_count)
+
+    def refit(self, grapheme: Grapheme, smoothness: int | None = None, width: int | None = None) -> Glyph:
+        """Fit a Freehand Glyph's kept drawing again, replacing its outline (and any fixes made to it by hand).
+
+        :param smoothness: The Smoothness to fit at. By default, the one it has.
+        :param width: How wide to make every pen stroke, in em units. By default, each keeps its own width.
+        :raises KeyError: If the Grapheme isn't in this Project.
+        :raises ValueError: If the Grapheme doesn't have a Freehand Glyph, or the Smoothness or width isn't valid.
+        """
+        self._check(grapheme)
+        glyph = grapheme._glyph
+        if glyph is None or glyph.drawing is None:
+            raise ValueError(f"Grapheme {grapheme.id} doesn't have a Freehand Glyph to refit")
+        drawing = glyph.drawing if width is None else glyph.drawing.with_width(width)
+        return self.fit_drawing(grapheme, drawing, smoothness)
+
+    def outline(self, grapheme: Grapheme) -> Outline | None:
+        """The Grapheme's outline, or None if it doesn't have a Glyph."""
+        glyph = self.get(grapheme)
+        return glyph.outline if glyph is not None else None
+
+    def get(self, grapheme: Grapheme) -> Glyph | None:
+        """The Grapheme's Glyph, or None if it doesn't have one."""
+        return grapheme._glyph
+
+    def remove(self, grapheme: Grapheme):
+        """Take away a Grapheme's Glyph, if it has one. Its ID is never handed out again.
+
+        :raises KeyError: If the Grapheme isn't in this Project.
+        """
+        self._check(grapheme)
+        grapheme._glyph = None
+
+    def _check(self, grapheme: Grapheme):
+        if self._scripts.grapheme(grapheme.id) is not grapheme:
+            raise KeyError(f"Grapheme {grapheme.id} isn't in this Project")
+
+    def _restore(self, id: int, grapheme: Grapheme, outline: Outline):
+        # Put back a Glyph loaded from a file, keeping its ID.
+        grapheme._glyph = Glyph(id, grapheme.id, outline)
+
+    def _restore_drawing(self, glyph: Glyph, drawing: "FreehandDrawing", fitted_count: int):
+        # Put back a Freehand Glyph's drawing loaded from a file, and how many of its contours were fitted from it.
+        glyph._drawing = drawing
+        glyph._fitted_count = fitted_count
+
+    def __iter__(self) -> Iterator[Glyph]:
+        """Every Glyph in the Project, in Script and Grapheme order."""
+        return iter([g._glyph for script in self._scripts for g in script if g._glyph is not None])
+
+    def __len__(self) -> int:
+        return len(list(iter(self)))
+
+__all__ = ["ASCENDER", "check_fitted_count", "Contour", "DEFAULT_ADVANCE_WIDTH", "DESCENDER", "EM", "Glyph", "Glyphs", "MAX_COORDINATE", "MIN_COORDINATE",
+           "Outline", "Point", "PointKind", "Segment", "SegmentKind", "check_coordinate", "outline_from_deltas", "outline_to_deltas"]

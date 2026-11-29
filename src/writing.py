@@ -8,6 +8,10 @@ import unicodedata
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from enum import IntEnum
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from glyphs import Glyph
 
 from keyboard import KeyboardLayout
 
@@ -126,10 +130,10 @@ class PrivateUseAssigner:
 class Grapheme:
     """One written symbol in a Script.
 
-    It has a stable ID, a name, and a Unicode code point.
+    It has a stable ID, a name, a Unicode code point, and an optional Glyph.
     One added without a code point gets an automatic one in a Private Use Area, which never changes after that.
     """
-    # NOTE: the Glyph and Components come in later specs, so they'll be added here as new fields pointing at IDs.
+    # NOTE: Components come in a later spec, so they'll be added here as new fields pointing at IDs.
 
     def __init__(self, id: int, script_id: int, name: str, code_point: int | None):
         # Graphemes are made and changed by their Script, which hands out the ID.
@@ -137,6 +141,8 @@ class Grapheme:
         self._script_id = script_id
         self._name = name
         self._code_point = code_point
+        # Set and cleared by the Project's Glyphs (see glyphs.py), so the Glyph goes when the Grapheme does.
+        self._glyph: "Glyph | None" = None
 
     @property
     def id(self) -> int:
@@ -160,9 +166,14 @@ class Grapheme:
         return chr(self._code_point) if self._code_point is not None else None
 
     @property
+    def has_glyph(self) -> bool:
+        """Whether the Grapheme has a drawn Glyph. Get it from the Project's Glyphs."""
+        return self._glyph is not None
+
+    @property
     def is_displayable(self) -> bool:
-        """Whether the Grapheme can be shown. Only ones with a code point can be, for now."""
-        return self._code_point is not None
+        """Whether the Grapheme can be shown, either from its code point or from its Glyph."""
+        return self._code_point is not None or self._glyph is not None
 
     @property
     def is_private_use(self) -> bool:
