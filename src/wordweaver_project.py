@@ -11,7 +11,7 @@ from allophones import AllophoneRule, AllophoneRules
 from grammar import DerivationRule, Grammar, GrammaticalCategory, InflectionAction, InflectionClass, InflectionRule, IrregularForm, IrregularOrigin, MorphologicalType, Paradigm, PartOfSpeech, Value, WordOrder
 from lexicon import AffixType, ConceptReference, ConceptSource, Definition, Entry, Form, Lexicon, MorphemeRole
 from lexicon_csv import export_csv
-from orthography import Orthographies, Orthography, SpellingGap, SpellingRule, WritingSystemType
+from orthography import EntrySpellingRule, Orthographies, Orthography, SpellingGap, SpellingRule, WritingSystemType
 from phoneme_classes import DEFAULT_CLASS_ID_BLOCK, PhonemeClass, PhonemeClasses
 from phonology import Phoneme, PhonemeInventory
 from sound_context import WORD_BOUNDARY, Context, ContextSide
@@ -67,6 +67,8 @@ class Language:
         self._phonotactics = Phonotactics(self.inventory, self._classes, new_id, Suprasegmentals())
         self._grammar = Grammar(self.lexicon, new_id, self.inventory, self._classes)
         self._orthographies = Orthographies(new_id)
+        # Removing an Entry also removes the Entry-level Spelling Rules that spell it.
+        self.lexicon._removed_listeners.append(self._orthographies._drop_entry)
 
     @property
     def id(self) -> int:
@@ -409,6 +411,10 @@ class Project:
                 for rule_position, rule in enumerate(orthography.rules):
                     contents.add_record(ChunkType.SPELLING_RULES, pb.SpellingRule(
                         id=rule.id, orthography_id=orthography.id, phonemes=[strings.index(symbol) for symbol in rule.phonemes],
+                        grapheme_ids=rule.grapheme_ids, position=rule_position))
+                for rule_position, rule in enumerate(orthography.entry_rules):
+                    contents.add_record(ChunkType.ENTRY_SPELLING_RULES, pb.EntrySpellingRule(
+                        id=rule.id, orthography_id=orthography.id, entry_id=rule.entry_id,
                         grapheme_ids=rule.grapheme_ids, position=rule_position))
             for phoneme in language.inventory:
                 # The Frequency is left out when there isn't one, so it loads back as None.
@@ -849,6 +855,28 @@ def _load_orthographies(project: "Project", contents: FileContents, languages: d
             if grapheme is not None and grapheme.script_id != orthography.script.id:
                 raise CorruptFileError(f"Spelling Rule {record.id} writes a Grapheme from another Script")
         orthography._restore_rule(SpellingRule(record.id, phonemes, tuple(record.grapheme_ids)))
+    _load_entry_spelling_rules(project, contents, orthographies)
+
+def _load_entry_spelling_rules(project: "Project", contents: FileContents, orthographies: dict[int, Orthography]):
+    # Put back each Orthography's Entry-level Spelling Rules, once its Language's Entries are loaded.
+    # Files from before them don't have the chunk, so their Orthographies load with none.
+    languages = {orthography.id: language for language in project.languages for orthography in language.orthographies}
+    for record in sorted(contents.records(ChunkType.ENTRY_SPELLING_RULES), key=lambda record: record.position):
+        orthography = orthographies.get(record.orthography_id)
+        if orthography is None:
+            raise CorruptFileError(f"Entry-level Spelling Rule {record.id} belongs to an Orthography that isn't in the file")
+        if languages[orthography.id].lexicon.get(record.entry_id) is None:
+            raise CorruptFileError(f"Entry-level Spelling Rule {record.id} spells an Entry that isn't in its Language")
+        if orthography.entry_rule_for(record.entry_id) is not None:
+            raise CorruptFileError(f"Entry-level Spelling Rule {record.id} spells an Entry that already has one")
+        if not record.grapheme_ids:
+            raise CorruptFileError(f"Entry-level Spelling Rule {record.id} doesn't write any Graphemes")
+        # Like the sound-level rules, a Grapheme from another Script is corrupt, and one in no Script was removed.
+        for grapheme_id in record.grapheme_ids:
+            grapheme = project.scripts.grapheme(grapheme_id)
+            if grapheme is not None and grapheme.script_id != orthography.script.id:
+                raise CorruptFileError(f"Entry-level Spelling Rule {record.id} writes a Grapheme from another Script")
+        orthography._restore_entry_rule(EntrySpellingRule(record.id, record.entry_id, tuple(record.grapheme_ids)))
 
 def _load_irregular_forms(project: "Project", contents: FileContents):
     # Put back each Entry's Irregular Forms, once the Entries and Values they point at are loaded.
@@ -905,4 +933,4 @@ def _load_inflection_class_id(record, grammar: Grammar, part_of_speech_id: int |
     # The default is kept as None in memory, so the Entry follows it.
     return None if inflection_class.is_default else inflection_class.id
 
-__all__ = ["DEFAULT_GLOSS_LANGUAGE", "Language", "LanguageKind", "Project", "ProjectFileError", "CorruptFileError", "NewerVersionError", "UnknownChunkError", "Tag", "normalize_language_code", "Grapheme", "Script", "Scripts", "WritingDirection", "Orthography", "Orthographies", "SpellingRule", "WritingSystemType", "WORD_BOUNDARY", "AllophoneRule", "Context", "SyllableStructure", "Grammar", "GrammaticalCategory", "PartOfSpeech", "Value"]
+__all__ = ["DEFAULT_GLOSS_LANGUAGE", "Language", "LanguageKind", "Project", "ProjectFileError", "CorruptFileError", "NewerVersionError", "UnknownChunkError", "Tag", "normalize_language_code", "Grapheme", "Script", "Scripts", "WritingDirection", "Orthography", "Orthographies", "SpellingRule", "EntrySpellingRule", "WritingSystemType", "WORD_BOUNDARY", "AllophoneRule", "Context", "SyllableStructure", "Grammar", "GrammaticalCategory", "PartOfSpeech", "Value"]

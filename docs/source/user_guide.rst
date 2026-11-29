@@ -73,6 +73,20 @@ If two rules spell the same Phonemes, the higher one in the table wins. Use the 
 
 If you remove a Grapheme from its Script, the rules that write it are kept but shown in red, and they spell nothing until you fix them.
 
+Entry Rules and logographies
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+A logography writes whole words, not sounds. Under the Spelling Rules, **Entry Rules** lets you give an Entry its own Graphemes, like a logogram.
+Pick the Entry (type to find it), type its Graphemes, like ``U+E000``, and click **Add**.
+An Entry Rule always wins over the Spelling Rules, so an Entry with its own logogram is spelled with it, even when the Spelling Rules could spell its Form.
+Each Entry can have one Entry Rule per Orthography. Pick a row to change its Graphemes with **Update**, or click **Remove** to spell the Entry by its sound again.
+
+A word built from Morphemes, with no Entry Rule of its own, is written with its Morphemes' Entry Rules in order, as long as every one of them has one.
+Otherwise it's spelled by its sound.
+
+An Entry without an Entry Rule falls back to the Spelling Rules. In a logography with no Spelling Rules at all, it's listed under **Gaps**, so you can see which words still need a logogram.
+Removing an Entry from the Lexicon also removes its Entry Rules. If you remove a Grapheme an Entry Rule writes, the rule is shown in red and the Entry is spelled by its sound until you fix it.
+
 Gaps
 ^^^^
 

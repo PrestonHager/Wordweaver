@@ -9,6 +9,7 @@ from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from enum import IntEnum
 
+from entry_spelling import EntrySpellingRule, entry_rules_spelling
 from lexicon import Entry, Form
 from writing import Grapheme, Script, parse_code_point
 
@@ -69,15 +70,21 @@ class SpelledPiece:
     """One run of a Form's Phonemes and what spelled it.
 
     `rule` is None for a gap: a Phoneme no Spelling Rule could spell, which then has no Graphemes.
+    It's an EntrySpellingRule when the whole Entry was spelled by Entry-level rules.
     """
     start: int
     phonemes: tuple[str, ...]
-    rule: SpellingRule | None
+    rule: SpellingRule | EntrySpellingRule | None
     graphemes: tuple[Grapheme, ...]
 
     @property
     def is_gap(self) -> bool:
         return self.rule is None
+
+    @property
+    def is_entry_level(self) -> bool:
+        """Whether an Entry-level rule spelled this piece, rather than a sound-level one."""
+        return isinstance(self.rule, EntrySpellingRule)
 
 @dataclass(frozen=True)
 class Spelling:
@@ -152,6 +159,8 @@ class Orthography:
         self._new_id = new_id
         self.writing_system_type = writing_system_type
         self._rules: list[SpellingRule] = []
+        # Entry-level rules, by Entry ID, in the order they were added. An Entry has at most one.
+        self._entry_rules: dict[int, EntrySpellingRule] = {}
 
     @property
     def id(self) -> int:
@@ -224,11 +233,11 @@ class Orthography:
     def get_rule(self, id: int) -> SpellingRule | None:
         return next((r for r in self._rules if r.id == id), None)
 
-    def graphemes_of(self, rule: SpellingRule) -> list[Grapheme | None]:
+    def graphemes_of(self, rule: SpellingRule | EntrySpellingRule) -> list[Grapheme | None]:
         """The Graphemes a rule writes, with None for one that's been removed from the Script."""
         return [self._script.get_grapheme(id) for id in rule.grapheme_ids]
 
-    def is_broken(self, rule: SpellingRule) -> bool:
+    def is_broken(self, rule: SpellingRule | EntrySpellingRule) -> bool:
         """Whether a rule writes a Grapheme that's been removed from the Script, so it can't spell anything."""
         return any(grapheme is None for grapheme in self.graphemes_of(rule))
 
@@ -258,9 +267,12 @@ class Orthography:
 
         At each Phoneme the longest rule that matches wins, and the earlier rule wins a tie.
         A Phoneme no rule matches is a gap, and spelling carries on after it.
+        An Entry with an Entry-level rule, or built from Morphemes that all have one, is spelled with those instead.
         """
-        # NOTE: Entry-level rules will look at the Entry itself here, before the sound-level ones.
         if isinstance(form, Entry):
+            by_entry = self._spell_by_entry(form)
+            if by_entry is not None:
+                return by_entry
             form = form.form
         phonemes = form.phonemes
         # Broken rules are skipped, so their Phonemes show up as gaps until the rule is fixed.
@@ -280,6 +292,77 @@ class Orthography:
             pieces.append(SpelledPiece(position, rule.phonemes, rule, graphemes))
             position += len(rule.phonemes)
         return Spelling(form, tuple(pieces))
+
+    @property
+    def entry_rules(self) -> list[EntrySpellingRule]:
+        """The Entry-level Spelling Rules, in the order they were added. Their order doesn't change spelling."""
+        return list(self._entry_rules.values())
+
+    def add_entry_rule(self, entry: Entry, graphemes: Iterable[Grapheme | int]) -> EntrySpellingRule:
+        """Add an Entry-level Spelling Rule, which writes a whole Entry with Graphemes of the Script, like a logogram.
+
+        It wins over the sound-level rules, so the Entry is always spelled with it.
+
+        :raises ValueError: If the Entry already has one here, there are no Graphemes, or a Grapheme isn't in the Script.
+        """
+        if entry.id in self._entry_rules:
+            raise ValueError(f"/{entry.form}/ already has an Entry-level rule in {self.name}")
+        rule = EntrySpellingRule(self._new_id(), entry.id, self._check_entry_graphemes(graphemes))
+        self._entry_rules[entry.id] = rule
+        return rule
+
+    def set_entry_rule(self, rule: EntrySpellingRule, graphemes: Iterable[Grapheme | int]):
+        """Change the Graphemes an Entry-level rule writes.
+
+        :raises KeyError: If the rule isn't in this Orthography.
+        :raises ValueError: Like add_entry_rule. Nothing is changed then.
+        """
+        self._check_entry_rule(rule)
+        rule._grapheme_ids = self._check_entry_graphemes(graphemes)
+
+    def remove_entry_rule(self, rule: EntrySpellingRule):
+        """Remove an Entry-level rule, so the Entry is spelled by sound again. Its ID is never handed out again.
+
+        :raises KeyError: If the rule isn't in this Orthography.
+        """
+        self._check_entry_rule(rule)
+        del self._entry_rules[rule.entry_id]
+
+    def get_entry_rule(self, id: int) -> EntrySpellingRule | None:
+        return next((r for r in self._entry_rules.values() if r.id == id), None)
+
+    def entry_rule_for(self, entry: Entry | int) -> EntrySpellingRule | None:
+        """The Entry-level rule for an Entry, or its ID, if it has one."""
+        return self._entry_rules.get(entry.id if isinstance(entry, Entry) else entry)
+
+    def _spell_by_entry(self, entry: Entry) -> Spelling | None:
+        # The hook for Entry-level rules: the whole Form is one piece, or one piece per Morpheme for a word built from them.
+        # A word's Form doesn't always split cleanly into its Morphemes' Forms, so the first piece holds all its Phonemes.
+        found = entry_rules_spelling(entry, self._entry_rules, self.graphemes_of)
+        if found is None:
+            return None
+        phonemes = entry.form.phonemes
+        pieces = tuple(SpelledPiece(0, phonemes, rule, graphemes) if index == 0 else SpelledPiece(len(phonemes), (), rule, graphemes)
+                       for index, (rule, graphemes) in enumerate(found))
+        return Spelling(entry.form, pieces)
+
+    def _check_entry_rule(self, rule: EntrySpellingRule):
+        if self._entry_rules.get(rule.entry_id) is not rule:
+            raise KeyError(f"Entry-level rule {rule.id} isn't in {self.name}")
+
+    def _check_entry_graphemes(self, graphemes: Iterable[Grapheme | int]) -> tuple[int, ...]:
+        ids = self._check_graphemes(graphemes)
+        if not ids:
+            raise ValueError("An Entry-level rule needs the Graphemes the Entry is written with")
+        return ids
+
+    def _restore_entry_rule(self, rule: EntrySpellingRule):
+        # Put back a rule loaded from a file, keeping its ID.
+        self._entry_rules[rule.entry_id] = rule
+
+    def _drop_entry(self, entry: Entry):
+        # The Entry was removed from the Lexicon, so its Entry-level rule goes too.
+        self._entry_rules.pop(entry.id, None)
 
     def gaps(self, entries: Iterable[Entry]) -> list[SpellingGap]:
         """Every Entry whose Form this Orthography can't fully spell, with where it fails, in the order given.
@@ -425,6 +508,11 @@ class Orthographies:
         if self._primary is None:
             self._primary = orthography
 
+    def _drop_entry(self, entry: Entry):
+        # The Entry was removed from the Lexicon, so the Entry-level rules that spell it go too.
+        for orthography in self._orthographies:
+            orthography._drop_entry(entry)
+
     def _drop_script(self, script: Script):
         # The Script was removed from the Project, so the Orthographies that write with it go too.
         for orthography in self.using(script):
@@ -439,4 +527,4 @@ class Orthographies:
     def __contains__(self, orthography: Orthography) -> bool:
         return self.get(orthography.id) is orthography
 
-__all__ = ["GAP_MARK", "Orthographies", "Orthography", "SpelledPiece", "Spelling", "SpellingGap", "SpellingRule", "WritingSystemType"]
+__all__ = ["EntrySpellingRule", "GAP_MARK", "Orthographies", "Orthography", "SpelledPiece", "Spelling", "SpellingGap", "SpellingRule", "WritingSystemType"]

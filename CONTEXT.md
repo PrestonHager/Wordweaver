@@ -257,10 +257,13 @@ _Avoid_: Writing system, spelling, romanization (that's just one Orthography)
 **Spelling Rule**:
 One rule of an Orthography that writes a Phoneme or a sequence of Phonemes with Graphemes, like /ʃ/ → "sh".
 Rules are tried longest match first, so a digraph rule beats single-Phoneme rules.
+An **Entry-level** Spelling Rule writes a whole Entry with Graphemes instead, like a logogram, and always wins over the sound-level ones.
+A word built from Morphemes that all have Entry-level rules is written with theirs.
 _Avoid_: Mapping, transliteration rule
 
 **Spelling Gap**:
 A Form an Orthography can't fully spell, because some of its Phonemes have no Spelling Rule.
+In a logography, it's an Entry with no Entry-level rule.
 _Avoid_: Missing spelling, error
 
 **Writing System Type**:

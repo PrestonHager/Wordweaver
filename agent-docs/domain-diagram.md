@@ -133,6 +133,9 @@ classDiagram
     Orthography "1" *-- "*" SpellingRule : ordered
     SpellingRule ..> Phoneme : reads a sequence of
     SpellingRule ..> Grapheme : writes
+    Orthography "1" *-- "*" EntrySpellingRule : one per Entry
+    EntrySpellingRule ..> Entry : spells as a whole
+    EntrySpellingRule ..> Grapheme : writes
     Orthography ..> Form : spells
     Orthography ..> SpellingGap : reports
     SpellingGap ..> Form : can't fully spell

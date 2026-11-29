@@ -611,6 +611,26 @@ class SpellingRuleTable(_message.Message):
     records: _containers.RepeatedCompositeFieldContainer[SpellingRule]
     def __init__(self, records: _Optional[_Iterable[_Union[SpellingRule, _Mapping]]] = ...) -> None: ...
 
+class EntrySpellingRule(_message.Message):
+    __slots__ = ("id", "orthography_id", "entry_id", "grapheme_ids", "position")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    ORTHOGRAPHY_ID_FIELD_NUMBER: _ClassVar[int]
+    ENTRY_ID_FIELD_NUMBER: _ClassVar[int]
+    GRAPHEME_IDS_FIELD_NUMBER: _ClassVar[int]
+    POSITION_FIELD_NUMBER: _ClassVar[int]
+    id: int
+    orthography_id: int
+    entry_id: int
+    grapheme_ids: _containers.RepeatedScalarFieldContainer[int]
+    position: int
+    def __init__(self, id: _Optional[int] = ..., orthography_id: _Optional[int] = ..., entry_id: _Optional[int] = ..., grapheme_ids: _Optional[_Iterable[int]] = ..., position: _Optional[int] = ...) -> None: ...
+
+class EntrySpellingRuleTable(_message.Message):
+    __slots__ = ("records",)
+    RECORDS_FIELD_NUMBER: _ClassVar[int]
+    records: _containers.RepeatedCompositeFieldContainer[EntrySpellingRule]
+    def __init__(self, records: _Optional[_Iterable[_Union[EntrySpellingRule, _Mapping]]] = ...) -> None: ...
+
 class Patch(_message.Message):
     __slots__ = ("strings", "singles", "upserts", "deletes")
     STRINGS_FIELD_NUMBER: _ClassVar[int]

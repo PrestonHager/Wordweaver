@@ -8,6 +8,7 @@ from PyQt6.QtGui import QBrush, QColor
 from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QFrame, QHBoxLayout, QHeaderView, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
                              QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
+from entry_rules_card import EntryRulesCard
 from lexicon import Form
 from orthography import Orthography, SpellingRule, WritingSystemType
 from scripts_page import script_font
@@ -201,8 +202,9 @@ class OrthographyListCard(Card):
         picked = self.picked()
         if picked is None or self.language is None:
             return
-        if len(picked):
-            answer = QMessageBox.question(self, "Remove Orthography", f"Remove {picked.name} and its {_plural(len(picked), 'Spelling Rule')}?")
+        rule_count = len(picked) + len(picked.entry_rules)
+        if rule_count:
+            answer = QMessageBox.question(self, "Remove Orthography", f"Remove {picked.name} and its {_plural(rule_count, 'Spelling Rule')}?")
             if answer != QMessageBox.StandardButton.Yes:
                 return
         self.language.orthographies.remove(picked)
@@ -525,6 +527,9 @@ class OrthographyPage(QWidget):
         self.orthography_card = OrthographyCard(body)
         self.orthography_card.changed.connect(self._on_orthography_changed)
         layout.addWidget(self.orthography_card)
+        self.entry_rules_card = EntryRulesCard(body)
+        self.entry_rules_card.changed.connect(self._on_orthography_changed)
+        layout.addWidget(self.entry_rules_card)
         self.gap_card = GapCard(body)
         layout.addWidget(self.gap_card)
         self.empty = EmptyState("spell-check", "Pick an Orthography", "Pick an Orthography above to see its Spelling Rules, or add one.", body)
@@ -561,10 +566,13 @@ class OrthographyPage(QWidget):
         # Picking the same one again keeps the picked rule and what's typed in the boxes.
         if orthography is not self.orthography_card.orthography:
             self.orthography_card.set_orthography(self.language, orthography)
+            self.entry_rules_card.set_orthography(self.language, orthography)
         else:
             self.orthography_card.refresh()
+            self.entry_rules_card.refresh()
         self.gap_card.show_gaps(self.language, orthography)
         self.orthography_card.setVisible(orthography is not None)
+        self.entry_rules_card.setVisible(orthography is not None)
         self.gap_card.setVisible(orthography is not None)
         self.empty.setVisible(orthography is None)
 
