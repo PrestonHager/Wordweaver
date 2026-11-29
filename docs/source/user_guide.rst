@@ -317,6 +317,37 @@ If you remove a ticked Entry from the parent, it just drops out.
 If you remove every Part of Speech, Inflection Class, or Tag ticked in one of a Change's lists, the Change could no longer hit anything, so it's dropped,
 like a Change whose Phoneme Class you remove.
 
+Word Order Shifts
+^^^^^^^^^^^^^^^^^
+
+A **Word Order Shift** is a *Syntactic Change*: the usual order of subject, verb, and object changes, like SOV to SVO.
+Press **Word Order** in the Changes dialog, pick the order it shifts from and to, and press **Add**.
+It's in the catalog too, as *Word Order Shift: the usual order of subject, verb, and object changes*.
+It shows in the list like ``SOV > SVO``, and runs in its place in the order like any other Change.
+
+- When you Recalculate, the daughter's Word Order becomes the new one. An Intermediate Stage before the Shift still shows the old one.
+- It only runs if the Word Order is the one it shifts from by the time it's reached, like a Sound Change whose sound isn't there.
+  The dialog says what the Word Order is at that point. So ``SOV > SVO`` then ``SVO > VSO`` makes a VSO daughter, and turning off the first stops both.
+- It changes the whole Language, so it has no Scope, and it doesn't change any Forms, so there's nothing to Preview.
+- To change it, pick it and press **Edit Word Order**, or double-click it. Its name and description save from the form like any Change's.
+- If you set the daughter's Word Order by hand, that's kept as a Grammar Exception, like any edit to its Grammar.
+
+Carried Texts follow the Shift (see `Carrying a Text into daughters`_). Words don't say yet whether they're the subject or the object,
+so it works them out from their Parts of Speech, which you tick in the Shift's dialog: the **Verbs**, and the **Nouns and pronouns** that head the subject and object.
+It starts with the parent's Parts of Speech named *verb*, and *noun* or *pronoun*. In each carried Sentence:
+
+- The verb is the run of words whose Part of Speech is a verb, like *will eat*.
+- If the old order has the subject and object on different sides of the verb, like SVO, each side is one of them, whatever words it has.
+- If both are on one side, like SOV, that side is split between its two nouns. Other words stay with their noun:
+  after it if the side starts with a noun, and before it if the side ends with one. So *the dog the bread eats* becomes *the dog eats the bread*.
+  With just one noun, that side is the subject, as in *the dog sleeps*.
+- Punctuation at the start and end stays put, so the full stop stays last.
+
+A Sentence where that doesn't work keeps the parent's order: one with no verb, with two verbs apart, with a comma or other punctuation in the middle,
+with three nouns or none where it needs two, or with words where the old order has none, like after the verb in SOV.
+The Recalculation report says how many Sentences kept the old order and lists them, so you can edit them by hand.
+A Sentence of one word, or one you edited by hand in the copy, is left alone.
+
 Irregular Forms from history
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -739,6 +770,8 @@ The copy says which Text it was carried from. Each time you Recalculate the daug
   A carried Sentence you remove or move comes back where the parent's Text has it, and removing the whole copy brings it back too.
   Rename the copy as you like: Recalculating keeps the name.
 - The copy is carried too, so the story goes on into the daughter's own daughters. Untick it in the daughter to stop it there.
+- A Word Order Shift on the link puts each carried Sentence's words in the daughter's order, like *the dog eats the bread* from *the dog the bread eats*
+  (see `Word Order Shifts`_). Each link's Texts follow that link's Shifts.
 - If you untick **Carry into daughter Languages** in the parent, remove the parent's Text, or detach the daughter, the copy becomes the daughter's own Text, with the Sentences it has then.
   Recalculating doesn't change it after that. Ticking the box again makes a new copy.
 
