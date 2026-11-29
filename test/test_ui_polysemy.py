@@ -68,9 +68,10 @@ class TestPolysemyUI(unittest.TestCase):
     def test_the_semantic_menu_ends_with_split_and_merger(self):
         dialog = self.keep(SoundChangesDialog(self.project, self.daughter))
         texts = [action.text() for action in dialog.semantic_menu.actions()]
-        self.assertEqual(texts[-2:], ["Semantic split: a word with several meanings becomes separate words",
-                                      "Semantic merger: two of a word's meanings become one"])
-        self.assertEqual(polysemy_text(ChangeKind.SEMANTIC_MERGER), texts[-1])
+        # They're in the Add menu's Semantic Change submenu, after the six named kinds.
+        self.assertEqual(texts[-2:], ["Semantic split: a word with several meanings becomes separate words…",
+                                      "Semantic merger: two of a word's meanings become one…"])
+        self.assertEqual(f"{polysemy_text(ChangeKind.SEMANTIC_MERGER)}…", texts[-1])
 
     def test_the_split_editor_only_offers_polysemous_entries(self):
         editor = self.keep(SplitDialog(self.project, self.link, available=BIG))
@@ -96,8 +97,9 @@ class TestPolysemyUI(unittest.TestCase):
         self.assertEqual((change.entry_id, change.groups), (self.banka.id, ((1, 2),)))
         self.assertIs(dialog.selected, change)
         self.assertTrue(dialog.notation_input.isReadOnly())
-        self.assertFalse(dialog.edit_semantic_button.isHidden())
-        self.assertTrue(dialog.builder_button.isHidden())
+        # Build becomes Edit, which opens the split's editor.
+        self.assertEqual(dialog.builder_button.text(), "Edit")
+        self.assertTrue(dialog.builder_button.isEnabled())
 
     def test_editing_a_split_fills_it_in_and_saves_it(self):
         change = self.descents.add_split(self.link, self.banka, [[1], [2]])
@@ -148,7 +150,7 @@ class TestPolysemyUI(unittest.TestCase):
             opened.append(editor)
             return QDialog.DialogCode.Rejected
         with self.answering(dialog, answer):
-            dialog.edit_semantic_button.click()
+            dialog.builder_button.click()
         [editor] = opened
         self.assertIsInstance(editor, MergerDialog)
         self.assertIs(editor.change, change)

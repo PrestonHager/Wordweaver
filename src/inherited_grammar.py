@@ -8,7 +8,7 @@
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 
-from grammar import (Grammar, GrammarOrigin, GrammaticalCategory, InflectionClass, InflectionRule, MorphologicalType, PartOfSpeech, Value,
+from grammar import (Grammar, GrammarOrigin, GrammaticalCategory, InflectionClass, InflectionRule, MorphemeAction, MorphologicalType, PartOfSpeech, Value,
                      WordOrder)
 from grammar_draft import CategoryDraft, DraftKey, GrammarDraft, InflectionClassDraft, PartOfSpeechDraft, RuleDraft, ValueDraft
 from grammar_exception import (KEPT_PARTS, GrammarContent, GrammarException, GrammarRecordKind, RecordContent, RuleContent, SnapshotRecord,
@@ -484,7 +484,7 @@ class _Carrier:
                         self._keep_out(GrammarRecordKind.INFLECTION_RULE, key)
                         continue
                     else:
-                        rule = InflectionRule(self.new_id(), inflection_class.id, (), 0)
+                        rule = InflectionRule(self.new_id(), inflection_class.id, (), MorphemeAction())
                         rule._origin = self._origin(key)
                         inflection_class._rules.append(rule)
                         self.created.add(id(rule))
@@ -561,11 +561,7 @@ def _set_rule(rule: InflectionRule, content: RuleContent):
     # Keep the Values in the order they were before when it's the same set, so an untouched rule doesn't count as changed.
     if set(rule._value_ids) != set(content.value_ids):
         rule._value_ids = content.value_ids
-    rule._affix_id = content.affix_id
-    rule._condition = content.condition
-    rule._action = content.action
-    rule._change_from = content.change_from
-    rule._change_to = content.change_to
+    rule._morpheme_action = MorphemeAction(content.action, content.affix_id, content.change_from, content.change_to, content.condition)
 
 __all__ = ["AffixLookup", "CarriedGrammar", "ExceptionKey", "GrammarChanges", "GrammarRecord", "carry_grammar_down", "computed_contents",
            "forget_origins", "map_side", "merge_order", "snapshot_key"]

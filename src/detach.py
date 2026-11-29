@@ -13,7 +13,7 @@ from descent_exception import DefinitionContent, EntryContent, EntryException
 from grammar import IrregularOrigin
 from inherited_grammar import forget_origins
 from lexicon import Definition, Entry, Etymon, EtymonKind, Form
-from polysemy import forget_splits
+from reanalysis import forget_made
 
 if TYPE_CHECKING:
     from descent import Descent, Descents
@@ -57,6 +57,7 @@ def detach_link(descents: "Descents", descent: "Descent") -> DetachReport:
     A Form kept at a Stage is folded first, since the Stage is only on this link: it moves as the Form it gives at the end.
     A Form kept at the end goes, since with two links it was a pick between their Competing Forms, which there's no need for now.
     The link's Changes and Intermediate Stages go with it. The parent isn't touched.
+    Entries the link's Changes made, like the Morphemes a Reanalysis split off, become the daughter's own, and words keep their breakdowns.
     If it's the link the daughter's Grammar comes down, the Grammar stays as it is now and becomes the daughter's own,
     and the link's Grammar Exceptions go too, since what they kept is in the Grammar already.
     The next link, if there is one, carries the Grammar from then on, fitting in around what the daughter has (see Descents.grammar_link).
@@ -96,8 +97,8 @@ def detach_link(descents: "Descents", descent: "Descent") -> DetachReport:
         if any(etymon.descent_id == descent.id for etymon in entry.etymons):
             lexicon._set_etymons(entry, [_detached(etymon) if etymon.descent_id == descent.id else etymon for etymon in entry.etymons])
     forget_origins(daughter.grammar, descent.id)
-    # The Entries the link's splits made become the daughter's own too.
-    forget_splits(daughter, (change.id for change in descent._changes))
+    # The Morphemes the link's Changes made, like a Reanalysis's new parts, become the daughter's own too.
+    forget_made(daughter, (change.id for change in descent._changes))
     # The daughter's copies of the parent's carried Texts become its own, so they keep their Sentences.
     release_link(descents, descent)
     del descents._links[descent.id]

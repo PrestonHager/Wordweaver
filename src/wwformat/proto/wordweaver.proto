@@ -146,6 +146,15 @@ enum AffixType {
   AFFIX_TYPE_CIRCUMFIX = 4;
 }
 
+// Which side of which matching sound in the Root an infix goes on.
+enum InfixEdge {
+  INFIX_EDGE_NONE = 0;
+  INFIX_EDGE_AFTER_FIRST = 1;
+  INFIX_EDGE_BEFORE_FIRST = 2;
+  INFIX_EDGE_AFTER_LAST = 3;
+  INFIX_EDGE_BEFORE_LAST = 4;
+}
+
 message Entry {
   uint64 id = 1;
   uint64 language_id = 2;
@@ -167,9 +176,17 @@ message Entry {
   uint64 derived_from_id = 10;
   // The Derivation rule this Entry was made with. 0 means it wasn't, or the rule was removed.
   uint64 derivation_rule_id = 11;
-  // An Entry a Language Change made in a daughter, like one a Semantic split gave some of a Polysemous Entry's Definitions:
-  // the Change's ID, and which of its Entries it is. 0 means a Change didn't make it. Recalculation finds it again by these, so it keeps its ID.
-  // The same fields as #122's Reanalysis uses for its Morphemes.
+  // Where an infix goes into the Root, like after the first sound in a Phoneme Class. Only set on infixes.
+  // NONE means it doesn't have a position yet, and so do files from before Infix Positions.
+  InfixEdge infix_edge = 12;
+  // The ID of the Phoneme Class the infix goes by, in the same Language.
+  uint64 infix_class_id = 13;
+  // How many of a circumfix's Form Phonemes are its front part, like 2 for /get/ as ge-…-t. The rest are its back part.
+  // Only set on circumfixes, and it leaves at least one Phoneme in each part.
+  // 0 means it isn't split yet, and so do files from before circumfix parts.
+  uint32 circumfix_split = 14;
+  // An Entry a Language Change made in a daughter, like a Morpheme a Reanalysis split off: the Change's ID, and which of its Entries it is.
+  // 0 means a Change didn't make it. Recalculation finds it again by these, so it keeps its ID.
   uint64 made_by_change_id = 42;
   uint32 made_part = 43;
 }
@@ -428,9 +445,9 @@ message InflectionClassTable {
 message InflectionRule {
   uint64 id = 1;
   uint64 inflection_class_id = 2;
-  // The Values it marks. More than one makes it a fusional ending.
+  // The Values it marks. More than one makes it a fusional Affix.
   repeated uint64 value_ids = 3;
-  // The prefix or suffix Affix Entry it attaches, in the same Language.
+  // The Affix Entry it attaches, in the same Language.
   uint64 affix_id = 4;
   // Where the rule goes among its Class's rules, starting at 0.
   uint32 position = 5;
@@ -451,6 +468,7 @@ message InflectionRule {
   uint32 inherited_part = 24;
 }
 
+// What a Morpheme action does. Inflection and Derivation rules both use it.
 enum InflectionAction {
   INFLECTION_ACTION_AFFIX = 0;
   INFLECTION_ACTION_ROOT_CHANGE = 1;
@@ -488,14 +506,23 @@ message IrregularFormTable {
   repeated IrregularForm records = 1;
 }
 
-// Makes a new Entry of the target Part of Speech from one of the source Part of Speech by attaching an Affix.
+// Makes a new Entry of the target Part of Speech from one of the source Part of Speech by attaching an Affix or changing a sound.
 // Both Parts of Speech and the Affix are in the same Language.
+// Fields 5-15 are the same Morpheme action an InflectionRule has, with the same meanings.
 message DerivationRule {
   uint64 id = 1;
   uint64 source_part_of_speech_id = 2;
   uint64 target_part_of_speech_id = 3;
-  // The prefix or suffix Affix Entry it attaches.
+  // The Affix Entry it attaches, or 0 for a Root change.
   uint64 affix_id = 4;
+  // The condition, written before _ after, like an InflectionRule's. Both left out means it always applies.
+  ContextSide condition_before = 5;
+  ContextSide condition_after = 6;
+  // What the rule does. Files from before Root changes leave it out, which reads as attaching the Affix.
+  InflectionAction action = 7;
+  // For a Root change, X → Y as Phoneme IDs. A change_to of 0 deletes X.
+  uint64 change_from = 8;
+  uint64 change_to = 9;
 }
 
 // Chunk DERIVATION_RULES.
@@ -565,10 +592,23 @@ message EtymonTable {
 enum ChangeKind {
   CHANGE_KIND_UNKNOWN = 0;
   CHANGE_KIND_SOUND = 1;
+  // A Semantic Change (semantic_change.py). 3 to 9 are left for other kinds.
   CHANGE_KIND_SEMANTIC = 2;
   // A Polysemous Entry splitting into separate Entries, and two Definitions merging into one (polysemy.py).
   CHANGE_KIND_SEMANTIC_SPLIT = 3;
   CHANGE_KIND_SEMANTIC_MERGER = 4;
+  // A Grammatical Change that adds or removes a Grammatical Category, or a Value (category_change.py).
+  CHANGE_KIND_CATEGORY = 10;
+  CHANGE_KIND_VALUE = 11;
+  // A Leveling: Irregular Forms from Recalculation become regular again. It has nothing of its own past the Scope.
+  CHANGE_KIND_LEVELING = 12;
+  // An Analogy and an Inflection Class Merge (analogy.py).
+  CHANGE_KIND_ANALOGY = 13;
+  CHANGE_KIND_INFLECTION_CLASS_MERGE = 14;
+  // A Reanalysis, which redraws a word's Morpheme boundaries (#122).
+  CHANGE_KIND_REANALYSIS = 15;
+  // Two Affixes merge into one (fusion.py).
+  CHANGE_KIND_FUSION = 16;
 }
 
 // Which named kind a Semantic Change is. The values match SemanticKind in semantic_change.py.
@@ -627,6 +667,12 @@ message LanguageChange {
   SyllableConditions target_conditions = 24;
   // What the sounds get, like {long}. With no replacement sounds, the target sounds stay and only get this.
   SuprasegmentalEdit suprasegmentals = 25;
+
+  // An Analogy: the parent's Inflection Class whose pattern the Entries in its Scope take on.
+  uint64 analogy_model_class_id = 65;
+  // An Inflection Class Merge: the parent's Class that goes, and the one of the same Part of Speech that it merges into.
+  uint64 merged_class_id = 66;
+  uint64 merged_into_class_id = 67;
   // 26 to 39 are held for Sound Changes. The other kinds start at 40.
 
   // A Semantic Change: one Definition of each Entry in its Scope becomes semantic_definition, written in the user's words.
@@ -645,6 +691,65 @@ message LanguageChange {
   uint32 merger_first = 51;
   uint32 merger_second = 52;
   // 53 and 54 are held for Semantic Changes.
+  // A Category Change (CHANGE_KIND_CATEGORY or CHANGE_KIND_VALUE): whether it removes rather than adds one.
+  bool removes = 55;
+  // The Category or Value it removes, or the Category a new Value goes in. A new Category has none.
+  GrammarTarget grammar_target = 56;
+  // What a new Category or Value is: its name, and a Value's abbreviation or a Category's Parts of Speech and Values.
+  GrammarAddition grammar_addition = 57;
+  // 58 and 59 are held for Category Changes.
+  // 60 to 64 are held for Leveling, which needs none so far.
+  // A Reanalysis: the parent word it redraws, its Form where the Change sits (string indexes), which the boundaries were drawn on,
+  // where each new part starts, counted in Phonemes, and what each part is. There's one part more than there are boundaries.
+  uint64 reanalysis_entry_id = 70;
+  repeated uint32 reanalysis_form = 71;
+  repeated uint32 reanalysis_boundaries = 72;
+  repeated ReanalysedPart reanalysis_parts = 73;
+  // A Fusion: the parent's two Affix Entries, in the order they're written in a word.
+  uint64 fusion_first_affix_id = 75;
+  uint64 fusion_second_affix_id = 76;
+  // The fused Affix's Form, as string indexes, when it's given. Without it, the two Affixes' evolved Forms are joined.
+  bool fusion_keeps_form = 77;
+  repeated uint32 fusion_form = 78;
+  // The fused Affix's Gloss, as a string index. 0 means its Values' abbreviations, like PST.PL.
+  uint32 fusion_gloss = 79;
+}
+
+// A Category or Value a Category Change points at, as it is just before the Change: its draft key (see grammar_draft.py).
+// A parent's record is its own ID and part 0, and one an earlier Change on the link made is that Change's ID and its number.
+message GrammarTarget {
+  uint64 source_id = 1;
+  uint32 part = 2;
+  // Whether it's the parent's own record. The Change isn't loaded if that's gone.
+  bool from_parent = 3;
+  // What it and a Value's Category were called when the Change was written, as string indexes, for the notation.
+  uint32 name = 4;
+  uint32 category_name = 5;
+}
+
+// A Value a Category Change adds, or one of a new Category's.
+message GrammarAdditionValue {
+  uint32 name = 1;
+  uint32 abbreviation = 2;
+}
+
+message GrammarAddition {
+  uint32 name = 1;
+  uint32 abbreviation = 2;
+  // A new Category's Parts of Speech, the parent's, and its Values in order.
+  repeated uint64 part_of_speech_ids = 3;
+  repeated GrammarAdditionValue values = 4;
+}
+
+// One part of a Reanalysis's new breakdown: one of the parent's Roots or Affixes, or a new Morpheme the Change makes.
+message ReanalysedPart {
+  // The parent's Root or Affix the part keeps. 0 means it's a new Morpheme, with the fields below.
+  uint64 morpheme_id = 1;
+  MorphemeRole role = 2;
+  // Only set on a new Affix.
+  AffixType affix_type = 3;
+  // The new Morpheme's Glosses, as string indexes.
+  repeated uint32 glosses = 4;
 }
 
 // The Definitions one new Entry from a Semantic split takes, by position from 0.

@@ -7,7 +7,7 @@
 # The Descent module adds them (Descents.add_split, add_merger) and calls recalculate_split_entries while Recalculating.
 
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
 from descent_exception import DefinitionContent
@@ -81,7 +81,7 @@ class SemanticSplit(LanguageChange):
 
         Its `earlier` is still the parent Entry, so the later Changes' Scopes see the same Entry. It starts with no problems of its own.
         """
-        return Draft(draft.earlier, draft.form, (), tuple(draft.definitions[p] for p in self._groups[number - 1]), made_by=(self.id, number))
+        return replace(draft, problems=(), definitions=tuple(draft.definitions[p] for p in self._groups[number - 1]), made_by=(self.id, number))
 
     def run_language(self, draft: LanguageDraft) -> LanguageDraft:
         """Split the Entry, and add a Draft for each new Entry, for the later Changes to run on."""
@@ -200,6 +200,10 @@ def evolve_part(descents: "Descents", descent: "Descent", earlier: Entry, made_b
             part = change.run(part)
     return part
 
+def is_split_draft(draft: Draft) -> bool:
+    """Whether a made Draft is one of a split's. Only a split's starts from the real parent Entry: other Changes' start from a stand-in with ID 0."""
+    return draft.made_by is not None and draft.earlier.id != 0
+
 def is_split_entry(entry: Entry) -> bool:
     """Whether a daughter Entry is one a split made, which has an inherited Etymon, unlike the Morphemes a Reanalysis makes."""
     return entry.made_by is not None and any(e.kind is EtymonKind.INHERITED for e in entry.etymons)
@@ -255,13 +259,6 @@ def recalculate_split_entries(descents: "Descents", daughter: "Language", states
         lexicon.remove(entry, unlink=True)
     return SplitEntries(tuple(inherited), tuple(added), tuple(changed), tuple(removed), by_key)
 
-def forget_splits(daughter: "Language", change_ids: Iterable[int]):
-    """Make the Entries these splits made into the daughter's own Entries, for when their link goes, so Recalculation leaves them alone."""
-    ids = set(change_ids)
-    for entry in daughter.lexicon:
-        if entry.made_by is not None and entry.made_by[0] in ids:
-            daughter.lexicon._set_made_by(entry, None)
-
 def split_text(descents: "Descents", entry: Entry) -> str | None:
     """Which split made an Entry, like "split off by Semantic split from Proto-Test", or None for one no split made."""
     if not is_split_entry(entry):
@@ -288,4 +285,4 @@ def _stand_in(earlier: Entry, form: Form, definitions: Iterable[DefinitionConten
     return Entry(earlier.id, form, [Definition(0, d.glosses, d.terms, d.description, d.concept_reference) for d in definitions])
 
 __all__ = ["MERGER_NAME", "SPLIT_NAME", "SemanticMerger", "SemanticSplit", "SplitEntries", "check_groups", "check_merger", "definitions_text",
-           "evolve_part", "forget_splits", "is_split_entry", "kind_description", "merge_definitions", "recalculate_split_entries", "split_text"]
+           "evolve_part", "is_split_draft", "is_split_entry", "kind_description", "merge_definitions", "recalculate_split_entries", "split_text"]

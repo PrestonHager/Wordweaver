@@ -82,7 +82,9 @@ class TestSemanticChangesUI(unittest.TestCase):
         # The six named kinds, then the two for Polysemy after a separator (test_ui_polysemy.py).
         self.assertEqual(texts[:len(SemanticKind)], [kind_text(kind) for kind in SemanticKind])
         self.assertEqual(texts[0], "Broadening: a word's meaning gets wider")
-        self.assertIs(dialog.semantic_button.menu(), dialog.semantic_menu)
+        # It's in the Add menu next to the notation box, with the other kinds that aren't typed.
+        self.assertIs(dialog.add_menu_button.menu(), dialog.add_menu)
+        self.assertIn(dialog.semantic_menu.menuAction(), dialog.add_menu.actions())
 
     def test_adding_one_from_the_menu_opens_its_editor(self):
         dialog = self.changes_dialog()
@@ -108,8 +110,9 @@ class TestSemanticChangesUI(unittest.TestCase):
         self.assertIs(dialog.selected, change)
         self.assertTrue(dialog.notation_input.isReadOnly())
         self.assertEqual(dialog.notation_input.text(), "Definition 1 → 'dog'")
-        self.assertFalse(dialog.builder_button.isVisible())
-        self.assertTrue(dialog.edit_semantic_button.isVisible())
+        # Build becomes Edit, which opens its editor.
+        self.assertEqual(dialog.builder_button.text(), "Edit")
+        self.assertTrue(dialog.builder_button.isEnabled())
         self.assertTrue(dialog.save_button.isEnabled())
         # Save keeps the name and description, like for a Sound Change.
         dialog.name_input.setText("Dog drift")
@@ -118,8 +121,7 @@ class TestSemanticChangesUI(unittest.TestCase):
         self.assertEqual(change.definition.glosses, ("dog",))
         dialog.list.setCurrentRow(1)
         self.assertFalse(dialog.notation_input.isReadOnly())
-        self.assertTrue(dialog.builder_button.isVisible())
-        self.assertFalse(dialog.edit_semantic_button.isVisible())
+        self.assertEqual(dialog.builder_button.text(), "Build")
         dialog.close()
 
     def test_edit_opens_the_picked_change(self):
@@ -133,7 +135,7 @@ class TestSemanticChangesUI(unittest.TestCase):
             editor.accept()
             return editor.result()
         with self.answering(dialog, edit):
-            dialog.edit_semantic_button.click()
+            dialog.builder_button.click()
         self.assertEqual(change.definition.glosses, ("canine",))
         self.assertIn("canine", dialog.list.item(0).text())  # pyright: ignore[reportOptionalMemberAccess]
 
@@ -212,7 +214,7 @@ class TestSemanticChangesUI(unittest.TestCase):
             editor.reject()
             return editor.result()
         with self.answering(dialog, write):
-            dialog.add_from_catalog(next(e for e in catalog() if e.name == "Narrowing"))
+            dialog.add_from_catalog(next(e for e in catalog(None) if e.name == "Narrowing"))
         self.assertEqual(opened, [SemanticKind.NARROWING])
         self.assertEqual(self.descents.changes(self.link), [])
 

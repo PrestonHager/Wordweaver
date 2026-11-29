@@ -3,7 +3,9 @@
 # The Change catalog: common kinds of historical sound change, each with its technical name, a plain description,
 # and template Changes you pick and then adjust. The catalog itself is data, in sound_change_catalog.json,
 # so adding a kind of change means adding an entry there, not code.
-# It also has the six named kinds of Semantic Change (semantic_change.py), whose template is a new Definition in your own words.
+# It also has the other kinds of Language Change, keyed by their ChangeKind: the six named kinds of Semantic Change (semantic_change.py),
+# whose template is a new Definition in your own words, the Semantic split and merger (polysemy.py), Category Changes, Leveling, Analogy,
+# Inflection Class Merge, Reanalysis, and Fusion.
 
 import json
 from collections.abc import Sequence
@@ -11,43 +13,68 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from language_change import ChangeKind
-from polysemy import MERGER_NAME, SPLIT_NAME
+from language_change import ChangeKind, LanguageChange
+from leveling import NOTATION as LEVELING_NOTATION
 from semantic_change import SemanticKind
-from sound_change import SoundChange, SoundRule
+from sound_change import NotationError, SoundRule
 
 if TYPE_CHECKING:
     from descent import Descent, Descents
+    from grammar import InflectionClass
 
 CATALOG_PATH = Path(__file__).parent / "sound_change_catalog.json"
-# The Semantic Changes that aren't one of the named kinds, by their name in the catalog.
-POLYSEMY_KINDS = {SPLIT_NAME.casefold(): ChangeKind.SEMANTIC_SPLIT, MERGER_NAME.casefold(): ChangeKind.SEMANTIC_MERGER}
+# The kinds of Change an entry can be, by the ChangeKind of the Change it adds. An entry without one is a Sound Change.
+SOUND = ChangeKind.SOUND
+# The six named kinds of Semantic Change, each with its SemanticKind (semantic_change.py).
+SEMANTIC = ChangeKind.SEMANTIC
+# Category Changes, written like +Value Number: dual (DU) (category_change.py).
+CATEGORY = ChangeKind.CATEGORY
+VALUE = ChangeKind.VALUE
+CATEGORY_KINDS = (CATEGORY, VALUE)
+LEVELING = ChangeKind.LEVELING
+# Analogy and Inflection Class Merge (analogy.py) need the parent's Inflection Classes picked before they're added.
+ANALOGY = ChangeKind.ANALOGY
+INFLECTION_CLASS_MERGE = ChangeKind.INFLECTION_CLASS_MERGE
+CLASS_KINDS = (ANALOGY, INFLECTION_CLASS_MERGE)
+REANALYSIS = ChangeKind.REANALYSIS
+FUSION = ChangeKind.FUSION
+# A Semantic split gives some of a Polysemous Entry's Definitions Entries of their own, and a merger makes two Definitions one (polysemy.py).
+SEMANTIC_SPLIT = ChangeKind.SEMANTIC_SPLIT
+SEMANTIC_MERGER = ChangeKind.SEMANTIC_MERGER
+POLYSEMY_KINDS = (SEMANTIC_SPLIT, SEMANTIC_MERGER)
+KINDS = (SOUND, SEMANTIC, SEMANTIC_SPLIT, SEMANTIC_MERGER, CATEGORY, VALUE, LEVELING, ANALOGY, INFLECTION_CLASS_MERGE, REANALYSIS, FUSION)
+# The kinds whose Changes are filled in by their own dialog, so their entry has template text that shows what to fill in instead of Changes.
+FILLED_IN = (SEMANTIC, *POLYSEMY_KINDS, *CLASS_KINDS, REANALYSIS, FUSION)
+# How the catalog file writes each kind. One it doesn't know is refused.
+KIND_NAMES = {SOUND: "sound", SEMANTIC: "semantic", SEMANTIC_SPLIT: "semantic split", SEMANTIC_MERGER: "semantic merger", CATEGORY: "category",
+              VALUE: "value", LEVELING: "leveling", ANALOGY: "analogy", INFLECTION_CLASS_MERGE: "inflection class merge", REANALYSIS: "reanalysis",
+              FUSION: "fusion"}
+_KINDS_BY_NAME = {name: kind for kind, name in KIND_NAMES.items()}
+# A Semantic Change's template is a new Definition you write.
+SEMANTIC_TEMPLATE = "Definition → the new meaning, in your words"
 
 @dataclass(frozen=True)
 class CatalogEntry:
-    """One kind of sound change in the catalog, like Lenition: a sound softens.
+    """One kind of Language Change in the catalog, like Lenition: a sound softens.
 
     `changes` is the template, one or more Sound Changes in notation that run in order, like p > b / V_V.
     Classes in it are written by the default labels, like V and C, so they're the parent Language's own once it's added.
     `example` is a Form before and after the template, and `note` says anything the template can't do yet.
-    A Semantic Change's entry has a `semantic_kind` and no `changes`, since its template is a new Definition you write,
-    and its example is a Gloss before and after. A split's or merger's entry (polysemy.py) has its `change_kind` instead, since they aren't
-    one of the named kinds, and its example is a word before and after.
+    `kind` is the ChangeKind of what it adds: SOUND for Sound Changes, LEVELING (whose `changes` is its notation),
+    CATEGORY or VALUE for Category Changes, whose `changes` are in Category notation, or a kind that's FILLED_IN by its own dialog,
+    like FUSION or SEMANTIC. Those have no `changes`: their `parameters` is text that shows what to fill in,
+    and the Sound Changes dialog opens their dialog to add or edit one.
+    A Semantic Change's entry has a `semantic_kind` too, and its example is a Gloss before and after.
     """
     name: str
     description: str
     changes: tuple[str, ...]
     example: tuple[str, str] | None = None
     note: str = ""
+    kind: ChangeKind = SOUND
+    # The template text of a kind that's filled in by a dialog, like FUSION.
+    parameters: str = ""
     semantic_kind: SemanticKind | None = None
-    change_kind: ChangeKind | None = None
-
-    @property
-    def kind(self) -> ChangeKind:
-        """Which kind of Language Change the entry adds."""
-        if self.change_kind is not None:
-            return self.change_kind
-        return ChangeKind.SEMANTIC if self.semantic_kind is not None else ChangeKind.SOUND
 
     @property
     def title(self) -> str:
@@ -56,14 +83,8 @@ class CatalogEntry:
 
     @property
     def template(self) -> str:
-        """The template Changes on one line, in order, like "e > i, ɛ > e". A Semantic Change's says what you write."""
-        if self.semantic_kind is not None:
-            return "Definition → the new meaning, in your words"
-        if self.change_kind is ChangeKind.SEMANTIC_SPLIT:
-            return "Definitions → a new Entry each"
-        if self.change_kind is ChangeKind.SEMANTIC_MERGER:
-            return "Definitions 1 + 2 → one"
-        return ", ".join(self.changes)
+        """The template Changes on one line, in order, like "e > i, ɛ > e", or what to fill in for a kind that's FILLED_IN."""
+        return self.parameters if self.kind in FILLED_IN else ", ".join(self.changes)
 
     @property
     def example_text(self) -> str:
@@ -71,39 +92,74 @@ class CatalogEntry:
         if self.example is None:
             return ""
         before, after = self.example
-        if self.change_kind is not None:
-            return f"For example, {before} becomes {after}"
-        if self.semantic_kind is not None:
+        if self.kind == SEMANTIC:
             return f"For example, '{before}' comes to mean '{after}'"
+        if self.kind in POLYSEMY_KINDS:
+            # The example names the word and its Glosses itself.
+            return f"For example, {before} becomes {after}"
         return f"For example, /{before}/ becomes /{after}/"
 
-    def read(self, descents: "Descents", descent: "Descent") -> list[SoundRule]:
+    def read(self, descents: "Descents", descent: "Descent", index: int | None=None) -> list[SoundRule]:
         """Read the template for a link, with the parent's Phoneme Classes, without adding anything.
 
+        A Category Change's template has no Sound Rules, so it gives none, but its first Change is still checked against the Grammar at `index`.
+
         :raises NotationError: If a template Change can't be read there, like when the parent has no Class labelled V.
-        :raises ValueError: If the link isn't in that Project.
+        :raises ValueError: If the link isn't in that Project, or it isn't a Sound Change entry.
         """
+        if self.kind in CATEGORY_KINDS:
+            # A Category Change's template has no Sound Rules. Only the first is checked, since later ones can name what it makes.
+            descents.read_category_notation(descent, self.changes[0], index)
+            return []
+        if self.kind != SOUND:
+            return []
         return [descents.read_notation(descent, notation) for notation in self.changes]
 
-    def add_to(self, descents: "Descents", descent: "Descent", index: int | None=None) -> list[SoundChange]:
-        """Add the template's Sound Changes to a link, in order, on the end or from `index`.
+    @property
+    def needs_classes(self) -> bool:
+        """Whether Inflection Classes have to be picked to add it: one model Class for an Analogy, or the merged and surviving ones for a merge."""
+        return self.kind in CLASS_KINDS
+
+    def add_to(self, descents: "Descents", descent: "Descent", index: int | None=None, classes: "Sequence[InflectionClass]"=()
+               ) -> list[LanguageChange]:
+        """Add the template's Changes to a link, in order, on the end or from `index`: Sound Changes, or the entry's other kind.
 
         Each one keeps the catalog's technical name and plain description, and is ready to edit like any other Change.
         Either every Change is added or none are.
 
         :raises NotationError: If a template Change can't be read for that link's parent. Nothing's added then.
-        :raises ValueError: If the link isn't in that Project, or the entry is a Semantic Change's, which needs its new Definition first
-            (see Descents.add_semantic_change).
+        :raises ValueError: If the link isn't in that Project, or `classes` isn't what the kind needs (see needs_classes),
+            or the Classes aren't the parent's or can't merge, or it's another kind that's FILLED_IN by its own dialog,
+            like a Semantic Change, which needs its new Definition first (see Descents.add_semantic_change).
         """
-        if self.semantic_kind is not None:
-            raise ValueError(f"{self.name} needs its new Definition, so add it with Descents.add_semantic_change")
-        if self.change_kind is not None:
-            raise ValueError(f"{self.name} needs its Definitions picked, so add it with Descents.add_split or add_merger")
-        self.read(descents, descent)
-        added = []
+        if self.kind == ANALOGY:
+            if len(classes) != 1:
+                raise ValueError("An Analogy needs one model Inflection Class")
+            return [descents.add_analogy(descent, classes[0], self.name, self.description, index)]
+        if self.kind == INFLECTION_CLASS_MERGE:
+            if len(classes) != 2:
+                raise ValueError("An Inflection Class Merge needs the Class that goes and the one it merges into")
+            return [descents.add_class_merge(descent, classes[0], classes[1], self.name, self.description, index)]
+        if self.kind in FILLED_IN:
+            raise ValueError(f"{self.name} is filled in by its own dialog, so it has no template to add as it is")
+        # Leveling has nothing to fill in but its Scope, which is picked after it's added.
+        if self.kind == LEVELING:
+            return [descents.add_leveling(descent, self.name, self.description, index)]
+        if self.kind == SOUND:
+            self.read(descents, descent)
+        added: list[LanguageChange] = []
         for i, notation in enumerate(self.changes):
             at = None if index is None else index + i
-            added.append(descents.add_sound_change(descent, notation, self.name, self.description, at))
+            if self.kind in CATEGORY_KINDS:
+                # Each one is read after the ones before it are added, since a later one can name what an earlier one makes.
+                try:
+                    added.append(descents.add_category_change(descent, notation, self.name, self.description, at))
+                except NotationError:
+                    for change in added:
+                        descents.remove_change(change)
+                    raise
+            else:
+                added.append(descents.add_sound_change(descent, notation, self.name, self.description, at))
         return added
 
 def read_catalog(path: str | Path=CATALOG_PATH) -> list[CatalogEntry]:
@@ -121,12 +177,12 @@ def read_catalog(path: str | Path=CATALOG_PATH) -> list[CatalogEntry]:
 
 _catalog: list[CatalogEntry] | None = None
 
-def catalog(kind: ChangeKind | None=None) -> list[CatalogEntry]:
-    """The catalog that comes with the app, read once. `kind` keeps only the entries for one kind of Change, like ChangeKind.SOUND."""
+def catalog(kind: ChangeKind | None=SOUND) -> list[CatalogEntry]:
+    """The catalog that comes with the app, read once: the entries of one kind, Sound Changes unless it's given, or every one for None."""
     global _catalog
     if _catalog is None:
         _catalog = read_catalog()
-    return [entry for entry in _catalog if kind is None or entry.kind is kind]
+    return [entry for entry in _catalog if kind is None or entry.kind == kind]
 
 def _entry(item: Any, path: str | Path) -> CatalogEntry:
     if not isinstance(item, dict):
@@ -134,13 +190,26 @@ def _entry(item: Any, path: str | Path) -> CatalogEntry:
     name = item.get("name")
     description = item.get("description")
     changes = item.get("changes")
+    written = item.get("kind", "sound")
+    kind = _KINDS_BY_NAME.get(written) if isinstance(written, str) else None
+    if kind is None:
+        raise ValueError(f"An entry in {path} is a kind of Change this version doesn't know: {item.get('kind')!r}")
+    # A Leveling has nothing to fill in, so its notation stands in for its template.
+    if kind == LEVELING and changes is None:
+        changes = [LEVELING_NOTATION]
     if not isinstance(name, str) or not name.strip():
         raise ValueError(f"An entry in {path} has no name")
     if not isinstance(description, str) or not description.strip():
         raise ValueError(f"{name} in {path} has no plain description")
-    if item.get("kind", "sound") == "semantic":
+    if kind == SEMANTIC:
         return _semantic_entry(item, name.strip(), description.strip(), path)
-    if not isinstance(changes, list) or not changes or not all(isinstance(c, str) and c.strip() for c in changes):
+    parameters = item.get("template", "")
+    if kind in FILLED_IN:
+        # A kind that's filled in by its own dialog has template text that shows what to fill in, instead of Changes.
+        if not isinstance(parameters, str) or not parameters.strip():
+            raise ValueError(f"{name} in {path} needs a template")
+        changes = []
+    elif not isinstance(changes, list) or not changes or not all(isinstance(c, str) and c.strip() for c in changes):
         raise ValueError(f"{name} in {path} needs a list of template Changes")
     example = item.get("example")
     if example is not None and not (_is_pair(example)):
@@ -149,28 +218,26 @@ def _entry(item: Any, path: str | Path) -> CatalogEntry:
     if not isinstance(note, str):
         raise ValueError(f"{name} in {path} has a note that isn't text")
     return CatalogEntry(name.strip(), description.strip(), tuple(c.strip() for c in changes),
-                        (example[0], example[1]) if example is not None else None, note.strip())
+                        (example[0], example[1]) if example is not None else None, note.strip(), kind, parameters.strip())
 
 def _semantic_entry(item: dict, name: str, description: str, path: str | Path) -> CatalogEntry:
     # A Semantic Change's entry is named for its kind, and its example is a Gloss before and after.
-    # A split or merger isn't one of the named kinds, but a Change kind of its own (polysemy.py).
-    change_kind = POLYSEMY_KINDS.get(name.casefold())
-    kind = None
     try:
-        if change_kind is None:
-            kind = SemanticKind.from_title(name)
+        kind = SemanticKind.from_title(name)
     except ValueError:
         raise ValueError(f"{name} in {path} is a Semantic Change, but isn't one of the kinds: "
-                         f"{', '.join([*(k.title for k in SemanticKind), SPLIT_NAME, MERGER_NAME])}") from None
+                         f"{', '.join(k.title for k in SemanticKind)}") from None
     example = item.get("example")
     if example is not None and not _is_pair(example):
         raise ValueError(f"{name} in {path} has an example that isn't a Gloss before and after")
     note = item.get("note", "")
     if not isinstance(note, str):
         raise ValueError(f"{name} in {path} has a note that isn't text")
-    return CatalogEntry(name, description, (), (example[0], example[1]) if example is not None else None, note.strip(), kind, change_kind)
+    return CatalogEntry(name, description, (), (example[0], example[1]) if example is not None else None, note.strip(), SEMANTIC,
+                        SEMANTIC_TEMPLATE, kind)
 
 def _is_pair(value: Any) -> bool:
     return isinstance(value, Sequence) and not isinstance(value, str) and len(value) == 2 and all(isinstance(v, str) for v in value)
 
-__all__ = ["CATALOG_PATH", "CatalogEntry", "catalog", "read_catalog"]
+__all__ = ["ANALOGY", "CATALOG_PATH", "CATEGORY", "CATEGORY_KINDS", "CLASS_KINDS", "FILLED_IN", "FUSION", "INFLECTION_CLASS_MERGE", "KINDS",
+           "KIND_NAMES", "LEVELING", "POLYSEMY_KINDS", "REANALYSIS", "SEMANTIC", "SEMANTIC_MERGER", "SEMANTIC_SPLIT", "SEMANTIC_TEMPLATE", "SOUND", "VALUE", "CatalogEntry", "catalog", "read_catalog"]

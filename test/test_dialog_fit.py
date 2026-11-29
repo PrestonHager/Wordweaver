@@ -142,7 +142,7 @@ class TestIrregularFormDialogFitsScreen(unittest.TestCase):
     def test_roomy_screen_looks_the_same(self):
         dialog = self.dialog(QSize(100000, 100000))
         self.assertFalse(dialog.body.is_capped())
-        self.assertEqual(dialog.size(), dialog.sizeHint())
+        self.assertEqual(dialog.size(), dialog.sizeHint().expandedTo(dialog.minimumSize()))
 
     def test_short_screen_scrolls_and_keeps_the_buttons(self):
         natural = self.dialog(QSize(100000, 100000)).size()
@@ -187,7 +187,7 @@ class TestDeriveDialogFitsScreen(unittest.TestCase):
     def test_roomy_screen_looks_the_same(self):
         dialog = self.dialog(QSize(100000, 100000))
         self.assertFalse(dialog.body.is_capped())
-        self.assertEqual(dialog.size(), dialog.sizeHint())
+        self.assertEqual(dialog.size(), dialog.sizeHint().expandedTo(dialog.minimumSize()))
 
     def test_short_screen_scrolls_and_keeps_the_buttons(self):
         natural = self.dialog(QSize(100000, 100000)).size()
