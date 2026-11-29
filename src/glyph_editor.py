@@ -629,7 +629,7 @@ class GlyphEditor(QDialog):
         return self.drawing.outline()
 
     def accept(self):
-        # Saving an empty drawing takes the Glyph away, so a blank Grapheme goes back to not displayable.
+        # Saving an empty drawing takes the Glyph away, so the Grapheme is shown from its code point again.
         outline = self.outline()
         if outline.is_empty:
             self.project.glyphs.remove(self.grapheme)

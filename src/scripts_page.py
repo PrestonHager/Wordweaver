@@ -34,8 +34,17 @@ def script_font(script: Script, point_size: int = GRAPHEME_POINT_SIZE) -> QFont:
 def _plural(count: int, noun: str) -> str:
     return f"{count} {noun}{'' if count == 1 else 's'}"
 
+def font_text(grapheme: Grapheme) -> str | None:
+    """The Grapheme as text in its Script's font, or None if it's drawn from its Glyph instead or can't be shown.
+
+    A Glyph wins over a code point, and a drawn Grapheme's automatic Private Use code point is rarely in the font.
+    """
+    return None if grapheme.has_glyph else grapheme.text
+
 def grapheme_label(grapheme: Grapheme) -> str:
-    """A Grapheme as it's shown in lists: itself, if it can be shown, then its name."""
+    """A Grapheme as it's shown in lists: itself, if it can be shown as text, then its name."""
+    if grapheme.has_glyph:
+        return grapheme.name
     return f"{grapheme.text}  {grapheme.name}" if grapheme.text is not None else f"{NOT_DISPLAYABLE}  {grapheme.name}"
 
 def _names(graphemes: list[Grapheme]) -> str:
@@ -407,7 +416,7 @@ class ScriptCard(Card):
             self.table.setItem(row, 2, code)
             # Each Component as it's shown, or its name if it can't be.
             parts = script.component_graphemes(grapheme)
-            built = QTableWidgetItem(" + ".join(g.text if g.text is not None else g.name for g in parts))
+            built = QTableWidgetItem(" + ".join(font_text(g) or g.name for g in parts))
             built.setFont(font)
             built.setToolTip(", ".join(g.name for g in parts))
             self.table.setItem(row, 3, built)
@@ -540,6 +549,8 @@ class ComponentsCard(Card):
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
+        # For drawing Components that have a Glyph.
+        self.project: Project | None = None
         self.script: Script | None = None
         self.grapheme: Grapheme | None = None
 
@@ -640,11 +651,20 @@ class ComponentsCard(Card):
         self.table.blockSignals(True)
         self.table.setRowCount(len(grapheme.components))
         for row, (component, part) in enumerate(zip(grapheme.components, script.component_graphemes(grapheme))):
-            shown = QTableWidgetItem(part.text if part.text is not None else NOT_DISPLAYABLE)
-            shown.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-            if part.is_displayable:
-                shown.setFont(font)
+            text = font_text(part)
+            outline = self.project.glyphs.outline(part) if self.project is not None else None
+            if outline is not None:
+                # Drawn like in the Grapheme table, since its Glyph wins over its code point.
+                shown = QTableWidgetItem("")
+                icon = QIcon(glyph_pixmap(outline, GLYPH_ICON_SIZE))
+                icon.addPixmap(glyph_pixmap(outline, GLYPH_ICON_SIZE, "accent_text"), QIcon.Mode.Selected)
+                shown.setIcon(icon)
             else:
+                shown = QTableWidgetItem(text if text is not None else NOT_DISPLAYABLE)
+            shown.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+            if text is not None:
+                shown.setFont(font)
+            elif outline is None:
                 shown.setToolTip(NOT_DISPLAYABLE_TIP)
             self.table.setItem(row, 0, shown)
             self.table.setItem(row, 1, QTableWidgetItem(part.name))
@@ -798,6 +818,7 @@ class ScriptsPage(QWidget):
     def set_project(self, project: Project | None):
         self.project = project
         self.script_card.project = project
+        self.components_card.project = project
         self.list_card.set_project(project)
         self._update_header()
         # Start on the first Script, so there's something to look at.
