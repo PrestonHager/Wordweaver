@@ -266,6 +266,12 @@ _Avoid_: Mapping, transliteration rule
 A Form an Orthography can't fully spell, because some of its Phonemes have no Spelling Rule.
 _Avoid_: Missing spelling, error
 
+**Reading**:
+Spelled text turned back into the Forms it spells, word by word, using an Orthography's Spelling Rules backwards.
+Reading can be ambiguous, like an abjad that leaves vowels out or two rules that write the same Graphemes,
+so each word gets every **Candidate Form** that spells it, with Forms that Lexicon Entries have listed first.
+_Avoid_: Parsing, transliteration, decoding
+
 **Writing System Type**:
 A label on an Orthography saying how it uses its Script: alphabet, abjad, abugida, syllabary, logography, or featural.
 _Avoid_: Script type

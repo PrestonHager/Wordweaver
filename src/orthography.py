@@ -1,13 +1,14 @@
 # orthography.py
 #
 # Orthographies: a Language's conventions for writing its Forms in one of the Project's Scripts.
-# An Orthography holds an ordered list of Spelling Rules, and its interface is "spell this Form" and "list the gaps".
+# An Orthography holds an ordered list of Spelling Rules, and its interface is "spell this Form", "read this text back", and "list the gaps".
 # Spelling Rules point at Phonemes by IPA symbol, like Forms do, and at Graphemes by their stable ID.
 
 import re
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from enum import IntEnum
+from typing import TYPE_CHECKING
 
 from lexicon import Entry, Form
 from phoneme_classes import PhonemeClasses
@@ -15,6 +16,9 @@ from phonology import PhonemeInventory
 from sound_context import ANYWHERE, WORD_BOUNDARY, Context, check_context, context_exists
 from spelling_context import rule_fits, rule_order_key
 from writing import Grapheme, Script, parse_code_point
+
+if TYPE_CHECKING:
+    from spelling_reader import TextReading
 
 class WritingSystemType(IntEnum):
     """A label saying how an Orthography uses its Script. It's only a description and doesn't change spelling."""
@@ -327,6 +331,18 @@ class Orthography:
             pieces.append(SpelledPiece(position, rule.phonemes, rule, graphemes))
             position += len(rule.phonemes)
         return Spelling(form, tuple(pieces))
+
+    def read(self, text: str, lexicon: Iterable[Entry] = (), check: Callable[[Form], Sequence[object]] | None = None) -> "TextReading":
+        """Read text written in this Orthography back into the Forms it spells, word by word.
+
+        Each word gets every Form that spells it, best first, with Forms that Entries in `lexicon` have listed first.
+        `check` checks a Form against the Phonotactics, so Forms that pass go before ones that don't.
+        Where the text can be read more than one way, each word says why, and where it can't be read, it says where.
+        See spelling_reader.SpellingReader.
+        """
+        # It's imported here, since the reader builds on this module.
+        from spelling_reader import SpellingReader
+        return SpellingReader(self, lexicon, check).read(text)
 
     def gaps(self, entries: Iterable[Entry]) -> list[SpellingGap]:
         """Every Entry whose Form this Orthography can't fully spell, with where it fails, in the order given.
