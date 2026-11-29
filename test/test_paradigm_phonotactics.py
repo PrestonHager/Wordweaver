@@ -57,6 +57,19 @@ class TestParadigmPhonotactics(unittest.TestCase):
         self.assertEqual(str(paradigm.cell([self.plural]).form), "pati")
         self.assertTrue(all(cell.violations == () for cell in paradigm))
 
+    def test_irregular_forms_get_checked_too(self):
+        # The rules make a fine /pati/, but the Irregular Form /pakt/ breaks the syllables.
+        self.add_plural("ti")
+        self.language.grammar.set_irregular_form(self.house, [self.plural], "pakt")
+        plural = self.language.paradigm(self.house).cell([self.plural])
+        self.assertTrue(plural.is_irregular)
+        self.assertEqual(str(plural.regular_form), "pati")
+        self.assertEqual(len(plural.violations), 1)
+        self.assertIn("/pakt/", plural.violations[0].message)
+        # Then a good Irregular Form clears the warning.
+        self.language.grammar.set_irregular_form(self.house, [self.plural], "pik")
+        self.assertEqual(self.language.paradigm(self.house).cell([self.plural]).violations, ())
+
     def test_violations_never_stop_the_paradigm(self):
         # With no Syllable Structures every Form breaks the rules, but the Paradigm is still all there.
         self.language.phonotactics.remove_syllable_structure(self.language.phonotactics.syllable_structures[0])

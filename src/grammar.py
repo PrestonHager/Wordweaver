@@ -1,11 +1,10 @@
 # grammar.py
 #
 # A Language's Grammar. It holds the Parts of Speech, the Grammatical Categories with their Values,
-# the Inflection Classes with their rules, and the Word Order and Morphological Type,
-# and works out each Entry's Paradigm from them.
-# NOTE: Derivation goes here too as it's added,
-# so Paradigms and Derivation can be worked out in one place.
+# the Inflection Classes with their rules, each Entry's Irregular Forms, the Derivation rules, and the Word Order and Morphological Type.
+# It works out each Entry's Paradigm from them, and derives new Entries.
 
+import dataclasses
 import itertools
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
@@ -13,8 +12,11 @@ from enum import IntEnum
 from typing import Protocol
 
 from leipzig import leipzig_abbreviation
-from lexicon import AffixType, Entry, Form, Lexicon
+from lexicon import AffixType, Entry, Form, Lexicon, MorphemeRole
+from phoneme_classes import PhonemeClass, PhonemeClasses
+from phonology import Phoneme, PhonemeInventory
 from phonotactics import Violation
+from sound_context import ANYWHERE, Context, check_context, check_phoneme, context_exists, side_exists
 
 # The name a Part of Speech's default Inflection Class gets.
 DEFAULT_CLASS_NAME = "Default"
@@ -114,18 +116,32 @@ class GrammaticalCategory:
     def __repr__(self) -> str:
         return f"<GrammaticalCategory {self.id} {self.name!r}>"
 
+class InflectionAction(IntEnum):
+    """What an Inflection rule does to the Form. The values match the file format's."""
+    # Attach a prefix or suffix Affix Entry, like -ta.
+    AFFIX = 0
+    # Change a sound in the Root, like i → a for sing and sang.
+    ROOT_CHANGE = 1
+
 class InflectionRule:
-    """Marks one or more Values by attaching an Affix Entry, like -ta for past plural.
+    """Marks one or more Values by attaching an Affix Entry, like -ta for past plural, or by changing a sound in the Root, like i → a.
 
     A rule with several Values is a fusional ending: it only applies to cells that have all of them.
+    A rule can have a condition on the sounds next to where its Affix goes, so an Affix can have different shapes after a vowel or a consonant.
     """
 
-    def __init__(self, id: int, inflection_class_id: int, value_ids: Iterable[int], affix_id: int):
+    def __init__(self, id: int, inflection_class_id: int, value_ids: Iterable[int], affix_id: int, condition: Context=ANYWHERE,
+                 action: InflectionAction=InflectionAction.AFFIX, change_from: Phoneme | None=None, change_to: Phoneme | None=None):
         # Rules are made and changed by the Grammar, which hands out the ID.
         self._id = id
         self._inflection_class_id = inflection_class_id
         self._value_ids = tuple(dict.fromkeys(value_ids))
         self._affix_id = affix_id
+        self._condition = condition
+        # A Root change has no Affix, so its affix_id is 0, and an Affix rule has no change.
+        self._action = action
+        self._change_from = change_from
+        self._change_to = change_to
 
     @property
     def id(self) -> int:
@@ -143,10 +159,40 @@ class InflectionRule:
 
     @property
     def affix_id(self) -> int:
-        """The ID of the Affix Entry this rule attaches. Grammar.affix_of gives the Entry."""
+        """The ID of the Affix Entry this rule attaches, or 0 for a Root change. Grammar.affix_of gives the Entry."""
         return self._affix_id
 
+    @property
+    def action(self) -> InflectionAction:
+        """Whether the rule attaches an Affix or changes a sound in the Root."""
+        return self._action
+
+    @property
+    def is_root_change(self) -> bool:
+        return self._action is InflectionAction.ROOT_CHANGE
+
+    @property
+    def change_from(self) -> Phoneme | None:
+        """For a Root change, the Phoneme it changes, the X in X → Y. None for an Affix rule."""
+        return self._change_from
+
+    @property
+    def change_to(self) -> Phoneme | None:
+        """For a Root change, the Phoneme it turns into, the Y in X → Y. None deletes it, and it's always None for an Affix rule."""
+        return self._change_to
+
+    @property
+    def condition(self) -> Context:
+        """What has to be next to the Affix, like Vowel _ for a suffix that only goes after a vowel. The _ is where the Affix goes.
+
+        For a Root change it's the A_B in X → Y / A_B, and the _ is the X.
+        It's checked against the Form built so far. An empty Context means the rule always applies.
+        """
+        return self._condition
+
     def __repr__(self) -> str:
+        if self.is_root_change:
+            return f"<InflectionRule {self.id} {list(self.value_ids)} {root_change_notation(self)}>"
         return f"<InflectionRule {self.id} {list(self.value_ids)} +{self.affix_id}>"
 
 class InflectionClass:
@@ -191,6 +237,96 @@ class InflectionClass:
     def __repr__(self) -> str:
         return f"<InflectionClass {self.id} {self.name!r}>"
 
+class IrregularOrigin(IntEnum):
+    """Where an Irregular Form came from. The values match the proto enum."""
+    HAND_MADE = 0
+    SUPPLETION = 1
+    # NOTE: 2 is held for Recalculation, which comes with the Descent spec (ADR 0002).
+
+class IrregularForm:
+    """A Paradigm cell's Form that doesn't follow the Inflection rules, stored for one Entry and keyed by the cell's Values.
+
+    A Suppletion one also points at the other Root Entry it comes from, like "went" from the Root of "wend".
+    """
+
+    def __init__(self, id: int, entry_id: int, value_ids: Iterable[int], form: Form,
+                 origin: IrregularOrigin=IrregularOrigin.HAND_MADE, suppletion_root_id: int | None=None):
+        # Irregular Forms are made and changed by the Grammar, which hands out the ID.
+        self._id = id
+        self._entry_id = entry_id
+        self._value_ids = tuple(dict.fromkeys(value_ids))
+        self._form = form
+        self._origin = origin
+        self._suppletion_root_id = suppletion_root_id
+
+    @property
+    def id(self) -> int:
+        return self._id
+
+    @property
+    def entry_id(self) -> int:
+        return self._entry_id
+
+    @property
+    def value_ids(self) -> tuple[int, ...]:
+        """The IDs of the cell's Values. Their order doesn't matter, since a cell is found by the set of them."""
+        return self._value_ids
+
+    @property
+    def form(self) -> Form:
+        return self._form
+
+    @property
+    def origin(self) -> IrregularOrigin:
+        return self._origin
+
+    @property
+    def suppletion_root_id(self) -> int | None:
+        """The ID of the Root Entry a Suppletion comes from, or None for any other origin."""
+        return self._suppletion_root_id
+
+    @property
+    def is_suppletion(self) -> bool:
+        return self._origin is IrregularOrigin.SUPPLETION
+
+    def __repr__(self) -> str:
+        return f"<IrregularForm {self.id} of Entry {self.entry_id} {list(self.value_ids)} /{self.form}/ {self.origin.name}>"
+
+class DerivationRule:
+    """Makes a new Entry of one Part of Speech from an Entry of another by attaching an Affix, like -ness turning an adjective into a noun.
+
+    The source and target can be the same Part of Speech, like a diminutive noun from a noun.
+    """
+
+    def __init__(self, id: int, source_part_of_speech_id: int, target_part_of_speech_id: int, affix_id: int):
+        # Rules are made and changed by the Grammar, which hands out the ID.
+        self._id = id
+        self._source_part_of_speech_id = source_part_of_speech_id
+        self._target_part_of_speech_id = target_part_of_speech_id
+        self._affix_id = affix_id
+
+    @property
+    def id(self) -> int:
+        return self._id
+
+    @property
+    def source_part_of_speech_id(self) -> int:
+        """The ID of the Part of Speech the rule derives from."""
+        return self._source_part_of_speech_id
+
+    @property
+    def target_part_of_speech_id(self) -> int:
+        """The ID of the Part of Speech the derived Entry gets."""
+        return self._target_part_of_speech_id
+
+    @property
+    def affix_id(self) -> int:
+        """The ID of the Affix Entry this rule attaches. Grammar.affix_of gives the Entry."""
+        return self._affix_id
+
+    def __repr__(self) -> str:
+        return f"<DerivationRule {self.id} {self.source_part_of_speech_id}->{self.target_part_of_speech_id} +{self.affix_id}>"
+
 @dataclass(frozen=True)
 class ParadigmCell:
     """One cell of a Paradigm: a combination of Values and the Form the Entry takes for them.
@@ -202,6 +338,10 @@ class ParadigmCell:
     form: Form
     # The Inflection rules that built the Form, in the order they ran.
     rules: tuple[InflectionRule, ...] = ()
+    # The Irregular Form the cell shows instead of what the rules make, if it has one.
+    irregular: IrregularForm | None = None
+    # What the rules would make, kept on an irregular cell so you can see what it replaces.
+    regular_form: Form | None = None
     # What the Form breaks in the Language's Phonotactics. Only Language.paradigm checks for these, and they're never saved.
     violations: tuple[Violation, ...] = ()
 
@@ -209,6 +349,15 @@ class ParadigmCell:
     def value_ids(self) -> tuple[int, ...]:
         """The IDs of the cell's Values, in Category order. This is the cell's key in its Paradigm."""
         return tuple(value.id for value in self.values)
+
+    @property
+    def is_irregular(self) -> bool:
+        return self.irregular is not None
+
+    @property
+    def suppletion_root_id(self) -> int | None:
+        """The ID of the Root Entry the cell's Suppletion comes from, or None if it isn't one."""
+        return self.irregular.suppletion_root_id if self.irregular is not None else None
 
 class Paradigm:
     """Every inflected Form of an Entry, one cell per combination of the Values that apply to it.
@@ -266,13 +415,17 @@ class Grammar:
     Entries only keep the IDs of what the Grammar gives them, like their Part of Speech.
     """
 
-    def __init__(self, lexicon: Lexicon, new_id: Callable[[], int]):
+    def __init__(self, lexicon: Lexicon, new_id: Callable[[], int], inventory: PhonemeInventory, classes: PhonemeClasses):
         """
         :param lexicon: Lexicon: The Language's Lexicon, whose Entries this Grammar applies to.
         :param new_id: Callable[[], int]: Gives out a new record ID each time it's called, so IDs are unique in the Project.
+        :param inventory: PhonemeInventory: The Language's Phonemes, which Inflection conditions can name.
+        :param classes: PhonemeClasses: The Language's Phoneme Classes, which Inflection conditions can name too.
         """
         self._lexicon = lexicon
         self._new_id = new_id
+        self._inventory = inventory
+        self._classes = classes
         self._parts_of_speech: dict[int, PartOfSpeech] = {}
         # Categories are kept in the user's order. Values live in their Category, and are indexed here by ID too.
         self._categories: list[GrammaticalCategory] = []
@@ -281,6 +434,12 @@ class Grammar:
         self._inflection_classes: dict[int, InflectionClass] = {}
         # When an Affix Entry is removed from the Lexicon, the rules that attach it go too.
         lexicon._removed_listeners.append(self._on_entry_removed)
+        # Irregular Forms by Entry ID and the set of their Value IDs, in the order they were added.
+        self._irregular_forms: dict[tuple[int, frozenset[int]], IrregularForm] = {}
+        lexicon._removed_listeners.append(self._on_entry_removed_irregular)
+        # Derivation rules in the order they were added. Removing an Entry also clears the links that point at it.
+        self._derivation_rules: list[DerivationRule] = []
+        lexicon._removed_listeners.append(self._on_derivation_entry_removed)
         # These only describe the Language for now, so they can be set to anything.
         self.word_order = WordOrder.SOV
         self.morphological_type = MorphologicalType.AGGLUTINATIVE
@@ -325,6 +484,7 @@ class Grammar:
                 category._part_of_speech_ids.remove(part_of_speech.id)
         for inflection_class in self.inflection_classes_for(part_of_speech):
             del self._inflection_classes[inflection_class.id]
+        self._remove_derivation_rules_for(part_of_speech)
         del self._parts_of_speech[part_of_speech.id]
 
     def get_part_of_speech(self, id: int) -> PartOfSpeech | None:
@@ -391,13 +551,14 @@ class Grammar:
     def remove_category(self, category: GrammaticalCategory):
         """Remove a Grammatical Category and all its Values. Their IDs are never handed out again.
 
-        The Inflection rules that mark any of its Values are removed too, like with remove_value.
+        The Inflection rules and Irregular Forms that have any of its Values are removed too, like with remove_value.
 
         :raises KeyError: If the Category isn't in this Grammar.
         """
         self._check_category(category)
         for value in category._values:
             self._remove_rules_marking(value)
+            self._remove_irregular_forms_with(value)
             del self._values[value.id]
         self._categories.remove(category)
 
@@ -499,11 +660,13 @@ class Grammar:
 
         The Inflection rules that mark it are removed too.
         Dropping just the Value from a fusional rule would make it mark more cells than before, so the whole rule goes.
+        Irregular Forms for cells with the Value go as well, since its ID is never used again, so they could never show.
 
         :raises KeyError: If the Value isn't in this Grammar.
         """
         self.category_of(value)._values.remove(value)
         self._remove_rules_marking(value)
+        self._remove_irregular_forms_with(value)
         del self._values[value.id]
 
     def move_value(self, value: Value, index: int):
@@ -658,25 +821,30 @@ class Grammar:
         """Every Inflection rule, Class by Class, each Class's in order."""
         return [rule for c in self._inflection_classes.values() for rule in c._rules]
 
-    def add_inflection_rule(self, inflection_class: InflectionClass, values: Iterable[Value], affix: Entry, index: int | None=None) -> InflectionRule:
+    def add_inflection_rule(self, inflection_class: InflectionClass, values: Iterable[Value], affix: Entry, index: int | None=None,
+                            condition: Context | None=None) -> InflectionRule:
         """Add a rule to an Inflection Class that attaches `affix` to cells with all of `values`, at the end or at `index`.
 
         Rules run in order, so with one suffix rule per Category the suffixes stack up in that order.
+        Rules that mark the same Values are alternatives, and the first one whose `condition` matches is used. See paradigm.
 
         :raises KeyError: If the Class or a Value isn't in this Grammar, or the Affix isn't in the Lexicon.
         :raises ValueError: If there are no Values, two from the same Category, or one whose Category doesn't apply to the Class's Part of Speech,
-            or if `affix` isn't a prefix or suffix Affix.
+            if `affix` isn't a prefix or suffix Affix, or if the condition names a Phoneme or Class that isn't in this Language.
         """
         self._check_inflection_class(inflection_class)
         value_ids = self._check_rule_values(inflection_class, values)
         self._check_affix(affix)
-        rule = InflectionRule(self._new_id(), inflection_class.id, value_ids, affix.id)
+        condition = check_context(condition, self._inventory, self._classes)
+        rule = InflectionRule(self._new_id(), inflection_class.id, value_ids, affix.id, condition)
         rules = inflection_class._rules
         rules.insert(len(rules) if index is None else max(0, min(index, len(rules))), rule)
         return rule
 
     def edit_inflection_rule(self, rule: InflectionRule, values: Iterable[Value] | None=None, affix: Entry | None=None):
         """Change which Values a rule marks, which Affix it attaches, or both. Its ID and place stay the same.
+
+        Giving a Root change an Affix turns it into an Affix rule.
 
         :raises KeyError: If the rule, a Value, or the Affix isn't there.
         :raises ValueError: Like add_inflection_rule. The rule isn't changed then.
@@ -690,6 +858,26 @@ class Grammar:
             rule._value_ids = value_ids
         if affix is not None:
             rule._affix_id = affix.id
+            rule._action = InflectionAction.AFFIX
+            rule._change_from = rule._change_to = None
+
+    def set_inflection_condition(self, rule: InflectionRule, condition: Context | None):
+        """Set the condition on the sounds next to a rule's Affix, like Context(vowel_class, None) for after a vowel. None takes it off.
+
+        Each side can be a Phoneme, a Phoneme Class, WORD_BOUNDARY, or None for anything.
+
+        :raises KeyError: If the rule isn't in this Grammar.
+        :raises ValueError: If a Phoneme or Class isn't in this Language. The rule isn't changed then.
+        """
+        self.class_of_rule(rule)
+        rule._condition = check_context(condition, self._inventory, self._classes)
+
+    def condition_is_live(self, rule: InflectionRule) -> bool:
+        """Check the Phonemes and Classes a rule's condition names are still in the Language.
+
+        A rule whose condition lost one never applies, and isn't saved, the same as an Allophone Rule.
+        """
+        return context_exists(rule.condition, self._inventory, self._classes)
 
     def remove_inflection_rule(self, rule: InflectionRule):
         """Remove an Inflection rule. Its ID is never handed out again.
@@ -724,8 +912,10 @@ class Grammar:
         order = {c.id: i for i, c in enumerate(self._categories)}
         return sorted(values, key=lambda v: order[v.category_id])
 
-    def affix_of(self, rule: InflectionRule) -> Entry | None:
-        """Get the Affix Entry a rule attaches, or None if it isn't in the Lexicon."""
+    def affix_of(self, rule: InflectionRule | DerivationRule) -> Entry | None:
+        """Get the Affix Entry a rule attaches, or None if it isn't in the Lexicon or the rule is a Root change."""
+        if isinstance(rule, InflectionRule) and rule.is_root_change:
+            return None
         return self._lexicon.get(rule.affix_id)
 
     def rules_marking(self, value: Value) -> list[InflectionRule]:
@@ -741,7 +931,10 @@ class Grammar:
 
         There's one cell for every combination of Values, in the cross-product order of categories_for.
         An Entry with no Part of Speech, or no Categories that apply, gets one cell with just its Form.
-        Each cell runs every rule whose Values it has, in order, so each rule's Affix goes on outside the ones before it.
+        Each cell runs the rules whose Values it has, in order, so each rule's Affix goes on outside the ones before it.
+        Rules that mark the same set of Values fill the same slot, so only the first of them whose condition matches applies.
+        Rules marking different Values, like a plural rule and a case rule, or a fused past plural rule and a plural rule, still stack.
+        A Root change takes part like any other rule. See _change_root for how it works.
 
         :raises KeyError: If the Entry isn't in this Grammar's Lexicon.
         """
@@ -754,18 +947,119 @@ class Grammar:
         for values in itertools.product(*(c._values for c in categories)):
             value_ids = {value.id for value in values}
             form = entry.form
+            # The Root is form[root_start:root_end]. It moves as prefixes go on, so Root changes know which sounds are its own.
+            root_start, root_end = 0, len(form.phonemes)
             applied = []
+            filled: set[frozenset[int]] = set()
             for rule in rules:
-                if not value_ids.issuperset(rule.value_ids):
+                slot = frozenset(rule.value_ids)
+                if slot in filled or not value_ids.issuperset(slot):
+                    continue
+                if rule.is_root_change:
+                    changed = self._change_root(rule, form, root_start, root_end)
+                    if changed is None:
+                        continue
+                    form, root_end = changed
+                    applied.append(rule)
+                    filled.add(slot)
                     continue
                 # NOTE: the Affix can be made a Root or an infix in the Entry editor after the rule was made, so we skip it then.
                 affix = self._lexicon.get(rule.affix_id)
                 if affix is None or not affix.is_affix or affix.affix_type not in _ATTACHABLE:
                     continue
+                if not self._condition_matches(rule, form, affix):
+                    continue
                 form = _attach(form, affix)
+                if affix.affix_type is AffixType.PREFIX:
+                    root_start += len(affix.form.phonemes)
+                    root_end += len(affix.form.phonemes)
                 applied.append(rule)
+                filled.add(slot)
             cells.append(ParadigmCell(tuple(values), form, tuple(applied)))
-        return Paradigm(entry, categories, cells)
+        return Paradigm(entry, categories, self._with_irregular_forms(entry, cells))
+
+    def _condition_matches(self, rule: InflectionRule, form: Form, affix: Entry) -> bool:
+        # The _ is where the Affix goes: the front of the Form for a prefix, and the end for a suffix.
+        # We check the Form built so far, since that's what the Affix ends up next to.
+        if not self.condition_is_live(rule):
+            return False
+        sounds = form.phonemes
+        return rule.condition.matches(sounds, 0 if affix.affix_type is AffixType.PREFIX else len(sounds))
+
+    # Root changes, like i → a for sing and sang.
+
+    def add_root_change_rule(self, inflection_class: InflectionClass, values: Iterable[Value], change_from: Phoneme | str,
+                             change_to: Phoneme | str | None, index: int | None=None, condition: Context | None=None) -> InflectionRule:
+        """Add a rule that changes a sound in the Root for cells with all of `values`, like i → a / _ŋ for sing and sang.
+
+        `change_from` and `change_to` are Phonemes or their IPA symbols, and a `change_to` of None deletes the sound.
+        The condition is the A_B, where the _ is the sound that changes. See _change_root for how it applies.
+
+        :raises KeyError: If the Class or a Value isn't in this Grammar.
+        :raises ValueError: Like add_inflection_rule for the Values and condition, or if a Phoneme isn't in this Language,
+            or the change doesn't change anything.
+        """
+        self._check_inflection_class(inflection_class)
+        value_ids = self._check_rule_values(inflection_class, values)
+        source, target = self._check_root_change(change_from, change_to)
+        condition = check_context(condition, self._inventory, self._classes)
+        rule = InflectionRule(self._new_id(), inflection_class.id, value_ids, 0, condition, InflectionAction.ROOT_CHANGE, source, target)
+        rules = inflection_class._rules
+        rules.insert(len(rules) if index is None else max(0, min(index, len(rules))), rule)
+        return rule
+
+    def set_root_change(self, rule: InflectionRule, change_from: Phoneme | str, change_to: Phoneme | str | None):
+        """Make a rule change `change_from` into `change_to` in the Root. An Affix rule turns into a Root change.
+
+        :raises KeyError: If the rule isn't in this Grammar.
+        :raises ValueError: Like add_root_change_rule. The rule isn't changed then.
+        """
+        self.class_of_rule(rule)
+        source, target = self._check_root_change(change_from, change_to)
+        rule._action = InflectionAction.ROOT_CHANGE
+        rule._affix_id = 0
+        rule._change_from = source
+        rule._change_to = target
+
+    def rule_is_live(self, rule: InflectionRule) -> bool:
+        """Check every Phoneme and Class a rule names, in its condition and its Root change, is still in the Language.
+
+        A rule that lost one never applies, and isn't saved.
+        """
+        if not self.condition_is_live(rule):
+            return False
+        return all(side_exists(p, self._inventory, self._classes) for p in (rule.change_from, rule.change_to) if p is not None)
+
+    def _check_root_change(self, change_from: Phoneme | str, change_to: Phoneme | str | None) -> tuple[Phoneme, Phoneme | None]:
+        # TODO: let X and Y be Phoneme Classes that map onto each other, like front vowels to back ones.
+        source = check_phoneme(change_from, self._inventory)
+        target = check_phoneme(change_to, self._inventory) if change_to is not None else None
+        if target == source:
+            raise ValueError(f"/{source.symbol}/ → /{source.symbol}/ doesn't change anything")
+        return source, target
+
+    def _change_root(self, rule: InflectionRule, form: Form, root_start: int, root_end: int) -> tuple[Form, int] | None:
+        """Run a Root change on the Form built so far. Gives the new Form and where the Root ends now, or None if it didn't match.
+
+        We decided three things here:
+        - It changes every match in the Root at once, like a Sound Change, so a Root with two of X gets both changed.
+          The matches and their contexts are all found in the Form as it was, so one change can't set up or block another.
+        - Only the Root's sounds change, but the context reads the whole Form built so far.
+          That way a suffix put on by an earlier rule can trigger it, like umlaut, but the suffix's own sounds never change.
+        - It only fills its slot when it matches somewhere. If it doesn't, a later rule for the same Values gets a turn,
+          so i → a / _ŋ and then a plain -d suffix gives sang and walked, the same as two shapes of an Affix.
+        """
+        if rule.change_from is None or not self.rule_is_live(rule):
+            return None
+        sounds = form.phonemes
+        # First, find every spot in the Root that has X with the context around it.
+        spots = {i for i in range(root_start, root_end) if sounds[i] == rule.change_from.symbol and rule.condition.matches(sounds, i, i + 1)}
+        if not spots:
+            return None
+        # Then swap each one for Y, or drop it if Y is nothing, which makes the Root shorter.
+        target = () if rule.change_to is None else (rule.change_to.symbol,)
+        changed = [s for i, sound in enumerate(sounds) for s in (target if i in spots else (sound,))]
+        return Form(changed), root_end - (len(spots) if rule.change_to is None else 0)
 
     def _add_default_class(self, part_of_speech_id: int) -> InflectionClass:
         inflection_class = InflectionClass(self._new_id(), part_of_speech_id, DEFAULT_CLASS_NAME, is_default=True)
@@ -792,13 +1086,14 @@ class Grammar:
             seen.add(category.id)
         return tuple(value.id for value in values)
 
-    def _check_affix(self, affix: Entry):
+    def _check_affix(self, affix: Entry, kind: str="Inflection"):
+        # Derivation rules attach Affixes the same way, so they share this check, with their own `kind` in the message.
         self._lexicon._check(affix)
         if not affix.is_affix:
-            raise ValueError(f"/{affix.form}/ isn't an Affix, so an Inflection rule can't attach it")
+            raise ValueError(f"/{affix.form}/ isn't an Affix, so a {kind} rule can't attach it")
         # Infixes and circumfixes are refused, since we don't know where in the Form they'd go yet.
         if affix.affix_type not in _ATTACHABLE:
-            raise ValueError(f"Inflection rules can only attach prefixes and suffixes for now, and /{affix.form}/ is a {str(affix.affix_type).lower()}")
+            raise ValueError(f"{kind} rules can only attach prefixes and suffixes for now, and /{affix.form}/ is a {str(affix.affix_type).lower()}")
 
     def _remove_rules_marking(self, value: Value):
         for inflection_class in self._inflection_classes.values():
@@ -821,6 +1116,314 @@ class Grammar:
         for part_of_speech in self._parts_of_speech.values():
             if not any(c.part_of_speech_id == part_of_speech.id and c.is_default for c in self._inflection_classes.values()):
                 self._add_default_class(part_of_speech.id)
+
+    @property
+    def derivation_rules(self) -> list[DerivationRule]:
+        """Every Derivation rule, in the order they were added."""
+        return list(self._derivation_rules)
+
+    def add_derivation_rule(self, source: PartOfSpeech, target: PartOfSpeech, affix: Entry) -> DerivationRule:
+        """Add a rule that derives a `target` Entry from a `source` one by attaching `affix`.
+
+        :raises KeyError: If a Part of Speech isn't in this Grammar, or the Affix isn't in the Lexicon.
+        :raises ValueError: If `affix` isn't a prefix or suffix Affix.
+        """
+        self._check(source)
+        self._check(target)
+        self._check_affix(affix, "Derivation")
+        rule = DerivationRule(self._new_id(), source.id, target.id, affix.id)
+        self._derivation_rules.append(rule)
+        return rule
+
+    def edit_derivation_rule(self, rule: DerivationRule, source: PartOfSpeech | None=None, target: PartOfSpeech | None=None, affix: Entry | None=None):
+        """Change a Derivation rule's source, target, Affix, or any of them. Its ID stays the same.
+
+        Entries it already made stay as they are, and keep their link to it.
+
+        :raises KeyError: If the rule, a Part of Speech, or the Affix isn't there.
+        :raises ValueError: Like add_derivation_rule. The rule isn't changed then.
+        """
+        self._check_derivation_rule(rule)
+        # First, check everything, so a bad Affix doesn't leave the rule half changed.
+        if source is not None:
+            self._check(source)
+        if target is not None:
+            self._check(target)
+        if affix is not None:
+            self._check_affix(affix, "Derivation")
+        if source is not None:
+            rule._source_part_of_speech_id = source.id
+        if target is not None:
+            rule._target_part_of_speech_id = target.id
+        if affix is not None:
+            rule._affix_id = affix.id
+
+    def remove_derivation_rule(self, rule: DerivationRule):
+        """Remove a Derivation rule. Its ID is never handed out again.
+
+        The Entries it made stay, and keep their link to their source Entry, but lose their link to the rule.
+
+        :raises KeyError: If the rule isn't in this Grammar.
+        """
+        self._check_derivation_rule(rule)
+        self._derivation_rules.remove(rule)
+        for entry in self.derived_with(rule):
+            self._lexicon._set_derivation(entry, entry.derived_from_id, None)
+
+    def get_derivation_rule(self, id: int) -> DerivationRule | None:
+        return next((r for r in self._derivation_rules if r.id == id), None)
+
+    def derivation_rules_for(self, part_of_speech: PartOfSpeech | None) -> list[DerivationRule]:
+        """Every Derivation rule that derives from a Part of Speech, in order. No Part of Speech means none."""
+        if part_of_speech is None:
+            return []
+        return [r for r in self._derivation_rules if r.source_part_of_speech_id == part_of_speech.id]
+
+    def source_of(self, rule: DerivationRule) -> PartOfSpeech:
+        """Get the Part of Speech a Derivation rule derives from."""
+        return self._parts_of_speech[rule.source_part_of_speech_id]
+
+    def target_of(self, rule: DerivationRule) -> PartOfSpeech:
+        """Get the Part of Speech a Derivation rule's new Entries get."""
+        return self._parts_of_speech[rule.target_part_of_speech_id]
+
+    def derivation_rules_attaching(self, affix: Entry) -> list[DerivationRule]:
+        """Every Derivation rule that attaches an Affix Entry, in order."""
+        return [r for r in self._derivation_rules if r.affix_id == affix.id]
+
+    def derived_form(self, entry: Entry, rule: DerivationRule) -> Form:
+        """Work out the Form `derive` would give, without adding anything.
+
+        :raises KeyError: If the Entry or the rule isn't there.
+        :raises ValueError: Like derive.
+        """
+        return _attach(entry.form, self._check_derivation(entry, rule))
+
+    def derived_morphemes(self, entry: Entry, rule: DerivationRule) -> list[Entry]:
+        """Work out the Morphemes `derive` would give, without adding anything. Empty when `entry` is a plain word with none.
+
+        :raises KeyError: If the Entry or the rule isn't there.
+        :raises ValueError: Like derive.
+        """
+        affix = self._check_derivation(entry, rule)
+        stem = [entry] if entry.is_morpheme else self._lexicon.morphemes_of(entry)
+        if not stem:
+            return []
+        return [affix, *stem] if affix.affix_type is AffixType.PREFIX else [*stem, affix]
+
+    def derive(self, entry: Entry, rule: DerivationRule, glosses: Iterable[str] | None=None) -> Entry:
+        """Apply a Derivation rule to an Entry, adding a new Entry to the Lexicon and returning it.
+
+        The new Entry gets the Form with the rule's Affix attached, the rule's target Part of Speech, and `glosses` for its first Definition.
+        Without `glosses` it gets a blank Definition to fill in later.
+        It links back to `entry` and the rule, but it's a normal Entry, so editing it never touches the source.
+
+        Its Morphemes are the source's Morphemes plus the Affix, or the source itself plus the Affix if it's a Root or Affix.
+        A plain word with no Morphemes can't be a Morpheme, so then the new Entry has no Morpheme breakdown, only the link.
+        Make the source a Root first to get one.
+
+        :raises KeyError: If the Entry or the rule isn't there.
+        :raises ValueError: If the Entry doesn't have the rule's source Part of Speech, has no Form yet,
+            or the Affix isn't a prefix or suffix anymore, or if `glosses` is given but has no Gloss in it.
+        """
+        # First, work out the Form and Morphemes, which checks everything before anything is added.
+        form = self.derived_form(entry, rule)
+        morphemes = self.derived_morphemes(entry, rule)
+        # Now make the new Entry. The Lexicon checks the Glosses before it hands out any IDs.
+        derived = self._lexicon.add(form, glosses) if glosses is not None else self._lexicon.add_generated(form)
+        # Then give it its Part of Speech, Morphemes, and links.
+        self._lexicon._set_part_of_speech(derived, rule.target_part_of_speech_id)
+        self._lexicon.set_morphemes(derived, morphemes)
+        self._lexicon._set_derivation(derived, entry.id, rule.id)
+        return derived
+
+    def derived_from(self, entry: Entry) -> Entry | None:
+        """Get the Entry an Entry was derived from, or None if it wasn't, or its source was removed."""
+        if entry.derived_from_id is None:
+            return None
+        return self._lexicon.get(entry.derived_from_id)
+
+    def derivation_rule_of(self, entry: Entry) -> DerivationRule | None:
+        """Get the Derivation rule an Entry was made with, or None if it wasn't, or the rule was removed."""
+        if entry.derivation_rule_id is None:
+            return None
+        return self.get_derivation_rule(entry.derivation_rule_id)
+
+    def derivatives_of(self, entry: Entry) -> list[Entry]:
+        """Every Entry derived straight from `entry`, in Lexicon order."""
+        return [e for e in self._lexicon if e.derived_from_id == entry.id]
+
+    def derived_with(self, rule: DerivationRule) -> list[Entry]:
+        """Every Entry a Derivation rule made, in Lexicon order."""
+        return [e for e in self._lexicon if e.derivation_rule_id == rule.id]
+
+    def _check_derivation_rule(self, rule: DerivationRule):
+        if all(r is not rule for r in self._derivation_rules):
+            raise KeyError(f"Derivation rule {rule.id} isn't in this Grammar")
+
+    def _check_derivation(self, entry: Entry, rule: DerivationRule) -> Entry:
+        # Check the Entry can take the rule, and return the rule's Affix.
+        self._lexicon._check(entry)
+        self._check_derivation_rule(rule)
+        source = self.source_of(rule)
+        if entry.part_of_speech_id != source.id:
+            raise ValueError(f"/{entry.form}/ isn't a {source.name}, so this rule can't derive from it")
+        if entry.is_unfinished:
+            raise ValueError("The Entry needs a Form before you can derive from it")
+        affix = self.affix_of(rule)
+        # The Affix can't be missing, since removing it removes the rule, but it can have been made a Root or infix since.
+        assert affix is not None
+        self._check_affix(affix, "Derivation")
+        return affix
+
+    def _remove_derivation_rules_for(self, part_of_speech: PartOfSpeech):
+        # A rule needs both its Parts of Speech, so removing either one removes it.
+        for rule in list(self._derivation_rules):
+            if part_of_speech.id in (rule.source_part_of_speech_id, rule.target_part_of_speech_id):
+                self.remove_derivation_rule(rule)
+
+    def _on_derivation_entry_removed(self, entry: Entry):
+        # The rules that attach a removed Affix go, and Entries derived from a removed Entry stay but lose the link to it.
+        for rule in self.derivation_rules_attaching(entry):
+            self.remove_derivation_rule(rule)
+        for derived in self.derivatives_of(entry):
+            self._lexicon._set_derivation(derived, None, derived.derivation_rule_id)
+
+    def _restore_derivation_rule(self, rule: DerivationRule):
+        # Put back a rule loaded from a file, keeping its ID.
+        self._derivation_rules.append(rule)
+
+    @property
+    def irregular_forms(self) -> list[IrregularForm]:
+        """Every Irregular Form, for every Entry, in the order they were added."""
+        return list(self._irregular_forms.values())
+
+    def irregular_forms_of(self, entry: Entry) -> list[IrregularForm]:
+        """Get an Entry's Irregular Forms, in the order they were added.
+
+        This includes ones whose Values don't match a cell of its Paradigm right now, see orphaned_irregular_forms.
+        """
+        return [f for f in self._irregular_forms.values() if f.entry_id == entry.id]
+
+    def orphaned_irregular_forms(self, entry: Entry) -> list[IrregularForm]:
+        """Get an Entry's Irregular Forms whose Values don't match any cell of its Paradigm right now.
+
+        That happens when a Category is linked or unlinked, or gets its first Value, or the Entry's Part of Speech changes.
+        They're kept, and show again once their Values make a cell again.
+
+        :raises KeyError: If the Entry isn't in this Grammar's Lexicon.
+        """
+        keys = {frozenset(cell.value_ids) for cell in self.paradigm(entry)}
+        return [f for f in self.irregular_forms_of(entry) if frozenset(f.value_ids) not in keys]
+
+    def get_irregular_form(self, entry: Entry, values: Iterable["Value | int"]) -> IrregularForm | None:
+        """Get an Entry's Irregular Form for a set of Values, given as Values or their IDs, in any order."""
+        return self._irregular_forms.get((entry.id, _value_key(values)))
+
+    def irregular_forms_from(self, root: Entry) -> list[IrregularForm]:
+        """Every Suppletion that comes from a Root Entry, in order."""
+        return [f for f in self._irregular_forms.values() if f.suppletion_root_id == root.id]
+
+    def suppletion_root_of(self, irregular: IrregularForm) -> Entry | None:
+        """Get the Root Entry a Suppletion comes from, or None if it isn't one."""
+        if irregular.suppletion_root_id is None:
+            return None
+        return self._lexicon.get(irregular.suppletion_root_id)
+
+    def irregular_forms_with(self, value: Value) -> list[IrregularForm]:
+        """Every Irregular Form for a cell with a Value, in order."""
+        return [f for f in self._irregular_forms.values() if value.id in f.value_ids]
+
+    def suppletion_roots_for(self, entry: Entry) -> list[Entry]:
+        """The Root Entries an Entry's Suppletion could come from, which is every Root in the Lexicon but the Entry itself."""
+        return [root for root in self._lexicon.with_role(MorphemeRole.ROOT) if root.id != entry.id]
+
+    def set_irregular_form(self, entry: Entry, values: Iterable["Value | int"], form: Form | str, suppletion_root: Entry | None=None) -> IrregularForm:
+        """Give one cell of an Entry's Paradigm an Irregular Form, which it shows instead of what the rules make.
+
+        With a `suppletion_root` it's Suppletion from that Root, otherwise it's hand-made.
+        Setting a cell that already has one changes it, keeping its ID.
+        A Form given as a string is split with Form.parse.
+
+        :raises KeyError: If the Entry or the Root isn't in the Lexicon, or no cell of the Entry's Paradigm has exactly those Values.
+        :raises ValueError: If the Form is empty, or `suppletion_root` isn't a Root or is the Entry itself.
+        """
+        # First, check the cell is really there, so we never store one that's orphaned from the start.
+        cell = self.paradigm(entry).cell(values)
+        if isinstance(form, str):
+            form = Form.parse(form)
+        if not form.phonemes:
+            raise ValueError("An Irregular Form needs a Form")
+        origin = IrregularOrigin.HAND_MADE
+        if suppletion_root is not None:
+            self._lexicon._check(suppletion_root)
+            if suppletion_root.id == entry.id:
+                raise ValueError("Suppletion has to come from a different Root than the Entry itself")
+            if not suppletion_root.is_root:
+                raise ValueError(f"/{suppletion_root.form}/ isn't a Root, so Suppletion can't come from it")
+            origin = IrregularOrigin.SUPPLETION
+        # Then change the one that's there, or add a new one.
+        key = (entry.id, frozenset(cell.value_ids))
+        irregular = self._irregular_forms.get(key)
+        if irregular is None:
+            irregular = IrregularForm(self._new_id(), entry.id, cell.value_ids, form)
+            self._irregular_forms[key] = irregular
+        irregular._form = form
+        irregular._origin = origin
+        irregular._suppletion_root_id = suppletion_root.id if suppletion_root is not None else None
+        return irregular
+
+    def clear_irregular_form(self, entry: Entry, values: Iterable["Value | int"]):
+        """Clear an Entry's Irregular Form for a set of Values, so the cell goes back to what the rules make.
+
+        Clearing a cell that doesn't have one does nothing. The Irregular Form's ID is never handed out again.
+        """
+        self._irregular_forms.pop((entry.id, _value_key(values)), None)
+
+    def _with_irregular_forms(self, entry: Entry, cells: list[ParadigmCell]) -> list[ParadigmCell]:
+        # Swap the Entry's Irregular Forms in over the regular cells. The rules didn't build those Forms, so they're dropped.
+        result = []
+        for cell in cells:
+            irregular = self._irregular_forms.get((entry.id, frozenset(cell.value_ids)))
+            if irregular is not None:
+                cell = dataclasses.replace(cell, form=irregular.form, rules=(), irregular=irregular, regular_form=cell.form)
+            result.append(cell)
+        return result
+
+    def _remove_irregular_forms_with(self, value: Value):
+        for key, irregular in list(self._irregular_forms.items()):
+            if value.id in irregular.value_ids:
+                del self._irregular_forms[key]
+
+    def _on_entry_removed_irregular(self, entry: Entry):
+        # The Entry's own Irregular Forms go with it.
+        # A Suppletion from it keeps its Form, since that's the user's work, but turns hand-made with nothing to point at.
+        for key, irregular in list(self._irregular_forms.items()):
+            if irregular.entry_id == entry.id:
+                del self._irregular_forms[key]
+            elif irregular.suppletion_root_id == entry.id:
+                irregular._origin = IrregularOrigin.HAND_MADE
+                irregular._suppletion_root_id = None
+
+    def _restore_irregular_form(self, irregular: IrregularForm):
+        # Put back an Irregular Form loaded from a file, keeping its ID.
+        self._irregular_forms[(irregular.entry_id, frozenset(irregular.value_ids))] = irregular
+
+def _value_key(values: Iterable["Value | int"]) -> frozenset[int]:
+    return frozenset(v if isinstance(v, int) else v.id for v in values)
+
+def root_change_notation(rule: InflectionRule) -> str:
+    """Write a Root change like i → a / _ŋ, with ∅ for a deletion. The context is left off when it matches anywhere."""
+    source = rule.change_from.symbol if rule.change_from is not None else "?"
+    target = rule.change_to.symbol if rule.change_to is not None else "∅"
+    text = f"{source} → {target}"
+    if rule.condition.is_empty:
+        return text
+    # Phonemes and # sit right next to the _, like _ŋ, but a Class name gets a space so it still reads, like Vowel _.
+    before, after = rule.condition.before, rule.condition.after
+    left = "" if before is None else f"{before.name} " if isinstance(before, PhonemeClass) else str(before)
+    right = "" if after is None else f" {after.name}" if isinstance(after, PhonemeClass) else str(after)
+    return f"{text} / {left}_{right}"
 
 def _attach(form: Form, affix: Entry) -> Form:
     # A prefix goes on the front and a suffix on the back.
@@ -868,4 +1471,4 @@ class MorphologicalType(IntEnum):
     FUSIONAL = 2
     POLYSYNTHETIC = 3
 
-__all__ = ["DEFAULT_CLASS_NAME", "Grammar", "GrammaticalCategory", "InflectionClass", "InflectionRule", "MorphologicalType", "Paradigm", "ParadigmCell", "PartOfSpeech", "Value", "WordOrder"]
+__all__ = ["DEFAULT_CLASS_NAME", "DerivationRule", "Grammar", "GrammaticalCategory", "InflectionAction", "InflectionClass", "InflectionRule", "IrregularForm", "IrregularOrigin", "MorphologicalType", "Paradigm", "ParadigmCell", "PartOfSpeech", "Value", "WordOrder", "root_change_notation"]

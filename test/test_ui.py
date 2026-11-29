@@ -13,8 +13,10 @@ from unittest import mock
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QApplication, QMessageBox
 
+from derive_dialog import DeriveDialog
 from main import App
 from lexicon import AffixType, Form, MorphemeRole
+from paradigm_table import IrregularFormDialog
 from phonotactics import STRESS_MARK, ConstraintAtom, ConstraintMode, StressRule, SyllablePart
 from theme import theme
 from wordweaver_project import Project
@@ -503,6 +505,134 @@ class TestApp(unittest.TestCase):
         self.assertEqual(grammar.default_inflection_class(noun).rules, ())
         self.assertEqual(table.item(0, 0).text(), "/pa/")  # pyright: ignore[reportOptionalMemberAccess]
 
+    def test_derivation_rules_card_and_derive(self):
+        # First, set up a Root adjective and a suffix Affix.
+        grammar = self.language.grammar
+        lexicon = self.language.lexicon
+        adjective = grammar.add_part_of_speech("adjective")
+        noun = grammar.add_part_of_speech("noun")
+        big = lexicon.add("pa", ["big"])
+        lexicon.set_morpheme_role(big, MorphemeRole.ROOT)
+        grammar.set_part_of_speech(big, adjective)
+        suffix = lexicon.add("ap", ["NMLZ"])
+        lexicon.set_morpheme_role(suffix, MorphemeRole.AFFIX, AffixType.SUFFIX)
+        # Now add an adjective to noun rule on the Grammar page.
+        self.window.nav_buttons["grammar"].click()
+        card = self.window.grammar_page.derivation_card
+        card.refresh()
+        card.source_picker.setCurrentIndex(card.source_picker.findData(adjective.id))
+        card.target_picker.setCurrentIndex(card.target_picker.findData(noun.id))
+        self.assertEqual(card.affix_picker.currentData(), suffix.id)
+        card.add_rule()
+        self.assertEqual(len(grammar.derivation_rules), 1)
+        rule = grammar.derivation_rules[0]
+        self.assertIs(grammar.target_of(rule), noun)
+        self.assertEqual(card.count.text(), "1")
+        # Then derive from the adjective on the Lexicon page.
+        self.window.nav_buttons["lexicon"].click()
+        page = self.window.lexicon_page
+        page.refresh(self.project, self.language)
+        page.lexicon_list.setCurrentRow(0)
+        self.assertIs(page._picked_entry(), big)
+        self.assertTrue(page.derive_button.isEnabled())
+
+        test = self
+
+        class FakeDeriveDialog(DeriveDialog):
+            def exec(self):
+                # The dialog shows the new Form and its breakdown before it's made.
+                test.assertIn("/paap/", self.preview.text())
+                test.assertIn("pa + -ap", self.preview.text())
+                self.glosses_input.setText("bigness")
+                self.accept()
+                return self.result()
+        with mock.patch("lexicon_page.DeriveDialog", FakeDeriveDialog):
+            page.derive_entry()
+        # The new Entry is picked, and says where it came from.
+        derived = page._picked_entry()
+        assert derived is not None
+        self.assertIsNot(derived, big)
+        self.assertEqual(derived.glosses, ("bigness",))
+        self.assertIs(grammar.derived_from(derived), big)
+        self.assertIn("Derived from /pa/", page.derivation_label.text())
+        self.assertTrue(page.source_button.isVisibleTo(page))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug.
+        # Show Source jumps back, and the source lists what came from it.
+        page.show_source()
+        self.assertIs(page._picked_entry(), big)
+        self.assertIn("Derived into /paap/", page.derivation_label.text())
+        self.assertFalse(page.source_button.isVisibleTo(page))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug.
+
+    def test_paradigm_table_irregular_forms(self):
+        # First, set up nouns with number, a plural suffix, and two Roots.
+        # The Forms all fit (C)V(C) syllables, so none of the cells get a Phonotactics warning over the irregular highlight.
+        self.language.phonotactics.add_syllable_structure("(C)V(C)")
+        grammar = self.language.grammar
+        lexicon = self.language.lexicon
+        noun = grammar.add_part_of_speech("noun")
+        number = grammar.add_category("number", [noun])
+        grammar.add_value(number, "singular")
+        plural = grammar.add_value(number, "plural")
+        suffix = lexicon.add("a", ["PL"])
+        lexicon.set_morpheme_role(suffix, MorphemeRole.AFFIX, AffixType.SUFFIX)
+        grammar.add_inflection_rule(grammar.default_inflection_class(noun), [plural], suffix)
+        house = lexicon.add("pa", ["house"])
+        grammar.set_part_of_speech(house, noun)
+        other = lexicon.add("ap", ["home"])
+        lexicon.set_morpheme_role(other, MorphemeRole.ROOT)
+        # Now pick the house Entry, whose plural is regular.
+        self.window.nav_buttons["lexicon"].click()
+        lexicon_page = self.window.lexicon_page
+        lexicon_page.refresh(self.project, self.language)
+        row = next(r for r in range(lexicon_page.lexicon_list.count())
+                   if lexicon_page.lexicon_list.item(r).data(Qt.ItemDataRole.UserRole) == house.id)  # pyright: ignore[reportOptionalMemberAccess]
+        lexicon_page.lexicon_list.setCurrentRow(row)
+        table = lexicon_page.paradigm_table
+        self.assertEqual(table.item(0, 1).text(), "/paa/")  # pyright: ignore[reportOptionalMemberAccess]
+        regular_background = table.item(0, 1).background().color()  # pyright: ignore[reportOptionalMemberAccess]
+
+        # Then edit the plural cell, type an empty Form, which is refused, then a real one as Suppletion.
+        def fill(dialog: IrregularFormDialog):
+            self.assertEqual(dialog.root_picker.count(), 1)
+            self.assertFalse(dialog.clear_button.isVisibleTo(dialog))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug.
+            dialog.save()
+            self.assertTrue(dialog.error.isVisibleTo(dialog))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug.
+            dialog.form_input.setText("pap")
+            dialog.suppletion_box.setChecked(True)
+            dialog.save()
+            return dialog.result()
+        with mock.patch.object(IrregularFormDialog, "exec", new=fill):
+            table.edit_cell(0, 1)
+        cell = grammar.paradigm(house)[[plural]]
+        self.assertEqual(str(cell.form), "pap")
+        self.assertEqual(cell.suppletion_root_id, other.id)
+        # The table shows it straight away, highlighted with the theme's soft accent.
+        item = table.item(0, 1)
+        assert item is not None
+        self.assertEqual(item.text(), "/pap/")
+        self.assertEqual(item.background().color().name(), theme.color("accent_soft"))
+        self.assertNotEqual(item.background().color(), regular_background)
+        self.assertIn("Suppletion from /ap/", item.toolTip())
+        self.assertIn("/paa/", item.toolTip())
+
+        # Editing it again shows the Clear button, which brings back the regular form.
+        def clear(dialog: IrregularFormDialog):
+            self.assertTrue(dialog.clear_button.isVisibleTo(dialog))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug.
+            self.assertEqual(dialog.form_input.text(), "pap")
+            self.assertTrue(dialog.suppletion_box.isChecked())
+            dialog.clear()
+            return dialog.result()
+        with mock.patch.object(IrregularFormDialog, "exec", new=clear):
+            table.edit_cell(0, 1)
+        self.assertEqual(table.item(0, 1).text(), "/paa/")  # pyright: ignore[reportOptionalMemberAccess]
+        self.assertEqual(grammar.irregular_forms, [])
+        # Clearing from the menu works the same, for a hand-made one.
+        grammar.set_irregular_form(house, [plural], "pe")
+        lexicon_page._update_paradigm()
+        self.assertEqual(table.item(0, 1).text(), "/pe/")  # pyright: ignore[reportOptionalMemberAccess]
+        self.assertIn("made by hand", table.item(0, 1).toolTip())  # pyright: ignore[reportOptionalMemberAccess]
+        table.clear_cell(0, 1)
+        self.assertEqual(table.item(0, 1).text(), "/paa/")  # pyright: ignore[reportOptionalMemberAccess]
+
     def test_grammar_page_manages_inflection_classes(self):
         grammar = self.language.grammar
         verb = grammar.add_part_of_speech("verb")
@@ -609,6 +739,17 @@ class TestApp(unittest.TestCase):
         self.assertIn("can't be split into syllables", bad.toolTip())
         self.assertNotIn("can't be split", good.toolTip())
         self.assertNotEqual(good.background().color().name(), theme.color("warning_soft"))
+        # An Irregular Form gets checked too, and the table keeps checking after it changes one itself.
+        grammar.set_irregular_form(house, [plural], "pa")
+        lexicon_page._update_paradigm()
+        bad = table.item(0, 1)
+        assert bad is not None
+        self.assertNotIn("can't be split", bad.toolTip())
+        table.clear_cell(0, 1)
+        bad = table.item(0, 1)
+        assert bad is not None
+        self.assertEqual(bad.text(), "/pakt/")
+        self.assertIn("can't be split into syllables", bad.toolTip())
 
     def temp_dir(self) -> str:
         # Save somewhere that goes away after the test, so we can check the Project gets marked dirty.
