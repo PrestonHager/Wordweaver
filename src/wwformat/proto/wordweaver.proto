@@ -367,6 +367,7 @@ message InflectionRule {
   uint64 change_to = 32;
 }
 
+// What a Morpheme action does. Inflection and Derivation rules both use it.
 enum InflectionAction {
   INFLECTION_ACTION_AFFIX = 0;
   INFLECTION_ACTION_ROOT_CHANGE = 1;
@@ -403,14 +404,23 @@ message IrregularFormTable {
   repeated IrregularForm records = 1;
 }
 
-// Makes a new Entry of the target Part of Speech from one of the source Part of Speech by attaching an Affix.
+// Makes a new Entry of the target Part of Speech from one of the source Part of Speech by attaching an Affix or changing a sound.
 // Both Parts of Speech and the Affix are in the same Language.
+// Fields 5-15 are the same Morpheme action an InflectionRule has, with the same meanings.
 message DerivationRule {
   uint64 id = 1;
   uint64 source_part_of_speech_id = 2;
   uint64 target_part_of_speech_id = 3;
-  // The prefix or suffix Affix Entry it attaches.
+  // The prefix or suffix Affix Entry it attaches, or 0 for a Root change.
   uint64 affix_id = 4;
+  // The condition, written before _ after, like an InflectionRule's. Both left out means it always applies.
+  ContextSide condition_before = 5;
+  ContextSide condition_after = 6;
+  // What the rule does. Files from before Root changes leave it out, which reads as attaching the Affix.
+  InflectionAction action = 7;
+  // For a Root change, X → Y as Phoneme IDs. A change_to of 0 deletes X.
+  uint64 change_from = 8;
+  uint64 change_to = 9;
 }
 
 // Chunk DERIVATION_RULES.

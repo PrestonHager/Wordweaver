@@ -488,16 +488,26 @@ class IrregularFormTable(_message.Message):
     def __init__(self, records: _Optional[_Iterable[_Union[IrregularForm, _Mapping]]] = ...) -> None: ...
 
 class DerivationRule(_message.Message):
-    __slots__ = ("id", "source_part_of_speech_id", "target_part_of_speech_id", "affix_id")
+    __slots__ = ("id", "source_part_of_speech_id", "target_part_of_speech_id", "affix_id", "condition_before", "condition_after", "action", "change_from", "change_to")
     ID_FIELD_NUMBER: _ClassVar[int]
     SOURCE_PART_OF_SPEECH_ID_FIELD_NUMBER: _ClassVar[int]
     TARGET_PART_OF_SPEECH_ID_FIELD_NUMBER: _ClassVar[int]
     AFFIX_ID_FIELD_NUMBER: _ClassVar[int]
+    CONDITION_BEFORE_FIELD_NUMBER: _ClassVar[int]
+    CONDITION_AFTER_FIELD_NUMBER: _ClassVar[int]
+    ACTION_FIELD_NUMBER: _ClassVar[int]
+    CHANGE_FROM_FIELD_NUMBER: _ClassVar[int]
+    CHANGE_TO_FIELD_NUMBER: _ClassVar[int]
     id: int
     source_part_of_speech_id: int
     target_part_of_speech_id: int
     affix_id: int
-    def __init__(self, id: _Optional[int] = ..., source_part_of_speech_id: _Optional[int] = ..., target_part_of_speech_id: _Optional[int] = ..., affix_id: _Optional[int] = ...) -> None: ...
+    condition_before: ContextSide
+    condition_after: ContextSide
+    action: InflectionAction
+    change_from: int
+    change_to: int
+    def __init__(self, id: _Optional[int] = ..., source_part_of_speech_id: _Optional[int] = ..., target_part_of_speech_id: _Optional[int] = ..., affix_id: _Optional[int] = ..., condition_before: _Optional[_Union[ContextSide, _Mapping]] = ..., condition_after: _Optional[_Union[ContextSide, _Mapping]] = ..., action: _Optional[_Union[InflectionAction, str]] = ..., change_from: _Optional[int] = ..., change_to: _Optional[int] = ...) -> None: ...
 
 class DerivationRuleTable(_message.Message):
     __slots__ = ("records",)

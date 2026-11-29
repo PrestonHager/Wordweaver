@@ -8,7 +8,7 @@ from enum import IntEnum
 from pathlib import Path
 
 from allophones import AllophoneRule, AllophoneRules
-from grammar import DerivationRule, Grammar, GrammaticalCategory, InflectionAction, InflectionClass, InflectionRule, IrregularForm, IrregularOrigin, MorphologicalType, Paradigm, PartOfSpeech, Value, WordOrder
+from grammar import DerivationRule, Grammar, GrammaticalCategory, InflectionAction, InflectionClass, InflectionRule, IrregularForm, IrregularOrigin, MorphemeAction, MorphologicalType, Paradigm, PartOfSpeech, Value, WordOrder
 from lexicon import AffixType, ConceptReference, ConceptSource, Definition, Entry, Form, Lexicon, MorphemeRole
 from lexicon_csv import export_csv
 from phoneme_classes import DEFAULT_CLASS_ID_BLOCK, PhonemeClass, PhonemeClasses
@@ -397,18 +397,21 @@ class Project:
                     # A rule that names a Phoneme or Class that's gone isn't saved, like an Allophone Rule.
                     if not language.grammar.rule_is_live(rule):
                         continue
-                    contents.add_record(ChunkType.INFLECTION_RULES, pb.InflectionRule(
-                        id=rule.id, inflection_class_id=inflection_class.id, value_ids=rule.value_ids,
-                        affix_id=rule.affix_id, position=rule_position,
-                        condition_before=_side_to_record(rule.condition.before), condition_after=_side_to_record(rule.condition.after),
-                        action=int(rule.action),  # pyright: ignore[reportArgumentType]  InflectionAction has the proto enum's values.
-                        change_from=rule.change_from.id if rule.change_from is not None else 0,
-                        change_to=rule.change_to.id if rule.change_to is not None else 0))
+                    record = pb.InflectionRule(id=rule.id, inflection_class_id=inflection_class.id, value_ids=rule.value_ids, position=rule_position)
+                    _action_to_record(rule.morpheme_action, record)
+                    contents.add_record(ChunkType.INFLECTION_RULES, record)
+            # Derivation rules that name a gone Phoneme or Class aren't saved either, and their Entries lose the link, like removing the rule.
+            saved_derivation_rules = set()
             for derivation_rule in language.grammar.derivation_rules:
-                contents.add_record(ChunkType.DERIVATION_RULES, pb.DerivationRule(
-                    id=derivation_rule.id, source_part_of_speech_id=derivation_rule.source_part_of_speech_id,
-                    target_part_of_speech_id=derivation_rule.target_part_of_speech_id, affix_id=derivation_rule.affix_id))
+                if not language.grammar.rule_is_live(derivation_rule):
+                    continue
+                record = pb.DerivationRule(id=derivation_rule.id, source_part_of_speech_id=derivation_rule.source_part_of_speech_id,
+                                           target_part_of_speech_id=derivation_rule.target_part_of_speech_id)
+                _action_to_record(derivation_rule.morpheme_action, record)
+                contents.add_record(ChunkType.DERIVATION_RULES, record)
+                saved_derivation_rules.add(derivation_rule.id)
             for entry in language.lexicon:
+                derivation_rule_id = entry.derivation_rule_id if entry.derivation_rule_id in saved_derivation_rules else 0
                 form = [strings.index(symbol) for symbol in entry.form.phonemes]
                 contents.add_record(ChunkType.ENTRIES, pb.Entry(
                     id=entry.id, language_id=language.id, form=form, tag_ids=entry.tag_ids,
@@ -416,7 +419,7 @@ class Project:
                     morpheme_role=int(entry.morpheme_role),  # pyright: ignore[reportArgumentType]  MorphemeRole has the proto enum's values.
                     affix_type=int(entry.affix_type or 0),  # pyright: ignore[reportArgumentType]  AffixType has the proto enum's values.
                     morpheme_ids=entry.morpheme_ids, inflection_class_id=entry.inflection_class_id or 0,
-                    derived_from_id=entry.derived_from_id or 0, derivation_rule_id=entry.derivation_rule_id or 0))
+                    derived_from_id=entry.derived_from_id or 0, derivation_rule_id=derivation_rule_id))
                 for position, definition in enumerate(entry.definitions):
                     record = pb.Definition(
                         id=definition.id,
@@ -620,38 +623,17 @@ class Project:
             grammar = class_grammars[record.inflection_class_id]
             if not record.value_ids or any(grammar.get_value(id) is None for id in record.value_ids):
                 raise CorruptFileError(f"Inflection rule {record.id} marks a Value that isn't in its Language")
-            # Files from before Root changes leave the action out, which reads as attaching the Affix.
-            # NOTE: an action from a newer version can't be guessed at, so the file counts as corrupt.
-            if record.action not in InflectionAction._value2member_map_:
-                raise CorruptFileError(f"Inflection rule {record.id} has an action we don't know about")
-            action = InflectionAction(record.action)
-            phonemes = {p.id: p for p in grammar._inventory}
-            change_from = change_to = None
-            if action is InflectionAction.ROOT_CHANGE:
-                # A Root change needs the Phoneme it changes, and the one it turns into unless it deletes.
-                if record.change_from not in phonemes or (record.change_to and record.change_to not in phonemes):
-                    raise CorruptFileError(f"Inflection rule {record.id} changes a Phoneme that isn't in its Language")
-                change_from = phonemes[record.change_from]
-                change_to = phonemes[record.change_to] if record.change_to else None
-            # The Affix only has to be there. It may have been made a Root since, which the Paradigm just skips.
-            elif grammar._lexicon.get(record.affix_id) is None:
-                raise CorruptFileError(f"Inflection rule {record.id} attaches an Entry that isn't in its Language")
-            # Files from before conditions leave them out, which reads as no condition.
-            classes = {c.id: c for c in grammar._classes}
-            owner = f"Inflection rule {record.id}"
-            condition = Context(_side_from_record(record.condition_before, phonemes, classes, owner),
-                                _side_from_record(record.condition_after, phonemes, classes, owner))
-            grammar._restore_inflection_rule(InflectionRule(record.id, record.inflection_class_id, record.value_ids, record.affix_id, condition,
-                                                            action, change_from, change_to))
+            action = _action_from_record(record, grammar, f"Inflection rule {record.id}")
+            grammar._restore_inflection_rule(InflectionRule(record.id, record.inflection_class_id, record.value_ids, action))
         _load_irregular_forms(project, contents)
-        # Then the Derivation rules, which point at two Parts of Speech and an Affix Entry in one Language.
+        # Then the Derivation rules, which point at two Parts of Speech, and an Affix Entry or Phonemes, in one Language.
         for record in contents.records(ChunkType.DERIVATION_RULES):
             grammar = part_of_speech_grammars.get(record.source_part_of_speech_id)
             if grammar is None or part_of_speech_grammars.get(record.target_part_of_speech_id) is not grammar:
                 raise CorruptFileError(f"Derivation rule {record.id} has a Part of Speech that isn't in its Language")
-            if grammar._lexicon.get(record.affix_id) is None:
-                raise CorruptFileError(f"Derivation rule {record.id} attaches an Entry that isn't in its Language")
-            grammar._restore_derivation_rule(DerivationRule(record.id, record.source_part_of_speech_id, record.target_part_of_speech_id, record.affix_id))
+            # Files from before Derivation rules had a Morpheme action leave it out, so every rule reads as attaching its Affix.
+            action = _action_from_record(record, grammar, f"Derivation rule {record.id}")
+            grammar._restore_derivation_rule(DerivationRule(record.id, record.source_part_of_speech_id, record.target_part_of_speech_id, action))
         # Now the rules are back, check each derived Entry's links point inside its own Language.
         for language in project._languages:
             for entry in language.lexicon:
@@ -746,7 +728,37 @@ def _load_irregular_forms(project: "Project", contents: FileContents):
         form = Form(strings[symbol] for symbol in record.form)
         grammar._restore_irregular_form(IrregularForm(record.id, record.entry_id, record.value_ids, form, origin, root.id if root is not None else None))
 
-# Allophone Rules and Inflection conditions save their contexts the same way, one ContextSide record per side.
+# Inflection and Derivation rules save their Morpheme action in fields with the same names, so they share these.
+def _action_to_record(action: MorphemeAction, record: pb.InflectionRule | pb.DerivationRule):
+    record.affix_id = action.affix_id
+    record.condition_before.CopyFrom(_side_to_record(action.condition.before))
+    record.condition_after.CopyFrom(_side_to_record(action.condition.after))
+    record.action = int(action.kind)  # pyright: ignore[reportAttributeAccessIssue]  InflectionAction has the proto enum's values.
+    record.change_from = action.change_from.id if action.change_from is not None else 0
+    record.change_to = action.change_to.id if action.change_to is not None else 0
+
+def _action_from_record(record: pb.InflectionRule | pb.DerivationRule, grammar: Grammar, owner: str) -> MorphemeAction:
+    # The owner is the rule, like "Inflection rule 12", for the error messages.
+    # Files from before Root changes leave the action out, which reads as attaching the Affix.
+    # NOTE: an action from a newer version can't be guessed at, so the file counts as corrupt.
+    if record.action not in InflectionAction._value2member_map_:
+        raise CorruptFileError(f"{owner} has an action we don't know about")
+    # Files from before conditions leave them out, which reads as no condition.
+    phonemes = {p.id: p for p in grammar._inventory}
+    classes = {c.id: c for c in grammar._classes}
+    condition = Context(_side_from_record(record.condition_before, phonemes, classes, owner),
+                        _side_from_record(record.condition_after, phonemes, classes, owner))
+    if InflectionAction(record.action) is InflectionAction.ROOT_CHANGE:
+        # A Root change needs the Phoneme it changes, and the one it turns into unless it deletes.
+        if record.change_from not in phonemes or (record.change_to and record.change_to not in phonemes):
+            raise CorruptFileError(f"{owner} changes a Phoneme that isn't in its Language")
+        return MorphemeAction.root_change(phonemes[record.change_from], phonemes[record.change_to] if record.change_to else None, condition)
+    # The Affix only has to be there. It may have been made a Root since, which the rule just skips.
+    if grammar._lexicon.get(record.affix_id) is None:
+        raise CorruptFileError(f"{owner} attaches an Entry that isn't in its Language")
+    return MorphemeAction.affix(record.affix_id, condition)
+
+# Allophone Rules and Morpheme action conditions save their contexts the same way, one ContextSide record per side.
 def _side_to_record(side: ContextSide) -> pb.ContextSide:
     if side is WORD_BOUNDARY:
         return pb.ContextSide(kind=pb.CONTEXT_WORD_BOUNDARY)
