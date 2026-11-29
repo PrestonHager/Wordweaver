@@ -59,6 +59,7 @@ ICONS = [
     "save-all",
     "scan-text",
     "scroll-text",
+    "skip-forward",
     "spell-check",
     "spline",
     "spline-pointer",
