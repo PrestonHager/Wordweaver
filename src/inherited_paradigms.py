@@ -63,6 +63,8 @@ def recalculate_irregular_forms(parent: Grammar, daughter: Grammar, earlier: Ent
     A cell that evolves into nothing is left regular, since an Irregular Form needs a Form.
     The one cell of a Paradigm with no Categories is the Entry's own Form, so it's never irregular.
     """
+    # Cells are keyed by the daughter's Value IDs, or by names without `values`.
+    earlier_cells: dict[frozenset[int] | frozenset[tuple[str, str]], ParadigmCell]
     if values is not None:
         # A parent cell with a Value the daughter doesn't have, like one an Exception removed, has no daughter cell.
         earlier_cells = {frozenset(values[v.id].id for v in cell.values): cell for cell in parent.paradigm(earlier)
@@ -75,7 +77,8 @@ def recalculate_irregular_forms(parent: Grammar, daughter: Grammar, earlier: Ent
         key = frozenset(cell.value_ids)
         if not cell.values or (cell.irregular is not None and cell.irregular.origin is not IrregularOrigin.RECALCULATION):
             continue
-        earlier_cell = earlier_cells.get(key if values is not None else _names(daughter, cell))
+        match: frozenset[int] | frozenset[tuple[str, str]] = key if values is not None else _names(daughter, cell)
+        earlier_cell = earlier_cells.get(match)
         if earlier_cell is None:
             continue
         regular = cell.regular_form if cell.irregular is not None and cell.regular_form is not None else cell.form

@@ -14,9 +14,8 @@ A Language can have any number of parents and daughters, like a creole with two 
 
 - On the Overview, each Language card has a **Daughter** button, which adds a new Language that descends from it.
   The new Language starts with a copy of its parent's Phoneme Inventory, and an empty Lexicon.
-  It also gets a copy of its parent's Parts of Speech, Inflection Classes, Grammatical Categories and Values, but not its Inflection rules,
-  since those attach Affixes the daughter only gets when you Recalculate.
-  After that, the two Grammars are separate, so you can change either one.
+  It inherits its parent's Grammar straight away (see `Inherited Grammar`_), except the Inflection rules that attach Affixes,
+  since the daughter only gets those Affixes when you Recalculate.
 - The **Parent** button links a Language to another parent.
   Only Languages that wouldn't make a loop, like a Language descending from its own daughter, are offered.
 - A daughter's card says which Languages it descends from, and has a **Recalculate** button and a **Changes** button.
@@ -35,7 +34,8 @@ Words you add to the daughter yourself are left alone.
 Hand edits to an inherited Entry are kept as an Exception (see below).
 
 An inherited Entry is a Root, an Affix, or a word, like the parent Entry.
-It gets the Part of Speech and Inflection Class with the same names in the daughter's Grammar, or none if the daughter doesn't have one by that name.
+It gets the daughter's Part of Speech and Inflection Class that came from the parent Entry's ones, or none if the daughter left that one out.
+From a second parent, it gets the ones with the same names in the daughter's Grammar instead.
 
 Each inherited Entry lists its Etymon, the parent Entry it came from, under the Lexicon list and in the Entry editor, like *Inherited from Proto-Test: /kata/ 'dog'*.
 
@@ -49,7 +49,8 @@ Hover over the badge to see which parents changed.
 These make a daughter out of date:
 
 - adding, removing, or editing an Entry in a parent: its Form, its Definitions, its Part of Speech, Inflection Class, or Morpheme role;
-- changing a parent's Grammar in a way that changes its Paradigms, or the daughter's in a way that changes what its rules make of its inherited Entries;
+- changing a parent's Grammar, since the daughter inherits it, or the daughter's in a way that changes what its rules make of its inherited Entries;
+- editing the daughter's inherited Grammar, which keeps a Grammar Exception;
 - adding, editing, moving, removing, or turning off a Sound Change on a link into it, or changing its Scope;
 - changing the parent's Syllable Structures, Stress, or tones, when one of those Sound Changes uses syllables or Suprasegmentals;
 - changing which Phonemes are in a Phoneme Class that one of those Sound Changes uses;
@@ -60,7 +61,8 @@ Things Recalculation doesn't use, like a Sound Change's name, a Stage's name, a 
 A new daughter is out of date until it's first Recalculated, and so is one in a Project saved by an older version of Wordweaver.
 Recalculating a daughter can make its own daughters out of date in turn.
 
-After you Recalculate, a report lists the Entries that were added, changed, and removed, with each one's Form before and after.
+After you Recalculate, a report lists the Entries that were added, changed, and removed, with each one's Form before and after,
+and the parts of the inherited Grammar that were added, changed, and removed, like *Value dual (DU)* or *Word Order, now SVO*.
 If nothing changed, the status bar just says the daughter was already up to date.
 
 Exceptions
@@ -111,6 +113,48 @@ If the parents' Sound Changes give the word different Forms, Wordweaver doesn't 
 The Definitions, Part of Speech, and Inflection Class still come from the first parent. If you pick a parent's Form, the Entry's Irregular Forms come from that parent's Paradigm.
 Like any Exception, a pick keeps its Form when the parents change, so look again after a big change upstream.
 
+Inherited Grammar
+~~~~~~~~~~~~~~~~~
+
+A daughter's Grammar is inherited from its parent too, the same way its Entries are.
+Recalculating carries the parent's Parts of Speech, Grammatical Categories and Values, Inflection Classes, Inflection rules, Word Order, and Morphological Type down into the daughter,
+so an edit to the parent's Grammar, like a new Value or a renamed Category, shows up in the daughter the next time you Recalculate it.
+The inherited Inflection rules attach the daughter's own inherited Affixes, so its Paradigms work right away: if the parent's plural is *-i*, the daughter's is whatever its Sound Changes made of *-i*.
+
+- On the Grammar page, a daughter has an **Inherited Grammar** card at the top saying where its Grammar comes from, and the inherited parts are marked *inherited* in the lists.
+- You can still add your own Parts of Speech, Categories, Values, Classes, and rules. Recalculating leaves those alone, and keeps each one right after the inherited one it came after.
+  The inherited ones follow the parent's order.
+- Derivation rules aren't inherited. Each Language has its own.
+
+With two parents, the Grammar comes from the first one, since a Language has one Grammar. Words from the other parent get the Parts of Speech and Inflection Classes with the same names.
+
+Grammar Exceptions
+^^^^^^^^^^^^^^^^^^
+
+When you edit an inherited part of a daughter's Grammar on the Grammar page, like renaming a Value, changing its abbreviation, linking a Category to another Part of Speech,
+changing what a rule attaches, or picking a different Word Order, the edit is kept as a **Grammar Exception**, so Recalculating doesn't undo it.
+Like an Exception on an Entry, it only keeps what you edited: rename a Value, and its abbreviation still follows the parent.
+Edit something back to what the parent has, and the Grammar Exception stops keeping it.
+
+Removing an inherited part keeps it removed, so Recalculating doesn't bring it back. Removing a Category doesn't need a Grammar Exception for each of its Values too.
+
+- The **Inherited Grammar** card says how many Grammar Exceptions the daughter has.
+- **Undo Kept Edits** drops them all. The next time you Recalculate, the inherited Grammar goes back to what the parent's makes.
+
+A Grammar Exception goes with its part when the parent no longer has it.
+
+Daughters from older versions
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Before Wordweaver inherited the Grammar, a new daughter got a one-time copy of its parent's Parts of Speech, Classes, Categories and Values, and you made its Inflection rules yourself.
+When you open such a Project, its daughters show as out of date. The first time you Recalculate one:
+
+- The parts it has with the same names as its parent's become inherited, and keep their IDs. Anything you'd changed about them is kept as a Grammar Exception, so nothing changes.
+- Your own Inflection rules stay. A parent rule for cells you already have your own rule for is left out (kept as a removed Grammar Exception), so the daughter's Paradigms don't change.
+  The parent's other rules, and anything the parent has that the daughter doesn't, come down.
+
+The same happens when you link an existing Language to a new parent with **Parent**, and it's the Language's first parent.
+
 Detaching a daughter
 ~~~~~~~~~~~~~~~~~~~~
 
@@ -122,6 +166,8 @@ Wordweaver asks first, and says what will happen. With more than one parent, pic
 - Each one's Exception is folded into it, so it keeps what the Exception kept, even if you hadn't Recalculated since.
   A Form kept at a Stage gets the Changes after the Stage, as Recalculating would give it.
 - Irregular Forms that came from Recalculation become hand-made ones, so they stay too.
+- If the daughter's Grammar came down that link, it stays as it is, and becomes the daughter's own. Its Grammar Exceptions go, since what they kept is in the Grammar already.
+  If the daughter has another parent, its Grammar comes from that one from then on, fitting in around what the daughter has, like a daughter from an older version.
 - Their Etymons stay, marked *(detached)*, like *Inherited from Proto-Test: /kata/ 'dog' (detached)*, so you can still see where they came from.
   Nothing would put a detached Etymon back, so you can remove it in the Entry editor.
 
@@ -310,11 +356,13 @@ With two parents, pick the link at the top.
   If Exceptions are attached at the Stage, you're asked whether to **Move to the End** of the link, where the Changes below the Stage no longer run on them, or remove them too.
 
 Pick a Stage to see its parent's whole Lexicon as it was there: each Entry's Form in the parent, next to its Form after the Changes above the Stage.
-A Stage at the very top shows the parent's own Forms, and one at the very bottom shows what Recalculating gives the daughter.
+The **Grammar** tab next to it shows the Grammar as it was there too: the Word Order and Morphological Type, Parts of Speech, Categories and their Values,
+and each Inflection Class's rules, with each Affix as the Changes above the Stage left it, like *plural +/e/*.
+A Stage at the very top shows the parent's own Forms, and one at the very bottom shows what Recalculating gives the daughter, before any Exceptions at the end.
 Changes that are turned off are skipped, the same as when you Recalculate.
 
 A Stage keeps only its name and its place, so it always shows the Changes as they are now, and you don't have to Recalculate to see it.
-It has no Lexicon, Grammar, or Texts of its own.
+It has no Lexicon, Grammar, or Texts of its own. Its Grammar names the parent's records, since the daughter's are only made when you Recalculate.
 Moving Changes around doesn't move a Stage, so it stays after the same number of Changes.
 Adding or removing a Change above a Stage moves the Stage along with it, so the Changes above it stay the same.
 

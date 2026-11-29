@@ -472,8 +472,8 @@ class TestSavingInheritedGrammar(InheritedGrammarTestCase):
         record = contents.records(ChunkType.GRAMMAR_EXCEPTIONS)
         self.assertEqual(record, [])
         from wwformat import pb
-        contents.add_record(ChunkType.GRAMMAR_EXCEPTIONS, pb.GrammarException(id=999999, descent_id=self.link.id, kind=42))  # pyright: ignore[reportAttributeAccessIssue]
-        contents.add_record(ChunkType.GRAMMAR_EXCEPTIONS, pb.GrammarException(id=999998, descent_id=self.link.id, kind=3))  # pyright: ignore[reportAttributeAccessIssue]
+        contents.add_record(ChunkType.GRAMMAR_EXCEPTIONS, pb.GrammarException(id=999999, descent_id=self.link.id, kind=42))  # pyright: ignore[reportAttributeAccessIssue, reportArgumentType]
+        contents.add_record(ChunkType.GRAMMAR_EXCEPTIONS, pb.GrammarException(id=999998, descent_id=self.link.id, kind=pb.GRAMMAR_RECORD_KIND_VALUE))  # pyright: ignore[reportAttributeAccessIssue]
         contents.write(self.file)
         loaded = Project.load(self.file)
         self.assertEqual(loaded.descents.grammar_exceptions_into(loaded.languages[1]), [])
@@ -482,7 +482,7 @@ class TestSavingInheritedGrammar(InheritedGrammarTestCase):
         self.project.save(self.file)
         contents = FileContents.read(self.file)
         from wwformat import pb
-        contents.add_record(ChunkType.GRAMMAR_EXCEPTIONS, pb.GrammarException(id=999999, descent_id=123456, kind=3, removed=True))  # pyright: ignore[reportAttributeAccessIssue]
+        contents.add_record(ChunkType.GRAMMAR_EXCEPTIONS, pb.GrammarException(id=999999, descent_id=123456, kind=pb.GRAMMAR_RECORD_KIND_VALUE, removed=True))  # pyright: ignore[reportAttributeAccessIssue]
         contents.write(self.file)
         with self.assertRaises(CorruptFileError):
             Project.load(self.file)
@@ -545,6 +545,25 @@ class TestOldFiles(InheritedGrammarTestCase):
         self.assertEqual(len(grammar.inflection_rules), 3)
         self.assertTrue(link._grammar_carried)
         self.assertTrue(loaded.recalculate(daughter).is_empty)
+
+class TestFirstParent(InheritedGrammarTestCase):
+    def test_a_language_linked_to_its_first_parent_fits_the_grammar_in(self):
+        # A Language with a Grammar of its own that gets a parent later is taken over the same way as an old file's daughter.
+        other = self.project.add_language("Other")
+        grammar = other.grammar
+        noun = grammar.add_part_of_speech("Noun")
+        number = grammar.add_category("Number", [noun])
+        grammar.add_value(number, "plural")
+        suffix = other.lexicon.add("en", ["PL"])
+        other.lexicon.set_morpheme_role(suffix, MorphemeRole.AFFIX, AffixType.SUFFIX)
+        own_rule = grammar.add_inflection_rule(grammar.default_inflection_class(noun), [number.values[0]], suffix)
+        self.descents.link(self.proto, other)
+        self.project.recalculate(other)
+        self.assertTrue(noun.is_inherited and number.is_inherited)
+        self.assertFalse(own_rule.is_inherited)
+        self.assertEqual([r.affix_id for r in grammar.default_inflection_class(noun).rules], [suffix.id])
+        # The inherited Values follow the parent's order.
+        self.assertEqual([v.name for v in number.values], ["singular", "plural"])
 
 class TestGrammarExceptionRecords(unittest.TestCase):
     def test_it_has_to_keep_something(self):

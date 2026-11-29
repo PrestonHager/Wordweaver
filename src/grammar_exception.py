@@ -5,7 +5,7 @@
 # The Descent module makes, applies, and removes them. This module only holds what they are, and what a Grammar's records hold.
 # NOTE: "Exception" here is the glossary term, not a Python error.
 
-from dataclasses import dataclass, fields, replace
+from dataclasses import dataclass, replace
 from enum import IntEnum
 
 from grammar import Grammar, GrammarOrigin, InflectionAction, InflectionRule
@@ -161,9 +161,5 @@ class GrammarContent:
 
     __hash__ = None  # pyright: ignore[reportAssignmentType]  It holds a dict, so it can't be hashed.
 
-def content_parts(content: RecordContent) -> dict[str, object]:
-    """The parts a RecordContent has for its kind, by name, leaving out the kind."""
-    return {f.name: getattr(content, f.name) for f in fields(content) if f.name != "kind" and getattr(content, f.name) is not None}
-
 __all__ = ["KEPT_PARTS", "SETTINGS", "GrammarContent", "GrammarException", "GrammarRecordKind", "RecordContent", "RuleContent", "SnapshotRecord",
-           "content_parts", "record_content"]
+           "record_content"]

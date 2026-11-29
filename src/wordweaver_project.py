@@ -1057,7 +1057,8 @@ def _language_of_grammar(project: "Project", grammar: Grammar) -> Language:
     return next(language for language in project._languages if language.grammar is grammar)
 
 def _grammar_exception_to_record(exception: GrammarException, strings: StringTable) -> "pb.GrammarException":  # pyright: ignore[reportAttributeAccessIssue]
-    record = pb.GrammarException(id=exception.id, descent_id=exception.descent_id, kind=int(exception.kind),  # pyright: ignore[reportAttributeAccessIssue]
+    # GrammarRecordKind and InflectionAction have the proto enums' values.
+    record = pb.GrammarException(id=exception.id, descent_id=exception.descent_id, kind=int(exception.kind),  # pyright: ignore[reportAttributeAccessIssue, reportArgumentType]
                                  source_id=exception.source_id, part=exception.part, removed=exception.removed)
     if exception.name is not None:
         record.keeps_name = True
@@ -1075,7 +1076,7 @@ def _grammar_exception_to_record(exception: GrammarException, strings: StringTab
         record.rule_affix_id = rule.affix_id
         record.rule_condition_before.CopyFrom(_side_to_record(rule.condition.before))
         record.rule_condition_after.CopyFrom(_side_to_record(rule.condition.after))
-        record.rule_action = int(rule.action)
+        record.rule_action = int(rule.action)  # pyright: ignore[reportAttributeAccessIssue]
         record.rule_change_from = rule.change_from.id if rule.change_from is not None else 0
         record.rule_change_to = rule.change_to.id if rule.change_to is not None else 0
     if exception.setting is not None:
