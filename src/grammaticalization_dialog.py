@@ -191,7 +191,7 @@ class GrammaticalizationBuilder(QDialog):
 
 def grammaticalization_summary(change: GrammaticalizationChange, before: LanguageDraft, after: LanguageDraft) -> str:
     """What a Grammaticalization does at its place, in a line, like "Makes the suffix /kot/ ‘future’ from kot ‘go’. Adds 1 Inflection rule …"."""
-    made = after.entry(change.id)
+    made = after.made_entry(change.made_by)
     if made is None:
         return f"{word_text(change.source)} isn't there by then, so it doesn't make an Affix."
     side = change.edit.affix_type.name.lower()

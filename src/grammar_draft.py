@@ -44,6 +44,8 @@ class RuleDraft:
 
     A Root change has no Affix, so its `affix_id` is 0. The condition and Root change still name the parent's Phonemes and Classes,
     and the daughter's ones with the same symbols and names take their place (see inherited_grammar.py).
+    A rule that attaches an Affix a Change on the link made, like a Fusion's fused Affix, has `affix_made_by` instead, the made Entry's key
+    (see Entry.made_by), and an `affix_id` of 0.
     """
     key: DraftKey
     value_keys: tuple[DraftKey, ...]
@@ -52,6 +54,12 @@ class RuleDraft:
     action: InflectionAction = InflectionAction.AFFIX
     change_from: Phoneme | None = None
     change_to: Phoneme | None = None
+    affix_made_by: tuple[int, int] | None = None
+
+    @property
+    def has_affix(self) -> bool:
+        """Whether it attaches an Affix, either the parent's or one a Change made."""
+        return bool(self.affix_id) or self.affix_made_by is not None
 
 @dataclass(frozen=True)
 class InflectionClassDraft:

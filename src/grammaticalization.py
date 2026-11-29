@@ -85,14 +85,13 @@ class GrammaticalizationChange(LanguageChange):
     """A Grammatical Change that turns one of the parent's words into an Affix in the daughter (see GrammaticalizationEdit).
 
     The daughter gets a new Affix Entry made from the word, and the word stays too. Its Form is the word's as the Changes before it left it,
-    or the edit's shape, and the Changes after it run on it like any other Entry. Like a Fusion's fused Affix, its Draft stands in for a parent Entry
-    with the Change's ID (see affix_entry), so Recalculation keeps the daughter's Affix by it, with an inherited Etymon naming the Change.
+    or the edit's shape, and the Changes after it run on it like any other Entry. Like a Fusion's fused Affix, it's a made Entry,
+    keyed by the Change (see made_by), so Recalculation keeps the daughter's Affix and its ID, and it's edited on the Change, not by an Exception.
     For later Changes' Scopes it's an Affix with no Part of Speech, so only a Regular Scope with no filters takes it.
     On the link that carries the Grammar, it also adds an Inflection rule to each of its Classes that attaches the Affix for the Values it marks,
     adding a new Value first if it says so. The rule goes just before any rule that marks the same Values, so it takes their place in the Paradigm,
     and otherwise on the end, outside the Affixes before it. The Entry, the Value, and the rules come from the Change, so they keep their IDs
     across Recalculations, and hand edits to the Value and rules are kept as Grammar Exceptions.
-    Hand edits to the Affix Entry are kept as an Exception, like on any inherited Entry.
     Previews and Traces of Entries don't show it. Preview it with Descents.preview_grammar, or look at a Stage after it.
     """
 
@@ -111,11 +110,15 @@ class GrammaticalizationChange(LanguageChange):
         """The parent's Entry that becomes an Affix."""
         return self.edit.source
 
+    @property
+    def made_by(self) -> tuple[int, int]:
+        """The key of the Affix it makes (see Entry.made_by): its ID, and 0, since it makes one."""
+        return (self.id, 0)
+
     def affix_entry(self, form: Form) -> Entry:
-        """The stand-in parent Entry the Affix's Draft starts from, like a Fusion's. It has the Change's ID, which is never an Entry's,
-        so Recalculation keys the daughter's Affix by the link and this Change and keeps its ID. It's never in any Lexicon."""
+        """The stand-in the Affix's made Draft starts from, with ID 0, like any Entry a Change makes. It's never in any Lexicon."""
         glosses, description = _definition(self.edit)
-        return Entry(self.id, form, [Definition(0, glosses, (), description)], morpheme_role=MorphemeRole.AFFIX, affix_type=self.edit.affix_type)
+        return Entry(0, form, [Definition(0, glosses, (), description)], morpheme_role=MorphemeRole.AFFIX, affix_type=self.edit.affix_type)
 
     def is_live_in(self, parent: "Language") -> bool:
         """Whether the parent still has the word, and the Values and Categories it points at that are the parent's."""
@@ -146,10 +149,10 @@ class GrammaticalizationChange(LanguageChange):
         source = draft.entry(self.edit.source)
         if source is None:
             return draft
-        affix = Draft.of(self.affix_entry(self.edit.shape if self.edit.shape is not None else source.form))
-        # The word itself doesn't change. The Affix goes right after it, and is only made now, so the Changes before it don't run on it again.
-        at = draft.entries.index(source) + 1
-        return replace(draft, entries=(*draft.entries[:at], affix, *draft.entries[at:]), grammar=self._apply_grammar(draft.grammar))
+        form = self.edit.shape if self.edit.shape is not None else source.form
+        affix = Draft(self.affix_entry(form), form, made_by=self.made_by)
+        # The word itself doesn't change. The Affix is a made Entry, only made now, so the Changes before it don't run on it again.
+        return replace(draft, grammar=self._apply_grammar(draft.grammar), made=(*draft.made, affix))
 
     def _apply_grammar(self, grammar: GrammarDraft) -> GrammarDraft:
         # Add any new Values, then the rule in each Class. A Value or Class that's gone by then leaves the rules out, but the Affix is still made.
@@ -174,7 +177,7 @@ class GrammaticalizationChange(LanguageChange):
             inflection_class = grammar.inflection_class(target.key)
             if inflection_class is None or not all(c is not None and inflection_class.part_of_speech_key in c.part_of_speech_keys for c in categories):
                 continue
-            rule = RuleDraft((self.id, RULE_PART + j), tuple(value_keys), self.id)
+            rule = RuleDraft((self.id, RULE_PART + j), tuple(value_keys), 0, affix_made_by=self.made_by)
             slot = frozenset(value_keys)
             rules = list(inflection_class.rules)
             at = next((n for n, r in enumerate(rules) if frozenset(r.value_keys) == slot), len(rules))

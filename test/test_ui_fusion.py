@@ -16,7 +16,7 @@ from PyQt6.QtCore import QSize
 from PyQt6.QtWidgets import QApplication, QDialog
 
 from category_change_dialog import GrammarPreviewDialog
-from entry_editor import etymon_text
+from reanalysis import made_by_text
 from fusion import FusionChange
 from fusion_dialog import FusionDialog
 from lexicon import AffixType, MorphemeRole
@@ -155,7 +155,8 @@ class TestFusionUI(unittest.TestCase):
         change = self.project.descents.add_fusion(self.link, self.ta, self.pi)
         self.project.descents.recalculate(self.daughter)
         fused = next(e for e in self.daughter.lexicon if str(e.form) == "tapi")
-        self.assertEqual(etymon_text(fused.etymons[0], self.project.descents), f"Made by Fusion on the link from Proto-Test: {change.notation}")
+        self.assertEqual(made_by_text(self.project.descents, fused), "made by Fusion from Proto-Test")
+        self.assertIs(self.project.descents.made_by(fused), change)
 
 if __name__ == '__main__':
     unittest.main()

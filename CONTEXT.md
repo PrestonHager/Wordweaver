@@ -137,6 +137,7 @@ _Avoid_: Word list, Swadesh list (that's just one Concept List)
 
 **Polysemy**:
 When one Entry has several related Definitions, like one word meaning both "river" and "road".
+A Semantic split can give some of them Entries of their own in a daughter, and a Semantic merger can make two of them one.
 _Avoid_: Multiple meanings
 
 **Homophone**:
@@ -305,7 +306,14 @@ The basic order of subject, verb, and object in a sentence, like SOV or SVO.
 
 **Morphological Type**:
 How a Language builds words: isolating, agglutinative, fusional, or polysynthetic.
+It's a label the user picks, and the app never sets it. When the Grammar looks like another type, the Grammar page shows a Morphological Type hint.
 _Avoid_: Language type
+
+**Morphological Type hint**:
+A note on the Grammar page, and in the Recalculation report, that a Language's Grammar looks like another Morphological Type than its label, with why and a button to use that type.
+The type it looks like comes from the Morphemes per word form and the share of Inflection rules that mark more than one Value or change the Root (`morphological_type.read_type`).
+It's a hint, never an error, and only the user's pick changes the label.
+_Avoid_: Type warning, Type error
 
 **Inherited Grammar**:
 The part of a daughter's Grammar that's computed from its parent's through Recalculation, like its inherited Entries (ADR 0005): the Parts of Speech, Grammatical Categories and Values, Inflection Classes, Inflection rules, Word Order, and Morphological Type.
@@ -474,13 +482,17 @@ The list of common kinds of Sound Change that ships with the app, like Lenition 
 It also has other kinds of Language Change: Leveling, which has nothing to fill in but its Scope, and Analogy and Inflection Class Merge, which ask for the parent's Inflection Classes when they're added.
 Each kind has its technical name, a plain description, and template Changes, and picking one adds those Changes to a link for the user to adjust.
 The added Changes keep the kind's name and description, but nothing else ties them to the catalog. It has Category Changes too, like Value loss, and Grammaticalization.
-The same catalog lists the six kinds of Semantic Change, whose template is a new Definition the user writes, so picking one opens its editor.
+The same catalog lists the six kinds of Semantic Change, whose template is a new Definition the user writes, so picking one opens its editor, and the Semantic split and Semantic merger, which open theirs.
 _Avoid_: Preset, library, rule list
 
 **Preview**:
 What a Language Change would do to a daughter before it's kept: every Entry whose Form or Definitions would come out differently, with what the link makes of it without the Change and with it.
 The Forms with it are what the Changes then give the daughter. A Form an Exception keeps at an Intermediate Stage goes on there, so the Changes after it run on it, but one kept at the end doesn't show. Nothing is saved.
 It runs the Changes the way Recalculation does, with their Scopes and skipping ones that are off, except that the previewed Change runs even when it's off.
+There are two shapes, and each kind of Change uses one. A Change that changes Entries, like a Sound Change, a Semantic Change, or a Reanalysis, is previewed Entry by Entry
+(Descents.preview_change for one on the link, with `candidate` for an unsaved edit, and preview_new_change for one not added yet).
+A Change that only changes the Grammar, like a Category Change or a Fusion, is previewed as the Grammar before and after it (Descents.preview_grammar).
+A Change whose effect is only on Paradigms, like a Leveling or an Analogy, has nothing either one shows, so it isn't previewed.
 _Avoid_: Dry run, simulation
 
 **Trace**:
@@ -539,6 +551,20 @@ The changed Definition's Concept Reference is cleared, unless the Change keeps t
 It's added from the Change list or the catalog, where each kind shows its technical name and plain description, and is named for its kind until the user renames it.
 _Avoid_: Meaning shift, sense change
 
+**Semantic split**:
+A Semantic Change that gives some of one Polysemous Entry's Definitions Entries of their own in the daughter, so its meanings can go their own ways.
+It picks the parent Entry and the Definitions each new Entry takes, by position where the split sits on the link. The Entry keeps the rest, and its ID, so it has to keep at least one.
+Each new Entry has the same Form and an inherited Etymon to the parent Entry, and is made by the Change, which finds it again each Recalculation so it keeps its ID.
+The Changes after the split run on each new Entry on its own, and a new Entry can have an Exception, which goes at the end of the link.
+Carried Texts keep pointing at the Entry that kept the ID. A split that no longer fits, like after a merger before it, is skipped and reported, and its new Entries go.
+_Avoid_: Homonym split, sense split
+
+**Semantic merger**:
+A Semantic Change that makes two of an Entry's Definitions one, by position, so meanings collapse together.
+The merged Definition goes where the first was, with both Definitions' Glosses and terms in order without repeats and both descriptions.
+Its Concept Reference stays if the two agree or only one has one, and is cleared otherwise. An Entry with fewer Definitions is left alone, so a Regular Scope works.
+_Avoid_: Definition join
+
 **Grammatical Change**:
 A Language Change that alters Morphemes or Grammar, like a full word turning into an Affix.
 
@@ -567,7 +593,8 @@ A Grammatical Change where two Affixes that are used together, like a past -ta a
 It's how agglutinative grammar becomes fusional.
 It names two of the parent's prefixes, or two suffixes, in the order they're written in a word.
 In each Inflection Class that uses them together, the cells with both their Values get one rule attaching the fused Affix instead, and each of the two keeps marking the cells without the other's Value, so -ta marks past singular and -pi present plural.
-The fused Affix is a new Entry in the daughter, whose inherited Etymon names the Fusion instead of a parent Entry, so it keeps its ID from one Recalculation to the next and can have an Exception.
+The fused Affix is a **made Entry** of the Fusion (see below), so it keeps its ID from one Recalculation to the next, and its Form and Gloss are edited on the Fusion.
+A word built from the first Affix right before the second, like *kat+ta+pi*, is built from the fused Affix instead, *kat+tapi*.
 Its Form is the two Forms as the Changes before it left them, joined, unless the Fusion gives one, and the Changes after it run on it. Its Gloss is the fused Values' abbreviations, unless it gives one.
 Its Scope picks the Inflection Classes it fuses in. It never sets the Morphological Type, which stays the user's label.
 _Avoid_: Merger (that's a Sound Change), portmanteau Change
@@ -577,8 +604,17 @@ A Grammatical Change that redraws the Morpheme boundaries of one of the parent's
 It moves a boundary, splits a Morpheme, or joins Morphemes, and the word's Form and Definitions stay the same.
 The boundaries are drawn on the word's Form where the Change sits on the link, so when earlier Changes later make that Form a different length, the Change skips the word and the report says why.
 Each new part either keeps one of the parent's Roots or Affixes, or is a **made Morpheme**: a new Root or Affix the Change makes in the daughter from that part of the Form, with the Gloss the user gives it (it starts as the Gloss of the old Morpheme the part overlaps most).
-A made Morpheme belongs to its Change: Recalculation remakes its Form, Gloss, and role each time and it keeps its record ID, the later Changes on the link run on it, and it goes when the Change no longer makes it. Detaching the daughter makes it the daughter's own.
+A made Morpheme is a made Entry of its Change (see below).
 _Avoid_: Rebracketing (fine in casual talk), resegmentation
+
+**Made Entry**:
+An Entry in a daughter that a Language Change on a link made, rather than one inherited from a parent Entry, like a Reanalysis's made Morpheme or a Fusion's fused Affix.
+It's keyed by the Change and which of the Change's Entries it is (its *made by*), not by an Etymon, since it has no parent Entry, and Recalculation finds it again by that key, so it keeps its record ID.
+Every Change that makes Entries does it this way, so the Changes that split, merge, or grammaticalize Entries make them the same way too.
+It belongs to its Change: Recalculation remakes its Form, Definitions, and role from the Change each time, the later Changes on the link run on it, and it goes when the Change no longer makes it.
+So it has no Exception: it's edited on its Change. Inflection rules and word breakdowns can name it, and the daughter's copies point at the daughter's Entry.
+Detaching the daughter makes it the daughter's own, and Recalculation leaves it alone from then on.
+_Avoid_: Stand-in Entry (that's only the made Entry's starting point inside a run of the Changes)
 
 **Grammaticalization**:
 A Grammatical Change that turns one of the parent's words into an Affix in the daughter, like English "going to" becoming the future "gonna".
@@ -586,7 +622,7 @@ The daughter gets a new Affix Entry made from the word (the word itself stays to
 whose Part of Speech has the marked Categories, attaching the Affix for the Values it marks. It can mark Values the Grammar has by then, or add a new one.
 The Affix starts with the word's Form as the Changes before it left it, or a shape the Change gives, and the Changes after it shape it, so its place in the order matters.
 The new rule goes just before any rule for the same Values, so it takes their place, and the parent's Paradigm cells for those Values start afresh from it instead of becoming Irregular Forms.
-Like a Fusion's fused Affix, the Affix's inherited Etymon names the Grammaticalization instead of a parent Entry, so it keeps its ID from one Recalculation to the next and can have an Exception.
+The Affix is a Made Entry of the Grammaticalization, so it keeps its ID from one Recalculation to the next and is edited on the Change, not by an Exception.
 The new Value and rule keep hand edits as Grammar Exceptions. After a Detach, the Affix becomes the daughter's own.
 _Avoid_: Affixation, word-to-affix
 

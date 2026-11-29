@@ -26,14 +26,14 @@ classDiagram
     Fusion --|> GrammaticalChange
     Fusion ..> Affix : merges two of the parent's into one new
     Fusion ..> InflectionClass : one rule for both Values in each that uses them together
-    Etymon ..> Fusion : names it for the fused Affix
+    Fusion ..> MadeMorpheme : makes the fused Affix as
     SoundChangeCatalog ..> Fusion : lists
     Reanalysis --|> GrammaticalChange
     Reanalysis ..> Entry : redraws a word's Morpheme boundaries
     Reanalysis ..> MadeMorpheme : makes the new parts
     Recalculation ..> MadeMorpheme : remakes from its Change
     Detach ..> MadeMorpheme : makes the daughter's own
-    class MadeMorpheme["made Morpheme"]
+    class MadeMorpheme["made Entry"]
     SoundChange ..> Form : rewrites
     SoundChange ..> PhonemeClass : contexts from the parent
     SoundChangeCatalog ..> SoundChange : templates for
@@ -55,6 +55,10 @@ classDiagram
     SoundChangeCatalog ..> SemanticChange : lists the six kinds of
     SemanticChange ..> Definition : replaces one, in the user's words
     SemanticChange ..> ConceptReference : clears, keeps, or links
+    SemanticSplit --|> LanguageChange
+    SemanticMerger --|> LanguageChange
+    SemanticSplit ..> Entry : gives some Definitions new inherited Entries, made_by the split
+    SemanticMerger ..> Definition : makes two one
     Grammaticalization --|> GrammaticalChange
     Grammaticalization ..> Entry : makes a new Affix Entry from a parent word
     Grammaticalization ..> Inflection : adds a rule attaching the Affix
@@ -196,6 +200,7 @@ classDiagram
     Grammar "1" *-- "*" DerivationRule
     Grammar "1" --> "1" WordOrder
     Grammar "1" --> "1" MorphologicalType
+    MorphologicalTypeHint ..> MorphologicalType : says the Grammar no longer fits
     GrammaticalCategory "1" *-- "*" Value
     GrammaticalCategory "*" --> "*" PartOfSpeech : applies to
     PartOfSpeech "1" *-- "1..*" InflectionClass

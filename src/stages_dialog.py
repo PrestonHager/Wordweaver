@@ -64,7 +64,7 @@ def _stage_rule_text(rule: RuleDraft, language: LanguageDraft) -> str:
         before = rule.change_from.symbol if rule.change_from is not None else "?"
         after = rule.change_to.symbol if rule.change_to is not None else "∅"
         return f"{values} {before} → {after}"
-    affix = language.entry(rule.affix_id)
+    affix = language.affix_of(rule)
     return f"{values} +/{affix.form}/" if affix is not None else f"{values} + (no Affix)"
 # What to do with the Exceptions attached at a Stage that's being removed.
 MOVE_TO_END, DROP = "end", "drop"
@@ -363,7 +363,8 @@ class StagesDialog(QDialog):
             return
         parent = self.project.descents.parent_of(link)
         language = self.project.descents.stage_language(stage)
-        drafts = language.entries
+        # The Entries a split made by then come after the parent's, each with the Definitions it took (polysemy.py).
+        drafts = (*language.entries, *language.made)
         self.lexicon_title.setText(f"{parent.name}'s Lexicon and Grammar at {stage.name}, {stage_place_text(stage).lower()}:")
         for name, lines in stage_grammar_rows(language):
             group = QTreeWidgetItem(self.grammar_tree, [name])
@@ -380,7 +381,9 @@ class StagesDialog(QDialog):
             glosses = ", ".join(g for d in draft.definitions for g in d.glosses) or "(no Gloss)"
             before = ", ".join(draft.earlier.glosses) or "(no Gloss)"
             gloss_item = QTableWidgetItem(glosses if glosses == before else f"{glosses}  (was {before})")
-            if glosses != before:
+            if draft.made_by is not None:
+                gloss_item.setToolTip(f"Split off from /{draft.earlier.form}/ before {stage.name}, as an Entry of its own.")
+            elif glosses != before:
                 gloss_item.setToolTip(f"A Semantic Change before {stage.name} changed what it means. In {parent.name} it's {before}.")
             self.table.setItem(row, 0, gloss_item)
             self.table.setItem(row, 1, QTableWidgetItem(f"/{draft.earlier.form}/" if draft.earlier.form else "(no Form yet)"))

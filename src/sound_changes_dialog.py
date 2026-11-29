@@ -23,6 +23,8 @@ from grammaticalization_dialog import GrammaticalizationBuilder, preview_grammat
 from reanalysis import ReanalysisChange
 from reanalysis_dialog import ReanalysisDialog
 from scope_dialog import ScopeDialog, scope_text
+from polysemy import SemanticMerger, SemanticSplit
+from polysemy_dialog import MergerDialog, SplitDialog, polysemy_text
 from semantic_change import SemanticChange, SemanticKind
 from semantic_change_dialog import SemanticChangeDialog, kind_text
 from sound_change import NotationError, SoundChange
@@ -38,11 +40,13 @@ from wordweaver_project import Language, Project
 # Every other kind shows its notation but can't be retyped. Save keeps only its name and description, and Build becomes Edit,
 # which opens its own editor, one of EDITED_KINDS. A Leveling has nothing to edit but its Scope, so Build is off for it.
 NOTATION_KINDS = (SoundChange, CategoryChange, GrammaticalizationChange)
+# The Semantic Changes, splits, and mergers, which are added from the Semantic Change menu and edited in their own editor.
+SEMANTIC_TYPES = (SemanticChange, SemanticSplit, SemanticMerger)
 # A Category Change or a Grammaticalization is typed, but its builder is its editor too.
-EDITED_KINDS = (CategoryChange, SemanticChange, Analogy, InflectionClassMerge, ReanalysisChange, FusionChange, GrammaticalizationChange)
+EDITED_KINDS = (CategoryChange, *SEMANTIC_TYPES, Analogy, InflectionClassMerge, ReanalysisChange, FusionChange, GrammaticalizationChange)
 # Kinds that only change the Grammar, so Preview shows the Grammar before and after them. Other kinds preview the Entries they change.
 GRAMMAR_ONLY = (CategoryChange, FusionChange)
-PREVIEWED = (SemanticChange, ReanalysisChange, *GRAMMAR_ONLY)
+PREVIEWED = (*SEMANTIC_TYPES, ReanalysisChange, *GRAMMAR_ONLY)
 # The catalog's kinds the Add menu lists after Category and Semantic Changes, which it has its own items for.
 MENU_KINDS = (LEVELING, ANALOGY, ChangeKind.INFLECTION_CLASS_MERGE, REANALYSIS, FUSION, GRAMMATICALIZATION)
 
@@ -79,6 +83,7 @@ class ChangeList(QListWidget):
         """The IDs of the Changes, in the order the list shows them."""
         items = (self.item(row) for row in range(self.count()))
         return [item.data(Qt.ItemDataRole.UserRole) for item in items if item is not None]
+
 
 class SoundChangesDialog(QDialog):
     """Lists the Sound Changes on the links into a daughter Language and lets you add, edit, remove, reorder, and turn them off.
@@ -150,6 +155,12 @@ class SoundChangesDialog(QDialog):
             action = self.semantic_menu.addAction(kind_text(kind))
             if action is not None:
                 action.triggered.connect(lambda checked=False, kind=kind: self.add_semantic(kind))
+        # Then the two for Polysemy, which split a word's meanings into separate Entries or merge two of them (polysemy.py).
+        self.semantic_menu.addSeparator()
+        for change_kind in (ChangeKind.SEMANTIC_SPLIT, ChangeKind.SEMANTIC_MERGER):
+            action = self.semantic_menu.addAction(polysemy_text(change_kind))
+            if action is not None:
+                action.triggered.connect(lambda checked=False, change_kind=change_kind: self.add_polysemy(change_kind))
         self.add_menu.addSeparator()
         for entry in catalog(None):
             if entry.kind in MENU_KINDS:
@@ -283,6 +294,9 @@ class SoundChangesDialog(QDialog):
         if entry.kind == SEMANTIC and entry.semantic_kind is not None:
             self.add_semantic(entry.semantic_kind)
             return
+        if entry.kind in (ChangeKind.SEMANTIC_SPLIT, ChangeKind.SEMANTIC_MERGER):
+            self.add_polysemy(entry.kind)
+            return
         if entry.needs_classes:
             kind = ChangeKind.ANALOGY if entry.kind == ANALOGY else ChangeKind.INFLECTION_CLASS_MERGE
             dialog = ClassChangeDialog(self.project.descents.parent_of(link), kind, parent=self, entry=entry)
@@ -352,9 +366,29 @@ class SoundChangesDialog(QDialog):
         if dialog is not None and dialog.exec() == QDialog.DialogCode.Accepted and dialog.change is not None:
             self._refresh(dialog.change)
 
+    def polysemy_dialog(self, kind: ChangeKind, change: SemanticSplit | SemanticMerger | None=None) -> SplitDialog | MergerDialog | None:
+        """The editor for a split or merger on the link, or for a new one of `kind`, which goes on the end. None if there's no link."""
+        link = self.link
+        if link is None:
+            return None
+        if kind is ChangeKind.SEMANTIC_SPLIT:
+            return SplitDialog(self.project, link, change if isinstance(change, SemanticSplit) else None, parent=self)
+        return MergerDialog(self.project, link, change if isinstance(change, SemanticMerger) else None, parent=self)
+
+    def add_polysemy(self, kind: ChangeKind):
+        """Pick the Definitions of a new split or merger in its editor, and add it to the link if it's OK'd."""
+        dialog = self.polysemy_dialog(kind)
+        if dialog is not None and dialog.exec() == QDialog.DialogCode.Accepted and dialog.change is not None:
+            self._refresh(dialog.change)
+
     def edit_semantic(self):
-        """Open the picked Semantic Change in its editor, and save it if it's OK'd."""
+        """Open the picked Semantic Change, split, or merger in its editor, and save it if it's OK'd."""
         change = self.selected
+        if isinstance(change, (SemanticSplit, SemanticMerger)):
+            dialog = self.polysemy_dialog(change.kind, change)
+            if dialog is not None and dialog.exec() == QDialog.DialogCode.Accepted:
+                self._refresh(change)
+            return
         if not isinstance(change, SemanticChange):
             return
         dialog = self.semantic_dialog(change)
@@ -708,7 +742,7 @@ class SoundChangesDialog(QDialog):
             self.edit_reanalysis()
         elif isinstance(change, (Analogy, InflectionClassMerge)):
             self.edit_class_change(change)
-        elif isinstance(change, SemanticChange):
+        elif isinstance(change, SEMANTIC_TYPES):
             self.edit_semantic()
         elif isinstance(change, CategoryChange):
             self.open_category_builder()

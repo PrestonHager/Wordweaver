@@ -21,6 +21,7 @@ from lexicon import Entry, EtymonKind
 from phoneme_classes import PhonemeClass
 from phonology import Phoneme
 from reanalysis import ReanalysisChange
+from polysemy import SemanticSplit
 from semantic_change import SemanticChange
 from sound_change import SoundChange
 from sound_context import ContextSide
@@ -119,6 +120,9 @@ def change_inputs(change: "LanguageChange", parent: "Language") -> Iterator[obje
         definition = change.definition
         yield ("semantic", int(change.semantic_kind), change.position, definition.glosses, definition.terms, definition.description,
                repr(definition.concept_reference), change.keeps_concept_reference)
+    if isinstance(change, SemanticSplit):
+        # The notation has the groups but not which Entry it splits.
+        yield ("split", change.entry_id, change.groups)
 
 def entry_inputs(entry: Entry) -> Iterator[object]:
     """What one parent Entry adds to its link's fingerprint: what Recalculation copies or evolves from it."""
