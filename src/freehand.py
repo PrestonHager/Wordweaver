@@ -11,8 +11,14 @@ import math
 from bisect import bisect_left
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from functools import cached_property
+from typing import TYPE_CHECKING
 
 from glyphs import MAX_COORDINATE, MIN_COORDINATE, Contour, Outline, Point, PointKind, check_coordinate
+
+if TYPE_CHECKING:
+    # pen_stroke.py builds on the fitting here, so it's imported where it's used.
+    from pen_stroke import PenStroke, StrokeContour
 
 Vec = tuple[float, float]
 # One cubic Bézier: its start, its two handles, and its end.
@@ -165,11 +171,13 @@ def _densify(points: Sequence[Vec]) -> list[Vec]:
         dense += [_add(a, _mul(_sub(b, a), k / pieces)) for k in range(1, pieces)] + [b]
     return dense
 
-def find_corners(points: Sequence[Vec], reach: float, closed: bool) -> list[int]:
+def find_corners(points: Sequence[Vec], reach: float, closed: bool, angle: float = CORNER_ANGLE) -> list[int]:
     """The indexes of the points where the drawing turns sharply enough to be a corner.
 
     The turn at each point is measured between the drawing `reach` em units before it and `reach` after it, so small wobble
     doesn't count, and only the sharpest point of each turn is a corner.
+
+    :param angle: How sharp a turn, in degrees, has to be to be a corner.
     """
     n = len(points)
     if n < 3:
@@ -216,7 +224,7 @@ def find_corners(points: Sequence[Vec], reach: float, closed: bool) -> list[int]
             continue
         into, out = _unit(_sub(here, before)), _unit(_sub(after, here))
         turns[i] = math.degrees(math.acos(max(-1.0, min(1.0, _dot(into, out)))))
-    candidates = [i for i in range(n) if turns[i] >= CORNER_ANGLE]
+    candidates = [i for i in range(n) if turns[i] >= angle]
     corners = []
     for i in candidates:
         # Keep only the sharpest point within reach, taking the first one on a tie.
@@ -336,13 +344,12 @@ def fit_cubics(points: Sequence[Vec], tolerance: float, start_tangent: Vec | Non
         stack.append((run[:split + 1], t1, center))
     return cubics
 
-def _fit_run(points: Sequence[Vec], smoothness: int, start_tangent: Vec | None = None, end_tangent: Vec | None = None) -> list[Cubic]:
+def _fit_run(points: Sequence[Vec], simplify_tolerance: float, fit_tolerance: float) -> list[Cubic]:
     # Simplify, then fit, one run of points between two corners.
-    simplify_tolerance, fit_tolerance = tolerances(smoothness)
     simplified = simplify(points, simplify_tolerance)
     if len(simplified) < 2:
         return []
-    return fit_cubics(_densify(simplified), fit_tolerance, start_tangent, end_tangent)
+    return fit_cubics(_densify(simplified), fit_tolerance)
 
 def fit_path(points: Sequence[Vec], smoothness: int = DEFAULT_SMOOTHNESS, closed: bool = True) -> list[Cubic]:
     """Fit drawn points to cubic Béziers at a Smoothness. Higher Smoothness ignores more wobble and gives fewer cubics.
@@ -352,14 +359,26 @@ def fit_path(points: Sequence[Vec], smoothness: int = DEFAULT_SMOOTHNESS, closed
 
     :raises ValueError: If the Smoothness isn't valid.
     """
-    simplify_tolerance, _ = tolerances(smoothness)
+    simplify_tolerance, fit_tolerance = tolerances(smoothness)
     points = dedupe(points, closed)
     if len(points) < 2:
         return []
+    if closed:
+        return fit_loop(points, simplify_tolerance, fit_tolerance, corner_reach(smoothness))
     corners = find_corners(points, corner_reach(smoothness), closed)
-    if not closed:
-        cuts = [0] + [c for c in corners if 0 < c < len(points) - 1] + [len(points) - 1]
-        return [cubic for a, b in zip(cuts, cuts[1:]) for cubic in _fit_run(points[a:b + 1], smoothness)]
+    cuts = [0] + [c for c in corners if 0 < c < len(points) - 1] + [len(points) - 1]
+    return [cubic for a, b in zip(cuts, cuts[1:]) for cubic in _fit_run(points[a:b + 1], simplify_tolerance, fit_tolerance)]
+
+def fit_loop(points: Sequence[Vec], simplify_tolerance: float, fit_tolerance: float, reach: float, angle: float = CORNER_ANGLE) -> list[Cubic]:
+    """Fit a closed loop of points to cubic Béziers with the given tolerances, keeping turns sharper than `angle` as corners
+    (see find_corners). The last cubic ends where the first one starts.
+
+    fit_path uses it for closed shapes, with tolerances from a Smoothness. Pen strokes use it with tighter ones for their outlines.
+    """
+    points = dedupe(points, closed=True)
+    if len(points) < 2:
+        return []
+    corners = find_corners(points, reach, True, angle)
     if corners:
         # Go round from the first corner, fitting each run from one corner to the next.
         n = len(points)
@@ -367,7 +386,7 @@ def fit_path(points: Sequence[Vec], smoothness: int = DEFAULT_SMOOTHNESS, closed
         for k, a in enumerate(corners):
             b = corners[(k + 1) % len(corners)]
             run = [points[i % n] for i in range(a, (b if b > a else b + n) + 1)]
-            cubics += _fit_run(run, smoothness)
+            cubics += _fit_run(run, simplify_tolerance, fit_tolerance)
         return cubics
     # A smooth loop with no corners: simplify it whole, then split it in two at the points farthest apart, so it's smooth there too.
     far = max(range(len(points)), key=lambda i: _length(_sub(points[i], points[0])))
@@ -375,12 +394,13 @@ def fit_path(points: Sequence[Vec], smoothness: int = DEFAULT_SMOOTHNESS, closed
     loop = first_part[:-1] + simplify(points[far:] + points[:1], simplify_tolerance)[:-1]
     half = len(first_part) - 1
     n = len(loop)
+    if n < 2:
+        return []
 
     def tangent(i: int) -> Vec:
         # Through a point, from the one before it to the one after.
         return _unit(_sub(loop[(i + 1) % n], loop[(i - 1) % n]))
 
-    _, fit_tolerance = tolerances(smoothness)
     first_half = loop[:half + 1]
     second_half = loop[half:] + loop[:1]
     return (fit_cubics(_densify(first_half), fit_tolerance, tangent(0), _mul(tangent(half), -1))
@@ -388,29 +408,33 @@ def fit_path(points: Sequence[Vec], smoothness: int = DEFAULT_SMOOTHNESS, closed
 
 # Turning the fit into a Contour on the em grid.
 
-def _grid(value: float) -> int:
-    return max(MIN_COORDINATE, min(MAX_COORDINATE, round(value)))
+def _grid(value: float, offset: int = 0) -> int:
+    # Rounding before adding the offset means moving everything by whole units moves the result by exactly as much.
+    return max(MIN_COORDINATE, min(MAX_COORDINATE, round(value) + offset))
 
 def is_straight(curve: Cubic) -> bool:
     """Whether a cubic is near enough a straight line to save as one."""
     start, c1, c2, end = curve
     return _distance_to_segment(c1, start, end) <= _STRAIGHT and _distance_to_segment(c2, start, end) <= _STRAIGHT
 
-def cubics_to_contour(cubics: Sequence[Cubic]) -> Contour:
+def cubics_to_contour(cubics: Sequence[Cubic], origin: tuple[int, int] = (0, 0)) -> Contour:
     """A closed chain of cubics as a Contour on the em grid, with nearly straight cubics made straight lines.
 
+    :param origin: Where the cubics' (0, 0) is on the em grid, for cubics worked out relative to some point.
     :raises ValueError: If there's nothing left once it's rounded to the grid.
     """
+    ox, oy = origin
     points: list[Point] = []
     for curve in cubics:
-        start = Point(_grid(curve[0][0]), _grid(curve[0][1]))
-        end = (_grid(curve[3][0]), _grid(curve[3][1]))
+        start = Point(_grid(curve[0][0], ox), _grid(curve[0][1], oy))
+        end = (_grid(curve[3][0], ox), _grid(curve[3][1], oy))
         if is_straight(curve):
             # A straight line that rounds to nothing isn't worth a point.
             if (start.x, start.y) != end:
                 points.append(start)
             continue
-        points += [start, Point(_grid(curve[1][0]), _grid(curve[1][1]), PointKind.CUBIC), Point(_grid(curve[2][0]), _grid(curve[2][1]), PointKind.CUBIC)]
+        points += [start, Point(_grid(curve[1][0], ox), _grid(curve[1][1], oy), PointKind.CUBIC),
+                   Point(_grid(curve[2][0], ox), _grid(curve[2][1], oy), PointKind.CUBIC)]
     if sum(point.is_on_curve for point in points) < 2:
         raise ValueError("The freehand shape is too small to fit")
     return Contour(tuple(points))
@@ -432,81 +456,163 @@ Shape = tuple[tuple[int, int], ...]
 class FreehandDrawing:
     """What the user drew by hand for a Freehand Glyph, kept so it can be refitted, and the Smoothness it's fitted at.
 
-    Each shape is fitted to one closed contour, in order.
+    It can have closed shapes and pen strokes (see pen_stroke.py). Each shape is fitted to one closed contour, in order.
+    The strokes are fitted all together, so strokes that overlap make one contour (and maybe holes), after the shapes' contours.
     """
     shapes: tuple[Shape, ...] = ()
     smoothness: int = DEFAULT_SMOOTHNESS
+    strokes: "tuple[PenStroke, ...]" = ()
 
     def __post_init__(self):
+        from pen_stroke import PenStroke
         shapes = tuple(tuple((check_coordinate(x), check_coordinate(y)) for x, y in shape) for shape in self.shapes)
         for shape in shapes:
             check_shape(shape)
         object.__setattr__(self, "shapes", shapes)
+        strokes = tuple(self.strokes)
+        if not all(isinstance(stroke, PenStroke) for stroke in strokes):
+            raise TypeError("A freehand drawing's strokes have to be PenStrokes")
+        object.__setattr__(self, "strokes", strokes)
         check_smoothness(self.smoothness)
 
     @property
     def is_empty(self) -> bool:
-        return not self.shapes
+        return not self.shapes and not self.strokes
 
     def with_shape(self, shape: Iterable[tuple[int, int]]) -> "FreehandDrawing":
         """The same drawing with one more shape at the end."""
-        return FreehandDrawing(self.shapes + (tuple(shape),), self.smoothness)
+        return FreehandDrawing(self.shapes + (tuple(shape),), self.smoothness, self.strokes)
 
     def without_shape(self, index: int) -> "FreehandDrawing":
         """The same drawing with one shape taken out."""
-        return FreehandDrawing(self.shapes[:index] + self.shapes[index + 1:], self.smoothness)
+        return FreehandDrawing(self.shapes[:index] + self.shapes[index + 1:], self.smoothness, self.strokes)
+
+    def with_stroke(self, points: Iterable[tuple[int, int]], width: int | None = None) -> "FreehandDrawing":
+        """The same drawing with one more pen stroke at the end.
+
+        :param width: How wide the stroke is, in em units. By default, as wide as the last stroke, or DEFAULT_STROKE_WIDTH.
+        :raises ValueError: If the stroke has no points, or the width isn't valid.
+        """
+        from pen_stroke import PenStroke
+        return FreehandDrawing(self.shapes, self.smoothness, self.strokes + (PenStroke(tuple(points), width if width is not None else self.stroke_width),))
+
+    def without_strokes(self, indexes: Iterable[int]) -> "FreehandDrawing":
+        """The same drawing with some pen strokes taken out."""
+        gone = set(indexes)
+        return FreehandDrawing(self.shapes, self.smoothness, tuple(stroke for i, stroke in enumerate(self.strokes) if i not in gone))
+
+    @property
+    def stroke_width(self) -> int:
+        """How wide the last pen stroke is, which is what the next one will be too, or DEFAULT_STROKE_WIDTH if there aren't any."""
+        from pen_stroke import DEFAULT_STROKE_WIDTH
+        return self.strokes[-1].width if self.strokes else DEFAULT_STROKE_WIDTH
+
+    def with_width(self, width: int) -> "FreehandDrawing":
+        """The same drawing with every pen stroke this wide.
+
+        :raises ValueError: If the width isn't valid.
+        """
+        from pen_stroke import check_width
+        check_width(width)
+        return FreehandDrawing(self.shapes, self.smoothness, tuple(stroke.with_width(width) for stroke in self.strokes))
 
     def moved(self, dx: int, dy: int) -> "FreehandDrawing":
         """The same drawing moved over by (dx, dy) em units. Its fit moves by the same amount.
 
         :raises ValueError: If a point would go off the em grid.
         """
-        return FreehandDrawing(tuple(tuple((x + dx, y + dy) for x, y in shape) for shape in self.shapes), self.smoothness)
+        return FreehandDrawing(tuple(tuple((x + dx, y + dy) for x, y in shape) for shape in self.shapes), self.smoothness,
+                               tuple(stroke.moved(dx, dy) for stroke in self.strokes))
 
     def at(self, smoothness: int) -> "FreehandDrawing":
-        """The same shapes at another Smoothness."""
-        return FreehandDrawing(self.shapes, smoothness)
+        """The same shapes and strokes at another Smoothness."""
+        return FreehandDrawing(self.shapes, smoothness, self.strokes)
 
-    def contours(self) -> tuple[Contour, ...]:
+    def shape_contours(self) -> tuple[Contour, ...]:
         """Each shape fitted at the drawing's Smoothness, in order."""
         return tuple(fit_shape(shape, self.smoothness) for shape in self.shapes)
+
+    @cached_property
+    def _stroke_fit(self) -> "tuple[StrokeContour, ...]":
+        # Fitting strokes takes a while, and the drawing never changes, so it's only done once.
+        from pen_stroke import fit_strokes
+        return fit_strokes(self.strokes, self.smoothness)
+
+    def stroke_contours(self) -> "tuple[StrokeContour, ...]":
+        """The pen strokes fitted and swept at the drawing's Smoothness and their widths, with which strokes each contour comes from."""
+        return self._stroke_fit
+
+    def contours(self) -> tuple[Contour, ...]:
+        """The shapes fitted at the drawing's Smoothness, in order, then the contours of the pen strokes."""
+        return self.shape_contours() + tuple(fitted.contour for fitted in self._stroke_fit)
+
+    @property
+    def fitted_count(self) -> int:
+        """How many contours the drawing is fitted to."""
+        return len(self.shapes) + len(self._stroke_fit)
 
     def fit(self) -> Outline:
         """The drawing fitted to an outline at its Smoothness. The same drawing always gives the same outline."""
         return Outline(self.contours())
+
+def _points_to_deltas(points: Iterable[tuple[int, int]], start: tuple[int, int]) -> tuple[list[int], tuple[int, int]]:
+    deltas = []
+    x, y = start
+    for px, py in points:
+        deltas += [px - x, py - y]
+        x, y = px, py
+    return deltas, (x, y)
+
+def _points_from_deltas(deltas: Iterable[int], start: tuple[int, int], what: str) -> tuple[tuple[tuple[int, int], ...], tuple[int, int]]:
+    deltas = list(deltas)
+    if len(deltas) % 2:
+        raise ValueError(f"A freehand {what} needs an x and a y for each point")
+    x, y = start
+    points = []
+    for i in range(0, len(deltas), 2):
+        x, y = x + deltas[i], y + deltas[i + 1]
+        points.append((x, y))
+    return tuple(points), (x, y)
 
 def drawing_to_deltas(drawing: FreehandDrawing) -> list[list[int]]:
     """Turn a drawing's shapes into what's saved: for each shape, the x and y of each point as the change from the point
     before it, carrying on from one shape to the next (the first point is from 0, 0), like outline_to_deltas.
     """
     saved = []
-    x = y = 0
+    at = (0, 0)
     for shape in drawing.shapes:
-        deltas = []
-        for px, py in shape:
-            deltas += [px - x, py - y]
-            x, y = px, py
+        deltas, at = _points_to_deltas(shape, at)
         saved.append(deltas)
     return saved
 
-def drawing_from_deltas(saved: Iterable[Iterable[int]], smoothness: int) -> FreehandDrawing:
-    """Read back what drawing_to_deltas made.
+def strokes_to_deltas(drawing: FreehandDrawing) -> list[tuple[list[int], int]]:
+    """Turn a drawing's pen strokes into what's saved: for each one, its points as deltas like drawing_to_deltas, carrying on
+    from the last point of the last shape, and its width.
+    """
+    at = drawing.shapes[-1][-1] if drawing.shapes else (0, 0)
+    saved = []
+    for stroke in drawing.strokes:
+        deltas, at = _points_to_deltas(stroke.points, at)
+        saved.append((deltas, stroke.width))
+    return saved
+
+def drawing_from_deltas(saved: Iterable[Iterable[int]], smoothness: int, strokes: Iterable[tuple[Iterable[int], int]] = ()) -> FreehandDrawing:
+    """Read back what drawing_to_deltas and strokes_to_deltas made.
 
     :raises ValueError: If it isn't a valid drawing.
     """
+    from pen_stroke import PenStroke
     shapes = []
-    x = y = 0
+    at = (0, 0)
     for deltas in saved:
-        deltas = list(deltas)
-        if len(deltas) % 2:
-            raise ValueError("A freehand shape needs an x and a y for each point")
-        shape = []
-        for i in range(0, len(deltas), 2):
-            x, y = x + deltas[i], y + deltas[i + 1]
-            shape.append((x, y))
-        shapes.append(tuple(shape))
-    return FreehandDrawing(tuple(shapes), smoothness)
+        shape, at = _points_from_deltas(deltas, at, "shape")
+        shapes.append(shape)
+    pen_strokes = []
+    for deltas, width in strokes:
+        points, at = _points_from_deltas(deltas, at, "stroke")
+        pen_strokes.append(PenStroke(points, width))
+    return FreehandDrawing(tuple(shapes), smoothness, tuple(pen_strokes))
 
-__all__ = ["FreehandDrawing", "Shape", "drawing_from_deltas", "drawing_to_deltas", "CORNER_ANGLE", "Cubic", "DEFAULT_SMOOTHNESS", "MAX_SMOOTHNESS", "MIN_SHAPE_POINTS", "MIN_SHAPE_SIZE", "MIN_SMOOTHNESS", "Vec",
+__all__ = ["FreehandDrawing", "Shape", "drawing_from_deltas", "drawing_to_deltas", "strokes_to_deltas", "fit_loop", "CORNER_ANGLE", "Cubic", "DEFAULT_SMOOTHNESS", "MAX_SMOOTHNESS", "MIN_SHAPE_POINTS", "MIN_SHAPE_SIZE", "MIN_SMOOTHNESS", "Vec",
            "bezier_point", "check_shape", "corner_reach", "check_smoothness", "cubics_to_contour", "dedupe", "find_corners", "fit_cubics", "fit_path",
            "fit_shape", "is_straight", "simplify", "tolerances"]

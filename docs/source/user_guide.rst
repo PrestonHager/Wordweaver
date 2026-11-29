@@ -75,3 +75,21 @@ The fitted shapes change as you turn it, so you can pick the amount that looks r
 Wordweaver keeps your original drawing with the Glyph, so you can open it later and turn the dial again without redrawing.
 To fix one spot, use **Select** and the segment buttons on the fitted shapes, like any other Glyph.
 Turning the dial again fits the drawing from scratch, which replaces fixes like these, but it leaves shapes drawn with the Pen alone.
+
+Drawing pen strokes
+"""""""""""""""""""
+
+For scripts that look handwritten, pick **Stroke** and draw each line the way you'd write it with a pen.
+When you let go, the line is fitted to smooth curves and drawn as wide as the **Width** dial says, with round ends and round corners.
+Tap without moving to make a dot.
+
+Strokes that cross or touch are joined into one shape, so where they overlap stays filled.
+A stroke that goes all the way round, like an "o", leaves a hole in the middle.
+
+Turn **Width** before you draw to pick how wide your strokes are, or turn it afterwards to make every stroke thicker or thinner.
+**Smoothness** works on strokes just like on closed shapes.
+Both dials refit your strokes from what you drew, so you never have to redraw them.
+
+You can mix strokes with closed shapes and the Pen. A closed shape or Pen shape that overlaps a stroke cuts a hole in it, like any overlapping shapes.
+Fixing a stroke's outline with **Select** works too, but turning a dial or drawing another stroke fits the strokes again and replaces those fixes.
+Removing every point of a stroke's outline removes the strokes that made it.
