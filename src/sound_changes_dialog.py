@@ -10,6 +10,8 @@ from language_change import REGULAR, LanguageChange, Scope
 from scope_dialog import ScopeDialog, scope_text
 from sound_change import NotationError, SoundChange
 from sound_change_builder import SoundChangeBuilder
+from sound_change_catalog import CatalogEntry
+from sound_change_catalog_dialog import SoundChangeCatalogDialog
 from theme import theme
 from widgets import Button, DialogBody, fit_to_screen, label
 from wordweaver_project import Language, Project
@@ -120,6 +122,10 @@ class SoundChangesDialog(QDialog):
         self.add_button = Button("Add Change", "plus", "primary", parent=self)
         self.add_button.clicked.connect(self.add_change)
         buttons.addWidget(self.add_button)
+        self.catalog_button = Button("From Catalog", "book-open", parent=self)
+        self.catalog_button.setToolTip("Pick a common kind of sound change, like Lenition, and adjust its template")
+        self.catalog_button.clicked.connect(self.open_catalog)
+        buttons.addWidget(self.catalog_button)
         self.save_button = Button("Save Changes", "save", parent=self)
         self.save_button.clicked.connect(self.save_change)
         buttons.addWidget(self.save_button)
@@ -171,6 +177,33 @@ class SoundChangesDialog(QDialog):
             self._show_error(str(e))
             return
         self._refresh(change)
+
+    def open_catalog(self):
+        """Pick a kind of sound change from the catalog and add its template."""
+        dialog = SoundChangeCatalogDialog(self)
+        if dialog.exec() == QDialog.DialogCode.Accepted and dialog.picked is not None:
+            self.add_from_catalog(dialog.picked)
+        dialog.deleteLater()
+
+    def add_from_catalog(self, entry: CatalogEntry):
+        """Add a catalog entry's template Changes to the link, with its name and description, and pick the first one to edit.
+
+        If the template can't be read for this parent, like when it has no Class labelled V, nothing's added.
+        The template goes in the form instead, with what's wrong, so you can fix it and add it yourself.
+        """
+        link = self.link
+        if link is None:
+            return
+        try:
+            added = entry.add_to(self.project.descents, link)
+        except NotationError as e:
+            self._refresh(None)
+            self.notation_input.setText(entry.changes[0])
+            self.name_input.setText(entry.name)
+            self.description_input.setText(entry.description)
+            self._show_error(str(e))
+            return
+        self._refresh(added[0])
 
     def save_change(self):
         """Save the form into the picked Change, or add a new one if none is picked."""
