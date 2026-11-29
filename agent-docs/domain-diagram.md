@@ -26,6 +26,10 @@ classDiagram
     SoundChange ..> PhonemeClass : contexts from the parent
     SoundChange ..> SyllableStructure : splits Forms with the parent's
     SoundChange ..> Suprasegmental : checks and changes Stress, Tone, Length
+    Preview ..> LanguageChange : without and with
+    Preview ..> Entry : lists changed
+    Trace ..> Entry : follows one
+    Trace ..> LanguageChange : step per enabled
     SoundChangeCatalog ..> SoundChange : templates for
     LanguageChange "1" --> "1" Scope
     RegularChange ..> Scope : all matching Entries

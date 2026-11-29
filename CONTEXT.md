@@ -409,6 +409,16 @@ Each kind has its technical name, a plain description, and template Changes, and
 The added Changes keep the kind's name and description, but nothing else ties them to the catalog.
 _Avoid_: Preset, library, rule list
 
+**Preview**:
+What a Language Change would do to a daughter before it's kept: every Entry whose Form would come out differently, with its Form from the link without the Change and with it.
+The Forms with it are what Recalculation then gives the daughter. Nothing is saved.
+_Avoid_: Dry run, simulation
+
+**Trace**:
+One Entry's history along a Descent link: its Form to start with, then its Form after each enabled Language Change, in order.
+The last Form is what Recalculation gives the inherited Entry. Nothing is saved.
+_Avoid_: Derivation (that's a word-building term), history log
+
 **Intermediate Stage**:
 A named point partway through a Descent link's Changes, like "Middle Proto-X", that shows what the Entries looked like at that point without being a full Language.
 It has no Lexicon, Grammar, or Texts of its own.
@@ -419,8 +429,10 @@ Turning an Intermediate Stage into a full Language, which splits its Descent lin
 _Avoid_: Conversion, upgrade
 
 **Scope**:
-Which Entries a Language Change applies to.
-It can filter by Part of Speech, Inflection Class, or Tag.
+Which Entries a Language Change applies to, checked on the parent Entry each inherited Entry comes from.
+It's Regular or Sporadic, and either kind can filter by the parent's Parts of Speech and Inflection Classes, and by Tags.
+An Entry passes a filter if it has any of the filter's values, and has to pass every filter in use, so "verbs tagged old or rare" is one Scope.
+New Changes are Regular with no filters.
 _Avoid_: Filter, target
 
 **Regular Change**:
@@ -428,7 +440,7 @@ A Language Change whose Scope is every Entry that matches its conditions.
 _Avoid_: Sound law (fine in casual talk), global change
 
 **Sporadic Change**:
-A Language Change whose Scope is a chosen set of Entries, like an irregular swap that only hit a few words.
+A Language Change whose Scope is a chosen set of the parent's Entries, like *brid* becoming *bird* and no other word.
 _Avoid_: Irregular change, one-off
 
 **Semantic Change**:

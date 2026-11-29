@@ -127,7 +127,7 @@ class SoundChange(LanguageChange):
     def is_live_in(self, parent: "Language") -> bool:
         # It stops counting once one of its Classes is taken out of the parent.
         classes = parent.classes
-        return all(any(c is used for c in classes) for used in self._rule.classes)
+        return super().is_live_in(parent) and all(any(c is used for c in classes) for used in self._rule.classes)
 
     def _apply(self, draft: Draft) -> Draft:
         form, problem = self._rule.run(draft.form)
