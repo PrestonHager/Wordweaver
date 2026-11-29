@@ -15,6 +15,7 @@ from entry_spelling import EntrySpellingRule
 from lexicon import AffixType, Form, MorphemeRole
 from orthography import SpellingUnit, WritingSystemType
 from sound_context import WORD_BOUNDARY, Context
+from texts import PunctuationToken, WordToken
 from wordweaver_project import Project
 
 SYLLABLE = SpellingUnit.SYLLABLE
@@ -87,6 +88,39 @@ class TestSpellingStack(unittest.TestCase):
         assert native is not None
         self.assertEqual([r.unit for r in native.rules], [r.unit for r in self.orthography.rules])
         self.assertTrue(all(isinstance(r, EntrySpellingRule) for r in native.entry_rules))
+
+    def test_spell_a_sentence_with_contexts_syllables_and_entry_level_rules(self):
+        grammar = self.language.grammar
+        noun = grammar.add_part_of_speech("noun")
+        number = grammar.add_category("number", [noun])
+        singular = grammar.add_value(number, "singular")
+        plural = grammar.add_value(number, "plural")
+        plural_suffix = self.lexicon.add("i", ["PL"])
+        self.lexicon.set_morpheme_role(plural_suffix, MorphemeRole.AFFIX, AffixType.SUFFIX)
+        grammar.add_inflection_rule(grammar.default_inflection_class(noun), [plural], plural_suffix)
+        cat = self.lexicon.add(Form(["ʃ", "a", "t"]), ["cat"])
+        grammar.set_part_of_speech(cat, noun)
+        sees = self.lexicon.add("mira", ["see"])
+        # Contexts: /t/ at the end of a word, and the syllable /ti/ at the end of a word, are written differently.
+        self.orthography.add_rule("t", self.graphemes("ッ"), Context(None, WORD_BOUNDARY))
+        self.orthography.add_rule("ti", self.graphemes("ち"), Context(None, WORD_BOUNDARY), unit=SYLLABLE)
+        # Entry-level rules: the verb and the noun have logograms.
+        self.orthography.add_entry_rule(sees, self.graphemes("見"))
+        self.orthography.add_entry_rule(cat, self.graphemes("猫"))
+        text = self.language.texts.add("Story")
+        sentence = text.add_sentence([WordToken(cat.id, (singular.id,)), WordToken(cat.id, (plural.id,)), WordToken(sees.id), PunctuationToken(".")])
+        spelled = self.language.texts.spell(sentence, self.orthography)
+        # The singular has the Entry's own Form, so it's spelled as the Entry, and its logogram is used.
+        # The plural is spelled from its cell Form /ʃati/: a syllable rule, then the word-final /ti/ context rule.
+        # The verb uses its logogram.
+        self.assertEqual([t.text for t in spelled.tokens], ["猫", "シャち", "見", "."])
+        self.assertTrue(spelled.is_complete)
+        self.assertEqual(spelled.text(), "猫 シャち 見.")
+        # Typing the spelled line back finds the same words.
+        self.assertEqual(self.language.texts.parse(spelled.text(), self.orthography), sentence.tokens)
+        # Without the logogram, the noun's /t/ at the end of the word takes its context rule.
+        self.orthography.remove_entry_rule(self.orthography.entry_rule_for(cat))  # pyright: ignore[reportArgumentType]  It's there.
+        self.assertEqual(self.language.texts.spell(sentence, self.orthography).tokens[0].text, "シャッ")
 
 if __name__ == "__main__":
     unittest.main()
