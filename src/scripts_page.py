@@ -200,8 +200,13 @@ class ScriptListCard(Card):
         picked = self.picked()
         if picked is None or self.project is None:
             return
-        if len(picked):
-            answer = QMessageBox.question(self, "Remove Script", f"Remove {picked.name} and its {_plural(len(picked), 'Grapheme')}?")
+        # The Orthographies that write with it go too, so say which.
+        using = [f"{o.name} ({language.name})" for language in self.project.languages for o in language.orthographies.using(picked)]
+        if len(picked) or using:
+            question = f"Remove {picked.name} and its {_plural(len(picked), 'Grapheme')}?"
+            if using:
+                question += f"\n\nThese Orthographies write with it and will be removed too: {', '.join(using)}."
+            answer = QMessageBox.question(self, "Remove Script", question)
             if answer != QMessageBox.StandardButton.Yes:
                 return
         self.project.scripts.remove(picked)
