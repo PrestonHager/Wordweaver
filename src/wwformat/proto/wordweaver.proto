@@ -1154,6 +1154,10 @@ message Orthography {
   uint64 script_id = 4;
   WritingSystemType writing_system_type = 5;
   uint32 position = 6;
+  // The Collation Order its spellings are sorted in, as Grapheme IDs of its Script, in order.
+  // Empty means the Script's Grapheme order, which is how files from before Collation Orders load.
+  // An ID that isn't in the Script is a Grapheme that was removed, and is skipped.
+  repeated uint64 collation_ids = 7;
   // Fields 10-19 are the conventions for written text.
   Capitalization capitalization = 10;
   WordBreak word_break = 11;

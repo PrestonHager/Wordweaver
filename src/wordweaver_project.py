@@ -455,20 +455,26 @@ class Project:
             raise ValueError(f"Language {language.id} isn't in this Project")
         return export_csv(language.lexicon, self.tags)
 
-    def export_dictionary_pdf(self, language: Language) -> bytes:
+    def export_dictionary_pdf(self, language: Language, *, conlang_to_native: bool=True, native_to_conlang: bool=True,
+                              tags: Iterable[Tag]=(), parts_of_speech: Iterable[PartOfSpeech]=()) -> bytes:
         """Return a Language's printable dictionary as the bytes of a PDF, from the Lexicon to the Gloss Language. See dictionary_export.
 
-        It has a title page with the Language's name and description, and the Entries sorted by their primary Orthography's spelling.
+        It has a title page with the Language's name and description, then the directions asked for: the Entries sorted by
+        their primary Orthography's spelling, in its Collation Order, and the native-language index sorted by Gloss.
         The bundled IPA font is embedded in it.
 
-        :raises ValueError: If the Language isn't in this Project.
+        :param tags: Only Entries with at least one of these Tags go in. Empty lets every Entry in.
+        :param parts_of_speech: Only Entries with one of these Parts of Speech go in. Empty lets every Entry in.
+        :raises ValueError: If the Language isn't in this Project, or both directions are left out.
         """
         if language not in self._languages:
             raise ValueError(f"Language {language.id} isn't in this Project")
         # ReportLab is only loaded once a PDF is exported.
-        from dictionary_export import build_dictionary
+        from dictionary_export import DictionaryOptions, build_dictionary
         from pdf_document import render_pdf
-        return render_pdf(build_dictionary(language, self._descents))
+        options = DictionaryOptions(conlang_to_native, native_to_conlang, frozenset(tag.id for tag in tags),
+                                    frozenset(part_of_speech.id for part_of_speech in parts_of_speech))
+        return render_pdf(build_dictionary(language, self._descents, options, self.gloss_language))
 
     def export_font(self, script: Script) -> "ExportedFont":
         """Return a Script exported as an OpenType font, with its name, version, and install instructions. See font_export.
@@ -623,6 +629,7 @@ class Project:
                 contents.add_record(ChunkType.ORTHOGRAPHIES, pb.Orthography(
                     id=orthography.id, language_id=language.id, name=strings.index(orthography.name), script_id=orthography.script.id,
                     writing_system_type=int(orthography.writing_system_type), position=position,  # pyright: ignore[reportArgumentType]  WritingSystemType has the proto enum's values.
+                    collation_ids=[grapheme.id for grapheme in orthography.collation],
                     **_conventions_fields(orthography.conventions, strings)))
                 # Rules broken by a removed Grapheme are saved too, so fixing the Script doesn't lose them.
                 # A rule whose context lost its Phoneme or Class isn't saved, the same as an Allophone Rule.
@@ -1932,6 +1939,7 @@ def _load_orthographies(project: "Project", contents: FileContents, languages: d
                 else WritingSystemType.ALPHABET)
         orthography = Orthography(record.id, name, script, project._new_id, kind)
         _load_conventions(project, orthography.conventions, record, strings)
+        _load_collation(project, orthography, record)
         language.orthographies._restore(orthography)
         orthographies[record.id] = orthography
         orthography_languages[record.id] = language
@@ -2008,6 +2016,21 @@ def _conventions_fields(conventions: Conventions, strings: StringTable) -> dict:
     return dict(capitalization=int(conventions.capitalization), word_break=int(conventions.word_break),
                 separator_id=conventions.separator_id or 0,
                 punctuation=[pb.PunctuationMark(mark=strings.index(mark), grapheme_ids=ids) for mark, ids in conventions.punctuation.items()])
+
+def _load_collation(project: "Project", orthography: Orthography, record: pb.Orthography):
+    # Files from before Collation Orders have none, so they sort in the Script's Grapheme order.
+    # A Grapheme from another Script can't be right. One that's in no Script was removed, so it's skipped.
+    graphemes = []
+    for grapheme_id in record.collation_ids:
+        grapheme = project.scripts.grapheme(grapheme_id)
+        if grapheme is not None and grapheme.script_id != orthography.script.id:
+            raise CorruptFileError(f"Orthography {record.id}'s Collation Order has a Grapheme from another Script")
+        if grapheme is not None:
+            graphemes.append(grapheme)
+    try:
+        orthography.set_collation(graphemes)
+    except ValueError:
+        raise CorruptFileError(f"Orthography {record.id}'s Collation Order has a Grapheme twice")
 
 def _load_conventions(project: "Project", conventions: Conventions, record: pb.Orthography, strings: StringTable):
     # Files from before conventions don't have the fields, so they load as no capitals, marks as typed, and spaces.

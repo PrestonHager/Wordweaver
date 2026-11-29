@@ -12,7 +12,8 @@ There's one function per export type, named ``export_<type>``. Each one:
 The exports so far:
 
 - ``export_lift``: a Language's Lexicon as LIFT 0.13 XML, the format SIL's tools like FieldWorks read.
-- ``export_dictionary_pdf``: a Language's printable dictionary as PDF, built by dictionary_export.py and rendered by pdf_document.py.
+- ``export_dictionary_pdf``: a Language's printable dictionary as PDF, in one or both directions and filtered by Tags or Parts of
+  Speech, built by dictionary_export.py and rendered by pdf_document.py.
 
 The Lexicon CSV (lexicon_csv.py) and Script Font (font_export.py) exports came first and live in their own modules.
 
@@ -25,11 +26,14 @@ import uuid
 import xml.etree.ElementTree as ET
 from collections import Counter
 from pathlib import Path
+from collections.abc import Iterable
 from typing import TYPE_CHECKING
 
 from lexicon import AffixType, Definition, Entry, EtymonKind, MorphemeRole
 
 if TYPE_CHECKING:
+    from grammar import PartOfSpeech
+    from tags import Tag
     from wordweaver_project import Language, Project
 
 LIFT_VERSION = "0.13"
@@ -120,13 +124,19 @@ def export_lift(project: "Project", language: "Language", path: str | Path | Non
         Path(path).write_bytes(data)
     return data
 
-def export_dictionary_pdf(project: "Project", language: "Language", path: str | Path | None=None) -> bytes:
+def export_dictionary_pdf(project: "Project", language: "Language", path: str | Path | None=None, *, conlang_to_native: bool=True,
+                          native_to_conlang: bool=True, tags: "Iterable[Tag]"=(), parts_of_speech: "Iterable[PartOfSpeech]"=()) -> bytes:
     """Return a Language's printable dictionary as a PDF, and write it to `path` too when one is given. See dictionary_export.
 
-    :raises ValueError: If the Language isn't in the Project.
+    :param conlang_to_native: bool: Whether the Entries go in, sorted by their spelling in the primary Orthography's Collation Order.
+    :param native_to_conlang: bool: Whether the native-language index goes in, sorted by Gloss.
+    :param tags: Only Entries with at least one of these Tags go in, in both directions. Empty lets every Entry in.
+    :param parts_of_speech: Only Entries with one of these Parts of Speech go in, in both directions. Empty lets every Entry in.
+    :raises ValueError: If the Language isn't in the Project, or both directions are left out.
     :raises OSError: If the file can't be written.
     """
-    contents = project.export_dictionary_pdf(language)
+    contents = project.export_dictionary_pdf(language, conlang_to_native=conlang_to_native, native_to_conlang=native_to_conlang,
+                                             tags=tags, parts_of_speech=parts_of_speech)
     if path is not None:
         Path(path).write_bytes(contents)
     return contents

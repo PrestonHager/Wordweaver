@@ -1321,13 +1321,14 @@ class PunctuationMark(_message.Message):
     def __init__(self, mark: _Optional[int] = ..., grapheme_ids: _Optional[_Iterable[int]] = ...) -> None: ...
 
 class Orthography(_message.Message):
-    __slots__ = ("id", "language_id", "name", "script_id", "writing_system_type", "position", "capitalization", "word_break", "separator_id", "punctuation")
+    __slots__ = ("id", "language_id", "name", "script_id", "writing_system_type", "position", "collation_ids", "capitalization", "word_break", "separator_id", "punctuation")
     ID_FIELD_NUMBER: _ClassVar[int]
     LANGUAGE_ID_FIELD_NUMBER: _ClassVar[int]
     NAME_FIELD_NUMBER: _ClassVar[int]
     SCRIPT_ID_FIELD_NUMBER: _ClassVar[int]
     WRITING_SYSTEM_TYPE_FIELD_NUMBER: _ClassVar[int]
     POSITION_FIELD_NUMBER: _ClassVar[int]
+    COLLATION_IDS_FIELD_NUMBER: _ClassVar[int]
     CAPITALIZATION_FIELD_NUMBER: _ClassVar[int]
     WORD_BREAK_FIELD_NUMBER: _ClassVar[int]
     SEPARATOR_ID_FIELD_NUMBER: _ClassVar[int]
@@ -1338,11 +1339,12 @@ class Orthography(_message.Message):
     script_id: int
     writing_system_type: WritingSystemType
     position: int
+    collation_ids: _containers.RepeatedScalarFieldContainer[int]
     capitalization: Capitalization
     word_break: WordBreak
     separator_id: int
     punctuation: _containers.RepeatedCompositeFieldContainer[PunctuationMark]
-    def __init__(self, id: _Optional[int] = ..., language_id: _Optional[int] = ..., name: _Optional[int] = ..., script_id: _Optional[int] = ..., writing_system_type: _Optional[_Union[WritingSystemType, str]] = ..., position: _Optional[int] = ..., capitalization: _Optional[_Union[Capitalization, str]] = ..., word_break: _Optional[_Union[WordBreak, str]] = ..., separator_id: _Optional[int] = ..., punctuation: _Optional[_Iterable[_Union[PunctuationMark, _Mapping]]] = ...) -> None: ...
+    def __init__(self, id: _Optional[int] = ..., language_id: _Optional[int] = ..., name: _Optional[int] = ..., script_id: _Optional[int] = ..., writing_system_type: _Optional[_Union[WritingSystemType, str]] = ..., position: _Optional[int] = ..., collation_ids: _Optional[_Iterable[int]] = ..., capitalization: _Optional[_Union[Capitalization, str]] = ..., word_break: _Optional[_Union[WordBreak, str]] = ..., separator_id: _Optional[int] = ..., punctuation: _Optional[_Iterable[_Union[PunctuationMark, _Mapping]]] = ...) -> None: ...
 
 class OrthographyTable(_message.Message):
     __slots__ = ("records",)

@@ -2,29 +2,63 @@
 
 """Build a Language's printable dictionary as a pdf_document.Document, from its Lexicon to the Gloss Language.
 
-The dictionary starts with a title page with the Language's name and description, then lists every Entry with a Form,
-sorted by its spelling in the primary Orthography, under a heading for each first letter. Each Entry shows:
+The dictionary starts with a title page with the Language's name and description, then has up to two directions,
+each starting on a new page:
 
-- its spelling in the primary Orthography, as the headword, in bold,
-- its Form in IPA, between slashes,
-- its Part of Speech in italics, or its kind of Affix for an Affix without one,
-- its Definitions, numbered when there's more than one, each with its Glosses, technical terms, and description,
-- its Etymons, like "From Proto-Test /kata/ 'dog'".
+- **Conlang to native language** lists every Entry with a Form, sorted by its spelling in the primary Orthography,
+  under a heading for each first letter. Each Entry shows:
 
+  - its spelling in the primary Orthography, as the headword, in bold,
+  - its Form in IPA, between slashes,
+  - its Part of Speech in italics, or its kind of Affix for an Affix without one,
+  - its Definitions, numbered when there's more than one, each with its Glosses, technical terms, and description,
+  - its Etymons, like "From Proto-Test /kata/ 'dog'".
+
+- **Native language to conlang** is the index: every Gloss, sorted alphabetically, under a heading for each first
+  letter, with the Entries it glosses after it, like "**dog** xa /ka/ noun; xata /kata/ noun".
+
+Spellings sort in the primary Orthography's Collation Order, or in its Script's Grapheme order when it doesn't set one.
 A Language without an Orthography uses each Form as its headword and is sorted by it.
 Unfinished Entries, which don't have a Form yet, are left out, since there's no word to print.
+
+Tag and Part of Speech filters limit which Entries go in, in both directions (see DictionaryOptions).
 """
 
+import unicodedata
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from lexicon import AffixType, Definition, Entry, EtymonKind
+from orthography import Orthography
 from pdf_document import Document, Heading, PageBreak, Paragraph, Run
+from senses import OMW_LANGUAGES
 
 if TYPE_CHECKING:
     # The Project imports this module when it exports, so these are only for type checking.
     from descent import Descents
     from wordweaver_project import Language
+
+@dataclass(frozen=True)
+class DictionaryOptions:
+    """What goes in a dictionary: which directions, and which Entries.
+
+    Empty filters let every Entry in. With Tags, an Entry needs at least one of them, and with Parts of Speech, it
+    needs to be one of them. With both, it needs to pass both, so "nouns tagged animals" is a themed word list.
+    """
+    conlang_to_native: bool = True
+    native_to_conlang: bool = True
+    tag_ids: frozenset[int] = frozenset()
+    part_of_speech_ids: frozenset[int] = frozenset()
+
+    def __post_init__(self):
+        if not (self.conlang_to_native or self.native_to_conlang):
+            raise ValueError("A dictionary needs at least one direction")
+
+    def includes(self, entry: Entry) -> bool:
+        """Whether an Entry passes the filters."""
+        if self.tag_ids and not self.tag_ids.intersection(entry.tag_ids):
+            return False
+        return not self.part_of_speech_ids or entry.part_of_speech_id in self.part_of_speech_ids
 
 @dataclass(frozen=True)
 class DictionaryEntry:
@@ -33,54 +67,123 @@ class DictionaryEntry:
     headword: str
     # The heading the Entry goes under, like "Sh" for a digraph Grapheme.
     letter: str
+    # Sorts it among the others: its spelling's Collation Order key, or its Form without an Orthography.
+    sort_key: tuple
 
-def dictionary_entries(language: "Language") -> list[DictionaryEntry]:
-    """Every Entry with a Form, with its headword, in the order the dictionary lists them.
+@dataclass(frozen=True)
+class IndexLine:
+    """One Gloss in the native-language index, with the Entries it glosses, in dictionary order."""
+    gloss: str
+    entries: tuple[DictionaryEntry, ...]
 
-    They're sorted by their spelling in the primary Orthography, ignoring case, then by Form, so Homophones stay together.
+    @property
+    def letter(self) -> str:
+        """The heading it goes under, its first letter as a capital, ignoring accents."""
+        first = _plain(self.gloss)[:1]
+        return first.upper()
+
+def headword_text(orthography: Orthography, entry: Entry) -> tuple[str, str, tuple]:
+    """Spell an Entry in an Orthography for the dictionary, as (headword, first Grapheme, sort key).
+
+    This is the one place dictionary spellings are set, so the headwords can change how they're written in one spot.
+    """
+    spelling = orthography.spell(entry)
+    headword = spelling.text()
+    # The heading is the first Grapheme, so a digraph like "sh" gets its own.
+    graphemes = [g.text for g in spelling.graphemes if g.text]
+    first = graphemes[0] if graphemes else headword[:1]
+    if not headword:
+        # Rules that write nothing, like an abjad's vowels on a word of only vowels, still need a headword.
+        headword = first = str(entry.form)
+    return headword, first, orthography.collation_key(spelling)
+
+def dictionary_entries(language: "Language", options: DictionaryOptions = DictionaryOptions()) -> list[DictionaryEntry]:
+    """Every Entry with a Form that passes the filters, with its headword, in the order the dictionary lists them.
+
+    They're sorted by their spelling in the primary Orthography's Collation Order, then by the spelling ignoring case,
+    then by Form, so Homophones stay together.
     """
     orthography = language.orthographies.primary
     entries = []
     for entry in language.lexicon:
-        if entry.is_unfinished:
+        if entry.is_unfinished or not options.includes(entry):
             continue
         if orthography is None:
             headword = str(entry.form)
             first = entry.form.phonemes[0] if entry.form.phonemes else headword[:1]
+            key: tuple = ()
         else:
-            spelling = orthography.spell(entry)
-            headword = spelling.text()
-            # The heading is the first Grapheme, so a digraph like "sh" gets its own.
-            graphemes = [g.text for g in spelling.graphemes if g.text]
-            first = graphemes[0] if graphemes else headword[:1]
-            if not headword:
-                # Rules that write nothing, like an abjad's vowels on a word of only vowels, still need a headword.
-                headword = first = str(entry.form)
-        entries.append(DictionaryEntry(entry, headword, first[:1].upper() + first[1:]))
-    entries.sort(key=lambda e: (e.headword.casefold(), str(e.entry.form), e.entry.id))
+            headword, first, key = headword_text(orthography, entry)
+        entries.append(DictionaryEntry(entry, headword, first[:1].upper() + first[1:], key))
+    entries.sort(key=lambda e: (e.sort_key, e.headword.casefold(), str(e.entry.form), e.entry.id))
     return entries
 
-def build_dictionary(language: "Language", descents: "Descents | None" = None) -> Document:
+def index_lines(entries: list[DictionaryEntry]) -> list[IndexLine]:
+    """The native-language index for some dictionary Entries: each Gloss once, sorted alphabetically.
+
+    Glosses that only differ by case are the same line. Glosses sort ignoring case and accents, so "éclair" sits
+    with the e's. An Entry glossed the same way in two Definitions is listed once.
+    """
+    found: dict[str, tuple[str, list[DictionaryEntry]]] = {}
+    for item in entries:
+        for definition in item.entry.definitions:
+            for gloss in definition.glosses:
+                gloss = gloss.strip()
+                if not gloss:
+                    continue
+                _, listed = found.setdefault(gloss.casefold(), (gloss, []))
+                # An Entry with the same Gloss on two Definitions is listed once.
+                if not any(other.entry is item.entry for other in listed):
+                    listed.append(item)
+    lines = [IndexLine(gloss, tuple(listed)) for gloss, listed in found.values()]
+    lines.sort(key=lambda line: (_plain(line.gloss), line.gloss.casefold(), line.gloss))
+    return lines
+
+def gloss_language_name(code: str) -> str:
+    """A Gloss Language's name, like English for en, or the code itself when there's no name for it."""
+    if code.split("-")[0].casefold() == "en":
+        return "English"
+    found = OMW_LANGUAGES.get(code) or OMW_LANGUAGES.get(code.split("-")[0])
+    return found[0] if found is not None else code
+
+def build_dictionary(language: "Language", descents: "Descents | None" = None, options: DictionaryOptions = DictionaryOptions(),
+                     gloss_language: str = "en") -> Document:
     """Build a Language's dictionary as a Document, ready for pdf_document.render_pdf.
 
     :param descents: "Descents | None": The Project's Descents, to look up each Etymon's earlier Entry. Without them, Etymons are left out.
+    :param options: DictionaryOptions: Which directions go in, and which Entries.
+    :param gloss_language: str: The Project's Gloss Language, which names the native-language side, like "Testish–English".
     """
     document = Document(f"{language.name} Dictionary", author="")
     document.add(Heading(language.name, 0), Paragraph.plain("Dictionary", centred=True))
     if language.description:
         document.add(Paragraph.plain(language.description, centred=True))
     document.add(PageBreak())
-    entries = dictionary_entries(language)
+    entries = dictionary_entries(language, options)
     if not entries:
-        document.add(Paragraph.plain("The Lexicon doesn't have any words with a Form yet."))
+        filtered = options.tag_ids or options.part_of_speech_ids
+        document.add(Paragraph.plain("No Entries with a Form match the filters." if filtered
+                                     else "The Lexicon doesn't have any words with a Form yet."))
         return document
+    native = gloss_language_name(gloss_language)
+    if options.conlang_to_native:
+        document.add(Heading(f"{language.name}–{native}", 1))
+        _add_lettered(document, entries, lambda item: entry_paragraph(language, item, descents))
+    if options.native_to_conlang:
+        if options.conlang_to_native:
+            document.add(PageBreak())
+        document.add(Heading(f"{native}–{language.name}", 1))
+        _add_lettered(document, index_lines(entries), lambda line: index_paragraph(language, line))
+    return document
+
+def _add_lettered(document: Document, items, paragraph):
+    # Each item's paragraph, with a heading whenever the first letter changes.
     letter = None
-    for item in entries:
+    for item in items:
         if item.letter.casefold() != (letter or "").casefold():
             letter = item.letter
-            document.add(Heading(letter, 1))
-        document.add(entry_paragraph(language, item, descents))
-    return document
+            document.add(Heading(letter, 2))
+        document.add(paragraph(item))
 
 def entry_paragraph(language: "Language", item: DictionaryEntry, descents: "Descents | None" = None) -> Paragraph:
     """One Entry as a dictionary paragraph, with a hanging indent so the headword stands out."""
@@ -111,6 +214,24 @@ def entry_paragraph(language: "Language", item: DictionaryEntry, descents: "Desc
             runs.append(Run(f" {how} {source.name} /{earlier.form}/" + (f" ‘{glosses}’" if glosses else "") + "."))
     return Paragraph(tuple(run for run in runs if run.text), hanging_indent=True)
 
+def index_paragraph(language: "Language", line: IndexLine) -> Paragraph:
+    """One Gloss of the native-language index, like "dog xa /ka/ noun; xata /kata/ noun"."""
+    runs = [Run(line.gloss, bold=True)]
+    spelled = language.orthographies.primary is not None
+    for number, item in enumerate(line.entries):
+        runs.append(Run(";" if number else ""))
+        runs.append(Run(f" {item.headword}"))
+        if spelled:
+            runs.append(Run(f" /{item.entry.form}/"))
+        label = _label(language, item.entry)
+        if label:
+            runs.append(Run(f" {label}", italic=True))
+    return Paragraph(tuple(run for run in runs if run.text), hanging_indent=True)
+
+def _plain(text: str) -> str:
+    # Text without case or accents, for sorting Glosses, so "Éa" sorts like "ea".
+    return "".join(c for c in unicodedata.normalize("NFD", text.casefold()) if not unicodedata.combining(c))
+
 def _label(language: "Language", entry: Entry) -> str:
     part_of_speech = language.grammar.part_of_speech_of(entry)
     if part_of_speech is not None:
@@ -130,4 +251,5 @@ def _definition_text(definition: Definition) -> str:
         text += "."
     return text
 
-__all__ = ["DictionaryEntry", "build_dictionary", "dictionary_entries", "entry_paragraph"]
+__all__ = ["DictionaryEntry", "DictionaryOptions", "IndexLine", "build_dictionary", "dictionary_entries", "entry_paragraph",
+           "gloss_language_name", "headword_text", "index_lines", "index_paragraph"]

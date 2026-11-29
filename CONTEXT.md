@@ -397,6 +397,12 @@ A Language's conventions for writing its Forms in a Script, including Spelling R
 A Language can have several, with one marked as primary, and several Languages can write with the same Script.
 _Avoid_: Writing system, spelling, romanization (that's just one Orthography)
 
+**Collation Order**:
+The order an Orthography's spellings are sorted in, as a list of its Script's Graphemes, like in the Printable Dictionary.
+Graphemes it doesn't list come after, in the Script's order, and a capital it doesn't list sorts with its small letter.
+An Orthography without one sorts in its Script's Grapheme order.
+_Avoid_: Alphabetical order (a conlang's order is its own), sort order
+
 **Spelling Rule**:
 One rule of an Orthography that writes a Phoneme or a sequence of Phonemes with Graphemes, like /ʃ/ → "sh".
 A rule can have a context in the shared A_B notation, like /s/ → "ss" / Vowel _ Vowel, and then only applies where it fits.
@@ -508,8 +514,10 @@ _Avoid_: Reference grammar (that's a much bigger book), summary
 
 **Printable Dictionary**:
 A Language's Lexicon exported as a PDF to read or print, with a title page with the Language's name and description.
-Its Entries are sorted by their spelling in the primary Orthography, under a heading for each first Grapheme, and each shows its spelling,
-its Form in IPA, its Part of Speech, its numbered Definitions, and its Etymons. Unfinished Entries are left out.
+It has one or both directions. Conlang to native language lists the Entries sorted by their spelling in the primary Orthography's
+Collation Order, under a heading for each first Grapheme, and each shows its spelling, its Form in IPA, its Part of Speech,
+its numbered Definitions, and its Etymons. The **native-language index** lists each Gloss once, sorted alphabetically, with the Entries it glosses.
+Tag and Part of Speech filters limit the Entries in both directions, for a themed word list. Unfinished Entries are left out.
 _Avoid_: Lexicon (that's the Entries themselves), word list
 
 ## Change
