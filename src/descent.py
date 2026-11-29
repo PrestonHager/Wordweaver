@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 from descent_exception import DefinitionContent, EntryContent, EntryException
 from descent_fingerprint import fingerprint
+from detach import DetachReport, detach_link, detach_plan
 from grammar import IrregularForm
 from inherited_paradigms import carry_grammar, recalculate_irregular_forms
 from intermediate_stage import IntermediateStage, check_stage_name
@@ -604,6 +605,29 @@ class Descents:
             removed += result.removed
         return tuple(added), tuple(changed), tuple(removed)
 
+    def detach(self, descent: Descent) -> DetachReport:
+        """Detach a daughter from one of its parents, and say what that did. The daughter keeps every Form it has now.
+
+        The link goes, with its Changes, Intermediate Stages, and Exceptions. The Entries that came down it become ordinary Entries:
+        each keeps its inherited Etymon, detached from the link so you can still see where it came from,
+        its Exception is folded into it, and its Irregular Forms from Recalculation turn hand-made.
+        Recalculating the daughter afterwards leaves them alone, so later edits to the parent don't flow down.
+        An Entry that also comes down another link stays inherited from that one. Removing the parent Language does the same.
+        See detach.detach_link.
+
+        :raises ValueError: If the link isn't in this Project.
+        """
+        self._check_descent(descent)
+        return detach_link(self, descent)
+
+    def detach_plan(self, descent: Descent) -> DetachReport:
+        """What detach would do to a link, without changing anything, so the user can be asked first.
+
+        :raises ValueError: If the link isn't in this Project.
+        """
+        self._check_descent(descent)
+        return detach_plan(self, descent)
+
     def exceptions(self, descent: Descent) -> list[EntryException]:
         """The Exceptions kept at the end of a link, oldest first.
 
@@ -789,18 +813,20 @@ class Descents:
         return etymon
 
     def remove_etymon(self, entry: Entry, etymon: Etymon):
-        """Take a Borrowing off an Entry's Etymons. An Entry left with none is a Coinage.
+        """Take a Borrowing, or an inherited Etymon that's been detached (see detach), off an Entry's Etymons.
+
+        An Entry left with none is a Coinage.
 
         :raises ValueError: If the Entry isn't in the Project, the Etymon isn't one of its Etymons,
-            or it's inherited, since Recalculation would only put it back.
+            or it's inherited down a link, since Recalculation would only put it back.
         """
         language = self.language_of(entry)
         if language is None:
             raise ValueError(f"/{entry.form}/ isn't in this Project")
         if etymon not in entry.etymons:
             raise ValueError(f"Etymon {etymon.id} isn't one of /{entry.form}/'s Etymons")
-        if etymon.kind is EtymonKind.INHERITED:
-            raise ValueError("Inherited Etymons come from Recalculating the daughter, so removing one would only bring it back")
+        if etymon.kind is EtymonKind.INHERITED and etymon.descent_id is not None:
+            raise ValueError("Inherited Etymons come from Recalculating the daughter, so removing one would only bring it back. Detach the daughter first")
         language.lexicon._set_etymons(entry, [e for e in entry.etymons if e != etymon])
 
     def lenders(self, borrower: "Language") -> "list[Language]":
@@ -834,15 +860,12 @@ class Descents:
             raise ValueError(f"/{entry.form}/ is already in {borrower.name}, so it can't be borrowed into it")
 
     def _language_removed(self, language: "Language"):
-        # Drop every link to or from a removed Language. Its daughters' inherited Entries stay, as ordinary Entries.
+        # Drop every link to or from a removed Language. Its daughters are detached from it, the same as with detach.
         for descent in [d for d in self._links.values() if language.id in (d.parent_id, d.daughter_id)]:
-            del self._links[descent.id]
-            if descent.parent_id != language.id:
-                continue
-            lexicon = self._language(descent.daughter_id).lexicon
-            for entry in lexicon:
-                if any(etymon.descent_id == descent.id for etymon in entry.etymons):
-                    lexicon._set_etymons(entry, [e for e in entry.etymons if e.descent_id != descent.id])
+            if descent.parent_id == language.id:
+                detach_link(self, descent)
+            else:
+                del self._links[descent.id]
 
     def _rebuild(self, descent: Descent, entry: Entry, earlier: Entry, form: Form) -> bool:
         # Rebuild an inherited Entry that's already there from its parent Entry and the evolved Form, then put its Exception on.
@@ -951,4 +974,4 @@ def calque_form(morphemes: Iterable[Entry]) -> Form:
     """
     return Form(phoneme for morpheme in morphemes for phoneme in morpheme.form.phonemes)
 
-__all__ = ["Descent", "Descents", "IntermediateStage", "PreviewRow", "RecalculationReport", "Trace", "TraceStep", "calque_form"]
+__all__ = ["Descent", "Descents", "DetachReport", "IntermediateStage", "PreviewRow", "RecalculationReport", "Trace", "TraceStep", "calque_form"]

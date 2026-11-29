@@ -111,15 +111,17 @@ def breakdown_text(morphemes: list[Entry]) -> str:
     return f"{forms}\n{glosses}"
 
 def etymon_text(etymon: Etymon, descents: Descents | None) -> str:
-    """One Etymon as a line of text, like "Inherited from Proto-X: /kata/ 'dog'"."""
+    """One Etymon as a line of text, like "Inherited from Proto-X: /kata/ 'dog'", with "(detached)" after one whose link is gone."""
     how = "Inherited from" if etymon.kind is EtymonKind.INHERITED else f"Borrowed as a {etymon.kind} from"
     if descents is None:
         return f"{how} Entry {etymon.earlier_entry_id}"
+    # A detached one says so, since Recalculation doesn't follow it any more.
+    detached = " (detached)" if etymon.is_detached else ""
     found = descents.earlier_entry(etymon)
     if found is None:
-        # The earlier Entry was removed, and the next Recalculation will catch up.
-        return f"{how} an Entry that's been removed"
-    return borrowing_text(etymon.kind, *found)
+        # The earlier Entry was removed. For an inherited Etymon down a link, the next Recalculation will catch up.
+        return f"{how} an Entry that's been removed{detached}"
+    return borrowing_text(etymon.kind, *found) + detached
 
 @dataclass
 class _EtymonDraft:
@@ -209,7 +211,8 @@ class EtymonFields(QWidget):
                 draft.etymon = self.descents.add_etymon(entry, draft.earlier, draft.kind)
 
     def _can_remove(self, draft: _EtymonDraft) -> bool:
-        return draft.etymon is None or draft.etymon.kind is not EtymonKind.INHERITED
+        # A detached inherited Etymon can go too, since no link would bring it back.
+        return draft.etymon is None or draft.etymon.kind is not EtymonKind.INHERITED or draft.etymon.is_detached
 
     def _update_buttons(self, row: int):
         draft = self._drafts[row] if 0 <= row < len(self._drafts) else None

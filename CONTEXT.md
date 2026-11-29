@@ -19,6 +19,14 @@ A Language can have any number of parents and daughters.
 A Project's Descent links make a family tree, or a graph when a Language has more than one parent.
 _Avoid_: Inheritance (as a Language-level link), child, fork
 
+**Detach**:
+Taking away a Descent link while keeping every Form in the daughter, so the Entries that came down it become ordinary Entries you edit by hand.
+The link's Language Changes and Intermediate Stages go with it, its Exceptions are folded into their Entries, and Irregular Forms from Recalculation turn hand-made.
+The Entries keep their inherited Etymons, which are **detached**: they name no link, so Recalculation leaves them alone.
+An Entry that also comes down another link stays inherited from that one, and its Exception moves there.
+Removing a parent Language detaches its daughters from it the same way.
+_Avoid_: Unlink, fork, freeze
+
 **Language Kind**:
 A label the user picks to describe a Language: Proto-Language, Language, Dialect, or Creole.
 It's only a description and doesn't change how the Language works.
@@ -138,8 +146,9 @@ _Avoid_: Duplicate
 An earlier Entry that an Entry came from.
 Each Etymon is marked inherited (from a parent Language, down one Descent link) or borrowed (from any other Language), and an Entry can have several.
 A compound or a blend has one for each word it came from, in order.
-Borrowed Etymons can be added and removed by hand, but only Recalculation adds or removes inherited ones.
-An Entry with an inherited Etymon is an **inherited Entry**: Recalculation made it, and rebuilds it from that Etymon each time.
+Borrowed Etymons can be added and removed by hand, but only Recalculation adds or removes inherited ones, except that a detached one can be removed by hand.
+An Entry with an inherited Etymon down a Descent link is an **inherited Entry**: Recalculation made it, and rebuilds it from that Etymon each time.
+One whose Etymons are all detached (see Detach) is an ordinary Entry again.
 _Avoid_: Source, origin, ancestor
 
 **Coinage**:
@@ -214,6 +223,7 @@ _Avoid_: Conjugation table
 A cell in an Entry's Paradigm that doesn't follow its Inflection rules, so it's stored on the Entry.
 It either comes out of Recalculation, when Changes reshape an inflected form, or is filled in by hand.
 Recalculation replaces the ones it made each time, and leaves the hand-made ones and Suppletion alone.
+Detaching a daughter turns the ones Recalculation made into hand-made ones.
 _Avoid_: Exception (that's a hand edit on a Descent link), override
 
 **Suppletion**:
@@ -376,6 +386,7 @@ A hand edit to an inherited Entry, attached at a point on a Descent link (an Int
 Changes after that point still apply to it.
 It keeps the Form, the Definitions, or both, and the parts it doesn't keep still come from the parent.
 Removing it brings back what the Changes make the next time the daughter is Recalculated.
+Detaching the daughter from the link folds it into its Entry.
 An Exception that keeps the Form also stops Recalculation from making Irregular Forms for the Entry, since its Form no longer comes from the parent's, so it inflects by the daughter's own rules. Hand-made Irregular Forms stay.
 _Avoid_: Override, irregular (that's a grammar term)
 

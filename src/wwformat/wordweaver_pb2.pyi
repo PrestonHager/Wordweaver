@@ -605,20 +605,22 @@ class DescentTable(_message.Message):
     def __init__(self, records: _Optional[_Iterable[_Union[Descent, _Mapping]]] = ...) -> None: ...
 
 class Etymon(_message.Message):
-    __slots__ = ("id", "entry_id", "kind", "earlier_entry_id", "descent_id", "position")
+    __slots__ = ("id", "entry_id", "kind", "earlier_entry_id", "descent_id", "position", "detached")
     ID_FIELD_NUMBER: _ClassVar[int]
     ENTRY_ID_FIELD_NUMBER: _ClassVar[int]
     KIND_FIELD_NUMBER: _ClassVar[int]
     EARLIER_ENTRY_ID_FIELD_NUMBER: _ClassVar[int]
     DESCENT_ID_FIELD_NUMBER: _ClassVar[int]
     POSITION_FIELD_NUMBER: _ClassVar[int]
+    DETACHED_FIELD_NUMBER: _ClassVar[int]
     id: int
     entry_id: int
     kind: EtymonKind
     earlier_entry_id: int
     descent_id: int
     position: int
-    def __init__(self, id: _Optional[int] = ..., entry_id: _Optional[int] = ..., kind: _Optional[_Union[EtymonKind, str]] = ..., earlier_entry_id: _Optional[int] = ..., descent_id: _Optional[int] = ..., position: _Optional[int] = ...) -> None: ...
+    detached: bool
+    def __init__(self, id: _Optional[int] = ..., entry_id: _Optional[int] = ..., kind: _Optional[_Union[EtymonKind, str]] = ..., earlier_entry_id: _Optional[int] = ..., descent_id: _Optional[int] = ..., position: _Optional[int] = ..., detached: _Optional[bool] = ...) -> None: ...
 
 class EtymonTable(_message.Message):
     __slots__ = ("records",)

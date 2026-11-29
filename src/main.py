@@ -14,6 +14,7 @@ import pyperclip
 
 from about import About
 from concepticon import concept_lists
+from detach_dialog import DetachDialog
 from grammar_page import GrammarPage
 from icons import bind_icon, icon as make_icon
 from lexicon_page import LexiconPage
@@ -88,6 +89,7 @@ class App(QMainWindow):
         # The last Recalculation's report, while it's open.
         self.report_dialog: RecalculationReportDialog | None = None
         self.overview_page.stages_requested.connect(self.edit_stages)
+        self.overview_page.detach_requested.connect(self.detach)
         self.phonology_page = PhonologyPage(self.pages)
         self.phonology_page.changed.connect(self._on_inventory_changed)
         self.phonotactics_page = PhonotacticsPage(self.pages)
@@ -381,6 +383,24 @@ class App(QMainWindow):
         if self.project is None or daughter is None or not self.project.descents.links_into(daughter):
             return
         StagesDialog(self.project, daughter, self).exec()
+        self._update_project_view()
+
+    def detach(self, daughter: Language | None = None):
+        # Ask first, since it can't be undone, and say what it'll do.
+        daughter = daughter or self.language
+        if self.project is None or daughter is None or not self.project.descents.links_into(daughter):
+            return
+        dialog = DetachDialog(self.project, daughter, self)
+        accepted = dialog.exec() == QDialog.DialogCode.Accepted
+        descent = dialog.descent
+        dialog.deleteLater()
+        if not accepted or descent is None:
+            return
+        parent = self.project.descents.parent_of(descent)
+        report = self.project.descents.detach(descent)
+        message = f"Detached {daughter.name} from {parent.name}: {len(report.ordinary)} inherited " + ("Entry is" if len(report.ordinary) == 1 else "Entries are") + " ordinary now."
+        self.status_bar.showMessage(message, 8000)
+        self.logger.info(message)
         self._update_project_view()
 
     def rename_language(self, language: Language | None = None):

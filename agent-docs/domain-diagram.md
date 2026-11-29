@@ -52,6 +52,11 @@ classDiagram
     Descent "1" *-- "*" ChangeException : attached at the end
     Recalculation ..> ChangeException : puts back after the Changes
     ChangeException ..> IrregularForm : a kept Form stops Recalculated ones
+    Detach ..> Descent : takes away
+    Detach ..> Entry : makes inherited ones ordinary
+    Detach ..> Etymon : keeps, detached
+    Detach ..> ChangeException : folds into the Entry
+    Detach ..> IrregularForm : turns Recalculated ones hand-made
     class ChangeException["Exception"]
 ```
 

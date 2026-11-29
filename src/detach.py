@@ -1,0 +1,99 @@
+# detach.py
+#
+# Detaching a daughter from one of its parents: the Descent link goes, with its Changes, Stages, and Exceptions,
+# and the Entries that came down it become ordinary Entries you edit by hand (ADR 0001).
+# Removing a parent Language detaches its daughters the same way, so both go through detach_link.
+
+from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING
+
+from descent_exception import DefinitionContent, EntryContent
+from grammar import IrregularOrigin
+from lexicon import Definition, Entry, Etymon, EtymonKind
+
+if TYPE_CHECKING:
+    from descent import Descent, Descents
+
+@dataclass(frozen=True)
+class DetachReport:
+    """What detaching a daughter from a parent did.
+
+    `ordinary` has the Entries that came down the link and are ordinary Entries now, in Lexicon order.
+    `folded` has the ones among them whose Exception was folded into the Entry, and `irregular_forms` counts the
+    Irregular Forms from Recalculation that are hand-made now. `changes` and `stages` count what was on the link.
+    An Entry that still comes down another link stays inherited, so it's in none of these.
+    """
+    ordinary: tuple[Entry, ...] = ()
+    folded: tuple[Entry, ...] = ()
+    irregular_forms: int = 0
+    changes: int = 0
+    stages: int = 0
+
+def detach_plan(descents: "Descents", descent: "Descent") -> DetachReport:
+    """What detach_link would do to a link, without doing it, so the user can be asked first."""
+    daughter = descents.daughter_of(descent)
+    exceptions = {exception.entry_id for exception in descents.exceptions(descent)}
+    ordinary = [entry for entry in daughter.lexicon
+                if any(etymon.descent_id == descent.id for etymon in entry.etymons) and _other_link(descents, entry, descent) is None]
+    irregular_forms = sum(1 for entry in ordinary for irregular in daughter.grammar.irregular_forms_of(entry)
+                          if irregular.origin is IrregularOrigin.RECALCULATION)
+    return DetachReport(tuple(ordinary), tuple(entry for entry in ordinary if entry.id in exceptions), irregular_forms,
+                        len(descents.changes(descent)), len(descents.stages(descent)))
+
+def detach_link(descents: "Descents", descent: "Descent") -> DetachReport:
+    """Take a Descent link out of the Project, keeping every Form in the daughter, and say what that did.
+
+    Each Entry that came down the link keeps its inherited Etymon, so you can still see where it came from,
+    but the Etymon no longer names a link (it's detached), so Recalculation leaves the Entry alone from then on.
+    - Its Exception, if it has one, is folded into it: the Form and Definitions the Exception keeps go onto the Entry.
+    - Its Irregular Forms from Recalculation turn hand-made, so they stay.
+    An Entry that still comes down another link stays inherited from that one. Its Exception moves there,
+    unless that link already has one for it, since Exceptions go on the first inherited Etymon's link.
+    The link's Changes and Intermediate Stages go with it. The parent isn't touched.
+    """
+    report = detach_plan(descents, descent)
+    daughter = descents.daughter_of(descent)
+    lexicon = daughter.lexicon
+    exceptions = {exception.entry_id: exception for exception in descents.exceptions(descent)}
+    # First, the Entries that stay inherited down another link take the Exception along.
+    for entry in lexicon:
+        exception = exceptions.get(entry.id)
+        other = _other_link(descents, entry, descent)
+        if exception is not None and other is not None and entry.id not in other._exceptions:
+            other._exceptions[entry.id] = replace(exception, descent_id=other.id)
+    # Then the ordinary ones get their Exceptions folded in, and keep their Irregular Forms as hand-made ones.
+    for entry in report.ordinary:
+        exception = exceptions.get(entry.id)
+        if exception is not None:
+            content = exception.apply(EntryContent.of(entry))
+            # The Lexicon copies from an Entry, so the kept content goes in a stand-in that's never added anywhere, as in Recalculation.
+            source = Entry(entry.id, content.form, [_definition(d) for d in content.definitions])
+            lexicon._copy_into(entry, source, content.form)
+        for irregular in daughter.grammar.irregular_forms_of(entry):
+            if irregular.origin is IrregularOrigin.RECALCULATION:
+                irregular._origin = IrregularOrigin.HAND_MADE
+    # Last, every Etymon down the link is detached, and the link goes, with its Changes, Stages, and Exceptions.
+    for entry in lexicon:
+        if any(etymon.descent_id == descent.id for etymon in entry.etymons):
+            lexicon._set_etymons(entry, [_detached(etymon) if etymon.descent_id == descent.id else etymon for etymon in entry.etymons])
+    del descents._links[descent.id]
+    return report
+
+def _other_link(descents: "Descents", entry: Entry, descent: "Descent") -> "Descent | None":
+    # The first other link an Entry still comes down, which is the one it's inherited from once `descent` is gone.
+    for etymon in entry.etymons:
+        if etymon.kind is EtymonKind.INHERITED and etymon.descent_id is not None and etymon.descent_id != descent.id:
+            other = descents.get(etymon.descent_id)
+            if other is not None:
+                return other
+    return None
+
+def _detached(etymon: Etymon) -> Etymon:
+    # An inherited Etymon whose link is gone. It still says the Entry was inherited, but not down any link.
+    assert etymon.kind is EtymonKind.INHERITED
+    return replace(etymon, descent_id=None)
+
+def _definition(content: DefinitionContent) -> Definition:
+    return Definition(0, content.glosses, content.terms, content.description, content.concept_reference)
+
+__all__ = ["DetachReport", "detach_link", "detach_plan"]

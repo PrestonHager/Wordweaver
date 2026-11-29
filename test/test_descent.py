@@ -174,7 +174,9 @@ class TestDescent(unittest.TestCase):
         self.project.remove_language(self.proto)
         self.assertEqual(len(self.project.descents), 0)
         self.assertEqual(len(daughter.lexicon), 2)
-        self.assertTrue(all(e.is_coinage for e in daughter.lexicon))
+        # They keep their inherited Etymons, detached from the link, the same as detaching the daughter (see test_detach).
+        self.assertFalse(any(e.is_inherited for e in daughter.lexicon))
+        self.assertTrue(all(etymon.is_detached for e in daughter.lexicon for etymon in e.etymons))
         # Removing a daughter just drops its link.
         later = self.project.add_daughter(daughter, "Later")
         self.project.remove_language(later)

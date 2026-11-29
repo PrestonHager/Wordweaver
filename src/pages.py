@@ -117,6 +117,7 @@ class LanguageCard(Card):
         # on a row of their own so the family row keeps its room.
         self.changes_button = None
         self.stages_button = None
+        self.detach_button = None
         if parents:
             links = QHBoxLayout()
             self.changes_button = Button("Changes", "pencil", variant="ghost", tooltip="Add and edit the Sound Changes from its parents", parent=self)
@@ -126,6 +127,10 @@ class LanguageCard(Card):
             self.stages_button.clicked.connect(lambda: page.stages_requested.emit(language))
             links.addWidget(self.stages_button)
             links.addStretch()
+            # Detaching only has an icon, so the row keeps room for the other two at 300px.
+            self.detach_button = Button(icon="unlink", variant="ghost", tooltip="Detach from a parent, so its inherited Entries become ordinary ones", parent=self)
+            self.detach_button.clicked.connect(lambda: page.detach_requested.emit(language))
+            links.addWidget(self.detach_button)
             self.content.addLayout(links)
         # Finally the actions.
         actions = QHBoxLayout()
@@ -157,6 +162,7 @@ class OverviewPage(QWidget):
     # Sent when a Language is clicked in the family graph, to edit it.
     language_picked = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
     stages_requested = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
+    detach_requested = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)  # pyright: ignore[reportArgumentType]  PyQt6 stub bug, see pyproject.
