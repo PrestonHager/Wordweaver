@@ -1707,5 +1707,24 @@ The Sketch starts with a title page, then the **Sound System**:
   The examples cover every Syllable Structure first, and words that break the Phonotactics are skipped.
   If no word in the Lexicon fits yet, it shows a few words the Phonotactics would make instead.
 
+Then the **Grammar**:
+
+- **Grammatical Categories**: the Parts of Speech, then each Category with its Values and their abbreviations, like
+  *number singular (SG), plural (PL)*, and the Parts of Speech it applies to.
+- **Word Order and Morphological Type**: the Word Order and Morphological Type you picked on the Grammar page, each in a sentence.
+- **Sample Paradigms**: one Paradigm for each Inflection Class, using the first finished word in the Lexicon in that Class,
+  laid out like the Paradigm on the Lexicon page. Each cell has the Form, after its spelling in the primary Orthography if there is one.
+  Irregular Forms are marked with \*. Parts of Speech without Categories don't inflect, so they're left out,
+  and only the first 4 Inflection Classes of each Part of Speech are shown.
+
+Then **Writing**:
+
+- **Orthographies**: each Orthography, the primary one first, with what kind of writing system it is and its Script.
+  Its spelling table lists every Spelling Rule in order, with the sounds, how they're written, and where, like
+  */s/ ss Vowel _ Vowel*, plus a Unit column when a rule spells a Syllable or a Vowel Mark.
+  Words written with an Entry-level rule, like Logograms, are listed under it, up to 20 of them.
+  Then come its capitalization and word breaks, and any punctuation it writes with its own Graphemes.
+
 A section with nothing in it yet says so, like "Testish has no Allophone Rules yet.", so readers know it isn't missing.
 Like the dictionary, the PDF is set in Charis SIL, with the font saved inside it.
+Spellings in a Script with drawn Glyphs are set in that Script's own font, which is saved in the PDF too.
