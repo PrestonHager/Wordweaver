@@ -10,6 +10,7 @@ from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QFrame, QHBo
 
 from freehand_editor import FreehandGlyphEditor
 from glyph_editor import glyph_pixmap
+from keyboard_editor import KeyboardLayoutCard
 from theme import theme
 from widgets import Button, Card, EmptyState, PageHeader, label
 from wordweaver_project import Project
@@ -794,6 +795,9 @@ class ScriptsPage(QWidget):
         self.components_card = ComponentsCard(body)
         self.components_card.changed.connect(self._on_components_changed)
         layout.addWidget(self.components_card)
+        self.keyboard_card = KeyboardLayoutCard(body)
+        self.keyboard_card.changed.connect(self.changed.emit)
+        layout.addWidget(self.keyboard_card)
         self.empty = EmptyState("pen-tool", "Pick a Script", "Pick a Script above to see its Graphemes, or add one.", body)
         layout.addWidget(self.empty)
         layout.addStretch()
@@ -804,6 +808,7 @@ class ScriptsPage(QWidget):
         self.script_card.project = project
         self.components_card.project = project
         self.list_card.set_project(project)
+        self.keyboard_card.set_project(project)
         self._update_header()
         # Start on the first Script, so there's something to look at.
         scripts = list(project.scripts) if project is not None else []
@@ -817,6 +822,8 @@ class ScriptsPage(QWidget):
     def _show_script(self, script: Script | None):
         self.script_card.set_script(script)
         self.script_card.setVisible(script is not None)
+        self.keyboard_card.set_script(script)
+        self.keyboard_card.setVisible(script is not None)
         self.empty.setVisible(script is None)
         self._show_grapheme(self.script_card.picked())
 
@@ -832,8 +839,9 @@ class ScriptsPage(QWidget):
         self.changed.emit()
 
     def _on_script_changed(self):
-        # The list shows how many Graphemes each Script has, and the picked Grapheme may have been renamed.
+        # The list shows how many Graphemes each Script has, the keyboard shows them, and the picked Grapheme may have been renamed.
         self.list_card.refresh()
+        self.keyboard_card.refresh()
         self.components_card.refresh()
         self.changed.emit()
 
