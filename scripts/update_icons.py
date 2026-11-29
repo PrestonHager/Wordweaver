@@ -32,6 +32,7 @@ ICONS = [
     "funnel",
     "git-branch",
     "git-commit-vertical",
+    "git-fork",
     "git-merge",
     "history",
     "import",

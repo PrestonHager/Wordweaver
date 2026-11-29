@@ -44,6 +44,10 @@ classDiagram
     Promotion ..> IntermediateStage : turns into Language
     Promotion ..> Descent : splits in two at the Stage
     Promotion ..> ChangeException : moves ones at or before the Stage into the new Language
+    SharedAncestor ..> Descent : suggested when daughters' links start with the same Changes
+    SharedAncestor ..> Promotion : splits the first link the same way
+    SharedAncestor ..> LanguageChange : holds the shared ones
+    class SharedAncestor["Shared Ancestor"]
     Recalculation ..> Descent : reruns Changes
     Recalculation ..> Entry : rebuilds inherited
     Recalculation ..> Etymon : follows inherited

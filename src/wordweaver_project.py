@@ -21,6 +21,7 @@ from orthography import CompositionRule, EntrySpellingRule, Orthographies, Ortho
 from phoneme_classes import DEFAULT_CLASS_ID_BLOCK, PhonemeClass, PhonemeClasses
 from phonology import Phoneme, PhonemeInventory
 import promote
+import shared_ancestor
 from sound_change import NotationError, SoundChange, SoundRule
 from sound_context import WORD_BOUNDARY, Context, ContextSide, Sound
 from syllable_context import SuprasegmentalEdit, SyllableConditions, ToneTest
@@ -313,6 +314,20 @@ class Project:
         :raises ValueError: If the Stage isn't on a link in this Project, or a Change after it can't be read against the new Language.
         """
         return promote.promote_stage(self, stage, name, kind)
+
+    def shared_ancestors(self, parent: Language | None=None) -> "list[shared_ancestor.SharedAncestor]":
+        """The shared ancestors worth suggesting: daughters of one parent whose links start with the same Changes.
+        See shared_ancestor.shared_ancestors. Nothing changes until one is accepted with add_shared_ancestor.
+        """
+        return shared_ancestor.shared_ancestors(self._descents, parent)
+
+    def add_shared_ancestor(self, suggestion: "shared_ancestor.SharedAncestor", name: str, kind: LanguageKind | None=None) -> Language:
+        """Accept a suggested shared ancestor: a new Language between the parent and the daughters, holding the shared Changes,
+        and give it back. See shared_ancestor.add_shared_ancestor.
+
+        :raises ValueError: If the suggestion doesn't hold any more, or a later Change can't be read against the new Language.
+        """
+        return shared_ancestor.add_shared_ancestor(self, suggestion, name, kind)
 
     def recalculate(self, daughter: Language) -> RecalculationReport:
         """Rebuild a daughter's inherited Entries from its parents. See Descents.recalculate.
