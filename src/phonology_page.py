@@ -2,13 +2,14 @@
 
 from PyQt6.QtCore import QPointF, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QPainter, QPen, QPolygonF
-from PyQt6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLineEdit, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget
 
 import logging
 import pyperclip
 
 from allophones_card import AllophonesCard
 from classes_card import ClassesCard
+from ipa_input import IpaLineEdit
 from phonology import is_valid_phoneme
 from phonology_const import PULMONIC_CONSONANTS, VOWELS
 from phonology_settings import FrequencyCard, SuprasegmentalsCard
@@ -246,7 +247,7 @@ class PhonologyPage(QWidget):
         self.empty = label("No Phonemes yet. Click sounds on the charts below, or type one in.", "muted", inventory)
         inventory.content.addWidget(self.empty)
         input_row = QHBoxLayout()
-        self.symbol_input = QLineEdit(inventory)
+        self.symbol_input = IpaLineEdit(inventory)
         self.symbol_input.setObjectName("IpaInput")
         self.symbol_input.setPlaceholderText("Add a sound that's not on the charts, like ǀ or t͡s")
         self.symbol_input.textChanged.connect(self._check_input)

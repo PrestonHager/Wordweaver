@@ -13,6 +13,7 @@ from descent_exception import EntryContent, EntryException
 from reanalysis import made_by_text
 from etymon_dialog import AddEtymonDialog, borrowing_text
 from intermediate_stage import IntermediateStage
+from ipa_input import IpaLineEdit
 from lexicon import AffixType, ConceptReference, Definition, Entry, Etymon, EtymonKind, Form, FormCheck, InfixEdge, MorphemeRole, check_form
 from phoneme_classes import PhonemeClass
 from sense_picker import SensePicker
@@ -609,7 +610,7 @@ class EntryEditor(QDialog):
         definitions = self._definitions_column = QVBoxLayout()
         self.columns.addLayout(definitions)
         form_layout = QFormLayout()
-        self.form_input = QLineEdit(self)
+        self.form_input = IpaLineEdit(self)
         self.form_input.setPlaceholderText("IPA, like kata")
         form_layout.addRow("Form:", self.form_input)
         self.form_warnings = FormWarnings(language, self)

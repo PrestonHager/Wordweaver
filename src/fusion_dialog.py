@@ -5,6 +5,7 @@ from PyQt6.QtWidgets import QComboBox, QDialog, QDialogButtonBox, QFormLayout, Q
 
 from descent import Descent
 from fusion import FUSABLE, FusionChange, affix_text, fusion_problem
+from ipa_input import IpaLineEdit
 from lexicon import Entry
 from widgets import Button, DialogBody, fit_to_screen, label
 from wordweaver_project import Project
@@ -59,7 +60,7 @@ class FusionDialog(QDialog):
         form.addRow("First Affix", self.first_picker)
         self.second_picker = self._affix_picker()
         form.addRow("Second Affix", self.second_picker)
-        self.form_input = QLineEdit(self)
+        self.form_input = IpaLineEdit(self)
         self.form_input.setObjectName("IpaInput")
         self.form_input.setPlaceholderText("Blank joins their Forms, like tapi")
         form.addRow("Fused Form", self.form_input)
