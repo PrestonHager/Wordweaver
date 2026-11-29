@@ -148,6 +148,15 @@ enum AffixType {
   AFFIX_TYPE_CIRCUMFIX = 4;
 }
 
+// Which side of which matching sound in the Root an infix goes on.
+enum InfixEdge {
+  INFIX_EDGE_NONE = 0;
+  INFIX_EDGE_AFTER_FIRST = 1;
+  INFIX_EDGE_BEFORE_FIRST = 2;
+  INFIX_EDGE_AFTER_LAST = 3;
+  INFIX_EDGE_BEFORE_LAST = 4;
+}
+
 message Entry {
   uint64 id = 1;
   uint64 language_id = 2;
@@ -169,6 +178,15 @@ message Entry {
   uint64 derived_from_id = 10;
   // The Derivation rule this Entry was made with. 0 means it wasn't, or the rule was removed.
   uint64 derivation_rule_id = 11;
+  // Where an infix goes into the Root, like after the first sound in a Phoneme Class. Only set on infixes.
+  // NONE means it doesn't have a position yet, and so do files from before Infix Positions.
+  InfixEdge infix_edge = 12;
+  // The ID of the Phoneme Class the infix goes by, in the same Language.
+  uint64 infix_class_id = 13;
+  // How many of a circumfix's Form Phonemes are its front part, like 2 for /get/ as ge-…-t. The rest are its back part.
+  // Only set on circumfixes, and it leaves at least one Phoneme in each part.
+  // 0 means it isn't split yet, and so do files from before circumfix parts.
+  uint32 circumfix_split = 14;
 }
 
 // Chunk ENTRIES.
@@ -354,9 +372,9 @@ message InflectionClassTable {
 message InflectionRule {
   uint64 id = 1;
   uint64 inflection_class_id = 2;
-  // The Values it marks. More than one makes it a fusional ending.
+  // The Values it marks. More than one makes it a fusional Affix.
   repeated uint64 value_ids = 3;
-  // The prefix or suffix Affix Entry it attaches, in the same Language.
+  // The Affix Entry it attaches, in the same Language.
   uint64 affix_id = 4;
   // Where the rule goes among its Class's rules, starting at 0.
   uint32 position = 5;
@@ -371,6 +389,7 @@ message InflectionRule {
   uint64 change_to = 32;
 }
 
+// What a Morpheme action does. Inflection and Derivation rules both use it.
 enum InflectionAction {
   INFLECTION_ACTION_AFFIX = 0;
   INFLECTION_ACTION_ROOT_CHANGE = 1;
@@ -407,14 +426,23 @@ message IrregularFormTable {
   repeated IrregularForm records = 1;
 }
 
-// Makes a new Entry of the target Part of Speech from one of the source Part of Speech by attaching an Affix.
+// Makes a new Entry of the target Part of Speech from one of the source Part of Speech by attaching an Affix or changing a sound.
 // Both Parts of Speech and the Affix are in the same Language.
+// Fields 5-15 are the same Morpheme action an InflectionRule has, with the same meanings.
 message DerivationRule {
   uint64 id = 1;
   uint64 source_part_of_speech_id = 2;
   uint64 target_part_of_speech_id = 3;
-  // The prefix or suffix Affix Entry it attaches.
+  // The Affix Entry it attaches, or 0 for a Root change.
   uint64 affix_id = 4;
+  // The condition, written before _ after, like an InflectionRule's. Both left out means it always applies.
+  ContextSide condition_before = 5;
+  ContextSide condition_after = 6;
+  // What the rule does. Files from before Root changes leave it out, which reads as attaching the Affix.
+  InflectionAction action = 7;
+  // For a Root change, X → Y as Phoneme IDs. A change_to of 0 deletes X.
+  uint64 change_from = 8;
+  uint64 change_to = 9;
 }
 
 // Chunk DERIVATION_RULES.
