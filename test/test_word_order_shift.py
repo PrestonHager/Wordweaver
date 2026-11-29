@@ -12,7 +12,7 @@ sys.path.append(path.abspath(path.join(path.dirname(__file__), '../src')))
 from grammar import WordOrder
 from grammar_exception import GrammarContent
 from language_change import ChangeKind, Scope
-from sound_change_catalog import catalog
+from sound_change_catalog import FILLED_IN, catalog
 from texts import PunctuationToken, UnknownWordToken, WordToken
 from word_order_shift import WordOrderShift, add_word_order_shift, reorder, set_word_order_shift, word_order_before
 from wordweaver_project import LanguageKind, Project
@@ -389,14 +389,14 @@ class TestSaving(WordOrderCase):
 
 class TestCatalog(WordOrderCase):
     def test_the_catalog_has_a_word_order_shift(self):
-        entry = next(e for e in catalog() if e.kind is ChangeKind.WORD_ORDER_SHIFT)
+        [entry] = catalog(ChangeKind.WORD_ORDER_SHIFT)
         self.assertEqual(entry.title, "Word Order Shift: the usual order of subject, verb, and object changes")
         self.assertEqual(entry.template, "SOV > SVO")
-        added = entry.add_to(self.descents, self.link)
-        self.assertEqual(len(added), 1)
-        change = added[0]
-        assert isinstance(change, WordOrderShift)
-        self.assertEqual((change.name, change.old_order, change.new_order), ("Word Order Shift", WordOrder.SOV, WordOrder.SVO))
+        # Its Word Orders and Parts of Speech are picked in its own dialog, so it can't be added as it is.
+        self.assertIn(ChangeKind.WORD_ORDER_SHIFT, FILLED_IN)
+        with self.assertRaises(ValueError):
+            entry.add_to(self.descents, self.link)
+        self.assertEqual(self.descents.changes(self.link)[1:], [])
 
 if __name__ == '__main__':
     unittest.main()

@@ -21,7 +21,7 @@ class WordOrderShiftDialog(QDialog):
     """
 
     def __init__(self, parent_language: Language, order_there: WordOrder, change: WordOrderShift | None=None, parent: QWidget | None=None,
-                 available: QSize | None=None):
+                 available: QSize | None=None, name: str="", description: str=""):
         super().__init__(parent)
         self.language = parent_language
         self.order_there = order_there
@@ -58,10 +58,10 @@ class WordOrderShiftDialog(QDialog):
             layout.addWidget(label(f"{parent_language.name} has no Parts of Speech yet, so carried Texts keep their order.", "muted", self))
 
         names = QHBoxLayout()
-        self.name_input = QLineEdit(change.name if change is not None else "", self)
+        self.name_input = QLineEdit(change.name if change is not None else name, self)
         self.name_input.setPlaceholderText("Name, like Verb fronting")
         names.addWidget(self.name_input, 1)
-        self.description_input = QLineEdit(change.description if change is not None else "", self)
+        self.description_input = QLineEdit(change.description if change is not None else description, self)
         self.description_input.setPlaceholderText("Plain description, like the verb moves before the object")
         names.addWidget(self.description_input, 2)
         layout.addLayout(names)

@@ -57,6 +57,10 @@ class TestWordOrderShiftUI(unittest.TestCase):
         self.widgets.append(dialog)
         return dialog
 
+    def add_action(self, dialog: SoundChangesDialog):
+        # The Add menu's item for a Word Order Shift, which opens its dialog.
+        return next(action for action in dialog.add_menu.actions() if action.text() == "Word Order Shift…")
+
     def checked(self, checklist) -> list[str]:
         items = (checklist.item(i) for i in range(checklist.count()))
         return [item.text() for item in items if item is not None and item.checkState() == Qt.CheckState.Checked]
@@ -86,17 +90,18 @@ class TestWordOrderShiftUI(unittest.TestCase):
             return QDialog.DialogCode.Accepted
 
         with mock.patch.object(WordOrderShiftDialog, "exec", new=fill):
-            dialog.word_order_button.click()
+            self.add_action(dialog).trigger()
         [change] = self.descents.changes(self.link)
         assert isinstance(change, WordOrderShift)
         self.assertEqual((change.notation, change.name), ("SOV > SVO", "Verb fronting"))
         self.assertEqual(change.verbs, {self.verb, self.action})
         self.assertIs(dialog.selected, change)
-        self.assertEqual(dialog.list.item(0).text(), "SOV > SVO   Verb fronting")  # pyright: ignore[reportOptionalMemberAccess]
-        # Picked, it's edited in its own dialog, and has no Scope, notation, or Preview.
-        self.assertEqual(dialog.word_order_button.text(), "Edit Word Order")
+        # The Add menu goes through the catalog entry, so the plain description starts as the catalog's.
+        self.assertEqual(dialog.list.item(0).text(), "SOV > SVO   Verb fronting: the usual order of subject, verb, and object changes")  # pyright: ignore[reportOptionalMemberAccess]
+        # Picked, it's edited in its own dialog, so Build becomes Edit, and it has no Scope, notation, or Preview.
+        self.assertEqual(dialog.builder_button.text(), "Edit")
         self.assertFalse(dialog.scope_button.isEnabled())
-        self.assertFalse(dialog.notation_input.isEnabled())
+        self.assertTrue(dialog.notation_input.isReadOnly())
         self.assertFalse(dialog.preview_button.isEnabled())
         self.assertIn("whole Language", dialog.scope_label.text())
 
@@ -106,7 +111,7 @@ class TestWordOrderShiftUI(unittest.TestCase):
             return QDialog.DialogCode.Accepted
 
         with mock.patch.object(WordOrderShiftDialog, "exec", new=edit):
-            dialog.word_order_button.click()
+            dialog.builder_button.click()
         self.assertEqual(change.notation, "SOV > VSO")
         self.assertEqual(len(self.descents.changes(self.link)), 1)
         # Its name and description save from the form like any Change's.
@@ -115,18 +120,24 @@ class TestWordOrderShiftUI(unittest.TestCase):
         self.assertEqual(change.description, "the verb goes first")
         # Picking nothing puts the form back for Sound Changes.
         dialog._refresh(None)
-        self.assertTrue(dialog.notation_input.isEnabled())
-        self.assertEqual(dialog.word_order_button.text(), "Word Order")
+        self.assertFalse(dialog.notation_input.isReadOnly())
+        self.assertEqual(dialog.builder_button.text(), "Build")
 
     def test_cancelling_adds_nothing(self):
         dialog = self.dialog()
         with mock.patch.object(WordOrderShiftDialog, "exec", return_value=QDialog.DialogCode.Rejected):
-            dialog.word_order_button.click()
+            self.add_action(dialog).trigger()
         self.assertEqual(self.descents.changes(self.link), [])
 
-    def test_the_catalog_adds_one(self):
+    def test_the_catalog_opens_its_dialog_with_its_name(self):
         dialog = self.dialog()
-        dialog.add_from_catalog(next(entry for entry in catalog() if entry.name == "Word Order Shift"))
+
+        def accept(shift_dialog: WordOrderShiftDialog):
+            self.assertEqual(shift_dialog.name_input.text(), "Word Order Shift")
+            return QDialog.DialogCode.Accepted
+
+        with mock.patch.object(WordOrderShiftDialog, "exec", new=accept):
+            dialog.add_from_catalog(next(entry for entry in catalog(None) if entry.name == "Word Order Shift"))
         [change] = self.descents.changes(self.link)
         assert isinstance(change, WordOrderShift)
         self.assertIs(dialog.selected, change)

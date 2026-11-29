@@ -68,6 +68,8 @@ QLabel[role="position"][optional="true"] {{ background: transparent; color: {mut
 
 QFrame[card="true"] {{ background: {surface}; border: 1px solid {border}; border-radius: 12px; }}
 QFrame#ChartCell {{ border: none; border-right: 1px solid {border}; border-bottom: 1px solid {border}; background: transparent; }}
+QFrame#Notice {{ background: {warning_soft}; border-radius: 8px; }}
+QFrame#Notice QLabel {{ color: {warning}; background: transparent; }}
 
 QPushButton {{ background: {surface}; border: 1px solid {border}; border-radius: 8px; padding: 6px 12px; }}
 QPushButton:hover {{ background: {hover}; }}
