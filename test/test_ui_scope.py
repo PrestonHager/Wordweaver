@@ -15,7 +15,7 @@ from PyQt6.QtWidgets import QApplication, QListWidget
 
 from language_change import REGULAR, Scope, ScopeKind
 from scope_dialog import ScopeDialog, scope_text
-from sound_changes_dialog import SoundChangesDialog, change_text
+from sound_changes_page import SoundChangesPage, change_text
 from theme import theme
 from wordweaver_project import Project
 
@@ -135,14 +135,14 @@ class TestScopeUI(unittest.TestCase):
         self.project.descents.set_scope(sporadic, Scope.sporadic([self.brid]))
         self.assertEqual(change_text(plain, self.proto), "i > e")
         self.assertEqual(change_text(sporadic, self.proto), "r > ir / b_i   Metathesis   [Sporadic: 1 Entry]")
-        dialog = SoundChangesDialog(self.project, self.daughter)
+        dialog = SoundChangesPage(self.project, self.daughter)
         self.dialogs.append(dialog)
         self.assertEqual(rows(dialog.list), ["i > e", "r > ir / b_i   Metathesis   [Sporadic: 1 Entry]"])
         dialog.list.setCurrentRow(0)
         self.assertEqual(dialog.scope_label.text(), "Scope: Regular")
 
     def test_the_scope_button_sets_the_picked_changes_scope(self):
-        dialog = SoundChangesDialog(self.project, self.daughter)
+        dialog = SoundChangesPage(self.project, self.daughter)
         self.dialogs.append(dialog)
         # There's nothing to scope until a Change is added.
         self.assertFalse(dialog.scope_button.isEnabled())

@@ -141,7 +141,7 @@ def export_interlinear_pdf(project: "Project", language: "Language", text: Text,
     """Return a Text's Interlinear Glosses as a PDF, and write it to `path` too when one is given. See interlinear_pdf.
 
     Each Sentence is a numbered example with its spelling, Form, Morphemes, and Glosses lined up word by word, then its
-    free translation. The bundled IPA font is embedded in it.
+    free translation. The bundled IPA font is embedded in it, and so is the Script's font when the first line is spelled in one with Glyphs.
 
     :param sentences: The Sentences to put in, or None for the whole Text. They're always in the Text's order.
     :param orthography: What the first line is spelled in: the primary Orthography by default, or IPA for None.
@@ -153,7 +153,7 @@ def export_interlinear_pdf(project: "Project", language: "Language", text: Text,
     # ReportLab is only loaded once a PDF is exported.
     from interlinear_pdf import build_interlinear
     from pdf_document import render_pdf
-    contents = render_pdf(build_interlinear(language, text, sentences, orthography))
+    contents = render_pdf(build_interlinear(language, text, sentences, orthography, project.glyphs))
     if path is not None:
         Path(path).write_bytes(contents)
     return contents

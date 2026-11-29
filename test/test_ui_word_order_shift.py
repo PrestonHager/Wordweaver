@@ -1,5 +1,5 @@
 # test/test_ui_word_order_shift.py
-# Adding and editing Word Order Shifts in the Sound Changes dialog, and the report on carried Texts (#124).
+# Adding and editing Word Order Shifts on the Sound Changes page, and the report on carried Texts (#124).
 
 import os
 import sys
@@ -12,12 +12,12 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.append(str(Path(__file__).resolve().parent.parent / "src"))
 
 from PyQt6.QtCore import QSize, Qt
-from PyQt6.QtWidgets import QApplication, QDialog
+from PyQt6.QtWidgets import QApplication, QDialog, QWidget
 
 from grammar import WordOrder
 from recalculation_report_dialog import RecalculationReportDialog, report_summary
 from sound_change_catalog import catalog
-from sound_changes_dialog import SoundChangesDialog
+from sound_changes_page import SoundChangesPage
 from texts import PunctuationToken, WordToken
 from theme import theme
 from word_order_shift import WordOrderShift, add_word_order_shift
@@ -46,18 +46,18 @@ class TestWordOrderShiftUI(unittest.TestCase):
         self.daughter = self.project.add_daughter(self.proto, "Test")
         self.descents = self.project.descents
         self.link = self.descents.links_into(self.daughter)[0]
-        self.widgets: list[QDialog] = []
+        self.widgets: list[QWidget] = []
 
     def tearDown(self):
         for widget in self.widgets:
             widget.deleteLater()
 
-    def dialog(self) -> SoundChangesDialog:
-        dialog = SoundChangesDialog(self.project, self.daughter)
+    def dialog(self) -> SoundChangesPage:
+        dialog = SoundChangesPage(self.project, self.daughter)
         self.widgets.append(dialog)
         return dialog
 
-    def add_action(self, dialog: SoundChangesDialog):
+    def add_action(self, dialog: SoundChangesPage):
         # The Add menu's item for a Word Order Shift, which opens its dialog.
         return next(action for action in dialog.add_menu.actions() if action.text() == "Word Order Shift…")
 

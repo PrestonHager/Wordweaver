@@ -11,6 +11,9 @@ sorted by its spelling in the primary Orthography, under a heading for each firs
 - its Definitions, numbered when there's more than one, each with its Glosses, technical terms, and description,
 - its Etymons, like "From Proto-Test /kata/ 'dog'".
 
+When the primary Orthography's Script has Glyphs, the headwords and letter headings are set in the Script's own font,
+which is embedded in the PDF, so they show its Glyphs. Graphemes without a Glyph fall back to the IPA font.
+
 A Language without an Orthography uses each Form as its headword and is sorted by it.
 Unfinished Entries, which don't have a Form yet, are left out, since there's no word to print.
 """
@@ -24,6 +27,7 @@ from pdf_document import Document, Heading, PageBreak, Paragraph, Run
 if TYPE_CHECKING:
     # The Project imports this module when it exports, so these are only for type checking.
     from descent import Descents
+    from glyphs import Glyphs
     from wordweaver_project import Language
 
 @dataclass(frozen=True)
@@ -33,6 +37,8 @@ class DictionaryEntry:
     headword: str
     # The heading the Entry goes under, like "Sh" for a digraph Grapheme.
     letter: str
+    # Whether the headword is a spelling in the primary Orthography, so it's set in its Script's font, rather than the Form.
+    spelled: bool = False
 
 def dictionary_entries(language: "Language") -> list[DictionaryEntry]:
     """Every Entry with a Form, with its headword, in the order the dictionary lists them.
@@ -44,6 +50,7 @@ def dictionary_entries(language: "Language") -> list[DictionaryEntry]:
     for entry in language.lexicon:
         if entry.is_unfinished:
             continue
+        spelled = orthography is not None
         if orthography is None:
             headword = str(entry.form)
             first = entry.form.phonemes[0] if entry.form.phonemes else headword[:1]
@@ -56,16 +63,21 @@ def dictionary_entries(language: "Language") -> list[DictionaryEntry]:
             if not headword:
                 # Rules that write nothing, like an abjad's vowels on a word of only vowels, still need a headword.
                 headword = first = str(entry.form)
-        entries.append(DictionaryEntry(entry, headword, first[:1].upper() + first[1:]))
+                spelled = False
+        entries.append(DictionaryEntry(entry, headword, first[:1].upper() + first[1:], spelled))
     entries.sort(key=lambda e: (e.headword.casefold(), str(e.entry.form), e.entry.id))
     return entries
 
-def build_dictionary(language: "Language", descents: "Descents | None" = None) -> Document:
+def build_dictionary(language: "Language", descents: "Descents | None" = None, glyphs: "Glyphs | None" = None) -> Document:
     """Build a Language's dictionary as a Document, ready for pdf_document.render_pdf.
 
     :param descents: "Descents | None": The Project's Descents, to look up each Etymon's earlier Entry. Without them, Etymons are left out.
+    :param glyphs: "Glyphs | None": The Project's Glyphs, to set spellings in the primary Orthography's Script's font.
+        Without them, or when the Script has no Glyphs, spellings are set in the IPA font.
     """
     document = Document(f"{language.name} Dictionary", author="")
+    orthography = language.orthographies.primary
+    font = document.add_script_font(glyphs, orthography.script) if glyphs is not None and orthography is not None else ""
     document.add(Heading(language.name, 0), Paragraph.plain("Dictionary", centred=True))
     if language.description:
         document.add(Paragraph.plain(language.description, centred=True))
@@ -78,14 +90,17 @@ def build_dictionary(language: "Language", descents: "Descents | None" = None) -
     for item in entries:
         if item.letter.casefold() != (letter or "").casefold():
             letter = item.letter
-            document.add(Heading(letter, 1))
-        document.add(entry_paragraph(language, item, descents))
+            document.add(Heading(letter, 1, font=font if item.spelled else ""))
+        document.add(entry_paragraph(language, item, descents, font))
     return document
 
-def entry_paragraph(language: "Language", item: DictionaryEntry, descents: "Descents | None" = None) -> Paragraph:
-    """One Entry as a dictionary paragraph, with a hanging indent so the headword stands out."""
+def entry_paragraph(language: "Language", item: DictionaryEntry, descents: "Descents | None" = None, font: str = "") -> Paragraph:
+    """One Entry as a dictionary paragraph, with a hanging indent so the headword stands out.
+
+    :param font: str: The Document's font for the primary Orthography's Script, which a spelled headword is set in.
+    """
     entry = item.entry
-    runs = [Run(item.headword, bold=True)]
+    runs = [Run(item.headword, bold=True, font=font if item.spelled else "")]
     # Without an Orthography the headword is the Form already, so it isn't repeated.
     if language.orthographies.primary is not None:
         runs.append(Run(f" /{entry.form}/"))

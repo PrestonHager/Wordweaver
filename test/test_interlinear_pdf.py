@@ -16,7 +16,7 @@ from interlinear import gloss_pieces, interlinear_gloss
 from interlinear_pdf import build_interlinear, example_block, gloss_runs
 from lexicon import AffixType, Form, MorphemeRole
 from pdf_document import SMALL_CAPS_SCALE, Document, InterlinearBlock, Paragraph, Run, render_pdf
-from test.test_dictionary_export import fonts, page_texts, positions  # pyright: ignore[reportMissingImports]  Run from the repo root, like unittest discover.
+from test.test_dictionary_export import fonts, page_texts, positions, square, text_by_font  # pyright: ignore[reportMissingImports]  Run from the repo root, like unittest discover.
 from texts import PunctuationToken, UnknownWordToken, WordToken
 from wordweaver_project import Project
 
@@ -232,6 +232,30 @@ class TestInterlinearPdf(unittest.TestCase):
         stray = other_text.add_sentence([WordToken(self.cat.id, (self.plural.id,))])
         with self.assertRaises(ValueError):
             export_interlinear_pdf(self.project, self.language, self.text, sentences=[sentence, stray])
+
+    def test_invented_script_spelling_is_in_its_font(self):
+        # The first line in an invented Script is set in the Script's font, embedded in the PDF, and the other lines in the IPA font.
+        script = self.project.scripts.add("Tengwar")
+        orthography = self.language.orthographies.add("Tengwar", script)
+        graphemes = {}
+        for phoneme in ("ʃ", "a", "t", "m", "i", "r", "n", "u"):
+            graphemes[phoneme] = script.add_grapheme(name=f"letter {phoneme}")
+            orthography.add_rule(phoneme, [graphemes[phoneme]])
+            self.project.glyphs.set_outline(graphemes[phoneme], square())
+        self.cats_saw()
+        pdf = export_interlinear_pdf(self.project, self.language, self.text)
+        found = fonts(pdf)
+        self.assertTrue(all(found.values()), found)
+        script_fonts = [name for name in found if "CharisSIL" not in name]
+        self.assertEqual(len(script_fonts), 1, found)
+        by_font = text_by_font(pdf)
+        shati = "".join(g.text for g in (graphemes[p] for p in ("ʃ", "a", "t", "i")))  # pyright: ignore[reportCallIssue, reportArgumentType]  They have code points.
+        # by_font names fonts without their subset tag, like Tengwar-Regular-0123456789abcdef.
+        self.assertIn(shati, by_font[script_fonts[0].lstrip("/").split("+")[-1]].replace(" ", ""))
+        ipa = "".join(text for name, text in by_font.items() if "CharisSIL" in name)
+        self.assertIn("ʃat-i", ipa)
+        self.assertIn("PST", ipa)
+        self.assertNotIn(shati, ipa)
 
 class TestPdfSmallCaps(unittest.TestCase):
     def test_paragraph_small_caps(self):
