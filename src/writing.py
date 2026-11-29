@@ -1,11 +1,11 @@
 # writing.py
 #
 # Scripts and their Graphemes. A Script belongs to the Project, so any of its Languages can write with it.
-# Orthographies, Spelling Rules, Glyphs, and Components build on these later, so Graphemes are only ever
-# pointed at by their stable ID.
+# A Grapheme can be built from Components, which are other Graphemes in the same Script.
+# Orthographies, Spelling Rules, and Glyphs build on these later, so Graphemes are only ever pointed at by their stable ID.
 
 import unicodedata
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from enum import IntEnum
 
@@ -24,6 +24,58 @@ class WritingDirection(IntEnum):
 
     def __str__(self) -> str:
         return self.name.replace("_", " ").capitalize()
+
+class ComponentRole(IntEnum):
+    """What a Component tells you about the Grapheme it's part of."""
+    # The values match the ComponentRole enum in the .proto, so they can be saved as is.
+    # Just shape: it's part of how the Grapheme looks, and doesn't hint at anything.
+    SHAPE = 0
+    # A Semantic Component hints at the Grapheme's meaning, like a radical in a Chinese character.
+    SEMANTIC = 1
+    # A Phonetic Component hints at its sound, like the phonetic half of a Chinese character.
+    PHONETIC = 2
+
+    def __str__(self) -> str:
+        return {ComponentRole.SHAPE: "Shape", ComponentRole.SEMANTIC: "Semantic Component",
+                ComponentRole.PHONETIC: "Phonetic Component"}[self]
+
+class ComponentPlacement(IntEnum):
+    """Where a Component sits within the Grapheme it's part of.
+
+    These cover Chinese-style characters (side by side, one above another, one inside another, one over another),
+    Hangul blocks (an initial on the left or above, a vowel on the right or below, a final below),
+    and abugida vowel marks (above, below, before, or after the consonant).
+    """
+    # The values match the ComponentPlacement enum in the .proto, so they can be saved as is.
+    LEFT = 0
+    RIGHT = 1
+    ABOVE = 2
+    BELOW = 3
+    # Inside the Components placed around it, like 大 in 因.
+    INSIDE = 4
+    # Around the Components placed inside it, like 囗 in 因.
+    AROUND = 5
+    # Drawn over the others, crossing them.
+    OVER = 6
+
+    def __str__(self) -> str:
+        return self.name.capitalize()
+
+@dataclass(frozen=True)
+class Component:
+    """One Grapheme used as part of a bigger one, with its role and where it sits.
+
+    It points at the other Grapheme by ID, and that Grapheme is always in the same Script.
+    A Grapheme can use the same Component more than once, like 木 twice in 林.
+    """
+    grapheme_id: int
+    role: ComponentRole = ComponentRole.SHAPE
+    placement: ComponentPlacement = ComponentPlacement.LEFT
+
+    def __post_init__(self):
+        # Check them, and make sure they're the enums even if plain numbers were given.
+        object.__setattr__(self, "role", ComponentRole(self.role))
+        object.__setattr__(self, "placement", ComponentPlacement(self.placement))
 
 def is_private_use(code_point: int) -> bool:
     """Whether a code point is in one of Unicode's Private Use Areas."""
@@ -79,17 +131,18 @@ def default_grapheme_name(code_point: int) -> str:
 class Grapheme:
     """One written symbol in a Script.
 
-    It has a stable ID, a name, and an optional Unicode code point.
+    It has a stable ID, a name, an optional Unicode code point, and an optional list of Components.
     Without a code point it can't be shown yet, since there's no Glyph to draw it with until the Glyphs spec.
     """
-    # NOTE: the Glyph and Components come in later specs, so they'll be added here as new fields pointing at IDs.
+    # NOTE: the Glyph comes in a later spec, so it'll be added here as a new field pointing at an ID.
 
-    def __init__(self, id: int, script_id: int, name: str, code_point: int | None):
-        # Graphemes are made and changed by their Script, which hands out the ID.
+    def __init__(self, id: int, script_id: int, name: str, code_point: int | None, components: Iterable[Component] = ()):
+        # Graphemes are made and changed by their Script, which hands out the ID and checks the Components.
         self._id = id
         self._script_id = script_id
         self._name = name
         self._code_point = code_point
+        self._components: list[Component] = list(components)
 
     @property
     def id(self) -> int:
@@ -106,6 +159,16 @@ class Grapheme:
     @property
     def code_point(self) -> int | None:
         return self._code_point
+
+    @property
+    def components(self) -> list[Component]:
+        """The Components it's built from, in order. Empty if it isn't built from any."""
+        return list(self._components)
+
+    @property
+    def is_composed(self) -> bool:
+        """Whether it's built from Components."""
+        return bool(self._components)
 
     @property
     def text(self) -> str | None:
@@ -243,13 +306,20 @@ class Script:
         self._check(grapheme)
         grapheme._code_point = self._check_code_point(code_point, grapheme)
 
-    def remove_grapheme(self, grapheme: Grapheme):
+    def remove_grapheme(self, grapheme: Grapheme) -> list[Grapheme]:
         """Remove a Grapheme. Its ID is never handed out again.
 
+        Graphemes that use it as a Component lose that Component. Ask graphemes_using first to warn about them.
+
+        :returns: The Graphemes that lost it as a Component.
         :raises KeyError: If the Grapheme isn't in this Script.
         """
         self._check(grapheme)
+        users = self.graphemes_using(grapheme)
         self._graphemes.remove(grapheme)
+        for user in users:
+            user._components = [c for c in user._components if c.grapheme_id != grapheme.id]
+        return users
 
     def move_grapheme(self, grapheme: Grapheme, index: int):
         """Move a Grapheme to a new place in the Script's order.
@@ -259,6 +329,94 @@ class Script:
         self._check(grapheme)
         self._graphemes.remove(grapheme)
         self._graphemes.insert(max(0, min(index, len(self._graphemes))), grapheme)
+
+    def add_component(self, grapheme: Grapheme, part: Grapheme, role: ComponentRole = ComponentRole.SHAPE,
+                      placement: ComponentPlacement | None = None, index: int | None = None) -> Component:
+        """Build a Grapheme from one more Component, another Grapheme in this Script.
+
+        It goes at the end unless you give an index.
+        Without a placement, one that goes first is on the left and any other is on the right.
+
+        :raises KeyError: If either Grapheme isn't in this Script.
+        :raises ValueError: If the Grapheme would contain itself, directly or through other Components.
+        """
+        self._check(grapheme)
+        index = len(grapheme._components) if index is None else max(0, min(index, len(grapheme._components)))
+        if placement is None:
+            placement = ComponentPlacement.LEFT if index == 0 else ComponentPlacement.RIGHT
+        component = Component(part.id, role, placement)
+        self._check_component(grapheme, component)
+        grapheme._components.insert(index, component)
+        return component
+
+    def set_components(self, grapheme: Grapheme, components: Iterable[Component]):
+        """Replace all of a Grapheme's Components at once. An empty list makes it a plain Grapheme again.
+
+        :raises KeyError: If the Grapheme or a Component's Grapheme isn't in this Script.
+        :raises ValueError: If the Grapheme would contain itself. Nothing changes then.
+        """
+        self._check(grapheme)
+        components = list(components)
+        for component in components:
+            self._check_component(grapheme, component)
+        grapheme._components = components
+
+    def change_component(self, grapheme: Grapheme, index: int, role: ComponentRole | None = None,
+                         placement: ComponentPlacement | None = None) -> Component:
+        """Give one of a Grapheme's Components a new role or placement. Leave either out to keep it.
+
+        :raises KeyError: If the Grapheme isn't in this Script.
+        :raises IndexError: If it doesn't have a Component at that index.
+        """
+        self._check(grapheme)
+        old = grapheme._components[self._check_index(grapheme, index)]
+        component = Component(old.grapheme_id, old.role if role is None else role, old.placement if placement is None else placement)
+        grapheme._components[index] = component
+        return component
+
+    def move_component(self, grapheme: Grapheme, index: int, new_index: int):
+        """Move one of a Grapheme's Components to a new place in its order.
+
+        :raises KeyError: If the Grapheme isn't in this Script.
+        :raises IndexError: If it doesn't have a Component at that index.
+        """
+        self._check(grapheme)
+        component = grapheme._components.pop(self._check_index(grapheme, index))
+        grapheme._components.insert(max(0, min(new_index, len(grapheme._components))), component)
+
+    def remove_component(self, grapheme: Grapheme, index: int) -> Component:
+        """Take one Component off a Grapheme. The Grapheme it pointed at stays in the Script.
+
+        :raises KeyError: If the Grapheme isn't in this Script.
+        :raises IndexError: If it doesn't have a Component at that index.
+        """
+        self._check(grapheme)
+        return grapheme._components.pop(self._check_index(grapheme, index))
+
+    def component_graphemes(self, grapheme: Grapheme) -> list[Grapheme]:
+        """The Graphemes a Grapheme is built from, in its Components' order."""
+        found = (self.get_grapheme(component.grapheme_id) for component in grapheme._components)
+        return [g for g in found if g is not None]
+
+    def graphemes_using(self, part: Grapheme) -> list[Grapheme]:
+        """Every Grapheme that uses a Grapheme as one of its Components, in the Script's order. This is its family."""
+        return [g for g in self._graphemes if any(c.grapheme_id == part.id for c in g._components)]
+
+    def contains(self, grapheme: Grapheme, part: Grapheme) -> bool:
+        """Whether a Grapheme is built from another, directly or through other Components."""
+        seen = set()
+        waiting = [c.grapheme_id for c in grapheme._components]
+        while waiting:
+            id = waiting.pop()
+            if id == part.id:
+                return True
+            if id in seen:
+                continue
+            seen.add(id)
+            inner = self.get_grapheme(id)
+            if inner is not None:
+                waiting.extend(c.grapheme_id for c in inner._components)
+        return False
 
     def get_grapheme(self, id: int) -> Grapheme | None:
         return next((g for g in self._graphemes if g.id == id), None)
@@ -275,6 +433,23 @@ class Script:
     def _check(self, grapheme: Grapheme):
         if self.get_grapheme(grapheme.id) is not grapheme:
             raise KeyError(f"Grapheme {grapheme.id} isn't in {self.name}")
+
+    def _check_component(self, grapheme: Grapheme, component: Component):
+        part = self.get_grapheme(component.grapheme_id)
+        if part is None:
+            raise KeyError(f"Grapheme {component.grapheme_id} isn't in {self.name}, and Components come from the same Script")
+        # Containing itself would make it endlessly big, so it couldn't be drawn or spelled.
+        if part is grapheme:
+            raise ValueError(f"{grapheme.name} can't be one of its own Components")
+        if self.contains(part, grapheme):
+            raise ValueError(f"{grapheme.name} can't be built from {part.name}, since {part.name} is built from {grapheme.name}")
+
+    @staticmethod
+    def _check_index(grapheme: Grapheme, index: int) -> int:
+        # Negative indexes would quietly pick from the end, so they're refused like any other bad index.
+        if not 0 <= index < len(grapheme._components):
+            raise IndexError(f"{grapheme.name} doesn't have a Component {index}")
+        return index
 
     def _check_code_point(self, code_point: int | str | None, grapheme: Grapheme | None = None) -> int | None:
         if code_point is None:
@@ -400,5 +575,5 @@ class Scripts:
     def __contains__(self, script: Script) -> bool:
         return self.get(script.id) is script
 
-__all__ = ["Grapheme", "MAX_CODE_POINT", "PRESETS", "PRIVATE_USE_AREAS", "Script", "ScriptPreset", "Scripts", "WritingDirection",
+__all__ = ["Component", "ComponentPlacement", "ComponentRole", "Grapheme", "MAX_CODE_POINT", "PRESETS", "PRIVATE_USE_AREAS", "Script", "ScriptPreset", "Scripts", "WritingDirection",
            "check_code_point", "code_point_notation", "default_grapheme_name", "is_private_use", "parse_code_point"]

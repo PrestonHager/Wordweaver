@@ -39,6 +39,26 @@ The Script's Graphemes are always shown in that font. A font that isn't installe
 You can also add a Grapheme with a name and no code point, for a symbol you'll draw later.
 It's shown as not displayable until it has a code point or a Glyph.
 
+Building Graphemes from Components
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+A Grapheme can be built from other Graphemes in the same Script, called its Components.
+That's how a Chinese character is built from radicals, a Hangul block from jamo, or an abugida syllable from a consonant and a vowel mark.
+
+Pick a Grapheme in the table, and its Components show in the **Components** card below.
+To add one, pick the Grapheme to use, its role, and its placement, and click **Add**.
+
+- The **role** says what the Component hints at. A **Semantic Component** hints at meaning, a **Phonetic Component** hints at sound, and **Shape** is just part of how the Grapheme looks.
+- The **placement** says where it sits: left, right, above, below, inside, around, or over the other Components.
+
+Components are kept in order. Pick one to change its role and placement with **Update**, move it with the arrows, or take it off with **Remove**.
+The same Component can be used more than once, like 木 twice in 林.
+A Grapheme can't be built from itself, even through other Components, so those aren't offered.
+
+The card also lists every Grapheme the picked one is a Component of, so you can see its family.
+The **Built from** column in the Grapheme table shows each Grapheme's Components.
+If you remove a Grapheme that's a Component of others, Wordweaver lists them and asks first, then takes it off them.
+
 Removing a Script also removes every Orthography that writes with it. Wordweaver asks first and names them.
 
 Orthographies

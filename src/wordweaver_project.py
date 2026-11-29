@@ -19,7 +19,7 @@ from phonotactics import ConstraintAtom, ConstraintMode, IPAFeature, Phonotactic
 from suprasegmentals import Suprasegmentals
 from texts import PunctuationToken, Sentence, Text, Texts, Token, UnknownWordToken, WordToken
 from tags import Tag, Tags
-from writing import Grapheme, Script, Scripts, WritingDirection, check_code_point
+from writing import Component, ComponentPlacement, ComponentRole, Grapheme, Script, Scripts, WritingDirection, check_code_point
 from wwformat import ChunkType, CorruptFileError, FileContents, NewerVersionError, ProjectFileError, StringTable, UnknownChunkError, pb
 
 DEFAULT_GLOSS_LANGUAGE = "en"
@@ -402,7 +402,9 @@ class Project:
             for position, grapheme in enumerate(script.graphemes):
                 contents.add_record(ChunkType.GRAPHEMES, pb.Grapheme(
                     id=grapheme.id, script_id=script.id, name=strings.index(grapheme.name),
-                    code_point=grapheme.code_point, position=position))
+                    code_point=grapheme.code_point, position=position,
+                    components=[pb.Component(grapheme_id=c.grapheme_id, role=int(c.role), placement=int(c.placement))  # pyright: ignore[reportArgumentType]  The enums have the proto enums' values.
+                                for c in grapheme.components]))
         for language in self._languages:
             suprasegmentals = language.suprasegmentals
             contents.add_record(ChunkType.LANGUAGES, pb.Language(
@@ -817,7 +819,8 @@ def _load_scripts(project: "Project", contents: FileContents):
         project.scripts._restore(script)
         scripts[record.id] = script
     # The records come in ID order, so sorting by position keeps ID order for ties.
-    for record in sorted(contents.records(ChunkType.GRAPHEMES), key=lambda record: record.position):
+    records = sorted(contents.records(ChunkType.GRAPHEMES), key=lambda record: record.position)
+    for record in records:
         script = scripts.get(record.script_id)
         if script is None:
             raise CorruptFileError(f"Grapheme {record.id} belongs to a Script that isn't in the file")
@@ -833,6 +836,23 @@ def _load_scripts(project: "Project", contents: FileContents):
         if not name:
             raise CorruptFileError(f"Grapheme {record.id} doesn't have a name")
         script._restore(Grapheme(record.id, script.id, name, code_point))
+    # Components point at other Graphemes, which may come later, so they're put back once every Grapheme is in.
+    for record in records:
+        script = scripts[record.script_id]
+        grapheme = script.get_grapheme(record.id)
+        assert grapheme is not None
+        for component in record.components:
+            if script.get_grapheme(component.grapheme_id) is None:
+                raise CorruptFileError(f"Grapheme {record.id} has a Component that isn't in its Script")
+            # A role or placement from a newer version that we don't know about falls back to the default.
+            role = ComponentRole(component.role) if component.role in ComponentRole._value2member_map_ else ComponentRole.SHAPE
+            placement = (ComponentPlacement(component.placement) if component.placement in ComponentPlacement._value2member_map_
+                         else ComponentPlacement.LEFT)
+            grapheme._components.append(Component(component.grapheme_id, role, placement))
+    for script in scripts.values():
+        for grapheme in script:
+            if script.contains(grapheme, grapheme):
+                raise CorruptFileError(f"Grapheme {grapheme.id} is built from itself")
 
 def _load_orthographies(project: "Project", contents: FileContents, languages: dict[int, Language]):
     # Put back each Language's Orthographies once the Scripts are loaded, then each Spelling Rule into its Orthography.

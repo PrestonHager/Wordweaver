@@ -83,6 +83,22 @@ class WritingDirection(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     WRITING_DIRECTION_RIGHT_TO_LEFT: _ClassVar[WritingDirection]
     WRITING_DIRECTION_TOP_TO_BOTTOM: _ClassVar[WritingDirection]
 
+class ComponentRole(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    COMPONENT_ROLE_SHAPE: _ClassVar[ComponentRole]
+    COMPONENT_ROLE_SEMANTIC: _ClassVar[ComponentRole]
+    COMPONENT_ROLE_PHONETIC: _ClassVar[ComponentRole]
+
+class ComponentPlacement(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    COMPONENT_PLACEMENT_LEFT: _ClassVar[ComponentPlacement]
+    COMPONENT_PLACEMENT_RIGHT: _ClassVar[ComponentPlacement]
+    COMPONENT_PLACEMENT_ABOVE: _ClassVar[ComponentPlacement]
+    COMPONENT_PLACEMENT_BELOW: _ClassVar[ComponentPlacement]
+    COMPONENT_PLACEMENT_INSIDE: _ClassVar[ComponentPlacement]
+    COMPONENT_PLACEMENT_AROUND: _ClassVar[ComponentPlacement]
+    COMPONENT_PLACEMENT_OVER: _ClassVar[ComponentPlacement]
+
 class WritingSystemType(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
     WRITING_SYSTEM_TYPE_ALPHABET: _ClassVar[WritingSystemType]
@@ -140,6 +156,16 @@ IRREGULAR_ORIGIN_SUPPLETION: IrregularOrigin
 WRITING_DIRECTION_LEFT_TO_RIGHT: WritingDirection
 WRITING_DIRECTION_RIGHT_TO_LEFT: WritingDirection
 WRITING_DIRECTION_TOP_TO_BOTTOM: WritingDirection
+COMPONENT_ROLE_SHAPE: ComponentRole
+COMPONENT_ROLE_SEMANTIC: ComponentRole
+COMPONENT_ROLE_PHONETIC: ComponentRole
+COMPONENT_PLACEMENT_LEFT: ComponentPlacement
+COMPONENT_PLACEMENT_RIGHT: ComponentPlacement
+COMPONENT_PLACEMENT_ABOVE: ComponentPlacement
+COMPONENT_PLACEMENT_BELOW: ComponentPlacement
+COMPONENT_PLACEMENT_INSIDE: ComponentPlacement
+COMPONENT_PLACEMENT_AROUND: ComponentPlacement
+COMPONENT_PLACEMENT_OVER: ComponentPlacement
 WRITING_SYSTEM_TYPE_ALPHABET: WritingSystemType
 WRITING_SYSTEM_TYPE_ABJAD: WritingSystemType
 WRITING_SYSTEM_TYPE_ABUGIDA: WritingSystemType
@@ -558,19 +584,31 @@ class ScriptTable(_message.Message):
     records: _containers.RepeatedCompositeFieldContainer[Script]
     def __init__(self, records: _Optional[_Iterable[_Union[Script, _Mapping]]] = ...) -> None: ...
 
+class Component(_message.Message):
+    __slots__ = ("grapheme_id", "role", "placement")
+    GRAPHEME_ID_FIELD_NUMBER: _ClassVar[int]
+    ROLE_FIELD_NUMBER: _ClassVar[int]
+    PLACEMENT_FIELD_NUMBER: _ClassVar[int]
+    grapheme_id: int
+    role: ComponentRole
+    placement: ComponentPlacement
+    def __init__(self, grapheme_id: _Optional[int] = ..., role: _Optional[_Union[ComponentRole, str]] = ..., placement: _Optional[_Union[ComponentPlacement, str]] = ...) -> None: ...
+
 class Grapheme(_message.Message):
-    __slots__ = ("id", "script_id", "name", "code_point", "position")
+    __slots__ = ("id", "script_id", "name", "code_point", "position", "components")
     ID_FIELD_NUMBER: _ClassVar[int]
     SCRIPT_ID_FIELD_NUMBER: _ClassVar[int]
     NAME_FIELD_NUMBER: _ClassVar[int]
     CODE_POINT_FIELD_NUMBER: _ClassVar[int]
     POSITION_FIELD_NUMBER: _ClassVar[int]
+    COMPONENTS_FIELD_NUMBER: _ClassVar[int]
     id: int
     script_id: int
     name: int
     code_point: int
     position: int
-    def __init__(self, id: _Optional[int] = ..., script_id: _Optional[int] = ..., name: _Optional[int] = ..., code_point: _Optional[int] = ..., position: _Optional[int] = ...) -> None: ...
+    components: _containers.RepeatedCompositeFieldContainer[Component]
+    def __init__(self, id: _Optional[int] = ..., script_id: _Optional[int] = ..., name: _Optional[int] = ..., code_point: _Optional[int] = ..., position: _Optional[int] = ..., components: _Optional[_Iterable[_Union[Component, _Mapping]]] = ...) -> None: ...
 
 class GraphemeTable(_message.Message):
     __slots__ = ("records",)
