@@ -32,6 +32,9 @@ class ChunkType(IntEnum):
     INFLECTION_RULES = 33
     IRREGULAR_FORMS = 35
     DERIVATION_RULES = 37
+    # 43 to 61 are held for the Descent spec, so its tables don't collide with other specs' ones.
+    DESCENTS = 43
+    ETYMONS = 45
     # Patches sit at the top of the one-byte range so record tables can keep counting up from the bottom.
     # The container needs to know it too, to drop a cut-off patch.
     PATCH = PATCH_TYPE_ID
@@ -65,6 +68,8 @@ RECORD_TABLES = {
     ChunkType.INFLECTION_RULES: pb.InflectionRuleTable,
     ChunkType.IRREGULAR_FORMS: pb.IrregularFormTable,
     ChunkType.DERIVATION_RULES: pb.DerivationRuleTable,
+    ChunkType.DESCENTS: pb.DescentTable,
+    ChunkType.ETYMONS: pb.EtymonTable,
 }
 
 def record_class(table: ChunkType) -> type[Message]:

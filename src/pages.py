@@ -49,8 +49,9 @@ class WelcomePage(QWidget):
 class LanguageCard(Card):
     """One Language on the Overview, with its kind, a preview of its sounds, and actions."""
 
-    def __init__(self, language: Language, current: bool, page: "OverviewPage"):
+    def __init__(self, language: Language, current: bool, page: "OverviewPage", parents: list[Language] | None=None):
         super().__init__(page, padding=16, spacing=10)
+        self.language = language
         self.setFixedWidth(300)
         # First the name, with a badge on the one being edited.
         top = QHBoxLayout()
@@ -65,6 +66,19 @@ class LanguageCard(Card):
         kind.setCurrentIndex(list(LanguageKind).index(language.kind))
         kind.currentIndexChanged.connect(lambda i: page.kind_changed.emit(language, list(LanguageKind)[i]))
         self.content.addWidget(kind)
+        # Then the Languages it descends from, if any, with a button to Recalculate from them.
+        parents = parents or []
+        self.descent_label = None
+        self.recalculate_button = None
+        if parents:
+            descent = QHBoxLayout()
+            self.descent_label = label("Descends from " + ", ".join(parent.name for parent in parents), "muted")
+            self.descent_label.setWordWrap(True)
+            descent.addWidget(self.descent_label, 1)
+            self.recalculate_button = Button("Recalculate", "refresh-cw", parent=self, tooltip="Rebuild its inherited Entries from its parents")
+            self.recalculate_button.clicked.connect(lambda: page.recalculate_requested.emit(language))
+            descent.addWidget(self.recalculate_button)
+            self.content.addLayout(descent)
         # Now a peek at the Phoneme Inventory.
         symbols = language.inventory.symbols
         count = f"{len(symbols)} Phoneme" + ("" if len(symbols) == 1 else "s")
@@ -74,6 +88,16 @@ class LanguageCard(Card):
         sounds.setWordWrap(True)
         self.content.addWidget(sounds)
         self.content.addStretch()
+        # Then the family actions, on their own row so the others keep their room.
+        family = QHBoxLayout()
+        daughter = Button("Daughter", "git-branch", variant="ghost", tooltip="Add a daughter Language that descends from this one", parent=self)
+        daughter.clicked.connect(lambda: page.daughter_requested.emit(language))
+        family.addWidget(daughter)
+        parent = Button("Parent", "git-merge", variant="ghost", tooltip="Add another Language this one descends from", parent=self)
+        parent.clicked.connect(lambda: page.parent_requested.emit(language))
+        family.addWidget(parent)
+        family.addStretch()
+        self.content.addLayout(family)
         # Finally the actions.
         actions = QHBoxLayout()
         phonology = Button("Phonology", "audio-lines", parent=self)
@@ -97,6 +121,9 @@ class OverviewPage(QWidget):
     rename_requested = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
     remove_requested = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
     kind_changed = pyqtSignal(object, object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
+    daughter_requested = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
+    parent_requested = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
+    recalculate_requested = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)  # pyright: ignore[reportArgumentType]  PyQt6 stub bug, see pyproject.
@@ -134,7 +161,7 @@ class OverviewPage(QWidget):
         self.header.subtitle.setText(f"{count} Language" + ("" if count == 1 else "s") + " in this Project.")
         self.cards.clear()
         for language in project.languages:
-            self.cards.addWidget(LanguageCard(language, language is current, self))
+            self.cards.addWidget(LanguageCard(language, language is current, self, project.descents.parents(language)))
         # The last card is a big dashed button for adding another Language.
         add = Button("Add a Language", "plus", "dashed", parent=self.cards_box)
         add.setFixedSize(300, 200)
