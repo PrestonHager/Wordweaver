@@ -16,6 +16,7 @@ from language_change import ChangeKind
 from lexicon import AffixType, MorphemeRole
 from sound_change import NotationError
 from sound_change_catalog import catalog
+from texts import WordToken
 from wordweaver_project import CorruptFileError, LanguageKind, Project
 from wwformat import ChunkType, FileContents
 
@@ -239,6 +240,34 @@ class TestRemovingACategory(CategoryChangeTestCase):
         self.assertEqual([c.name for c in self.daughter.grammar.categories], ["Tense", "Aspect"])
         self.assertEqual(self.cells(self.foot), {"perfective": "fot", "imperfective": "fot"})
         self.assertEqual(len(self.cells(self.go)), 4)
+
+class TestCarriedTexts(CategoryChangeTestCase):
+    """A carried Text's words keep the Values the daughter still has, so a lost distinction falls away (see carried_texts.carry_values)."""
+
+    def carried_values(self, *notations: str) -> tuple[str, ...]:
+        story = self.proto.texts.add("Story")
+        story.add_sentence([WordToken(self.foot.id, (self.plural.id,))], "The feet.")
+        self.proto.texts.set_carried(story)
+        for notation in notations:
+            self.add(notation)
+        self.project.recalculate(self.daughter)
+        copy = self.daughter.texts.copy_of(story.id)
+        assert copy is not None
+        token = copy.sentences[0].tokens[0]
+        assert isinstance(token, WordToken)
+        grammar = self.daughter.grammar
+        return tuple(value.name for id in token.value_ids if (value := grammar.get_value(id)) is not None)
+
+    def test_a_new_value_leaves_the_word_in_its_cell(self):
+        self.assertEqual(self.carried_values("+Value Number: dual"), ("plural",))
+
+    def test_losing_the_category_leaves_the_bare_word(self):
+        self.assertEqual(self.carried_values("-Category Number"), ())
+
+    def test_losing_the_value_leaves_a_word_that_doesnt_fit(self):
+        # Nothing says which Value takes the lost one's place, so the word loses it, and the Text marks it as not fitting the Paradigm.
+        self.assertEqual(self.carried_values("-Value Number: plural"), ())
+        self.assertNotIn((), [cell.value_ids for cell in self.daughter.grammar.paradigm(self.inherited(self.foot))])
 
 class TestStages(CategoryChangeTestCase):
     def test_stages_before_and_after_show_the_grammar_with_and_without_the_value(self):

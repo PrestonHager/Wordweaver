@@ -8,6 +8,7 @@
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
+from carried_texts import release_link
 from descent_exception import DefinitionContent, EntryContent, EntryException
 from grammar import IrregularOrigin
 from inherited_grammar import forget_origins
@@ -58,6 +59,7 @@ def detach_link(descents: "Descents", descent: "Descent") -> DetachReport:
     If it's the link the daughter's Grammar comes down, the Grammar stays as it is now and becomes the daughter's own,
     and the link's Grammar Exceptions go too, since what they kept is in the Grammar already.
     The next link, if there is one, carries the Grammar from then on, fitting in around what the daughter has (see Descents.grammar_link).
+    The daughter's copies of the parent's carried Texts become Texts of its own (see carried_texts.release_link).
     """
     report = detach_plan(descents, descent)
     daughter = descents.daughter_of(descent)
@@ -73,7 +75,7 @@ def detach_link(descents: "Descents", descent: "Descent") -> DetachReport:
         # A Form kept at the end was a pick between the two links' Competing Forms, which there's no need for now, so it goes.
         form = _stage_form(descents, entry, exception)
         if form is not None or exception.definitions is not None:
-            other._exceptions[entry.id] = replace(exception, descent_id=other.id, form=form, stage_id=None)
+            descents._move_exception(exception, other, stage_id=None, form=form)
     # Then the ordinary ones get their Exceptions folded in, and keep their Irregular Forms as hand-made ones.
     for entry in report.ordinary:
         exception = exceptions.get(entry.id)
@@ -93,6 +95,8 @@ def detach_link(descents: "Descents", descent: "Descent") -> DetachReport:
         if any(etymon.descent_id == descent.id for etymon in entry.etymons):
             lexicon._set_etymons(entry, [_detached(etymon) if etymon.descent_id == descent.id else etymon for etymon in entry.etymons])
     forget_origins(daughter.grammar, descent.id)
+    # The daughter's copies of the parent's carried Texts become its own, so they keep their Sentences.
+    release_link(descents, descent)
     del descents._links[descent.id]
     return report
 

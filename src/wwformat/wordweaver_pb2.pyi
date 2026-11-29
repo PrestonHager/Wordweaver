@@ -122,6 +122,54 @@ class GrammarRecordKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     GRAMMAR_RECORD_KIND_INFLECTION_RULE: _ClassVar[GrammarRecordKind]
     GRAMMAR_RECORD_KIND_WORD_ORDER: _ClassVar[GrammarRecordKind]
     GRAMMAR_RECORD_KIND_MORPHOLOGICAL_TYPE: _ClassVar[GrammarRecordKind]
+
+class WritingDirection(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    WRITING_DIRECTION_LEFT_TO_RIGHT: _ClassVar[WritingDirection]
+    WRITING_DIRECTION_RIGHT_TO_LEFT: _ClassVar[WritingDirection]
+    WRITING_DIRECTION_TOP_TO_BOTTOM: _ClassVar[WritingDirection]
+
+class ComponentRole(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    COMPONENT_ROLE_SHAPE: _ClassVar[ComponentRole]
+    COMPONENT_ROLE_SEMANTIC: _ClassVar[ComponentRole]
+    COMPONENT_ROLE_PHONETIC: _ClassVar[ComponentRole]
+
+class ComponentPlacement(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    COMPONENT_PLACEMENT_LEFT: _ClassVar[ComponentPlacement]
+    COMPONENT_PLACEMENT_RIGHT: _ClassVar[ComponentPlacement]
+    COMPONENT_PLACEMENT_ABOVE: _ClassVar[ComponentPlacement]
+    COMPONENT_PLACEMENT_BELOW: _ClassVar[ComponentPlacement]
+    COMPONENT_PLACEMENT_INSIDE: _ClassVar[ComponentPlacement]
+    COMPONENT_PLACEMENT_AROUND: _ClassVar[ComponentPlacement]
+    COMPONENT_PLACEMENT_OVER: _ClassVar[ComponentPlacement]
+
+class WritingSystemType(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    WRITING_SYSTEM_TYPE_ALPHABET: _ClassVar[WritingSystemType]
+    WRITING_SYSTEM_TYPE_ABJAD: _ClassVar[WritingSystemType]
+    WRITING_SYSTEM_TYPE_ABUGIDA: _ClassVar[WritingSystemType]
+    WRITING_SYSTEM_TYPE_SYLLABARY: _ClassVar[WritingSystemType]
+    WRITING_SYSTEM_TYPE_LOGOGRAPHY: _ClassVar[WritingSystemType]
+    WRITING_SYSTEM_TYPE_FEATURAL: _ClassVar[WritingSystemType]
+
+class Capitalization(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    CAPITALIZATION_NONE: _ClassVar[Capitalization]
+    CAPITALIZATION_SENTENCE_START: _ClassVar[Capitalization]
+
+class WordBreak(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    WORD_BREAK_SPACE: _ClassVar[WordBreak]
+    WORD_BREAK_SEPARATOR: _ClassVar[WordBreak]
+    WORD_BREAK_NONE: _ClassVar[WordBreak]
+
+class SpellingUnit(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    SPELLING_UNIT_PHONEMES: _ClassVar[SpellingUnit]
+    SPELLING_UNIT_SYLLABLE: _ClassVar[SpellingUnit]
+    SPELLING_UNIT_VOWEL_MARK: _ClassVar[SpellingUnit]
 LANGUAGE_KIND_LANGUAGE: LanguageKind
 LANGUAGE_KIND_PROTO_LANGUAGE: LanguageKind
 LANGUAGE_KIND_DIALECT: LanguageKind
@@ -190,6 +238,33 @@ GRAMMAR_RECORD_KIND_INFLECTION_CLASS: GrammarRecordKind
 GRAMMAR_RECORD_KIND_INFLECTION_RULE: GrammarRecordKind
 GRAMMAR_RECORD_KIND_WORD_ORDER: GrammarRecordKind
 GRAMMAR_RECORD_KIND_MORPHOLOGICAL_TYPE: GrammarRecordKind
+WRITING_DIRECTION_LEFT_TO_RIGHT: WritingDirection
+WRITING_DIRECTION_RIGHT_TO_LEFT: WritingDirection
+WRITING_DIRECTION_TOP_TO_BOTTOM: WritingDirection
+COMPONENT_ROLE_SHAPE: ComponentRole
+COMPONENT_ROLE_SEMANTIC: ComponentRole
+COMPONENT_ROLE_PHONETIC: ComponentRole
+COMPONENT_PLACEMENT_LEFT: ComponentPlacement
+COMPONENT_PLACEMENT_RIGHT: ComponentPlacement
+COMPONENT_PLACEMENT_ABOVE: ComponentPlacement
+COMPONENT_PLACEMENT_BELOW: ComponentPlacement
+COMPONENT_PLACEMENT_INSIDE: ComponentPlacement
+COMPONENT_PLACEMENT_AROUND: ComponentPlacement
+COMPONENT_PLACEMENT_OVER: ComponentPlacement
+WRITING_SYSTEM_TYPE_ALPHABET: WritingSystemType
+WRITING_SYSTEM_TYPE_ABJAD: WritingSystemType
+WRITING_SYSTEM_TYPE_ABUGIDA: WritingSystemType
+WRITING_SYSTEM_TYPE_SYLLABARY: WritingSystemType
+WRITING_SYSTEM_TYPE_LOGOGRAPHY: WritingSystemType
+WRITING_SYSTEM_TYPE_FEATURAL: WritingSystemType
+CAPITALIZATION_NONE: Capitalization
+CAPITALIZATION_SENTENCE_START: Capitalization
+WORD_BREAK_SPACE: WordBreak
+WORD_BREAK_SEPARATOR: WordBreak
+WORD_BREAK_NONE: WordBreak
+SPELLING_UNIT_PHONEMES: SpellingUnit
+SPELLING_UNIT_SYLLABLE: SpellingUnit
+SPELLING_UNIT_VOWEL_MARK: SpellingUnit
 
 class StringTable(_message.Message):
     __slots__ = ("strings",)
@@ -208,7 +283,7 @@ class ProjectInfo(_message.Message):
     def __init__(self, name: _Optional[int] = ..., next_id: _Optional[int] = ..., gloss_language: _Optional[int] = ...) -> None: ...
 
 class Language(_message.Message):
-    __slots__ = ("id", "name", "kind", "default_class_ids_start", "stress", "tones", "length", "stress_rule", "word_order", "morphological_type")
+    __slots__ = ("id", "name", "kind", "default_class_ids_start", "stress", "tones", "length", "stress_rule", "word_order", "morphological_type", "primary_orthography_id")
     ID_FIELD_NUMBER: _ClassVar[int]
     NAME_FIELD_NUMBER: _ClassVar[int]
     KIND_FIELD_NUMBER: _ClassVar[int]
@@ -219,6 +294,7 @@ class Language(_message.Message):
     STRESS_RULE_FIELD_NUMBER: _ClassVar[int]
     WORD_ORDER_FIELD_NUMBER: _ClassVar[int]
     MORPHOLOGICAL_TYPE_FIELD_NUMBER: _ClassVar[int]
+    PRIMARY_ORTHOGRAPHY_ID_FIELD_NUMBER: _ClassVar[int]
     id: int
     name: int
     kind: LanguageKind
@@ -229,7 +305,8 @@ class Language(_message.Message):
     stress_rule: StressRule
     word_order: WordOrder
     morphological_type: MorphologicalType
-    def __init__(self, id: _Optional[int] = ..., name: _Optional[int] = ..., kind: _Optional[_Union[LanguageKind, str]] = ..., default_class_ids_start: _Optional[int] = ..., stress: _Optional[bool] = ..., tones: _Optional[_Iterable[int]] = ..., length: _Optional[bool] = ..., stress_rule: _Optional[_Union[StressRule, str]] = ..., word_order: _Optional[_Union[WordOrder, str]] = ..., morphological_type: _Optional[_Union[MorphologicalType, str]] = ...) -> None: ...
+    primary_orthography_id: int
+    def __init__(self, id: _Optional[int] = ..., name: _Optional[int] = ..., kind: _Optional[_Union[LanguageKind, str]] = ..., default_class_ids_start: _Optional[int] = ..., stress: _Optional[bool] = ..., tones: _Optional[_Iterable[int]] = ..., length: _Optional[bool] = ..., stress_rule: _Optional[_Union[StressRule, str]] = ..., word_order: _Optional[_Union[WordOrder, str]] = ..., morphological_type: _Optional[_Union[MorphologicalType, str]] = ..., primary_orthography_id: _Optional[int] = ...) -> None: ...
 
 class LanguageTable(_message.Message):
     __slots__ = ("records",)
@@ -880,6 +957,222 @@ class IntermediateStageTable(_message.Message):
     RECORDS_FIELD_NUMBER: _ClassVar[int]
     records: _containers.RepeatedCompositeFieldContainer[IntermediateStage]
     def __init__(self, records: _Optional[_Iterable[_Union[IntermediateStage, _Mapping]]] = ...) -> None: ...
+
+class Script(_message.Message):
+    __slots__ = ("id", "name", "direction", "font")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    DIRECTION_FIELD_NUMBER: _ClassVar[int]
+    FONT_FIELD_NUMBER: _ClassVar[int]
+    id: int
+    name: int
+    direction: WritingDirection
+    font: int
+    def __init__(self, id: _Optional[int] = ..., name: _Optional[int] = ..., direction: _Optional[_Union[WritingDirection, str]] = ..., font: _Optional[int] = ...) -> None: ...
+
+class ScriptTable(_message.Message):
+    __slots__ = ("records",)
+    RECORDS_FIELD_NUMBER: _ClassVar[int]
+    records: _containers.RepeatedCompositeFieldContainer[Script]
+    def __init__(self, records: _Optional[_Iterable[_Union[Script, _Mapping]]] = ...) -> None: ...
+
+class Component(_message.Message):
+    __slots__ = ("grapheme_id", "role", "placement")
+    GRAPHEME_ID_FIELD_NUMBER: _ClassVar[int]
+    ROLE_FIELD_NUMBER: _ClassVar[int]
+    PLACEMENT_FIELD_NUMBER: _ClassVar[int]
+    grapheme_id: int
+    role: ComponentRole
+    placement: ComponentPlacement
+    def __init__(self, grapheme_id: _Optional[int] = ..., role: _Optional[_Union[ComponentRole, str]] = ..., placement: _Optional[_Union[ComponentPlacement, str]] = ...) -> None: ...
+
+class Grapheme(_message.Message):
+    __slots__ = ("id", "script_id", "name", "code_point", "position", "components")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    SCRIPT_ID_FIELD_NUMBER: _ClassVar[int]
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    CODE_POINT_FIELD_NUMBER: _ClassVar[int]
+    POSITION_FIELD_NUMBER: _ClassVar[int]
+    COMPONENTS_FIELD_NUMBER: _ClassVar[int]
+    id: int
+    script_id: int
+    name: int
+    code_point: int
+    position: int
+    components: _containers.RepeatedCompositeFieldContainer[Component]
+    def __init__(self, id: _Optional[int] = ..., script_id: _Optional[int] = ..., name: _Optional[int] = ..., code_point: _Optional[int] = ..., position: _Optional[int] = ..., components: _Optional[_Iterable[_Union[Component, _Mapping]]] = ...) -> None: ...
+
+class GraphemeTable(_message.Message):
+    __slots__ = ("records",)
+    RECORDS_FIELD_NUMBER: _ClassVar[int]
+    records: _containers.RepeatedCompositeFieldContainer[Grapheme]
+    def __init__(self, records: _Optional[_Iterable[_Union[Grapheme, _Mapping]]] = ...) -> None: ...
+
+class PunctuationMark(_message.Message):
+    __slots__ = ("mark", "grapheme_ids")
+    MARK_FIELD_NUMBER: _ClassVar[int]
+    GRAPHEME_IDS_FIELD_NUMBER: _ClassVar[int]
+    mark: int
+    grapheme_ids: _containers.RepeatedScalarFieldContainer[int]
+    def __init__(self, mark: _Optional[int] = ..., grapheme_ids: _Optional[_Iterable[int]] = ...) -> None: ...
+
+class Orthography(_message.Message):
+    __slots__ = ("id", "language_id", "name", "script_id", "writing_system_type", "position", "capitalization", "word_break", "separator_id", "punctuation")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    LANGUAGE_ID_FIELD_NUMBER: _ClassVar[int]
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    SCRIPT_ID_FIELD_NUMBER: _ClassVar[int]
+    WRITING_SYSTEM_TYPE_FIELD_NUMBER: _ClassVar[int]
+    POSITION_FIELD_NUMBER: _ClassVar[int]
+    CAPITALIZATION_FIELD_NUMBER: _ClassVar[int]
+    WORD_BREAK_FIELD_NUMBER: _ClassVar[int]
+    SEPARATOR_ID_FIELD_NUMBER: _ClassVar[int]
+    PUNCTUATION_FIELD_NUMBER: _ClassVar[int]
+    id: int
+    language_id: int
+    name: int
+    script_id: int
+    writing_system_type: WritingSystemType
+    position: int
+    capitalization: Capitalization
+    word_break: WordBreak
+    separator_id: int
+    punctuation: _containers.RepeatedCompositeFieldContainer[PunctuationMark]
+    def __init__(self, id: _Optional[int] = ..., language_id: _Optional[int] = ..., name: _Optional[int] = ..., script_id: _Optional[int] = ..., writing_system_type: _Optional[_Union[WritingSystemType, str]] = ..., position: _Optional[int] = ..., capitalization: _Optional[_Union[Capitalization, str]] = ..., word_break: _Optional[_Union[WordBreak, str]] = ..., separator_id: _Optional[int] = ..., punctuation: _Optional[_Iterable[_Union[PunctuationMark, _Mapping]]] = ...) -> None: ...
+
+class OrthographyTable(_message.Message):
+    __slots__ = ("records",)
+    RECORDS_FIELD_NUMBER: _ClassVar[int]
+    records: _containers.RepeatedCompositeFieldContainer[Orthography]
+    def __init__(self, records: _Optional[_Iterable[_Union[Orthography, _Mapping]]] = ...) -> None: ...
+
+class SpellingRule(_message.Message):
+    __slots__ = ("id", "orthography_id", "phonemes", "grapheme_ids", "position", "context_before", "context_after", "unit")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    ORTHOGRAPHY_ID_FIELD_NUMBER: _ClassVar[int]
+    PHONEMES_FIELD_NUMBER: _ClassVar[int]
+    GRAPHEME_IDS_FIELD_NUMBER: _ClassVar[int]
+    POSITION_FIELD_NUMBER: _ClassVar[int]
+    CONTEXT_BEFORE_FIELD_NUMBER: _ClassVar[int]
+    CONTEXT_AFTER_FIELD_NUMBER: _ClassVar[int]
+    UNIT_FIELD_NUMBER: _ClassVar[int]
+    id: int
+    orthography_id: int
+    phonemes: _containers.RepeatedScalarFieldContainer[int]
+    grapheme_ids: _containers.RepeatedScalarFieldContainer[int]
+    position: int
+    context_before: ContextSide
+    context_after: ContextSide
+    unit: SpellingUnit
+    def __init__(self, id: _Optional[int] = ..., orthography_id: _Optional[int] = ..., phonemes: _Optional[_Iterable[int]] = ..., grapheme_ids: _Optional[_Iterable[int]] = ..., position: _Optional[int] = ..., context_before: _Optional[_Union[ContextSide, _Mapping]] = ..., context_after: _Optional[_Union[ContextSide, _Mapping]] = ..., unit: _Optional[_Union[SpellingUnit, str]] = ...) -> None: ...
+
+class SpellingRuleTable(_message.Message):
+    __slots__ = ("records",)
+    RECORDS_FIELD_NUMBER: _ClassVar[int]
+    records: _containers.RepeatedCompositeFieldContainer[SpellingRule]
+    def __init__(self, records: _Optional[_Iterable[_Union[SpellingRule, _Mapping]]] = ...) -> None: ...
+
+class EntrySpellingRule(_message.Message):
+    __slots__ = ("id", "orthography_id", "entry_id", "grapheme_ids", "position")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    ORTHOGRAPHY_ID_FIELD_NUMBER: _ClassVar[int]
+    ENTRY_ID_FIELD_NUMBER: _ClassVar[int]
+    GRAPHEME_IDS_FIELD_NUMBER: _ClassVar[int]
+    POSITION_FIELD_NUMBER: _ClassVar[int]
+    id: int
+    orthography_id: int
+    entry_id: int
+    grapheme_ids: _containers.RepeatedScalarFieldContainer[int]
+    position: int
+    def __init__(self, id: _Optional[int] = ..., orthography_id: _Optional[int] = ..., entry_id: _Optional[int] = ..., grapheme_ids: _Optional[_Iterable[int]] = ..., position: _Optional[int] = ...) -> None: ...
+
+class EntrySpellingRuleTable(_message.Message):
+    __slots__ = ("records",)
+    RECORDS_FIELD_NUMBER: _ClassVar[int]
+    records: _containers.RepeatedCompositeFieldContainer[EntrySpellingRule]
+    def __init__(self, records: _Optional[_Iterable[_Union[EntrySpellingRule, _Mapping]]] = ...) -> None: ...
+
+class CompositionRule(_message.Message):
+    __slots__ = ("id", "orthography_id", "placements", "position")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    ORTHOGRAPHY_ID_FIELD_NUMBER: _ClassVar[int]
+    PLACEMENTS_FIELD_NUMBER: _ClassVar[int]
+    POSITION_FIELD_NUMBER: _ClassVar[int]
+    id: int
+    orthography_id: int
+    placements: _containers.RepeatedScalarFieldContainer[ComponentPlacement]
+    position: int
+    def __init__(self, id: _Optional[int] = ..., orthography_id: _Optional[int] = ..., placements: _Optional[_Iterable[_Union[ComponentPlacement, str]]] = ..., position: _Optional[int] = ...) -> None: ...
+
+class CompositionRuleTable(_message.Message):
+    __slots__ = ("records",)
+    RECORDS_FIELD_NUMBER: _ClassVar[int]
+    records: _containers.RepeatedCompositeFieldContainer[CompositionRule]
+    def __init__(self, records: _Optional[_Iterable[_Union[CompositionRule, _Mapping]]] = ...) -> None: ...
+
+class Text(_message.Message):
+    __slots__ = ("id", "language_id", "name", "position", "carried", "carried_from")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    LANGUAGE_ID_FIELD_NUMBER: _ClassVar[int]
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    POSITION_FIELD_NUMBER: _ClassVar[int]
+    CARRIED_FIELD_NUMBER: _ClassVar[int]
+    CARRIED_FROM_FIELD_NUMBER: _ClassVar[int]
+    id: int
+    language_id: int
+    name: int
+    position: int
+    carried: bool
+    carried_from: int
+    def __init__(self, id: _Optional[int] = ..., language_id: _Optional[int] = ..., name: _Optional[int] = ..., position: _Optional[int] = ..., carried: _Optional[bool] = ..., carried_from: _Optional[int] = ...) -> None: ...
+
+class TextTable(_message.Message):
+    __slots__ = ("records",)
+    RECORDS_FIELD_NUMBER: _ClassVar[int]
+    records: _containers.RepeatedCompositeFieldContainer[Text]
+    def __init__(self, records: _Optional[_Iterable[_Union[Text, _Mapping]]] = ...) -> None: ...
+
+class WordToken(_message.Message):
+    __slots__ = ("entry_id", "value_ids")
+    ENTRY_ID_FIELD_NUMBER: _ClassVar[int]
+    VALUE_IDS_FIELD_NUMBER: _ClassVar[int]
+    entry_id: int
+    value_ids: _containers.RepeatedScalarFieldContainer[int]
+    def __init__(self, entry_id: _Optional[int] = ..., value_ids: _Optional[_Iterable[int]] = ...) -> None: ...
+
+class SentenceToken(_message.Message):
+    __slots__ = ("word", "punctuation", "unknown_word")
+    WORD_FIELD_NUMBER: _ClassVar[int]
+    PUNCTUATION_FIELD_NUMBER: _ClassVar[int]
+    UNKNOWN_WORD_FIELD_NUMBER: _ClassVar[int]
+    word: WordToken
+    punctuation: int
+    unknown_word: int
+    def __init__(self, word: _Optional[_Union[WordToken, _Mapping]] = ..., punctuation: _Optional[int] = ..., unknown_word: _Optional[int] = ...) -> None: ...
+
+class Sentence(_message.Message):
+    __slots__ = ("id", "text_id", "tokens", "translation", "position", "carried_from", "edited")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    TEXT_ID_FIELD_NUMBER: _ClassVar[int]
+    TOKENS_FIELD_NUMBER: _ClassVar[int]
+    TRANSLATION_FIELD_NUMBER: _ClassVar[int]
+    POSITION_FIELD_NUMBER: _ClassVar[int]
+    CARRIED_FROM_FIELD_NUMBER: _ClassVar[int]
+    EDITED_FIELD_NUMBER: _ClassVar[int]
+    id: int
+    text_id: int
+    tokens: _containers.RepeatedCompositeFieldContainer[SentenceToken]
+    translation: int
+    position: int
+    carried_from: int
+    edited: bool
+    def __init__(self, id: _Optional[int] = ..., text_id: _Optional[int] = ..., tokens: _Optional[_Iterable[_Union[SentenceToken, _Mapping]]] = ..., translation: _Optional[int] = ..., position: _Optional[int] = ..., carried_from: _Optional[int] = ..., edited: _Optional[bool] = ...) -> None: ...
+
+class SentenceTable(_message.Message):
+    __slots__ = ("records",)
+    RECORDS_FIELD_NUMBER: _ClassVar[int]
+    records: _containers.RepeatedCompositeFieldContainer[Sentence]
+    def __init__(self, records: _Optional[_Iterable[_Union[Sentence, _Mapping]]] = ...) -> None: ...
 
 class Patch(_message.Message):
     __slots__ = ("strings", "singles", "upserts", "deletes")
