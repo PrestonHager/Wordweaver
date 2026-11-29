@@ -61,11 +61,11 @@ class TestDerivation(unittest.TestCase):
         with self.assertRaises(KeyError):
             self.grammar.remove_derivation_rule(self.rule)
 
-    def test_rules_only_attach_prefix_and_suffix_affixes(self):
+    def test_rules_only_attach_affixes(self):
         with self.assertRaises(ValueError):
             self.grammar.add_derivation_rule(self.adjective, self.noun, self.kind)
-        with self.assertRaises(ValueError):
-            self.grammar.add_derivation_rule(self.adjective, self.noun, self.affix("um", "X", AffixType.INFIX))
+        # A circumfix is an Affix like any other.
+        self.grammar.add_derivation_rule(self.adjective, self.noun, self.affix("ge", "X", AffixType.CIRCUMFIX))
         # A bad edit leaves the rule as it was.
         with self.assertRaises(ValueError):
             self.grammar.edit_derivation_rule(self.rule, target=self.verb, affix=self.kind)
