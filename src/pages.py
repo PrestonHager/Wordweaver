@@ -96,6 +96,12 @@ class LanguageCard(Card):
         parent = Button("Parent", "git-merge", variant="ghost", tooltip="Add another Language this one descends from", parent=self)
         parent.clicked.connect(lambda: page.parent_requested.emit(language))
         family.addWidget(parent)
+        # A daughter's Sound Changes are on the links into it, so only daughters get the button.
+        self.changes_button = None
+        if parents:
+            self.changes_button = Button("Changes", "pencil", variant="ghost", tooltip="Add and edit the Sound Changes from its parents", parent=self)
+            self.changes_button.clicked.connect(lambda: page.changes_requested.emit(language))
+            family.addWidget(self.changes_button)
         family.addStretch()
         self.content.addLayout(family)
         # Finally the actions.
@@ -124,6 +130,7 @@ class OverviewPage(QWidget):
     daughter_requested = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
     parent_requested = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
     recalculate_requested = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
+    changes_requested = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)  # pyright: ignore[reportArgumentType]  PyQt6 stub bug, see pyproject.

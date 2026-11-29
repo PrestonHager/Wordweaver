@@ -21,6 +21,7 @@ from pages import OverviewPage, WelcomePage
 from phonology_page import PhonologyPage
 from phonotactics_page import PhonotacticsPage
 from project_settings import ProjectSettings
+from sound_changes_dialog import SoundChangesDialog
 from theme import theme
 from widgets import Button, label
 from wordweaver_project import Language, LanguageKind, Project, ProjectFileError
@@ -80,6 +81,7 @@ class App(QMainWindow):
         self.overview_page.daughter_requested.connect(self.add_daughter)
         self.overview_page.parent_requested.connect(self.add_parent)
         self.overview_page.recalculate_requested.connect(self.recalculate)
+        self.overview_page.changes_requested.connect(self.edit_sound_changes)
         self.phonology_page = PhonologyPage(self.pages)
         self.phonology_page.changed.connect(self._on_inventory_changed)
         self.phonotactics_page = PhonotacticsPage(self.pages)
@@ -339,6 +341,13 @@ class App(QMainWindow):
             message = f"Recalculated {daughter.name}: {len(report.added)} added, {len(report.changed)} changed, {len(report.removed)} removed."
         self.status_bar.showMessage(message, 8000)
         self.logger.info(message)
+
+    def edit_sound_changes(self, daughter: Language | None = None):
+        daughter = daughter or self.language
+        if self.project is None or daughter is None or not self.project.descents.links_into(daughter):
+            return
+        SoundChangesDialog(self.project, daughter, self).exec()
+        self._update_project_view()
 
     def rename_language(self, language: Language | None = None):
         language = language or self.language

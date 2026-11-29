@@ -16,12 +16,47 @@ A Language can have any number of parents and daughters, like a creole with two 
   The new Language starts with a copy of its parent's Phoneme Inventory and an empty Lexicon.
 - The **Parent** button links a Language to another parent.
   Only Languages that wouldn't make a loop, like a Language descending from its own daughter, are offered.
-- A daughter's card says which Languages it descends from, and has a **Recalculate** button.
+- A daughter's card says which Languages it descends from, and has a **Recalculate** button and a **Changes** button.
 
-Recalculating a daughter fills its Lexicon with inherited Entries, one for each Entry in its parents, with the same Form and Definitions.
+Recalculating a daughter fills its Lexicon with inherited Entries, one for each Entry in its parents, with the same Definitions.
+Their Forms are the parent's Forms after the Sound Changes on the link run on them (see below).
 It only happens when you press Recalculate, so editing a parent never changes a daughter behind your back.
 Recalculating again updates the inherited Entries from their parents, adds new ones, and removes the ones whose parent Entry is gone.
 Words you add to the daughter yourself are left alone.
 For now, hand edits to an inherited Entry are overwritten the next time you Recalculate.
 
 Each inherited Entry lists its Etymon, the parent Entry it came from, under the Lexicon list and in the Entry editor, like *Inherited from Proto-Test: /kata/ 'dog'*.
+
+Sound Changes
+~~~~~~~~~~~~~
+
+The **Changes** button on a daughter's card lists the Sound Changes on the link from each of its parents.
+Write each one in the usual notation, ``target > replacement / before_after``:
+
+- ``p > b / V_V``: /p/ becomes /b/ between vowels.
+- ``k > tʃ / _i``: /k/ becomes /tʃ/ before /i/.
+- ``e > ∅ / _#``: /e/ is dropped at the end of a word.
+- ``∅ > e / #_s``: /e/ is added before /s/ at the start of a word.
+- ``mp > m``: /mp/ becomes /m/ everywhere.
+
+The parts are:
+
+- The sounds that change, before the ``>``. They can be several sounds, and Phoneme Classes count, like ``VC``.
+- What they become, after the ``>``. Write ``∅`` (or ``0``) to drop them.
+- The context, after the ``/``, which is optional. ``_`` is where the changing sounds go.
+  Each side of the ``_`` can be one sound, one Phoneme Class, ``#`` for the edge of a word, or nothing.
+
+Phoneme Classes are the parent's, written by their label, like ``V`` or ``C``, or by their name, like ``Vowel``.
+Write a name with spaces in square brackets, like ``[Front vowel]``.
+A sound an earlier Change made still counts as a vowel or a stop for the default Classes, even if the parent doesn't have it.
+A Change whose Phoneme Class you remove from the parent stops counting and is dropped.
+
+If the notation can't be read, the dialog says what's wrong as you type.
+Each Change can also have a technical name, like *Lenition*, and a plain description, like *a sound softens between vowels*.
+
+Changes run from top to bottom, each one on what the ones before it made, so their order matters.
+One Change can feed another, by making the sounds it needs, or bleed it, by taking them away.
+For example, with ``a > e`` and then ``k > s / _e``, /ka/ becomes /se/. In the other order, it becomes /ke/.
+Each Change changes every place it matches at once, so it can't feed itself.
+
+Editing the Changes doesn't change the daughter until you Recalculate it.
