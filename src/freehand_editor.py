@@ -11,7 +11,7 @@ from PyQt6.QtGui import QColor, QMouseEvent, QPainter, QPainterPath, QPaintEvent
 from PyQt6.QtWidgets import QHBoxLayout, QSlider, QVBoxLayout, QWidget
 
 from freehand import MAX_SMOOTHNESS, MIN_SMOOTHNESS, FreehandDrawing, check_shape, fit_shape
-from glyph_editor import GlyphCanvas, GlyphDrawing, GlyphEditor, PointRef, Tool
+from glyph_editor import DrawingSnapshot, GlyphCanvas, GlyphDrawing, GlyphEditor, PointRef, Tool
 from glyphs import Outline, SegmentKind
 from pen_stroke import MAX_STROKE_WIDTH, MIN_STROKE_WIDTH, check_stroke, check_width
 from theme import theme
@@ -156,6 +156,14 @@ class FreehandGlyphDrawing(GlyphDrawing):
     def is_stroke(self, ref: PointRef) -> bool:
         """Whether a point is on a contour the pen strokes were fitted to."""
         return self.stroke_start <= ref[0] < self.fitted_count
+
+    def snapshot(self) -> DrawingSnapshot:
+        return (super().snapshot(), self.freehand, self._stroke_count, tuple(self._stroke_sources), self.stroke_width, self.has_fixes)
+
+    def restore(self, snapshot: DrawingSnapshot):
+        drawing, self.freehand, self._stroke_count, sources, self.stroke_width, self.has_fixes = snapshot
+        self._stroke_sources = list(sources)
+        super().restore(drawing)
 
     # Editing a fitted contour by hand is a fix on top of the fit.
 
@@ -317,6 +325,8 @@ class FreehandGlyphEditor(GlyphEditor):
         self.smoothness.setValue(drawing.smoothness)
         self.smoothness.setToolTip("How much small wobble in freehand shapes is ignored. Higher is smoother, with fewer curves.")
         self.smoothness.valueChanged.connect(self.set_smoothness)
+        # Turning a dial is one step to undo, recorded when it's let go.
+        self.smoothness.sliderReleased.connect(self._update)
         row.addWidget(self.smoothness, 1)
         self.smoothness_value = label(str(drawing.smoothness), "muted", self)
         self.smoothness_value.setMinimumWidth(28)
@@ -328,6 +338,7 @@ class FreehandGlyphEditor(GlyphEditor):
         self.width_dial.setValue(drawing.stroke_width)
         self.width_dial.setToolTip("How wide pen strokes are, in em units. Turning it changes every stroke, and the ones you draw next.")
         self.width_dial.valueChanged.connect(self.set_stroke_width)
+        self.width_dial.sliderReleased.connect(self._update)
         row.addWidget(self.width_dial, 1)
         self.width_value = label(str(drawing.stroke_width), "muted", self)
         self.width_value.setMinimumWidth(28)
@@ -369,6 +380,21 @@ class FreehandGlyphEditor(GlyphEditor):
         self.width_value.setText(str(width))
         self.canvas.update()
         self._update()
+
+    def _is_dragging(self) -> bool:
+        dials = (self.smoothness, self.width_dial) if hasattr(self, "width_dial") else ()
+        return super()._is_dragging() or any(dial.isSliderDown() for dial in dials)
+
+    def _restore(self, snapshot: object):
+        super()._restore(snapshot)
+        # The dials show the Smoothness and Width that were put back.
+        drawing = self.freehand_drawing
+        for dial, value, shown in ((self.smoothness, drawing.smoothness, self.smoothness_value),
+                                   (self.width_dial, drawing.stroke_width, self.width_value)):
+            dial.blockSignals(True)
+            dial.setValue(value)
+            dial.blockSignals(False)
+            shown.setText(str(value))
 
     def _update(self):
         super()._update()
