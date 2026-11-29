@@ -279,6 +279,9 @@ classDiagram
     Orthography "1" *-- "*" EntrySpellingRule : one per Entry
     EntrySpellingRule ..> Entry : spells as a whole
     EntrySpellingRule ..> Grapheme : writes
+    Logogram --|> Grapheme
+    EntrySpellingRule ..> Logogram : seeded with one
+    Logogram ..> Entry : named after the first Gloss of
     Orthography "1" *-- "*" CompositionRule : ordered
     CompositionRule ..> Grapheme : writes each syllable as a composed
     Orthography ..> Form : spells
