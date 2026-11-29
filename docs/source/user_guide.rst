@@ -1417,6 +1417,29 @@ spelled the way the view shows them. Each Sentence is one numbered example for t
 Wordweaver uses ``expex`` rather than ``gb4e``, the other common glossing package, because ``expex`` takes any number of lines with the free translation inside the same example,
 and ``gb4e`` changes how ``^`` and ``_`` work, which can break other packages and IPA typed into the file.
 
+Interlinear Glosses as PDF
+^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+To print or share examples, click **Save PDF…**. Every Sentence of the Text is ticked; untick the ones to leave out,
+or click **None** and tick the few you want, then click **Export…** and pick where to save the PDF.
+It's spelled the way the view shows the Sentences. Each Sentence is one numbered example:
+
+.. code-block:: text
+
+    (1)  shati    miranu.
+         /ʃati/   /miranu/
+         ʃat-i    mira-nu
+         cat-PL   see-PST.PL
+    ‘The cats saw.’
+
+- The lines are the spelling, the word's whole Form in IPA, its Morphemes, and their Glosses, lined up word by word, with the free translation under them.
+  When the Sentences are shown in IPA, the spelling already is the Form, so that line is left out.
+- Abbreviations like ``PST`` are in small caps, by the same rule as the LaTeX export.
+- Examples keep their number in the Text, so if you only export Sentences 1 and 3, they're still (1) and (3).
+- A long Sentence wraps onto more rows, keeping each word's lines together.
+- The PDF is set in Charis SIL, saved inside the PDF, like the printable dictionary.
+  A Script you made up isn't in that font yet, so a first line in it prints as boxes. Show the Sentences in IPA or another Orthography to export them for now.
+
 Exports
 -------
 
@@ -1425,6 +1448,8 @@ The **File** menu exports the Language you're editing to files other apps can re
 - **Export Lexicon to CSV…** saves a spreadsheet with one row for each Definition.
 - **Export Lexicon to LIFT…** saves a LIFT file (``.lift``), see below.
 - **Export Dictionary as PDF…** saves a printable dictionary, see below.
+
+Interlinear Glosses are exported from the **Texts** page instead, as LaTeX or PDF. See `Interlinear Glosses as LaTeX`_ and `Interlinear Glosses as PDF`_.
 
 Exporting a Lexicon as LIFT
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~

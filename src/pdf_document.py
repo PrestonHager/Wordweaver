@@ -5,9 +5,9 @@
 An export builds a Document out of blocks, and render_pdf turns it into the PDF's bytes:
 
 - Heading: a title (level 0) or a section heading (levels 1 to 3).
-- Paragraph: body text made of Runs, each plain, bold, or italic.
+- Paragraph: body text made of Runs, each plain, bold, italic, or in small caps.
 - Table: rows of cells, with the first row as a header unless it's turned off.
-- InterlinearBlock: a word-by-word gloss, with one column per word and a free translation under it.
+- InterlinearBlock: a word-by-word gloss, with one column per word and a free translation under it. A line can be plain text or Runs.
 - PageBreak: starts a new page, like after a title page.
 
 Every block is set in Charis SIL, an IPA font bundled in fonts/charis_sil under the SIL Open Font License,
@@ -32,10 +32,15 @@ FONT_FILES = {
 
 @dataclass(frozen=True)
 class Run:
-    """A piece of a Paragraph's text, in one style."""
+    """A piece of a Paragraph's text, in one style.
+
+    Small caps are set as capitals at a smaller size, since ReportLab can't turn on a font's own small caps.
+    The text is kept as it is, so a PDF reader copies PST as PST.
+    """
     text: str
     bold: bool = False
     italic: bool = False
+    small_caps: bool = False
 
 @dataclass(frozen=True)
 class Heading:
@@ -74,9 +79,10 @@ class Table:
 class InterlinearBlock:
     """A word-by-word gloss. Each word is a column of lines, like ("ʃat-i", "cat-PL"), and the translation goes under them.
 
+    A line is plain text, or Runs when part of it is styled, like a gloss with its abbreviations in small caps.
     Columns that don't fit on one line wrap onto the next, like they do in a book.
     """
-    words: tuple[tuple[str, ...], ...]
+    words: tuple[tuple["str | tuple[Run, ...]", ...], ...]
     translation: str = ""
 
 @dataclass(frozen=True)
@@ -101,6 +107,8 @@ class Document:
 HANGING_INDENT = 18
 # The space between an InterlinearBlock's columns.
 _COLUMN_GAP = 10
+# How big small caps are next to the text around them.
+SMALL_CAPS_SCALE = 0.8
 
 def register_fonts():
     """Register the bundled IPA font with ReportLab. It's safe to call more than once."""
@@ -149,6 +157,8 @@ def _styles() -> dict:
         "hanging": ParagraphStyle("Hanging", parent=body, leftIndent=HANGING_INDENT, firstLineIndent=-HANGING_INDENT),
         "cell": ParagraphStyle("Cell", parent=body, spaceAfter=0),
         "header": ParagraphStyle("Header", parent=body, fontName=f"{FONT_NAME}-Bold", spaceAfter=0),
+        # A styled line of an InterlinearBlock, sized like its plain lines.
+        "gloss": ParagraphStyle("Gloss", parent=body, leading=12.5, spaceAfter=0),
         "translation": ParagraphStyle("Translation", parent=body, spaceBefore=2, spaceAfter=10),
         0: ParagraphStyle("Title", parent=body, fontName=f"{FONT_NAME}-Bold", fontSize=30, leading=36, alignment=TA_CENTER, spaceBefore=180, spaceAfter=24),
         1: ParagraphStyle("Heading1", parent=body, fontName=f"{FONT_NAME}-Bold", fontSize=18, leading=22, spaceBefore=14, spaceAfter=8),
@@ -156,11 +166,14 @@ def _styles() -> dict:
         3: ParagraphStyle("Heading3", parent=body, fontName=f"{FONT_NAME}-Bold", fontSize=11.5, leading=15, spaceBefore=8, spaceAfter=4),
     }
 
-def _markup(runs: Iterable[Run]) -> str:
+def _markup(runs: Iterable[Run], size: float = 10.5) -> str:
     # ReportLab's Paragraph reads a little XML, so the text is escaped and the styles become tags.
+    # `size` is the style's font size, which small caps are made smaller than.
     parts = []
     for run in runs:
         text = escape(run.text).replace("\n", "<br/>")
+        if run.small_caps:
+            text = f'<font size="{size * SMALL_CAPS_SCALE:g}">{text.upper()}</font>'
         if run.bold:
             text = f"<b>{text}</b>"
         if run.italic:
@@ -174,7 +187,7 @@ def _flowables(block: Block, styles: dict, width: float) -> list:
         return [RLParagraph(_markup((Run(block.text),)), styles[block.level])]
     if isinstance(block, Paragraph):
         style = styles["centred"] if block.centred else styles["hanging"] if block.hanging_indent else styles["body"]
-        return [RLParagraph(_markup(block.runs), style)]
+        return [RLParagraph(_markup(block.runs, style.fontSize), style)]
     if isinstance(block, Table):
         return [_table(block, styles)] if block.rows else []
     if isinstance(block, InterlinearBlock):
@@ -203,11 +216,22 @@ def _interlinear(block: InterlinearBlock, styles: dict, width: float) -> list:
     size = styles["cell"].fontSize
     lines = max(len(word) for word in block.words)
     words = [tuple(word) + ("",) * (lines - len(word)) for word in block.words]
-    widths = [max(stringWidth(line, FONT_NAME, size) for line in word) + _COLUMN_GAP for word in words]
+
+    def line_width(line: "str | tuple[Run, ...]") -> float:
+        if isinstance(line, str):
+            return stringWidth(line, FONT_NAME, size)
+        return sum(stringWidth(run.text.upper(), FONT_NAME, size * SMALL_CAPS_SCALE) if run.small_caps
+                   else stringWidth(run.text, _run_font(run), size) for run in line)
+
+    def cell(line: "str | tuple[Run, ...]"):
+        # Runs need a Paragraph for their styles, which mustn't wrap, so it's given the room the column was measured for.
+        return line if isinstance(line, str) else RLParagraph(_markup(line, size), styles["gloss"])
+
+    widths = [max(line_width(line) for line in word) + _COLUMN_GAP for word in words]
     # Break the columns into rows that each fit across the page.
     flowables = []
     for start, end in _wrap(widths, width):
-        cells = [[word[line] for word in words[start:end]] for line in range(lines)]
+        cells = [[cell(word[line]) for word in words[start:end]] for line in range(lines)]
         flowables.append(RLTable(cells, colWidths=widths[start:end], hAlign="LEFT", style=TableStyle([
             ("FONTNAME", (0, 0), (-1, -1), FONT_NAME), ("FONTSIZE", (0, 0), (-1, -1), size),
             ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
@@ -215,6 +239,14 @@ def _interlinear(block: InterlinearBlock, styles: dict, width: float) -> list:
     if block.translation:
         flowables.append(RLParagraph(_markup((Run(block.translation),)), styles["translation"]))
     return flowables
+
+def _run_font(run: Run) -> str:
+    # The name ReportLab knows a Run's style of the font by.
+    if run.bold and run.italic:
+        return f"{FONT_NAME}-BoldItalic"
+    if run.bold:
+        return f"{FONT_NAME}-Bold"
+    return f"{FONT_NAME}-Italic" if run.italic else FONT_NAME
 
 def _wrap(widths: Sequence[float], width: float) -> list[tuple[int, int]]:
     # Each row takes as many columns as fit, and always at least one, so a very wide word still shows.
@@ -235,5 +267,5 @@ def _page_number(canvas, doc):
     canvas.drawCentredString(doc.pagesize[0] / 2, doc.bottomMargin / 2, str(doc.page))
     canvas.restoreState()
 
-__all__ = ["FONT_DIR", "FONT_NAME", "HANGING_INDENT", "Block", "Document", "Heading", "InterlinearBlock", "PageBreak", "Paragraph", "Run", "Table",
-           "register_fonts", "render_pdf"]
+__all__ = ["FONT_DIR", "FONT_NAME", "HANGING_INDENT", "Block", "Document", "Heading", "InterlinearBlock", "PageBreak", "Paragraph", "Run",
+           "SMALL_CAPS_SCALE", "Table", "register_fonts", "render_pdf"]
