@@ -250,9 +250,18 @@ A **Semantic Component** hints at meaning, and a **Phonetic Component** hints at
 _Avoid_: Particle (that's a Part of Speech), radical, stroke
 
 **Orthography**:
-A Language's conventions for writing its Forms in a Script, including spelling, punctuation, capitalization, and word breaks.
-A Language can have several, with one marked as primary.
+A Language's conventions for writing its Forms in a Script, including Spelling Rules, punctuation, capitalization, and word breaks.
+A Language can have several, with one marked as primary, and several Languages can write with the same Script.
 _Avoid_: Writing system, spelling, romanization (that's just one Orthography)
+
+**Spelling Rule**:
+One rule of an Orthography that writes a Phoneme or a sequence of Phonemes with Graphemes, like /ʃ/ → "sh".
+Rules are tried longest match first, so a digraph rule beats single-Phoneme rules.
+_Avoid_: Mapping, transliteration rule
+
+**Spelling Gap**:
+A Form an Orthography can't fully spell, because some of its Phonemes have no Spelling Rule.
+_Avoid_: Missing spelling, error
 
 **Writing System Type**:
 A label on an Orthography saying how it uses its Script: alphabet, abjad, abugida, syllabary, logography, or featural.

@@ -173,6 +173,7 @@ class LexiconPage(QWidget):
         # With Polysemy, number each Definition so you can tell them apart.
         # Keep the picked Entry picked, so its Paradigm stays up when the Grammar changes.
         picked = self._picked_entry()
+        orthographies = self.language.orthographies.by_primary()
         self.lexicon_list.blockSignals(True)
         self.lexicon_list.clear()
         for entry in entries:
@@ -180,6 +181,10 @@ class LexiconPage(QWidget):
             if len(meanings) > 1:
                 meanings = [f"{number}. {meaning}" for number, meaning in enumerate(meanings, start=1)]
             form = "(no Form yet)" if entry.is_unfinished else f"/{entry.form}/"
+            # Next to the Form, its spelling in each Orthography, primary first, with ? for a Phoneme no rule spells.
+            spellings = [] if entry.is_unfinished else [(orthography, orthography.spell(entry)) for orthography in orthographies]
+            if spellings:
+                form += "  " + " ".join(f"⟨{spelling.text()}⟩" for _, spelling in spellings)
             entry_part_of_speech = grammar.part_of_speech_of(entry)
             part = f"  ({entry_part_of_speech.name})" if entry_part_of_speech is not None else ""
             text = f"{form}{part}  {'  '.join(meanings)}"
@@ -203,8 +208,11 @@ class LexiconPage(QWidget):
                 text += "".join(f"\n    ⚠ {message}" for message in violations)
             item = QListWidgetItem(text)
             item.setData(Qt.ItemDataRole.UserRole, entry.id)
-            if violations:
-                item.setToolTip("\n".join(violations))
+            # The tooltip names each Orthography, and any Phonemes it can't spell.
+            tips = [f"{orthography.name}: ⟨{spelling.text()}⟩" + (f", no rule for {', '.join(spelling.missing)}" if spelling.missing else "")
+                    for orthography, spelling in spellings]
+            if tips or violations:
+                item.setToolTip("\n".join(tips + violations))
             self.lexicon_list.addItem(item)
             if entry is picked:
                 self.lexicon_list.setCurrentItem(item)
