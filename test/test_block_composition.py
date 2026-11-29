@@ -146,12 +146,16 @@ class TestBlockComposition(unittest.TestCase):
         self.assertEqual([r.placements for r in hangul.composition_rules], [(ABOVE, BELOW), (LEFT, RIGHT)])
         self.assertEqual(self.spell(hangul, "ka").graphemes, (tall,))
 
-    def test_a_block_needs_a_code_point(self):
+    def test_a_block_without_its_own_code_point_gets_an_automatic_one(self):
+        # Every Grapheme has a code point since #200: taking a block's off gives it an automatic Private Use one,
+        # so the block is still written, with that code point, and nothing is missing.
         hangul = self.hangul()
-        self.script.set_code_point(self.blocks["가"], None)
+        block = self.blocks["가"]
+        self.script.set_code_point(block, None)
+        self.assertTrue(block.is_private_use)
         spelling = self.spell(hangul, "kana")
-        self.assertEqual(spelling.text(), "?나")
-        self.assertEqual(spelling.missing_blocks, ("ka",))
+        self.assertEqual(spelling.text(), chr(block.code_point) + "나")
+        self.assertEqual(spelling.missing_blocks, ())
 
     def test_roles_dont_matter(self):
         hangul = self.hangul()

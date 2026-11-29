@@ -817,8 +817,13 @@ Invented scripts
 For a script of your own, use code points in a Unicode Private Use Area, like ``U+E000`` to ``U+F8FF``, and pick a **Font** that has your characters in it.
 The Script's Graphemes are always shown in that font. A font that isn't installed on the computer is kept, and shows as "not installed".
 
-You can also add a Grapheme with a name and no code point, for a symbol you'll draw later.
-It's shown as not displayable until it has a code point or a Glyph.
+You don't have to manage those code points yourself.
+Add a Grapheme with a name and no code point, and it gets the next free one, starting at ``U+E000``.
+When that area is full, it carries on in the Supplementary Private Use Area, from ``U+F0000``.
+
+Once a Grapheme has a code point, it keeps it through every save and export, so text you've already typed keeps working with a newer font.
+A removed Grapheme's code point isn't given to a new Grapheme, and two Scripts in a Project never get the same one, so their fonts can be installed side by side.
+Code points you type yourself are never changed. Clearing the code point of a Private Use Grapheme keeps the one it has, and clearing any other gives it the next free one.
 
 Building Graphemes from Components
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -847,7 +852,7 @@ Drawing Glyphs
 
 A Glyph is the drawn shape of a Grapheme.
 Pick a Grapheme in the table and click **Draw Glyph**, or double-click it, to open the Glyph editor.
-Once a Grapheme has a Glyph, the table shows it drawn from the Glyph, even if it has no code point.
+Once a Grapheme has a Glyph, the table shows it drawn from the Glyph. It keeps its code point, so the shape stays tied to the text you've typed.
 
 The editor shows the em square, a dashed box 1000 units tall, with the baseline as a solid line across it.
 Draw each shape as a closed outline:
@@ -1162,7 +1167,7 @@ Each word gets a column with three lines, and the free translation goes undernea
 - A Value with no Affix of its own, like an unmarked singular, goes on the Root's Gloss with a period, like ``cat.SG``.
   An Irregular Form isn't split, so all its Values go there too, like ``go.PST``.
 - A Value made by a Root change goes on with a backslash, like ``sing\PST``, and an infix goes in angle brackets, like ``s<um>ulat`` over ``write<AV>``.
-- A circumfix goes around the stem, with its Gloss on both sides, like ``ge-spil-t`` over ``PTCP-play-PTCP``. One that isn't split into its two parts yet leaves the word whole.
+- A circumfix is glossed on both sides of what it wraps, like ``ge-spil-t`` over ``PTCP-play-PTCP``. One that isn't split into its two parts yet leaves the word whole.
 - A word built from Morphemes is split into them, like ``u-sol`` over ``not-sun``, as long as their Forms still add up to the word's Form.
 - A word that isn't in the Lexicon shows as typed, with ``?`` for its Gloss, in red.
 
