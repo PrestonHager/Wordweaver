@@ -912,23 +912,6 @@ class Descents:
         until = stage.position if stage is not None and any(s is stage for s in descent._stages) else None
         return EntryContent(self.evolve(descent, earlier, until=until).form, tuple(DefinitionContent.of(d) for d in earlier.definitions))
 
-    def recalculated(self, entry: Entry) -> EntryContent | None:
-        """What Recalculation would give an inherited Entry now, with its Exception, from its parent Entry as it is now.
-
-        A Form kept at a Stage has the Changes after the Stage run on it, so this is the way to fold any Exception into its Entry,
-        like when its link goes. None if the Entry isn't inherited, or its parent Entry is gone. Nothing in the daughter changes.
-        """
-        found = self._inherited_from(entry)
-        if found is None or entry not in self.daughter_of(found[0]).lexicon:
-            return None
-        descent, earlier_id = found
-        earlier = self.parent_of(descent).lexicon.get(earlier_id)
-        if earlier is None:
-            return None
-        content = EntryContent(self._evolve_inherited(descent, earlier, entry).form, tuple(DefinitionContent.of(d) for d in earlier.definitions))
-        exception = descent._exceptions.get(entry.id)
-        return exception.apply(content) if exception is not None else content
-
     def competing_forms(self, entry: Entry) -> list[CompetingForm]:
         """The Form each parent gives an inherited Entry, before any Exception, one per inherited Etymon. See competing_forms.py.
 
@@ -959,12 +942,31 @@ class Descents:
 
         It sets the Entry's Form now too, so you don't have to Recalculate to see it. A pick that's one of the parents' Forms also
         takes that parent's Paradigm for its Irregular Forms. Picking again replaces the pick, and removing the Exception unpicks it.
+        The pick always goes at the end of the link, so it's the Form the Entry ends up with. If the Entry's Exception was at an
+        Intermediate Stage, it moves to the end, and the pick replaces the Form it kept there.
 
         :raises ValueError: If the Entry isn't an inherited Entry in this Project.
         """
-        exception = self.add_exception(entry, form=form)
+        exception = self.add_exception(entry, form=form, stage=None)
         self.daughter_of(self._inheriting_link(entry)).lexicon.edit(entry, form=form)
         return exception
+
+    def recalculated(self, entry: Entry) -> EntryContent | None:
+        """What Recalculation would give an inherited Entry now, with its Exception, from its parent Entry as it is now.
+
+        A Form kept at a Stage has the Changes after the Stage run on it, so this is the way to fold any Exception into its Entry,
+        like when its link goes. None if the Entry isn't inherited, or its parent Entry is gone. Nothing in the daughter changes.
+        """
+        found = self._inherited_from(entry)
+        if found is None or entry not in self.daughter_of(found[0]).lexicon:
+            return None
+        descent, earlier_id = found
+        earlier = self.parent_of(descent).lexicon.get(earlier_id)
+        if earlier is None:
+            return None
+        content = EntryContent(self._evolve_inherited(descent, earlier, entry).form, tuple(DefinitionContent.of(d) for d in earlier.definitions))
+        exception = descent._exceptions.get(entry.id)
+        return exception.apply(content) if exception is not None else content
 
     def earlier_entry(self, etymon: Etymon) -> "tuple[Language, Entry] | None":
         """Find an Etymon's earlier Entry and the Language it's in, or None if it was removed."""
@@ -1270,9 +1272,10 @@ class Descents:
         return descent
 
     def _move_exception(self, exception: EntryException, descent: Descent, entry_id: int | None=None,
-                        stage_id: "int | None | EllipsisType"=...) -> EntryException:
-        # Move an Exception onto another link, for `entry_id` there (the same Entry by default), keeping its ID and what it keeps.
-        # Detach and Promotion both do this. It goes at `stage_id`, or stays at its Stage when that's left out,
+                        stage_id: "int | None | EllipsisType"=..., form: "Form | None | EllipsisType"=...) -> EntryException:
+        # Move an Exception onto another link, for `entry_id` there (the same Entry by default), keeping its ID and what it keeps,
+        # or `form` in place of its Form when that's given, like Detach folding a Form kept at a Stage. Detach and Promotion both do this.
+        # It goes at `stage_id`, or stays at its Stage when that's left out,
         # but only if the Stage is on the new link: a Stage from another link would be a broken file, so it goes at the end then.
         old = self._links.get(exception.descent_id)
         if old is not None and old._exceptions.get(exception.entry_id) is exception:
@@ -1280,7 +1283,8 @@ class Descents:
         stage_id = exception.stage_id if stage_id is ... else stage_id
         if self._stage_by_id(descent, stage_id) is None:
             stage_id = None
-        moved = replace(exception, descent_id=descent.id, entry_id=exception.entry_id if entry_id is None else entry_id, stage_id=stage_id)
+        moved = replace(exception, descent_id=descent.id, entry_id=exception.entry_id if entry_id is None else entry_id, stage_id=stage_id,
+                        form=exception.form if form is ... else form)
         descent._exceptions[moved.entry_id] = moved
         return moved
 

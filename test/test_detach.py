@@ -154,14 +154,16 @@ class TestTwoParents(DetachTestCase):
         dog = self.inherited(self.dog)
         mother_etymon = self.inherited(self.mother).etymons[0]
         self.daughter.lexicon._set_etymons(dog, [*dog.etymons, mother_etymon.__class__(999_001, EtymonKind.INHERITED, self.mother.id, self.second.id)])
-        exception = self.edit(dog, form="gada")
+        exception = self.edit(dog, form="gada", glosses=["hound"])
         assert exception is not None
         report = self.descents.detach(self.link)
         self.assertNotIn(dog, report.ordinary)
         self.assertTrue(dog.is_inherited)
+        # The Definitions move to the other link. The Form was a pick between the two links' Competing Forms (#89),
+        # which there's no need for with one link left, so it goes.
         moved = self.descents.exception_of(dog)
-        assert moved is not None
-        self.assertEqual((moved.id, moved.descent_id, str(moved.form)), (exception.id, self.second.id, "gada"))
+        assert moved is not None and moved.definitions is not None
+        self.assertEqual((moved.id, moved.descent_id, moved.form, moved.definitions[0].glosses), (exception.id, self.second.id, None, ("hound",)))
 
     def test_an_exception_at_a_stage_moves_to_the_end_of_the_other_link(self):
         # The other link doesn't have the Stage, so it goes at the end there, and the Project still saves and loads (#87).
