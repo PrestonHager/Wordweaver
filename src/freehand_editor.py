@@ -8,7 +8,7 @@ from collections.abc import Iterable
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QColor, QMouseEvent, QPainter, QPainterPath, QPaintEvent, QPen
-from PyQt6.QtWidgets import QDialog, QHBoxLayout, QSlider, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QHBoxLayout, QSlider, QVBoxLayout, QWidget
 
 from freehand import MAX_SMOOTHNESS, MIN_SMOOTHNESS, FreehandDrawing, check_shape, fit_shape
 from glyph_editor import GlyphCanvas, GlyphDrawing, GlyphEditor, PointRef, Tool
@@ -77,6 +77,14 @@ class FreehandGlyphDrawing(GlyphDrawing):
             self.contours[:self.fitted_count] = self.freehand.contours()
             self.selected = None
         self.has_fixes = False
+
+    def shift_freehand(self, dx: int, dy: int):
+        """Move the freehand shapes as drawn, for when every contour has been moved by the same amount (like a side bearing change),
+        so refitting puts them back where the contours are.
+
+        :raises ValueError: If a point would go off the em grid.
+        """
+        self.freehand = self.freehand.moved(dx, dy)
 
     def is_fitted(self, ref: PointRef) -> bool:
         """Whether a point is on a contour fitted from a freehand shape."""
@@ -200,7 +208,8 @@ class FreehandGlyphEditor(GlyphEditor):
         row.addWidget(self.smoothness_value)
         outer = self.layout()
         assert isinstance(outer, QVBoxLayout)
-        outer.insertLayout(outer.indexOf(self.canvas) + 1, row)
+        # It goes just above the status line, under the canvas.
+        outer.insertLayout(outer.indexOf(self.status), row)
         self.set_tool(self.canvas.tool)
 
     def _new_drawing(self) -> GlyphDrawing:
@@ -238,12 +247,11 @@ class FreehandGlyphEditor(GlyphEditor):
             self.status.setText(self.status.text() + " Turning Smoothness again replaces your fixes to the freehand shapes.")
 
     def accept(self):
-        # Like the base editor, but the freehand drawing is kept with the Glyph so it can be refitted later.
-        outline = self.outline()
-        if outline.is_empty:
-            self.project.glyphs.remove(self.grapheme)
-        else:
-            self.project.glyphs.set_outline(self.grapheme, outline, self.freehand_drawing.glyph_drawing())
-        QDialog.accept(self)
+        # The base editor saves the outline as a plain Glyph, then the freehand drawing is put with it so it can be refitted later.
+        super().accept()
+        glyph = self.project.glyphs.get(self.grapheme)
+        drawing = self.freehand_drawing.glyph_drawing()
+        if glyph is not None and drawing is not None:
+            self.project.glyphs.set_outline(self.grapheme, glyph.outline, drawing)
 
 __all__ = ["FreehandCanvas", "FreehandGlyphDrawing", "FreehandGlyphEditor"]

@@ -157,6 +157,11 @@ class TestFreehandDrawings(unittest.TestCase):
         self.assertEqual(drawing.at(80).smoothness, 80)
         self.assertEqual(drawing.at(80).shapes, drawing.shapes)
         self.assertTrue(drawing.without_shape(0).is_empty)
+        # Moving the drawing moves its fit by the same amount.
+        moved = drawing.moved(30, -20).fit().contours[0]
+        self.assertEqual(moved.points, tuple(p.moved(p.x + 30, p.y - 20) for p in drawing.fit().contours[0].points))
+        with self.assertRaises(ValueError):
+            drawing.moved(40000, 0)
         self.assertEqual(drawing.fit(), Outline((fit_shape(shaky_square()),)))
         with self.assertRaises(ValueError):
             FreehandDrawing((((0, 0), (1, 1)),))

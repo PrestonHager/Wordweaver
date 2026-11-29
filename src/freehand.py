@@ -456,6 +456,13 @@ class FreehandDrawing:
         """The same drawing with one shape taken out."""
         return FreehandDrawing(self.shapes[:index] + self.shapes[index + 1:], self.smoothness)
 
+    def moved(self, dx: int, dy: int) -> "FreehandDrawing":
+        """The same drawing moved over by (dx, dy) em units. Its fit moves by the same amount.
+
+        :raises ValueError: If a point would go off the em grid.
+        """
+        return FreehandDrawing(tuple(tuple((x + dx, y + dy) for x, y in shape) for shape in self.shapes), self.smoothness)
+
     def at(self, smoothness: int) -> "FreehandDrawing":
         """The same shapes at another Smoothness."""
         return FreehandDrawing(self.shapes, smoothness)

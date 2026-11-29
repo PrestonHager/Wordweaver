@@ -85,6 +85,12 @@ class TestFreehandGlyphDrawing(unittest.TestCase):
         drawing.remove_point((0, 0))
         self.assertEqual(drawing.fitted_count, 1)
         self.assertEqual(drawing.freehand.shapes, (tuple(circle()),))
+        # Moving every contour over, like a side bearing change does, can move the drawing along so refits stay put.
+        drawing.contours[:] = [type(c)(tuple(p.moved(p.x + 50, p.y) for p in c.points)) for c in drawing.contours]
+        drawing.shift_freehand(50, 0)
+        shifted = drawing.contours[0]
+        drawing.refit()
+        self.assertEqual(drawing.contours[0], shifted)
         drawing.clear()
         self.assertIsNone(drawing.glyph_drawing())
 
