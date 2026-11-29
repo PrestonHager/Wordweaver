@@ -8,6 +8,10 @@ import unicodedata
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from enum import IntEnum
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from glyphs import Glyph
 
 # The highest code point Unicode has.
 MAX_CODE_POINT = 0x10FFFF
@@ -131,10 +135,9 @@ def default_grapheme_name(code_point: int) -> str:
 class Grapheme:
     """One written symbol in a Script.
 
-    It has a stable ID, a name, an optional Unicode code point, and an optional list of Components.
-    Without a code point it can't be shown yet, since there's no Glyph to draw it with until the Glyphs spec.
+    It has a stable ID, a name, an optional Unicode code point, an optional list of Components, and an optional Glyph.
+    Without a code point it can only be shown once it has a Glyph to draw it with.
     """
-    # NOTE: the Glyph comes in a later spec, so it'll be added here as a new field pointing at an ID.
 
     def __init__(self, id: int, script_id: int, name: str, code_point: int | None, components: Iterable[Component] = ()):
         # Graphemes are made and changed by their Script, which hands out the ID and checks the Components.
@@ -143,6 +146,8 @@ class Grapheme:
         self._name = name
         self._code_point = code_point
         self._components: list[Component] = list(components)
+        # Set and cleared by the Project's Glyphs (see glyphs.py), so the Glyph goes when the Grapheme does.
+        self._glyph: "Glyph | None" = None
 
     @property
     def id(self) -> int:
@@ -176,9 +181,14 @@ class Grapheme:
         return chr(self._code_point) if self._code_point is not None else None
 
     @property
+    def has_glyph(self) -> bool:
+        """Whether the Grapheme has a drawn Glyph. Get it from the Project's Glyphs."""
+        return self._glyph is not None
+
+    @property
     def is_displayable(self) -> bool:
-        """Whether the Grapheme can be shown. Only ones with a code point can be, for now."""
-        return self._code_point is not None
+        """Whether the Grapheme can be shown, either from its code point or from its Glyph."""
+        return self._code_point is not None or self._glyph is not None
 
     @property
     def is_private_use(self) -> bool:
