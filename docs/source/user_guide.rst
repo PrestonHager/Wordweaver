@@ -1425,6 +1425,7 @@ The **File** menu exports the Language you're editing to files other apps can re
 - **Export Lexicon to CSV…** saves a spreadsheet with one row for each Definition.
 - **Export Lexicon to LIFT…** saves a LIFT file (``.lift``), see below.
 - **Export Dictionary as PDF…** saves a printable dictionary, see below.
+- **Export Grammar Sketch as PDF…** saves a readable write-up of the Language, see below.
 
 Exporting a Lexicon as LIFT
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1478,3 +1479,32 @@ Entries are sorted by their spelling, ignoring capitals, with a heading for each
 Entries that don't have a Form yet, like ones seeded from a Concept List, are left out.
 
 The PDF is set in Charis SIL, a font made for IPA, and the font is saved inside the PDF, so it looks the same on any computer and prints as it shows.
+
+Grammar Sketch
+~~~~~~~~~~~~~~
+
+A Grammar Sketch is a readable write-up of a Language to share, like with a friend or on a blog.
+Open the Language and click **File** → **Export Grammar Sketch as PDF…**.
+
+- Write a short description for the title page, the same one the printable dictionary uses.
+- The list on the left has every section. Untick the ones you don't want, to make a short or a long version.
+- Click a section to write your own notes for it on the right. They go under the section's heading, before the tables.
+  Leave a blank line between paragraphs.
+
+Click **Export…** and pick where to save the PDF.
+Wordweaver keeps the sections you picked and your notes with the Language, so they're there next time, and saves them with the Project.
+
+The Sketch starts with a title page, then the **Sound System**:
+
+- **Phoneme Inventory**: the consonants and vowels laid out as IPA charts, with only the rows and columns your Language uses.
+  Sounds the charts don't have, like affricates and clicks, are listed under them with what each one is.
+- **Phoneme Classes**: every Class with Phonemes in it, with its label, like *Nasal N m n*.
+- **Allophone Rules**: each rule's Phoneme, its Allophone, and where it applies, like */t/ [ɾ] Vowel _ Vowel*.
+- **Suprasegmentals**: whether the Language uses Stress, and where it falls, its tones, and whether Phonemes can be long.
+- **Phonotactics**: the Syllable Structures, each with an example syllable, the Phonotactic Constraints that are turned on,
+  and up to 8 example words from the Lexicon, split into syllables with their meanings.
+  The examples cover every Syllable Structure first, and words that break the Phonotactics are skipped.
+  If no word in the Lexicon fits yet, it shows a few words the Phonotactics would make instead.
+
+A section with nothing in it yet says so, like "Testish has no Allophone Rules yet.", so readers know it isn't missing.
+Like the dictionary, the PDF is set in Charis SIL, with the font saved inside it.
