@@ -1,0 +1,213 @@
+# test/test_syllable_spelling.py
+
+import unittest
+import tempfile
+
+# Add the parent directory to the path so we can import the module we want to test
+import sys
+from os import path
+sys.path.append(path.abspath(path.join(path.dirname(__file__), '../src')))
+
+from orthography import SpellingUnit, WritingSystemType
+from wordweaver_project import Project
+from wwformat import ChunkType, CorruptFileError, FileContents
+
+SYLLABLE = SpellingUnit.SYLLABLE
+MARK = SpellingUnit.VOWEL_MARK
+
+def snapshot(project: Project) -> list:
+    # Every rule of every Orthography, with its unit, which should survive a save.
+    return [[(o.id, [(r.id, r.phonemes, r.grapheme_ids, r.unit) for r in o.rules]) for o in language.orthographies]
+            for language in project.languages]
+
+class TestSyllableSpelling(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.file = path.join(self.temp_dir.name, "test.wwproj")
+        self.project = Project("Test Project")
+        self.language = self.project.add_language("Testish")
+        self.language.inventory.set_symbols(["k", "t", "n", "s", "a", "i", "u"])
+        self.language.phonotactics.add_syllable_structure("(C)V(C)")
+        self.orthographies = self.language.orthographies
+
+    def tearDown(self):
+        self.temp_dir.cleanup()
+
+    def round_trip(self) -> Project:
+        self.project.save(self.file)
+        self.assertFalse(self.project.is_dirty)
+        return Project.load(self.file)
+
+    def spell(self, orthography, form: str) -> str:
+        return orthography.spell(self.language.lexicon.add(form, [form]).form).text()
+
+    def syllabary(self):
+        # A small kana-like syllabary: a sign for each CV and V syllable, and n on its own for a Coda.
+        kana = self.project.scripts.add("Kana")
+        orthography = self.orthographies.add("Kana", kana, WritingSystemType.SYLLABARY)
+        for syllable, sign in (("ka", "か"), ("ki", "き"), ("ku", "く"), ("ta", "た"), ("na", "な"), ("a", "あ"), ("i", "い")):
+            orthography.add_rule(syllable, [kana.add_grapheme(sign)], unit=SYLLABLE)
+        orthography.add_rule("n", [kana.add_grapheme("ん")])
+        return orthography
+
+    def abugida(self):
+        # A small Devanagari-like abugida: consonant letters carry an inherent /a/, other vowels after a consonant are marks,
+        # and a vowel anywhere else is written with its own letter.
+        script = self.project.scripts.add("Devanagari")
+        g = {text: script.add_grapheme(text) for text in ("क", "त", "न", "स", "अ", "इ", "उ", "ि", "ु")}
+        orthography = self.orthographies.add("Native", script, WritingSystemType.ABUGIDA)
+        for phoneme, letter in (("k", "क"), ("t", "त"), ("n", "न"), ("s", "स"), ("a", "अ"), ("i", "इ"), ("u", "उ")):
+            orthography.add_rule(phoneme, [g[letter]])
+        orthography.add_rule("a", [], unit=MARK)
+        orthography.add_rule("i", [g["ि"]], unit=MARK)
+        orthography.add_rule("u", [g["ु"]], unit=MARK)
+        return orthography
+
+    def test_spell_a_small_syllabary(self):
+        kana = self.syllabary()
+        self.assertEqual(self.spell(kana, "kana"), "かな")
+        self.assertEqual(self.spell(kana, "aki"), "あき")
+        self.assertEqual(self.spell(kana, "kitan"), "きたん")
+        spelling = kana.spell(self.language.lexicon.add("kuna", ["x"]))
+        self.assertTrue(spelling.is_complete)
+        self.assertEqual([piece.rule.unit for piece in spelling.pieces], [SYLLABLE, SYLLABLE])  # pyright: ignore[reportOptionalMemberAccess]  It's complete.
+        self.assertEqual([piece.phonemes for piece in spelling.pieces], [("k", "u"), ("n", "a")])
+
+    def test_unspelled_syllables_are_gaps(self):
+        kana = self.syllabary()
+        spelling = kana.spell(self.language.lexicon.add("tusa", ["x"]))
+        self.assertEqual(spelling.text(), "??")
+        self.assertEqual(spelling.missing, ("tu", "sa"))
+        self.assertEqual([piece.phonemes for piece in spelling.gaps], [("t", "u"), ("s", "a")])
+        gaps = self.language.spelling_gaps(kana)
+        self.assertEqual([(gap.entry.form.phonemes, gap.missing, gap.positions) for gap in gaps], [(("t", "u", "s", "a"), ("tu", "sa"), (0, 2))])
+        # A Coda the syllable rule leaves is spelled with Phoneme rules, and is a gap of its own when there isn't one.
+        self.assertEqual(kana.spell(self.language.lexicon.add("kas", ["y"])).missing, ("s",))
+        kana.add_rule("tu", [kana.script.add_grapheme("つ")], unit=SYLLABLE)
+        self.assertEqual(kana.spell(self.language.lexicon.add("tuna", ["z"])).text(), "つな")
+
+    def test_syllable_rules_beat_phoneme_rules(self):
+        kana = self.syllabary()
+        # Phoneme rules for /k/ and /a/ would also spell /ka/, but the syllable rule comes first, wherever it sits.
+        kana.add_rule("k", [kana.script.add_grapheme("k")])
+        kana.add_rule("a", [kana.script.add_grapheme("a")])
+        kana.move_rule(kana.rules[-1], 0)
+        self.assertEqual(self.spell(kana, "kaka"), "かか")
+        # A syllable with no syllable rule falls back to the Phoneme rules.
+        self.assertEqual(self.spell(kana, "kuk"), "くk")
+        self.assertEqual(self.spell(kana, "sa"), "?")
+        kana.add_rule("s", [kana.script.add_grapheme("s")])
+        self.assertEqual(self.spell(kana, "sa"), "sa")
+
+    def test_syllable_rules_dont_cross_syllables(self):
+        kana = self.syllabary()
+        # /ak/ isn't a syllable of a.ka, so this rule never fits there.
+        kana.add_rule("ak", [kana.script.add_grapheme("x")], unit=SYLLABLE)
+        self.assertEqual(self.spell(kana, "aka"), "あか")
+        self.assertEqual(self.spell(kana, "ak"), "x")
+
+    def test_form_that_cant_be_syllabified(self):
+        kana = self.syllabary()
+        kana.add_rule("k", [kana.script.add_grapheme("k")])
+        # /kk/ doesn't fit (C)V(C), so syllable rules don't fit anywhere and the Phoneme rules spell what they can.
+        self.assertEqual(self.spell(kana, "kka"), "kk?")
+
+    def test_spell_a_small_abugida(self):
+        native = self.abugida()
+        # The inherent vowel gets no mark, and other vowels after a consonant are marks.
+        self.assertEqual(self.spell(native, "kata"), "कत")
+        self.assertEqual(self.spell(native, "kitu"), "कितु")
+        self.assertEqual(self.spell(native, "sunik"), "सुनिक")
+        # A vowel at the start of a word, or after another vowel, gets its own letter.
+        self.assertEqual(self.spell(native, "ika"), "इक")
+        self.assertEqual(self.spell(native, "aun"), "अउन")
+        self.assertEqual(self.spell(native, "kai"), "कइ")
+        spelling = native.spell(self.language.lexicon.add("kia", ["x"]))
+        self.assertEqual([(piece.phonemes, piece.rule.unit) for piece in spelling.pieces],  # pyright: ignore[reportOptionalMemberAccess]  None would fail the test anyway.
+                         [(("k",), SpellingUnit.PHONEMES), (("i",), MARK), (("a",), SpellingUnit.PHONEMES)])
+
+    def test_vowel_mark_only_goes_on_a_consonant_in_its_syllable(self):
+        # In a Language whose syllables are only VC and V, a consonant is always a Coda.
+        self.language.phonotactics.remove_syllable_structure(self.language.phonotactics.syllable_structures[0])
+        self.language.phonotactics.add_syllable_structure("VC")
+        self.language.phonotactics.add_syllable_structure("V")
+        native = self.abugida()
+        # a.ki would mark the /i/, but ak.i splits the /i/ off into a syllable of its own, so it gets its own letter.
+        self.assertEqual(self.spell(native, "aki"), "अकइ")
+
+    def test_vowel_mark_without_syllables(self):
+        # Without any Syllable Structures, a vowel mark goes on any vowel right after a consonant.
+        self.language.phonotactics.remove_syllable_structure(self.language.phonotactics.syllable_structures[0])
+        native = self.abugida()
+        self.assertEqual(self.spell(native, "akita"), "अकित")
+
+    def test_alphabets_are_unchanged(self):
+        # An Orthography with only Phoneme rules still lets a digraph run across a syllable break.
+        latin = self.project.scripts.add_from_preset("Latin")
+        roman = self.orthographies.add("Roman", latin)
+        for phonemes, text in (("t", "t"), ("s", "s"), ("a", "a"), ("ts", "c")):
+            roman.add_rule(phonemes, roman.parse_graphemes(text))
+        self.assertEqual(self.spell(roman, "atsa"), "aca")
+
+    def test_change_a_rules_unit(self):
+        kana = self.syllabary()
+        rule = kana.rules[0]
+        kana.set_rule(rule, unit=SpellingUnit.PHONEMES)
+        self.assertIs(rule.unit, SpellingUnit.PHONEMES)
+        self.assertEqual(rule.phonemes, ("k", "a"))
+        kana.set_rule(rule, phonemes="ku")
+        self.assertIs(rule.unit, SpellingUnit.PHONEMES)
+        self.assertEqual(str(SYLLABLE), "Syllable")
+        self.assertEqual(str(MARK), "Vowel mark")
+
+    def test_round_trip(self):
+        kana = self.syllabary()
+        native = self.abugida()
+        forms = ["kana", "kitan", "tusa", "kitu", "ika", "sunik"]
+        for form in forms:
+            self.language.lexicon.add(form, [form])
+        before = [(o.spell(entry).text(), o.spell(entry).missing) for o in (kana, native) for entry in self.language.lexicon]
+        loaded = self.round_trip()
+        self.assertEqual(snapshot(loaded), snapshot(self.project))
+        language = loaded.languages[0]
+        after = [(o.spell(entry).text(), o.spell(entry).missing) for o in language.orthographies for entry in language.lexicon]
+        self.assertEqual(after, before)
+        # Edits after loading still syllabify with the loaded Phonotactics.
+        new = language.orthographies.add("New", loaded.scripts.find("Kana"))  # pyright: ignore[reportArgumentType]  None would fail the test anyway.
+        new.add_rule("ka", [loaded.scripts.find("Kana").grapheme_for(ord("か"))], unit=SYLLABLE)  # pyright: ignore[reportOptionalMemberAccess, reportArgumentType]  It's there.
+        self.assertEqual(new.spell(language.lexicon.add("kaka", ["k"])).text(), "かか")
+
+    def test_edits_save_as_patches(self):
+        kana = self.syllabary()
+        self.project.scripts.add_from_preset("Cyrillic")
+        self.project.scripts.add_from_preset("Greek")
+        self.project.save(self.file)
+        kana.set_rule(kana.rules[0], unit=SpellingUnit.PHONEMES)
+        kana.add_rule("a", [], unit=MARK)
+        self.assertTrue(self.project.is_dirty)
+        self.project.save(self.file)
+        self.assertGreater(FileContents.read(self.file).patch_bytes, 0)
+        self.assertEqual(snapshot(Project.load(self.file)), snapshot(self.project))
+
+    def test_old_rules_load_as_phoneme_rules(self):
+        # Rules saved before units have no unit field, which reads as 0.
+        kana = self.syllabary()
+        self.project.save(self.file)
+        contents = FileContents.read(self.file)
+        for record in contents.records(ChunkType.SPELLING_RULES):
+            record.ClearField("unit")
+        contents.write(self.file)
+        loaded = Project.load(self.file).languages[0].orthographies.get(kana.id)
+        self.assertEqual({rule.unit for rule in loaded.rules}, {SpellingUnit.PHONEMES})  # pyright: ignore[reportOptionalMemberAccess]  None would fail the test anyway.
+
+    def test_unknown_unit_is_corrupt(self):
+        kana = self.syllabary()
+        self.project.save(self.file)
+        contents = FileContents.read(self.file)
+        contents._records[ChunkType.SPELLING_RULES][kana.rules[0].id].unit = 42  # pyright: ignore[reportAttributeAccessIssue]  A unit from a newer version.
+        contents.write(self.file)
+        with self.assertRaises(CorruptFileError):
+            Project.load(self.file)
+
+if __name__ == "__main__":
+    unittest.main()

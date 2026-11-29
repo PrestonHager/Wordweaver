@@ -91,6 +91,12 @@ class WritingSystemType(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     WRITING_SYSTEM_TYPE_SYLLABARY: _ClassVar[WritingSystemType]
     WRITING_SYSTEM_TYPE_LOGOGRAPHY: _ClassVar[WritingSystemType]
     WRITING_SYSTEM_TYPE_FEATURAL: _ClassVar[WritingSystemType]
+
+class SpellingUnit(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    SPELLING_UNIT_PHONEMES: _ClassVar[SpellingUnit]
+    SPELLING_UNIT_SYLLABLE: _ClassVar[SpellingUnit]
+    SPELLING_UNIT_VOWEL_MARK: _ClassVar[SpellingUnit]
 LANGUAGE_KIND_LANGUAGE: LanguageKind
 LANGUAGE_KIND_PROTO_LANGUAGE: LanguageKind
 LANGUAGE_KIND_DIALECT: LanguageKind
@@ -140,6 +146,9 @@ WRITING_SYSTEM_TYPE_ABUGIDA: WritingSystemType
 WRITING_SYSTEM_TYPE_SYLLABARY: WritingSystemType
 WRITING_SYSTEM_TYPE_LOGOGRAPHY: WritingSystemType
 WRITING_SYSTEM_TYPE_FEATURAL: WritingSystemType
+SPELLING_UNIT_PHONEMES: SpellingUnit
+SPELLING_UNIT_SYLLABLE: SpellingUnit
+SPELLING_UNIT_VOWEL_MARK: SpellingUnit
 
 class StringTable(_message.Message):
     __slots__ = ("strings",)
@@ -592,7 +601,7 @@ class OrthographyTable(_message.Message):
     def __init__(self, records: _Optional[_Iterable[_Union[Orthography, _Mapping]]] = ...) -> None: ...
 
 class SpellingRule(_message.Message):
-    __slots__ = ("id", "orthography_id", "phonemes", "grapheme_ids", "position", "context_before", "context_after")
+    __slots__ = ("id", "orthography_id", "phonemes", "grapheme_ids", "position", "context_before", "context_after", "unit")
     ID_FIELD_NUMBER: _ClassVar[int]
     ORTHOGRAPHY_ID_FIELD_NUMBER: _ClassVar[int]
     PHONEMES_FIELD_NUMBER: _ClassVar[int]
@@ -600,6 +609,7 @@ class SpellingRule(_message.Message):
     POSITION_FIELD_NUMBER: _ClassVar[int]
     CONTEXT_BEFORE_FIELD_NUMBER: _ClassVar[int]
     CONTEXT_AFTER_FIELD_NUMBER: _ClassVar[int]
+    UNIT_FIELD_NUMBER: _ClassVar[int]
     id: int
     orthography_id: int
     phonemes: _containers.RepeatedScalarFieldContainer[int]
@@ -607,7 +617,8 @@ class SpellingRule(_message.Message):
     position: int
     context_before: ContextSide
     context_after: ContextSide
-    def __init__(self, id: _Optional[int] = ..., orthography_id: _Optional[int] = ..., phonemes: _Optional[_Iterable[int]] = ..., grapheme_ids: _Optional[_Iterable[int]] = ..., position: _Optional[int] = ..., context_before: _Optional[_Union[ContextSide, _Mapping]] = ..., context_after: _Optional[_Union[ContextSide, _Mapping]] = ...) -> None: ...
+    unit: SpellingUnit
+    def __init__(self, id: _Optional[int] = ..., orthography_id: _Optional[int] = ..., phonemes: _Optional[_Iterable[int]] = ..., grapheme_ids: _Optional[_Iterable[int]] = ..., position: _Optional[int] = ..., context_before: _Optional[_Union[ContextSide, _Mapping]] = ..., context_after: _Optional[_Union[ContextSide, _Mapping]] = ..., unit: _Optional[_Union[SpellingUnit, str]] = ...) -> None: ...
 
 class SpellingRuleTable(_message.Message):
     __slots__ = ("records",)

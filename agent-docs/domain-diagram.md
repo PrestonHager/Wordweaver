@@ -134,6 +134,8 @@ classDiagram
     SpellingRule ..> Phoneme : reads a sequence of
     SpellingRule ..> Grapheme : writes
     SpellingRule "1" --> "1" Context : applies in
+    SpellingRule "1" --> "1" SpellingUnit : phonemes, syllable, or vowel mark
+    Orthography ..> Phonotactics : splits Forms into syllables with
     Orthography ..> Form : spells
     Orthography ..> SpellingGap : reports
     SpellingGap ..> Form : can't fully spell

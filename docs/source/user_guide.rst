@@ -92,11 +92,29 @@ You can also add one by hand: type the Phoneme and leave the Graphemes empty.
 Phonemes left out like this aren't gaps. They're spelled, just with nothing.
 Add rules with a context for the places where a vowel is written after all, like /a/ → ``ا`` where # _ for a vowel at the start of a word.
 
+Syllabaries and abugidas
+^^^^^^^^^^^^^^^^^^^^^^^^
+
+The box before the Phonemes picks what a rule matches. Most rules are **Phonemes** rules, which write their Phonemes wherever they are.
+
+A **Syllable** rule writes a whole syllable, which is how you build a syllabary, like ``ka`` → か.
+Wordweaver splits each Form into syllables with the Language's Syllable Structures from the **Phonotactics** page,
+so add those first. Syllable rules are tried before Phonemes rules at the start of each syllable, and the longest one that fits wins.
+A syllable rule can also write just the start of a syllable, and Phonemes rules write the rest, like ``ka`` → か and ``n`` → ん for /kan/.
+In an Orthography with syllable rules, each syllable is spelled on its own, and a syllable nothing can spell shows up as one gap, like "no rule for /tu/".
+New rules start as Syllable rules when the Orthography's Writing System Type is syllabary.
+
+A **Vowel mark** rule is for an abugida like Devanagari, where each consonant letter carries a vowel and other vowels are marks on it.
+Add Phonemes rules for the consonant letters, and for the vowels on their own, like ``i`` → इ. Then add a Vowel mark rule for each vowel's mark, like ``i`` → ि.
+The mark is used when the vowel comes right after a consonant in the same syllable, so /ki/ is written कि. Anywhere else, like at the start of a word, the vowel's own letter is used.
+For the inherent vowel, which the consonant letter already carries, add a Vowel mark rule with no Graphemes, like ``a`` → nothing, so /ka/ is just क.
+A Form that doesn't fit the Syllable Structures is still spelled: syllable rules don't fit anywhere in it, and a vowel mark goes on any vowel right after a consonant.
+
 Gaps
 ^^^^
 
-Under the rules, **Gaps** lists every Form in the Lexicon that the Orthography can't fully spell, and the Phonemes that had no rule.
-In a spelling, a ``?`` marks each Phoneme that couldn't be spelled.
+Under the rules, **Gaps** lists every Form in the Lexicon that the Orthography can't fully spell, and the Phonemes, or syllables, that had no rule.
+In a spelling, a ``?`` marks each Phoneme, or syllable, that couldn't be spelled.
 Add rules for those Phonemes to fill the gaps.
 
 The **Lexicon** shows each Entry's spelling in every Orthography next to its Form, written like ⟨shala⟩, with the primary one first.
