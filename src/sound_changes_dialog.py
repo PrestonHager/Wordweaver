@@ -5,13 +5,13 @@ from collections.abc import Sequence
 from PyQt6.QtCore import QSize, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QDropEvent
 from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QLineEdit, QListWidget,
-                             QListWidgetItem, QVBoxLayout, QWidget)
+                             QListWidgetItem, QMenu, QVBoxLayout, QWidget)
 
 from analogy import Analogy, InflectionClassMerge
 from class_change_dialog import ClassChangeDialog
 
 from category_change import CategoryChange, is_category_notation
-from category_change_dialog import CategoryChangeBuilder, preview_category_change
+from category_change_dialog import CategoryChangeBuilder, GrammarPreviewDialog, preview_category_change
 from change_preview_dialog import PreviewDialog, TraceDialog
 from descent import Descent
 from grammar import InflectionClass
@@ -21,16 +21,27 @@ from fusion_dialog import FUSION_DESCRIPTION, FUSION_NAME, FusionDialog
 from reanalysis import ReanalysisChange
 from reanalysis_dialog import ReanalysisDialog
 from scope_dialog import ScopeDialog, scope_text
+from semantic_change import SemanticChange, SemanticKind
+from semantic_change_dialog import SemanticChangeDialog, kind_text
 from sound_change import NotationError, SoundChange
 from sound_change_builder import SoundChangeBuilder
 from theme import theme
-from sound_change_catalog import ANALOGY, FUSION, REANALYSIS, CatalogEntry, catalog
+from sound_change_catalog import ANALOGY, FILLED_IN, FUSION, LEVELING, REANALYSIS, SEMANTIC, CatalogEntry, catalog
 from sound_change_catalog_dialog import SoundChangeCatalogDialog
 from widgets import Button, DialogBody, fit_to_screen, label
 from wordweaver_project import Language, Project
 
 # The kinds of Change written in the notation box: Sound Changes, and Category Changes like +Value Number: dual (DU).
+# Every other kind shows its notation but can't be retyped. Save keeps only its name and description, and Build becomes Edit,
+# which opens its own editor, one of EDITED_KINDS. A Leveling has nothing to edit but its Scope, so Build is off for it.
 NOTATION_KINDS = (SoundChange, CategoryChange)
+# A Category Change is typed, but its builder is its editor too.
+EDITED_KINDS = (CategoryChange, SemanticChange, Analogy, InflectionClassMerge, ReanalysisChange, FusionChange)
+# Kinds that only change the Grammar, so Preview shows the Grammar before and after them. Other kinds preview the Entries they change.
+GRAMMAR_ONLY = (CategoryChange, FusionChange)
+PREVIEWED = (SemanticChange, ReanalysisChange, *GRAMMAR_ONLY)
+# The catalog's kinds the Add menu lists after Category and Semantic Changes, which it has its own items for.
+MENU_KINDS = (LEVELING, ANALOGY, ChangeKind.INFLECTION_CLASS_MERGE, REANALYSIS, FUSION)
 
 def change_text(change: LanguageChange, parent: Language | None=None) -> str:
     """One Change as a line in a list, like "p > b / V_V   Lenition: a sound softens", with "(off)" when it's turned off.
@@ -120,11 +131,31 @@ class SoundChangesDialog(QDialog):
                                      parent=self)
         self.builder_button.clicked.connect(self.open_builder)
         notation_row.addWidget(self.builder_button)
-        # Category Changes (#118) are built by picking what the daughter gains or loses.
-        self.category_button = Button("Category", "list-plus", tooltip="Add or remove a Grammatical Category or Value, no notation needed",
-                                      parent=self)
-        self.category_button.clicked.connect(self.open_category_builder)
-        notation_row.addWidget(self.category_button)
+        # Kinds that aren't typed in notation are added from one menu next to it, where the notation box can give up the room:
+        # a Category Change from its builder, a Semantic Change of each named kind, and the kinds that have their own editor.
+        self.add_menu_button = Button("Add", "list-plus", parent=self)
+        self.add_menu_button.setToolTip("Add a Change that isn't written in notation, like a Category Change or Broadening")
+        self.add_menu = QMenu(self.add_menu_button)
+        self.category_action = self.add_menu.addAction("Category Change…")
+        if self.category_action is not None:
+            self.category_action.setToolTip("Add or remove a Grammatical Category or Value, no notation needed")
+            self.category_action.triggered.connect(self.open_category_builder)
+        # Each Semantic kind shows its technical name next to its plain description.
+        self.semantic_menu = self.add_menu.addMenu("Semantic Change")
+        assert self.semantic_menu is not None
+        for kind in SemanticKind:
+            action = self.semantic_menu.addAction(kind_text(kind))
+            if action is not None:
+                action.triggered.connect(lambda checked=False, kind=kind: self.add_semantic(kind))
+        self.add_menu.addSeparator()
+        for entry in catalog(None):
+            if entry.kind in MENU_KINDS:
+                action = self.add_menu.addAction(f"{entry.name}…" if entry.kind in FILLED_IN else entry.name)
+                if action is not None:
+                    action.setToolTip(entry.description)
+                    action.triggered.connect(lambda checked=False, entry=entry: self.add_from_catalog(entry))
+        self.add_menu_button.setMenu(self.add_menu)
+        notation_row.addWidget(self.add_menu_button)
         layout.addLayout(notation_row)
         names = QHBoxLayout()
         self.name_input = QLineEdit(self)
@@ -228,7 +259,7 @@ class SoundChangesDialog(QDialog):
 
         If the template can't be read for this parent, like when it has no Class labelled V, nothing's added.
         The template goes in the form instead, with what's wrong, so you can fix it and add it yourself.
-        An Analogy or Inflection Class Merge asks for its Classes first (see ClassChangeDialog), and isn't added if that's cancelled.
+        A kind that's filled in by its own dialog, like a Fusion or a Semantic Change, opens it, and isn't added if that's cancelled.
         """
         # A kind that's filled in by its own dialog opens it.
         if entry.kind == FUSION:
@@ -239,6 +270,9 @@ class SoundChangesDialog(QDialog):
             return
         link = self.link
         if link is None:
+            return
+        if entry.kind == SEMANTIC and entry.semantic_kind is not None:
+            self.add_semantic(entry.semantic_kind)
             return
         if entry.needs_classes:
             kind = ChangeKind.ANALOGY if entry.kind == ANALOGY else ChangeKind.INFLECTION_CLASS_MERGE
@@ -296,12 +330,34 @@ class SoundChangesDialog(QDialog):
         change.name = dialog.name()
         change.description = dialog.description()
         self._refresh(change)
+    def semantic_dialog(self, change: SemanticChange | None=None, kind: SemanticKind=SemanticKind.BROADENING) -> SemanticChangeDialog | None:
+        """The editor for a Semantic Change on the link, or for a new one of `kind`, which goes on the end. None if there's no link."""
+        link = self.link
+        if link is None:
+            return None
+        return SemanticChangeDialog(self.project, link, change, kind, parent=self)
+
+    def add_semantic(self, kind: SemanticKind):
+        """Write a new Semantic Change of a kind in its editor, and add it to the link if it's OK'd."""
+        dialog = self.semantic_dialog(kind=kind)
+        if dialog is not None and dialog.exec() == QDialog.DialogCode.Accepted and dialog.change is not None:
+            self._refresh(dialog.change)
+
+    def edit_semantic(self):
+        """Open the picked Semantic Change in its editor, and save it if it's OK'd."""
+        change = self.selected
+        if not isinstance(change, SemanticChange):
+            return
+        dialog = self.semantic_dialog(change)
+        if dialog is not None and dialog.exec() == QDialog.DialogCode.Accepted:
+            self._refresh(change)
 
     def save_change(self):
         """Save the form into the picked Change, or add a new one if none is picked."""
         change = self.selected
         if change is not None and not isinstance(change, NOTATION_KINDS):
-            # Other kinds, like a Leveling, have no notation to write, so only the name and description are saved.
+            # Other kinds, like a Leveling or a Semantic Change, aren't typed, so only the name and description are saved here.
+            # Their own editor changes the rest.
             self._save_names(change)
             return
         if not isinstance(change, NOTATION_KINDS):
@@ -435,9 +491,9 @@ class SoundChangesDialog(QDialog):
         text = self.notation_input.text()
         if link is None:
             return
-        if isinstance(self.selected, FusionChange):
-            self._show_error(f"A Fusion changes the Grammar, not any Entry's Form, so there's nothing to preview. "
-                             f"Recalculate {self.daughter.name} and see its Inflection rules on the Grammar page.")
+        change = self.selected
+        if change is not None and not isinstance(change, NOTATION_KINDS):
+            self._preview_selected(link, change)
             return
         if not text.strip():
             self._show_error("Write a Change to preview, like p > b / V_V")
@@ -450,10 +506,7 @@ class SoundChangesDialog(QDialog):
                 self._show_error(str(e))
             return
         try:
-            if isinstance(self.selected, ReanalysisChange):
-                # A Reanalysis doesn't change Forms, so this lists the words it would have to skip.
-                rows = self.project.descents.preview_change(self.selected)
-            elif isinstance(self.selected, SoundChange):
+            if isinstance(self.selected, SoundChange):
                 rows = self.project.descents.preview_change(self.selected, text)
             else:
                 rows = self.project.descents.preview_notation(link, text)
@@ -461,6 +514,19 @@ class SoundChangesDialog(QDialog):
             self._show_error(str(e))
             return
         PreviewDialog(self.project, link, text.strip(), rows, self).exec()
+
+    def _preview_selected(self, link: Descent, change: LanguageChange):
+        # A picked Change that isn't typed is previewed as it is. One that only changes the Grammar, like a Fusion, shows the Grammar
+        # before and after it (Descents.preview_grammar), and every other kind the Entries it changes (Descents.preview_change),
+        # like a Semantic Change's new meanings, or the words a Reanalysis would have to skip.
+        descents = self.project.descents
+        if isinstance(change, GRAMMAR_ONLY):
+            changes = self.changes()
+            before, after = descents.preview_grammar(link, change, changes.index(change) if change in changes else None)
+            GrammarPreviewDialog(change.notation, before, after, self).exec()
+            return
+        title = f"{change.semantic_kind.title} {change.notation}" if isinstance(change, SemanticChange) else change.notation
+        PreviewDialog(self.project, link, title, descents.preview_change(change), self).exec()
 
     def trace(self):
         """Step one of the parent's Entries through the link's Changes."""
@@ -474,8 +540,9 @@ class SoundChangesDialog(QDialog):
             parent = self.project.descents.parent_of(link)
             self.help.setText(f"Write each one like p > b / V_V. Classes like V and C are {parent.name}'s, # is the edge of a word, "
                               "and ∅ (or 0) is nothing. Braces name syllable positions and Suprasegmentals, like k > x / {Coda}, "
-                              "V > ə / {unstressed}, or V > {tone ˩} / _b. Category Changes add or remove a Grammatical Category or Value, "
-                              "like +Value Number: dual (DU) or -Category Case. They run from top to bottom, each on what the ones before it made. "
+                              "V > ə / {unstressed}, or V > {tone ˩} / _b. They run from top to bottom, each on what the ones before it made. "
+                              "Add has the kinds that aren't typed: Category Changes, which add or remove a Grammatical Category or Value, "
+                              "like +Value Number: dual (DU), and Semantic Changes, which give words new meanings, like Broadening. "
                               "Drag a Change to run it earlier or later, and untick it to turn it off without removing it. "
                               "Leveling, from the catalog, makes the Irregular Forms the Changes before it made regular again. "
                               "Analogy and Inflection Class Merge, from the catalog too, move words between Inflection Classes. "
@@ -536,8 +603,9 @@ class SoundChangesDialog(QDialog):
         # Sound and Category Changes are written in notation. Other kinds, like a Leveling, show theirs but can't be rewritten.
         written = change is None or isinstance(change, NOTATION_KINDS)
         self.notation_input.setReadOnly(not written)
-        # Preview shows Forms. A Reanalysis lists the words it has to skip, and a Fusion says why it has nothing to show.
-        self.preview_button.setEnabled(written or isinstance(change, (FusionChange, ReanalysisChange)))
+        # Preview shows the Entries before and after a Change, or the Grammar for one that only changes the Grammar.
+        # Kinds that only change Paradigms, like a Leveling, have nothing either one shows.
+        self.preview_button.setEnabled(written or isinstance(change, PREVIEWED))
         self._pick_kind(change, written)
         self.remove_button.setEnabled(change is not None)
         changes = self.changes()
@@ -590,6 +658,10 @@ class SoundChangesDialog(QDialog):
             self.edit_reanalysis()
         elif isinstance(change, (Analogy, InflectionClassMerge)):
             self.edit_class_change(change)
+        elif isinstance(change, SemanticChange):
+            self.edit_semantic()
+        elif isinstance(change, CategoryChange):
+            self.open_category_builder()
         else:
             return False
         return True
@@ -597,7 +669,7 @@ class SoundChangesDialog(QDialog):
     def _pick_kind(self, change: LanguageChange | None, written: bool):
         # A kind with its own editor, like a Fusion or a Reanalysis, can't be typed, so Build becomes Edit and opens it.
         # A Leveling has no editor, so Build is off for it.
-        edits = isinstance(change, (FusionChange, ReanalysisChange, Analogy, InflectionClassMerge))
+        edits = isinstance(change, EDITED_KINDS)
         self.builder_button.setEnabled(written or edits)
         self.builder_button.setText("Edit" if edits else "Build")
         self.builder_button.setToolTip("Open this Change's own editor" if edits else "Build a Change by answering plain questions, no notation needed")

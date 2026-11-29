@@ -27,6 +27,7 @@ from phoneme_classes import DEFAULT_CLASS_ID_BLOCK, PhonemeClass, PhonemeClasses
 from phonology import Phoneme, PhonemeInventory
 import promote
 import shared_ancestor
+from semantic_change import SemanticChange, SemanticKind
 from sound_change import NotationError, SoundChange, SoundRule
 from sound_context import WORD_BOUNDARY, Context, ContextSide, Sound
 from syllable_context import SuprasegmentalEdit, SyllableConditions, ToneTest
@@ -1057,6 +1058,20 @@ def _change_to_record(change: LanguageChange, descent: Descent, descents: Descen
             record.fusion_keeps_form = True
             record.fusion_form.extend(strings.index(symbol) for symbol in change.form.phonemes)
         record.fusion_gloss = strings.index(change.gloss)
+    elif isinstance(change, SemanticChange):
+        record.semantic_kind = int(change.semantic_kind)  # pyright: ignore[reportAttributeAccessIssue]  SemanticKind has the proto enum's values.
+        record.semantic_definition.CopyFrom(_definition_content_to_record(change.definition, strings))
+        record.semantic_position = change.position
+        record.keeps_concept_reference = change.keeps_concept_reference
+    return record
+
+def _definition_content_to_record(definition: DefinitionContent, strings: StringTable) -> pb.ExceptionDefinition:
+    # What one Definition says, without an ID, for an Exception or a Semantic Change.
+    record = pb.ExceptionDefinition(glosses=[strings.index(gloss) for gloss in definition.glosses],
+                                    terms=[strings.index(term) for term in definition.terms], description=strings.index(definition.description))
+    if definition.concept_reference is not None:
+        record.concept_source = definition.concept_reference.source  # pyright: ignore[reportAttributeAccessIssue]  ConceptSource has the proto enum's values.
+        record.concept_id = strings.index(definition.concept_reference.id)
     return record
 
 def _category_change_to_record(change: CategoryChange, record: pb.LanguageChange, parent: "Language", strings: StringTable):
@@ -1128,6 +1143,11 @@ def _load_changes(project: "Project", contents: FileContents):
             continue
         if record.kind == ChangeKind.REANALYSIS:
             project._descents._restore_change(descent, _load_reanalysis(record, project._descents.parent_of(descent), scope, strings))
+            continue
+        if record.kind == ChangeKind.SEMANTIC:
+            semantic = _load_semantic_change(record, strings, scope)
+            if semantic is not None:
+                project._descents._restore_change(descent, semantic)
             continue
         classes = {c.id: c for c in project._descents.parent_of(descent).classes}
         owner = f"Sound Change {record.id}"
@@ -1247,6 +1267,22 @@ def _load_reanalysis(record: pb.LanguageChange, parent: "Language", scope: Scope
                                 parts, strings[record.name], strings[record.description], not record.disabled, scope)
     except ValueError as e:
         raise CorruptFileError(f"{owner} has boundaries or parts that don't fit: {e}") from e
+
+def _load_semantic_change(record: pb.LanguageChange, strings: StringTable, scope: Scope) -> SemanticChange | None:
+    # A Semantic Change, or None for one whose kind is from a newer version, which is dropped like an unknown Change kind.
+    owner = f"Semantic Change {record.id}"
+    if record.semantic_kind not in SemanticKind._value2member_map_:
+        return None
+    kept = record.semantic_definition
+    glosses = tuple(strings[gloss] for gloss in kept.glosses)
+    if not glosses or not all(gloss.strip() for gloss in glosses):
+        raise CorruptFileError(f"{owner} has a new Definition with no Gloss, or a blank one")
+    reference = _load_kept_concept_reference(record.id, kept, strings, owner)
+    if reference is not None and record.keeps_concept_reference:
+        raise CorruptFileError(f"{owner} both keeps the old Concept Reference and links a new one")
+    definition = DefinitionContent(glosses, tuple(strings[term] for term in kept.terms), strings[kept.description], reference)
+    return SemanticChange(record.id, SemanticKind(record.semantic_kind), definition, record.semantic_position, record.keeps_concept_reference,
+                          strings[record.name], strings[record.description], not record.disabled, scope)
 
 def _load_scope(record: pb.LanguageChange, parent: "Language", project: "Project") -> Scope:
     # A Change's Scope. What it points at has to be in the parent, or the Project for Tags, since only those are saved.
@@ -1409,12 +1445,12 @@ def _load_grammar_exceptions(project: "Project", contents: FileContents):
             raise CorruptFileError(f"{owner} is a second Grammar Exception for the same record")
         descents._restore_grammar_exception(descent, exception)
 
-def _load_kept_concept_reference(exception_id: int, record: pb.ExceptionDefinition, strings: StringTable) -> ConceptReference | None:
+def _load_kept_concept_reference(exception_id: int, record: pb.ExceptionDefinition, strings: StringTable, owner: str | None=None) -> ConceptReference | None:
     # The same as a Definition's: no source, or one from a newer version, means no reference.
     if record.concept_source not in ConceptSource._value2member_map_ or record.concept_source == pb.CONCEPT_SOURCE_NONE:
         return None
     if not strings[record.concept_id]:
-        raise CorruptFileError(f"Exception {exception_id} keeps a Concept Reference without an ID")
+        raise CorruptFileError(f"{owner or f'Exception {exception_id}'} keeps a Concept Reference without an ID")
     return ConceptReference(ConceptSource(record.concept_source), strings[record.concept_id])
 
 def _load_change_side(record: pb.ContextSide, strings: StringTable, classes: dict[int, PhonemeClass], owner: str, target: bool=False) -> ContextSide:
@@ -1747,4 +1783,4 @@ def _load_inflection_class_id(record, grammar: Grammar, part_of_speech_id: int |
     # The default is kept as None in memory, so the Entry follows it.
     return None if inflection_class.is_default else inflection_class.id
 
-__all__ = ["DEFAULT_GLOSS_LANGUAGE", "ChangeKind", "Descent", "Descents", "Etymon", "EtymonKind", "IntermediateStage", "LanguageChange", "NotationError", "Scope", "ScopeKind", "SoundChange", "Language", "RecalculationReport", "LanguageKind", "Project", "ProjectFileError", "CorruptFileError", "NewerVersionError", "UnknownChunkError", "Tag", "normalize_language_code", "WORD_BOUNDARY", "AllophoneRule", "Context", "SyllableStructure", "Grammar", "GrammaticalCategory", "PartOfSpeech", "Value", "Grapheme", "Script", "Scripts", "WritingDirection", "Orthography", "Orthographies", "SpellingRule", "SpellingUnit", "EntrySpellingRule", "WritingSystemType", "Text", "Texts", "Sentence"]
+__all__ = ["DEFAULT_GLOSS_LANGUAGE", "ChangeKind", "Descent", "Descents", "Etymon", "EtymonKind", "IntermediateStage", "LanguageChange", "NotationError", "Scope", "ScopeKind", "SemanticChange", "SemanticKind", "SoundChange", "Language", "RecalculationReport", "LanguageKind", "Project", "ProjectFileError", "CorruptFileError", "NewerVersionError", "UnknownChunkError", "Tag", "normalize_language_code", "WORD_BOUNDARY", "AllophoneRule", "Context", "SyllableStructure", "Grammar", "GrammaticalCategory", "PartOfSpeech", "Value", "Grapheme", "Script", "Scripts", "WritingDirection", "Orthography", "Orthographies", "SpellingRule", "SpellingUnit", "EntrySpellingRule", "WritingSystemType", "Text", "Texts", "Sentence"]

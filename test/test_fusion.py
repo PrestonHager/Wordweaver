@@ -15,7 +15,7 @@ from grammar_exception import GrammarContent
 from descent_exception import EntryContent
 from language_change import ChangeKind, Scope
 from lexicon import AffixType, Form, MorphemeRole
-from sound_change_catalog import catalog
+from sound_change_catalog import FUSION, catalog
 from sound_context import Context
 from wordweaver_project import CorruptFileError, LanguageKind, Project
 from wwformat import ChunkType, FileContents
@@ -372,7 +372,7 @@ class TestFusion(FusionTestCase):
 
     def test_it_is_in_the_catalog(self):
         [entry] = [e for e in catalog(None) if e.name == "Fusion"]
-        self.assertEqual(entry.kind, "fusion")
+        self.assertEqual(entry.kind, FUSION)
         self.assertTrue(entry.description)
         self.assertEqual(entry.template, "-ta + -pi > -tapi")
         self.assertNotIn(entry, catalog())

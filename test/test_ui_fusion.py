@@ -15,6 +15,7 @@ sys.path.append(str(Path(__file__).resolve().parent.parent / "src"))
 from PyQt6.QtCore import QSize
 from PyQt6.QtWidgets import QApplication, QDialog
 
+from category_change_dialog import GrammarPreviewDialog
 from entry_editor import etymon_text
 from fusion import FusionChange
 from fusion_dialog import FusionDialog
@@ -119,8 +120,12 @@ class TestFusionUI(unittest.TestCase):
         dialog.name_input.setText("Portmanteau")
         dialog.save_button.click()
         self.assertEqual(change.name, "Portmanteau")
-        dialog.preview_button.click()
-        self.assertIn("nothing to preview", dialog.error.text())
+        # It only changes the Grammar, so Preview shows the Grammar before and after it.
+        shown = []
+        with mock.patch.object(GrammarPreviewDialog, "exec", lambda d: shown.append(d.summary.text()) or 0):
+            dialog.preview_button.click()
+        self.assertEqual(len(shown), 1)
+        self.assertIn("Adds 3 Inflection rules.", shown[0])
         # Picking nothing puts the form back for Sound Changes.
         dialog._refresh(None)
         self.assertFalse(dialog.notation_input.isReadOnly())

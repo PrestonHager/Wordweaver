@@ -18,7 +18,7 @@ from PyQt6.QtWidgets import QApplication, QDialog, QDialogButtonBox
 from analogy import Analogy, InflectionClassMerge
 from class_change_dialog import ClassChangeDialog
 from language_change import ChangeKind, Scope
-from sound_change_catalog import ANALOGY, INFLECTION_CLASS_MERGE, catalog
+from sound_change_catalog import ANALOGY, INFLECTION_CLASS_MERGE, LEVELING, catalog
 from sound_change_catalog_dialog import SoundChangeCatalogDialog
 from sound_changes_dialog import SoundChangesDialog
 from theme import theme
@@ -69,7 +69,7 @@ class TestClassChangesUI(unittest.TestCase):
         names = [(row.text(0), row.text(1)) for row in rows if row is not None]
         self.assertIn((ANALOGY_ENTRY.name, ANALOGY_ENTRY.description), names)
         self.assertIn((CLASS_MERGE_ENTRY.name, CLASS_MERGE_ENTRY.description), names)
-        self.assertIn(("Leveling", next(e for e in catalog(None) if e.kind == "leveling").description), names)
+        self.assertIn(("Leveling", next(e for e in catalog(None) if e.kind == LEVELING).description), names)
 
     def test_add_an_analogy_from_the_catalog_and_pick_its_scope(self):
         dialog = self.dialog()

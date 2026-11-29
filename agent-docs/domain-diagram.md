@@ -52,6 +52,9 @@ classDiagram
     SoundChangeCatalog ..> Analogy : lists
     SoundChangeCatalog ..> InflectionClassMerge : lists
     Leveling ..> Analogy : levels to the Class it moved into
+    SoundChangeCatalog ..> SemanticChange : lists the six kinds of
+    SemanticChange ..> Definition : replaces one, in the user's words
+    SemanticChange ..> ConceptReference : clears, keeps, or links
     Preview ..> LanguageChange : without and with
     Preview ..> Entry : lists changed
     Trace ..> Entry : follows one

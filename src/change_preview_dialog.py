@@ -1,7 +1,7 @@
 # change_preview_dialog.py
 #
 # The preview and trace parts of the Sound Changes dialog: what a Change would do to every Entry on a link,
-# and one Entry's Form after each Change. Neither changes the daughter.
+# and one Entry's Form after each Change. Neither changes the daughter. Semantic Changes show what the Entries mean, too.
 
 from PyQt6.QtCore import QSize, Qt
 from PyQt6.QtGui import QColor, QFont
@@ -9,6 +9,7 @@ from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QDialogButto
                              QVBoxLayout, QWidget)
 
 from descent import Descent, PreviewRow, Trace
+from descent_exception import DefinitionContent
 from lexicon import Entry
 from theme import theme
 from widgets import DialogBody, fit_to_screen, label
@@ -18,6 +19,10 @@ def entry_text(entry: Entry) -> str:
     """A parent Entry as a short line, like "/kata/ 'dog'"."""
     glosses = "; ".join(entry.glosses)
     return f"/{entry.form}/ '{glosses}'" if glosses else f"/{entry.form}/"
+
+def meaning_text(definitions: tuple[DefinitionContent, ...]) -> str:
+    """What Definitions say, short, like 'dog; hound' or 'dog' / 'tail' for two Definitions."""
+    return " / ".join(f"'{'; '.join(d.glosses)}'" for d in definitions) or "(no Gloss)"
 
 def _table(headers: list[str], parent: QWidget) -> QTableWidget:
     # A read-only table that fills its width, for the rows of a preview or a trace.
@@ -75,7 +80,9 @@ class PreviewDialog(_ReadOnlyDialog):
         layout.setContentsMargins(0, 0, 0, 0)
 
         total = len(parent_language.lexicon)
-        changed = sum(1 for row in rows if row.before != row.after)
+        changed = sum(1 for row in rows if row.form_changed or row.definitions_changed)
+        # A Change that alters meanings, like a Semantic Change, shows the Definitions next to the Forms.
+        meanings = any(row.definitions_changed for row in rows)
         if changed:
             summary = f"{changed} of {total} {'Entry' if total == 1 else 'Entries'} from {parent_language.name} would come out differently in {daughter.name}."
         else:
@@ -96,8 +103,12 @@ class PreviewDialog(_ReadOnlyDialog):
         self.table.setRowCount(len(rows))
         for r, row in enumerate(rows):
             self.table.setItem(r, 0, _item(entry_text(row.entry)))
-            self.table.setItem(r, 1, _item(f"/{row.before}/"))
-            after = _item(f"/{row.after}/" + ("  (skipped)" if row.problem is not None else ""))
+            before, after_text = f"/{row.before}/", f"/{row.after}/"
+            if meanings:
+                before += f" {meaning_text(row.before_definitions)}"
+                after_text += f" {meaning_text(row.after_definitions)}"
+            self.table.setItem(r, 1, _item(before))
+            after = _item(after_text + ("  (skipped)" if row.problem is not None else ""))
             if row.problem is not None:
                 after.setToolTip(row.problem)
             self.table.setItem(r, 2, after)
@@ -136,8 +147,8 @@ class TraceDialog(_ReadOnlyDialog):
         self.empty.setVisible(not self.entries)
         layout.addWidget(self.empty)
 
-        # Then its Form after each Change, from the top.
-        self.table = _table(["Change", "Form"], self)
+        # Then its Form after each Change, from the top, and what it means when a Change on the link alters meanings.
+        self.table = _table(["Change", "Form", "Meaning"], self)
         header = self.table.horizontalHeader()
         if header is not None:
             # The Change and its name get the room, and the Form takes what it needs.
@@ -168,9 +179,12 @@ class TraceDialog(_ReadOnlyDialog):
             return
         self.trace = trace = self.project.descents.trace(self.descent, entry)
         kept = trace.exception
+        meanings = any(step.definitions_changed for step in trace.steps)
+        self.table.setColumnHidden(2, not meanings)
         self.table.setRowCount(len(trace.steps) + 1 + (kept is not None))
         self.table.setItem(0, 0, _item("Start"))
         self.table.setItem(0, 1, _item(f"/{trace.start}/"))
+        self.table.setItem(0, 2, _item(meaning_text(trace.start_definitions)))
         r = 1
         for index, step in enumerate([*trace.steps, None]):
             # The inherited Entry's Exception puts its kept Form on where it's attached, and the Changes after it run on that.
@@ -193,19 +207,27 @@ class TraceDialog(_ReadOnlyDialog):
                 form.setToolTip("This Change didn't touch it")
             self.table.setItem(r, 0, change)
             self.table.setItem(r, 1, form)
+            self.table.setItem(r, 2, _item(meaning_text(step.after_definitions), not step.definitions_changed))
             r += 1
         because = " with its Exception" if kept is not None else ""
         if not trace.steps and kept is None:
             self.outcome.setText(f"There are no Changes turned on yet, so it stays /{trace.end}/ in {self.daughter.name}.")
         else:
             self.outcome.setText(f"Recalculating gives /{trace.end}/ in {self.daughter.name}{because}.")
+            if meanings:
+                self.outcome.setText(self.outcome.text() + f" It means {meaning_text(trace.end_definitions)} there, unless an Exception keeps its Definitions.")
         # Say which Changes had to skip it, the same as Recalculating would report.
         if trace.problems:
             self.outcome.setText(self.outcome.text() + " " + " ".join(trace.problems))
+
+    def meanings(self) -> list[str]:
+        """The meaning shown in each row that has one, from the start down. Handy for tests."""
+        items = (self.table.item(r, 2) for r in range(self.table.rowCount()))
+        return [item.text() for item in items if item is not None]
 
     def forms(self) -> list[str]:
         """The Form shown in each row, from the start down. Handy for tests."""
         items = (self.table.item(r, 1) for r in range(self.table.rowCount()))
         return [item.text() for item in items if item is not None]
 
-__all__ = ["PreviewDialog", "TraceDialog", "entry_text"]
+__all__ = ["PreviewDialog", "TraceDialog", "entry_text", "meaning_text"]

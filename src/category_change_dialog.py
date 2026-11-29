@@ -251,6 +251,10 @@ def grammar_difference(before: GrammarDraft, after: GrammarDraft) -> str:
         old, new = {v.key: v for v in category.values}, {v.key: v for v in after_categories[key].values}
         parts += [f"Adds the Value {v.name} to {category.name}." for k, v in new.items() if k not in old]
         parts += [f"Removes the Value {v.name} from {category.name}." for k, v in old.items() if k not in new]
+    added = len({r.key for r in after.rules} - {r.key for r in before.rules})
+    if added:
+        # Like the fused rule a Fusion makes.
+        parts.append(f"Adds {added} Inflection rule{'' if added == 1 else 's'}.")
     dropped = len({r.key for r in before.rules} - {r.key for r in after.rules})
     if dropped:
         parts.append(f"Drops {dropped} Inflection rule{'' if dropped == 1 else 's'} that marked it.")

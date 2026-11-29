@@ -65,6 +65,7 @@ Recalculating a daughter can make its own daughters out of date in turn.
 
 After you Recalculate, a report lists the Entries that were added, changed, and removed, with each one's Form before and after,
 and the parts of the inherited Grammar that were added, changed, and removed, like *Value dual (DU)* or *Word Order, now SVO*.
+Entries that mean something new, like after a Semantic Change, are listed under **Meaning changed**, with their Glosses before and after.
 If nothing changed, the status bar just says the daughter was already up to date.
 
 Exceptions
@@ -375,8 +376,8 @@ Type one in the notation box like a Sound Change:
   The Parts of Speech in brackets and the Values after the colon are optional.
 - ``-Category Case`` removes the Category *Case* and all its Values.
 
-Or press **Category** next to the notation box, pick what happens, and pick or type the rest. It shows the notation it writes as you go.
-With a Category Change picked, **Category** opens with its parts, and saving updates it.
+Or press **Add** next to the notation box, then **Category Change**, pick what happens, and pick or type the rest. It shows the notation it writes as you go.
+With a Category Change picked, **Edit** opens it with its parts, and saving updates it.
 
 The names are the parent's, as the Changes above this one left them, ignoring case. So a Change can remove a Value that a Change above it added.
 New names can't use ``: , [ ] ( )``, since the notation uses them.
@@ -427,7 +428,7 @@ Moving words between Inflection Classes
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Words don't only change their sounds. They can also start inflecting like other words.
-Two kinds of Grammatical Change do this. Press **From Catalog** in the Changes dialog and pick one: they're listed with their technical name and a plain description like every other kind.
+Two kinds of Grammatical Change do this. Press **Add** next to the notation box in the Changes dialog, or **From Catalog**, and pick one: they're listed with their technical name and a plain description like every other kind.
 Before it's added, it asks for the parent's Inflection Classes it works on, and its name and description, which start as the catalog's.
 They go in the same list as the Sound Changes and run in the same order.
 
@@ -443,8 +444,8 @@ They go in the same list as the Sound Changes and run in the same order.
   It takes the whole Class, so it has no Scope.
   A Part of Speech's default Class can't go, but you can merge other Classes into it.
 
-Double-click one in the list to pick other Classes, or edit its name and description in the form and press **Save Changes**.
-Preview only shows Forms, which these don't change, so Recalculate to see what they do.
+Double-click one in the list, or pick it and press **Edit**, to pick other Classes, or edit its name and description in the form and press **Save Changes**.
+Preview only shows Forms and meanings, which these don't change, so Recalculate to see what they do.
 
 A word that moved has its Paradigm worked out as if it had always been in its new Class, and the Sound Changes run on that.
 So Irregular Forms that came from Recalculating its old pattern go away, and new ones only come where the Sound Changes make the new pattern irregular.
@@ -458,6 +459,35 @@ A Leveling after an Analogy levels the word to the Class it moved into.
 Order matters here too. An Analogy into a Class that a merge before it already took away does nothing,
 and words moved into a Class that later merges move on into the Class that survives.
 An Analogy or merge whose Class you remove from the parent is dropped, like a Change whose Phoneme Class you remove.
+
+Semantic Changes
+~~~~~~~~~~~~~~~~
+
+Meanings drift too: English *nice* once meant "foolish", and *dog* once meant one strong breed of dog.
+A **Semantic Change** gives words a new meaning in the daughter. It sits in the same list as the Sound Changes,
+runs in the same order, and works with Scopes, Intermediate Stages, and Exceptions the same way.
+
+Press **Add** next to the notation box, then **Semantic Change**, and pick a kind. Each one shows its technical name next to a plain description:
+
+- **Broadening**: a word's meaning gets wider, and **Narrowing**: it gets narrower.
+- **Amelioration**: a word's meaning gets nicer, and **Pejoration**: it gets worse.
+- **Metaphor**: a word gains a meaning by likeness, like *the foot of a hill*, and **Metonymy**: by association, like *the crown* for the monarch.
+
+The kinds are also in the catalog (**From Catalog**), after the Sound Changes, with an example of each.
+
+Then write the new Definition in your own words: its Glosses (separated by ``;``), and any technical terms and description.
+The kind is the label that teaches the term. What the daughter's Entry ends up meaning is exactly what you write, whatever the kind.
+**Changes** picks which of each Entry's Definitions it replaces, the first by default. The others stay as they are.
+An Entry that doesn't have that Definition is skipped, and Recalculating says so.
+
+A changed meaning usually doesn't match its dictionary sense any more, so the Definition's Concept Reference is cleared.
+Pick **Keep it** to keep the old one, or **Link to** and type a new one, like ``oewn:oewn-02084071-n``.
+
+A new Semantic Change hits every Entry, so pick it in the list and press **Scope** to make it Sporadic for one word, or narrow it to a Tag.
+To change its kind or Definition later, pick it and press **Edit**, or double-click it.
+**Preview** and **Trace** show the meanings next to the Forms, and so does an Intermediate Stage, so a Stage before the Change shows the old meaning and one after it the new one.
+
+If you edit an inherited Entry's Definitions by hand, the edit is kept as an Exception and wins over every Semantic Change, wherever the Exception is attached.
 
 Irregular Forms from history
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~

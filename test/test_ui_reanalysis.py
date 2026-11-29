@@ -18,7 +18,7 @@ from lexicon import AffixType, MorphemeRole
 from lexicon_page import LexiconPage
 from reanalysis import ReanalysedPart, ReanalysisChange
 from reanalysis_dialog import ReanalysisDialog
-from sound_change_catalog import catalog
+from sound_change_catalog import REANALYSIS, catalog
 from sound_changes_dialog import SoundChangesDialog
 from theme import theme
 from wordweaver_project import Project
@@ -118,7 +118,7 @@ class TestReanalysisUI(unittest.TestCase):
 
     def test_the_catalog_opens_the_editor(self):
         dialog = self.keep(SoundChangesDialog(self.project, self.daughter))
-        entry = next(e for e in catalog(None) if e.kind == "reanalysis")
+        entry = next(e for e in catalog(None) if e.kind == REANALYSIS)
         def accept(editor):
             editor.breakdown_input.setText("an+apron")
             editor.accept()

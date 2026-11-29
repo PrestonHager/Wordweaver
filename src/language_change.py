@@ -1,7 +1,7 @@
 # language_change.py
 #
 # The Language Change framework: what every kind of Change on a Descent link has, whatever it changes.
-# Only Sound Changes are built so far (sound_change.py). Semantic, Grammatical, and Syntactic Changes subclass LanguageChange the same way.
+# Sound Changes (sound_change.py) and Semantic Changes (semantic_change.py) subclass LanguageChange, and Grammatical and Syntactic Changes do the same.
 # Ordering, Scope, Stages, and Exceptions only ever go through what's here, so they work for every kind.
 # A link's Changes run on a whole Language at once (LanguageDraft): each Entry's Draft and the Grammar's draft (ADR 0005).
 
@@ -11,6 +11,7 @@ from dataclasses import dataclass, field, replace
 from enum import IntEnum
 from typing import TYPE_CHECKING
 
+from descent_exception import DefinitionContent
 from grammar_draft import DraftKey, GrammarDraft
 from lexicon import Entry, Form
 
@@ -24,7 +25,9 @@ if TYPE_CHECKING:
 class ChangeKind(IntEnum):
     """Which kind of Language Change it is. The values match the file format's, and 0 is never used."""
     SOUND = 1
-    # SEMANTIC, GRAMMATICAL, and SYNTACTIC come with the Changes spec, from 2 on.
+    # Semantic Changes (semantic_change.py). Which of the six named kinds it is, like Broadening, is a SemanticKind of its own.
+    SEMANTIC = 2
+    # 3 to 9 are left for other kinds; Grammatical and Syntactic kinds take 10 on.
     # Grammatical Changes that add or remove a Grammatical Category, or one of its Values (category_change.py).
     CATEGORY = 10
     VALUE = 11
@@ -168,8 +171,9 @@ class Draft:
     """An inherited Entry partway along a Descent link: what the Changes so far have made of the parent Entry.
 
     `earlier` is the parent Entry it starts from, which Scopes check. Each Change gives back a new Draft.
-    The Form changes, and so can the Inflection Class it inflects by (see analogy.py), and a Reanalysis can redraw its Morpheme breakdown.
-    The Definitions join it when Changes that alter them come.
+    Sound Changes change its Form, and Semantic Changes its Definitions, which start as the parent Entry's, in order.
+    Left out, the Definitions are the parent Entry's. The Inflection Class it inflects by can change too (see analogy.py),
+    and a Reanalysis can redraw its Morpheme breakdown.
     """
     earlier: Entry
     form: Form
@@ -185,6 +189,14 @@ class Draft:
     # A Draft of an Entry a Change made, like a Morpheme a Reanalysis split off, is keyed by the Change's ID and which one it is.
     # Its `earlier` is a stand-in that's in no Lexicon, with ID 0, holding the Definitions and Morpheme role the Change gave it.
     made_by: tuple[int, int] | None = None
+    # What each of its Definitions says now, in order. The daughter's Entry keeps its own Definition IDs, matched up by position.
+    definitions: tuple[DefinitionContent, ...] = None  # pyright: ignore[reportAssignmentType]  Filled in from `earlier` when it's left out.
+
+    def __post_init__(self):
+        if self.definitions is None:
+            object.__setattr__(self, "definitions", tuple(DefinitionContent.of(d) for d in self.earlier.definitions))
+        else:
+            object.__setattr__(self, "definitions", tuple(self.definitions))
 
     @classmethod
     def of(cls, earlier: Entry, form: Form | None=None) -> "Draft":
@@ -197,6 +209,8 @@ class Draft:
     def with_inflection_class(self, key: DraftKey) -> "Draft":
         """The same Draft, inflecting by the Class with this key in the Grammar's draft."""
         return replace(self, inflection_class_key=key)
+    def with_definitions(self, definitions: Iterable[DefinitionContent]) -> "Draft":
+        return replace(self, definitions=tuple(definitions))
 
     def with_problem(self, change: "LanguageChange", message: str) -> "Draft":
         """The same Draft, noting that `change` skipped it and why."""

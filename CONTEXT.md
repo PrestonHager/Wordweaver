@@ -411,16 +411,17 @@ The list of common kinds of Sound Change that ships with the app, like Lenition 
 It also has other kinds of Language Change: Leveling, which has nothing to fill in but its Scope, and Analogy and Inflection Class Merge, which ask for the parent's Inflection Classes when they're added.
 Each kind has its technical name, a plain description, and template Changes, and picking one adds those Changes to a link for the user to adjust.
 The added Changes keep the kind's name and description, but nothing else ties them to the catalog. It has Category Changes too, like Value loss.
+The same catalog lists the six kinds of Semantic Change, whose template is a new Definition the user writes, so picking one opens its editor.
 _Avoid_: Preset, library, rule list
 
 **Preview**:
-What a Language Change would do to a daughter before it's kept: every Entry whose Form would come out differently, with its Form from the link without the Change and with it.
+What a Language Change would do to a daughter before it's kept: every Entry whose Form or Definitions would come out differently, with what the link makes of it without the Change and with it.
 The Forms with it are what the Changes then give the daughter. A Form an Exception keeps at an Intermediate Stage goes on there, so the Changes after it run on it, but one kept at the end doesn't show. Nothing is saved.
 It runs the Changes the way Recalculation does, with their Scopes and skipping ones that are off, except that the previewed Change runs even when it's off.
 _Avoid_: Dry run, simulation
 
 **Trace**:
-One Entry's history along a Descent link: its Form to start with, then its Form after each enabled Language Change, in order.
+One Entry's history along a Descent link: its Form to start with, then its Form after each enabled Language Change, in order, and its Definitions too when a Semantic Change changes them.
 If the inherited Entry has an Exception that keeps the Form, the Trace shows it going on where it's attached, and the later Changes run on it, so the last Form is what Recalculation gives the inherited Entry. Nothing is saved.
 Preview and Trace both show a Form a Change had to skip, like one it can't split into syllables, the same as Recalculation reports it.
 _Avoid_: Derivation (that's a word-building term), history log
@@ -430,7 +431,7 @@ A named point partway through a Descent link's Changes, like "Middle Proto-X", t
 It has no Lexicon, Grammar, or Texts of its own.
 Only its name and place are kept: its place is how many of the link's Changes come before it, and its Lexicon and Grammar are worked out from the parent's by running them.
 Reordering the Changes doesn't move it, but adding or removing a Change before it keeps the same Changes before it.
-Its Lexicon shows the Forms kept by Exceptions attached at it, or at a Stage before it.
+Its Lexicon shows the Forms kept by Exceptions attached at it, or at a Stage before it, and the Definitions as the Semantic Changes before it left them.
 Removing it asks whether the Exceptions attached at it move to the end of the link or are removed too.
 _Avoid_: Checkpoint, snapshot, sub-language
 
@@ -468,6 +469,12 @@ _Avoid_: Irregular change, one-off
 
 **Semantic Change**:
 A Language Change that alters an Entry's Definitions, like a meaning getting broader.
+It's one of six named kinds: Broadening and Narrowing (a meaning gets wider or narrower), Amelioration and Pejoration (nicer or worse), and Metaphor and Metonymy (a new meaning by likeness or by association).
+The kind is the label that teaches the term. What the change does is its new Definition, written in the user's own words, which replaces one Definition of each Entry in its Scope (the first, unless it picks another), so every kind runs the same way.
+An Entry without that Definition is skipped and reported, like a Form a Sound Change can't split.
+The changed Definition's Concept Reference is cleared, unless the Change keeps the old one or links a new one.
+It's added from the Change list or the catalog, where each kind shows its technical name and plain description, and is named for its kind until the user renames it.
+_Avoid_: Meaning shift, sense change
 
 **Grammatical Change**:
 A Language Change that alters Morphemes or Grammar, like a full word turning into an Affix.
@@ -517,7 +524,7 @@ A Language Change that alters sentence structure, like a shift in Word Order.
 Rebuilding a daughter Language's inherited Entries and Inherited Grammar from its parents by running the Language Changes again.
 It only happens when the user asks for it.
 Each link's Changes run in order on the whole parent Language at once, its Entries and its Grammar, so a Change can change either.
-Each parent Entry gives one inherited Entry, which keeps its record ID from one Recalculation to the next, and one whose parent Entry is gone is removed.
+Each parent Entry gives one inherited Entry, with the Form and Definitions the Changes made, which keeps its record ID (and its Definitions theirs) from one Recalculation to the next, and one whose parent Entry is gone is removed.
 With two parents, a parent Entry that shares an ancestor Entry with one the daughter already got down another link joins it instead, as another inherited Etymon (see Competing Forms).
 The first link also carries the Inherited Grammar, with its Grammar Exceptions on top.
 The inherited Entry takes its parent Entry's Morpheme role, and the daughter's Part of Speech and Inflection Class carried from the parent Entry's ones (or, down another link, the daughter's ones with the same names).
@@ -527,7 +534,7 @@ The Changes also run on every cell of the parent Entry's Paradigm, and a cell th
 A cell a Leveling leveled starts from what it made there, and only the Changes after the Leveling run on it.
 Cells are matched across the two Grammars by where the daughter's Values came from, or by their Categories' and Values' names down another link.
 Then the Entry's Exception, if it has one, goes on top. One attached at an Intermediate Stage puts its Form on there instead: the Changes before the Stage run, then the kept Form replaces what they made, then the Changes after the Stage run on it.
-It reports the inherited Entries it added, changed, and removed, with their old and new Forms, how many Irregular Forms it added, changed, and removed, and the Inherited Grammar records it added, changed, and removed.
+It reports the inherited Entries it added, changed, and removed, with their old and new Forms, the ones whose Definitions changed, how many Irregular Forms it added, changed, and removed, and the Inherited Grammar records it added, changed, and removed.
 A daughter is **out of date** when anything a link into it reads has changed since its last Recalculation: the parent's Entries with their Grammar, Paradigms, and Morpheme breakdowns, the parent's whole Grammar for the first link, the Changes and their Scopes, the parent's Grammar when a Leveling is on another link, the parent's Phonotactics when a Change needs syllables, the link's Exceptions and Grammar Exceptions and the Stages they're attached at, and what the daughter's own Inflection rules make of its inherited Entries.
 Intermediate Stages without Exceptions don't count, and neither does a Stage's name.
 Last, it rebuilds the daughter's copies of its parents' Carried Texts, and the Carried Texts and those copies count for out of date too.
@@ -540,6 +547,7 @@ A hand edit to an inherited Entry, attached at a point on a Descent link (an Int
 Changes after that point still apply to it, so a Form kept at a Stage is the Form there, and the Entry's Form is what the later Changes make of it.
 New Exceptions go at the end, and the user can move one to a Stage. It moves with its Stage.
 It keeps the Form, the Definitions, or both, and the parts it doesn't keep still come from the parent.
+Kept Definitions always go on at the end of the link, wherever the Exception is attached, so a hand-edited meaning wins over every Semantic Change.
 Removing it brings back what the Changes make the next time the daughter is Recalculated.
 Detaching the daughter from the link folds it into its Entry.
 An Exception that keeps the Form, wherever it's attached, also stops Recalculation from making Irregular Forms for the Entry, since its Form no longer comes from the parent's, so it inflects by the daughter's own rules. Hand-made Irregular Forms stay.

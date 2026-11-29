@@ -139,7 +139,7 @@ class TestBuilder(CategoryChangesUITestCase):
         builder = self.builder("-Value Number: plural")
         self.assertEqual(builder.notation(), "-Value Number: plural")
 
-    def test_the_dialogs_category_button_adds_what_it_builds(self):
+    def test_the_add_menus_category_item_adds_what_it_builds(self):
         dialog = self.dialog()
 
         def build(builder: CategoryChangeBuilder):
@@ -147,7 +147,8 @@ class TestBuilder(CategoryChangesUITestCase):
             builder.name_input.setText("dual")
             return QDialog.DialogCode.Accepted
         with mock.patch.object(CategoryChangeBuilder, "exec", new=build):
-            dialog.category_button.click()
+            assert dialog.category_action is not None
+            dialog.category_action.trigger()
         self.assertEqual([c.notation for c in self.descents.changes(self.link)], ["+Value Number: dual"])
 
 class TestRecalculating(CategoryChangesUITestCase):

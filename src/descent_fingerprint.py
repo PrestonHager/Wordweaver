@@ -20,6 +20,7 @@ from lexicon import Entry, EtymonKind
 from phoneme_classes import PhonemeClass
 from phonology import Phoneme
 from reanalysis import ReanalysisChange
+from semantic_change import SemanticChange
 from sound_change import SoundChange
 from sound_context import ContextSide
 from texts import Token, WordToken
@@ -109,6 +110,11 @@ def change_inputs(change: "LanguageChange", parent: "Language") -> Iterator[obje
         # The notation only has the Forms, so the word and what each part is go in too.
         parts = tuple((p.morpheme_id, int(p.role), None if p.affix_type is None else int(p.affix_type), p.glosses) for p in change.parts)
         yield ("reanalysis", change.entry_id, change.boundaries, parts)
+    if isinstance(change, SemanticChange):
+        # The notation only has the Glosses, so the rest of the new Definition, and what happens to the Concept Reference, count too.
+        definition = change.definition
+        yield ("semantic", int(change.semantic_kind), change.position, definition.glosses, definition.terms, definition.description,
+               repr(definition.concept_reference), change.keeps_concept_reference)
 
 def entry_inputs(entry: Entry) -> Iterator[object]:
     """What one parent Entry adds to its link's fingerprint: what Recalculation copies or evolves from it."""

@@ -12,7 +12,7 @@ from descent_exception import EntryContent
 from language_change import ChangeKind, MorphemeKey
 from lexicon import AffixType, Form, MorphemeRole
 from reanalysis import ReanalysedPart, ReanalysisChange, breakdown_text, default_parts, read_breakdown
-from sound_change_catalog import catalog
+from sound_change_catalog import REANALYSIS, catalog
 from wordweaver_project import LanguageKind, Project
 
 class ReanalysisTestCase(unittest.TestCase):
@@ -327,7 +327,7 @@ class TestReanalysis(ReanalysisTestCase):
 
     def test_its_in_the_catalog(self):
         entry = next(e for e in catalog(None) if e.name == "Reanalysis")
-        self.assertEqual(entry.kind, "reanalysis")
+        self.assertEqual(entry.kind, REANALYSIS)
         self.assertIn("napron", entry.description)
 
 class TestSavingReanalysis(ReanalysisTestCase):
