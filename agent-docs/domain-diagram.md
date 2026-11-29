@@ -30,6 +30,8 @@ classDiagram
     Preview ..> Entry : lists changed
     Trace ..> Entry : follows one
     Trace ..> LanguageChange : step per enabled
+    SoundChange ..> SyllableStructure : splits Forms with the parent's
+    SoundChange ..> Suprasegmental : checks and changes Stress, Tone, Length
     LanguageChange "1" --> "1" Scope
     RegularChange ..> Scope : all matching Entries
     SporadicChange ..> Scope : chosen Entries

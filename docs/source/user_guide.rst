@@ -99,6 +99,33 @@ Write a name with spaces in square brackets, like ``[Front vowel]``.
 A sound an earlier Change made still counts as a vowel or a stop for the default Classes, even if the parent doesn't have it.
 A Change whose Phoneme Class you remove from the parent stops counting and is dropped.
 
+Changes can also look at syllables and Suprasegmentals, written in braces:
+
+- ``k > x / {Coda}``: /k/ becomes /x/ at the end of a syllable, but not at the start of one.
+- ``V > ə / {unstressed}``: vowels in unstressed syllables reduce to /ə/.
+- ``p > f / V_V {Onset}``: braces after the context are for the sounds that change.
+- ``V > {long} / _s{Coda}``: braces right after a side of the context are for that side, so this lengthens a vowel before an /s/ that ends its syllable.
+  Follow it with ``s > ∅ / {Coda}`` for compensatory lengthening.
+- ``V > {tone ˩} / _b``: braces after the ``>`` are what the sounds get. With no sounds before them, the sounds stay as they are,
+  so this gives a vowel before /b/ a low tone. Follow it with ``b > p`` for tonogenesis.
+- ``a > e {long}``: /a/ becomes a long /eː/.
+
+In the braces you can write a syllable position, ``Onset``, ``Nucleus``, or ``Coda``,
+and Suprasegmentals: ``stressed`` or ``unstressed``, ``long`` or ``short``, ``tone ˥`` (any tone, written like ``˥``, ``55``, or ``high``),
+``not tone ˥``, and ``toneless``. Put several in one pair of braces with commas, like ``{Coda, unstressed}``.
+After the ``>``, ``stressed`` moves the word's Stress onto the syllable, ``unstressed`` takes a written ``ˈ`` off it,
+and ``tone ˥`` or ``toneless`` gives the syllable a tone or takes it away.
+
+To find syllables, Forms are split with the parent's Syllable Structures, the same way the Phonotactics check splits them.
+Stress is where a ``ˈ`` in the Form puts it, or else where the parent's stress rule puts it.
+With free stress and no ``ˈ``, the Stress can't be known, so neither ``stressed`` nor ``unstressed`` matches.
+A tone is a tone letter after the syllable, like *pak˥*, or a tone mark on its vowel, like *pák*.
+Stress and tone marks aren't sounds, so other Changes step over them, and a vowel keeps its tone mark when it changes.
+Length is part of the sound, so ``long`` and ``short`` work without syllables.
+
+If a Change needs syllables and a Form can't be split into them, the Change skips that Form and Recalculate lists it,
+so you can fix the Form or the Syllable Structures.
+
 If the notation can't be read, the dialog says what's wrong as you type.
 Each Change can also have a technical name, like *Lenition*, and a plain description, like *a sound softens between vowels*.
 

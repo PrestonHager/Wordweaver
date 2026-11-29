@@ -230,6 +230,49 @@ message ContextSide {
   uint64 id = 2;
   // The sound's IPA, as a string index, for CONTEXT_SOUND.
   uint32 symbol = 3;
+  // What its syllable has to be like, for a Sound Change's context sides, like the s{Coda} in V > {long} / _s{Coda}.
+  SyllableConditions conditions = 4;
+  // 5 to 9 are held for Sound Change contexts.
+}
+
+// Whether a Sound Change context needs a Suprasegmental, rules it out, or doesn't mind.
+enum Requirement {
+  REQUIREMENT_ANY = 0;
+  REQUIREMENT_YES = 1;
+  REQUIREMENT_NO = 2;
+}
+
+// What a Sound Change context says about Tone.
+enum ToneTest {
+  TONE_ANY = 0;
+  // This tone.
+  TONE_IS = 1;
+  // Any tone but this one, or none.
+  TONE_IS_NOT = 2;
+  // No tone.
+  TONE_NONE = 3;
+}
+
+// What a sound's syllable has to be like for a Sound Change to match it, like {Coda, unstressed}.
+message SyllableConditions {
+  // The syllable position: 0 anywhere, then Onset, Nucleus, and Coda from 1, the same as PhonotacticConstraint.part.
+  uint32 part = 1;
+  Requirement stress = 2;
+  Requirement length = 3;
+  // The tone as it's written, like ˥, 55, or high, as a string index, for TONE_IS and TONE_IS_NOT.
+  uint32 tone = 4;
+  ToneTest tone_test = 5;
+}
+
+// What a Sound Change gives or takes away from the sounds it makes, like {long} or {tone ˩}.
+message SuprasegmentalEdit {
+  // Yes moves the Stress onto their syllable, and no takes a written stress mark off it.
+  Requirement stress = 1;
+  Requirement length = 2;
+  // The tone their syllable gets, as a string index. 0 leaves it alone.
+  uint32 tone = 3;
+  // Take their syllable's tone away.
+  bool toneless = 4;
 }
 
 // /phoneme/ → [allophone] / before _ after
@@ -518,7 +561,11 @@ message LanguageChange {
   repeated uint32 replacement = 21;
   ContextSide before = 22;
   ContextSide after = 23;
-  // 24 to 39 are held for Sound Changes. The other kinds start at 40.
+  // What each target sound's syllable has to be like, like {Coda} in k > x / {Coda}.
+  SyllableConditions target_conditions = 24;
+  // What the sounds get, like {long}. With no replacement sounds, the target sounds stay and only get this.
+  SuprasegmentalEdit suprasegmentals = 25;
+  // 26 to 39 are held for Sound Changes. The other kinds start at 40.
 }
 
 // Chunk LANGUAGE_CHANGES.

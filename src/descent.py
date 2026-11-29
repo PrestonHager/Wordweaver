@@ -14,7 +14,7 @@ from descent_fingerprint import fingerprint
 from grammar import IrregularForm
 from inherited_paradigms import carry_grammar, recalculate_irregular_forms
 from intermediate_stage import IntermediateStage, check_stage_name
-from language_change import Draft, LanguageChange, Scope
+from language_change import ChangeProblem, Draft, LanguageChange, Scope
 from lexicon import Definition, Entry, Etymon, EtymonKind, Form
 from sound_change import SoundChange, SoundRule, parse_notation
 from loanwords import adapt
@@ -86,6 +86,8 @@ class RecalculationReport:
     irregular_added: tuple[IrregularForm, ...] = ()
     irregular_changed: tuple[IrregularForm, ...] = ()
     irregular_removed: tuple[IrregularForm, ...] = ()
+    # What the Changes couldn't do, like Forms they couldn't split into syllables, so the user can be told instead of them being skipped quietly.
+    problems: tuple[ChangeProblem, ...] = ()
     # Each changed Entry's Form from before Recalculation, by Entry ID.
     old_forms: Mapping[int, Form] = field(default_factory=dict, compare=False, repr=False)
 
@@ -260,7 +262,7 @@ class Descents:
         """
         self._check_descent(descent)
         parent = self.parent_of(descent)
-        return parse_notation(notation, parent.inventory.symbols, parent.classes, parent.name)
+        return parse_notation(notation, parent.inventory.symbols, parent.classes, parent.name, parent.phonotactics)
 
     def add_sound_change(self, descent: Descent, notation: str, name: str="", description: str="", index: int | None=None) -> SoundChange:
         """Add a Sound Change to a link, written like p > b / V_V. It goes on the end, or at `index` in the order.
@@ -519,6 +521,7 @@ class Descents:
         Inherited Entries keep their IDs from one Recalculation to the next, so doing it twice changes nothing the second time.
         An inherited Entry whose parent Entry is gone loses that Etymon, and is removed if it has no Etymon left.
         The daughter's own Coinages are left alone.
+        A Change that can't run on a Form, like one that needs syllables when the Form can't be split, skips it and is listed in the report's `problems`.
         Hand edits that aren't kept as an Exception (see keep_edits) are overwritten.
 
         :raises ValueError: If the Language isn't in the Project.
@@ -536,11 +539,14 @@ class Descents:
         # Each Entry's Form before this Recalculation, for the report.
         old_forms = {entry.id: entry.form for entry in lexicon}
         inherited: list[tuple[Descent, Entry, Entry]] = []
+        problems: list[ChangeProblem] = []
         for descent in self.links_into(daughter):
             parent = self.parent_of(descent)
             for earlier in parent.lexicon:
                 entry = made.pop((descent.id, earlier.id), None)
-                form = self.evolve(descent, earlier).form
+                draft = self.evolve(descent, earlier)
+                form = draft.form
+                problems.extend(draft.problems)
                 if entry is None:
                     etymon = Etymon(self._new_id(), EtymonKind.INHERITED, earlier.id, descent.id)
                     entry = lexicon._add_copy(earlier, [etymon], form)
@@ -571,7 +577,7 @@ class Descents:
         for descent in self.links_into(daughter):
             descent._fingerprint = fingerprint(self, descent)
         return RecalculationReport(tuple(added), tuple(changed), tuple(removed), *irregular,
-                                   old_forms={entry.id: old_forms[entry.id] for entry in changed})
+                                   problems=tuple(problems), old_forms={entry.id: old_forms[entry.id] for entry in changed})
 
     def _recalculate_paradigms(self, daughter: "Language", inherited: "list[tuple[Descent, Entry, Entry]]"
                                ) -> tuple[tuple[IrregularForm, ...], tuple[IrregularForm, ...], tuple[IrregularForm, ...]]:

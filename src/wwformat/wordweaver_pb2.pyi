@@ -68,6 +68,19 @@ class ContextKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     CONTEXT_PHONEME_CLASS: _ClassVar[ContextKind]
     CONTEXT_SOUND: _ClassVar[ContextKind]
 
+class Requirement(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    REQUIREMENT_ANY: _ClassVar[Requirement]
+    REQUIREMENT_YES: _ClassVar[Requirement]
+    REQUIREMENT_NO: _ClassVar[Requirement]
+
+class ToneTest(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    TONE_ANY: _ClassVar[ToneTest]
+    TONE_IS: _ClassVar[ToneTest]
+    TONE_IS_NOT: _ClassVar[ToneTest]
+    TONE_NONE: _ClassVar[ToneTest]
+
 class InflectionAction(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
     INFLECTION_ACTION_AFFIX: _ClassVar[InflectionAction]
@@ -133,6 +146,13 @@ CONTEXT_WORD_BOUNDARY: ContextKind
 CONTEXT_PHONEME: ContextKind
 CONTEXT_PHONEME_CLASS: ContextKind
 CONTEXT_SOUND: ContextKind
+REQUIREMENT_ANY: Requirement
+REQUIREMENT_YES: Requirement
+REQUIREMENT_NO: Requirement
+TONE_ANY: ToneTest
+TONE_IS: ToneTest
+TONE_IS_NOT: ToneTest
+TONE_NONE: ToneTest
 INFLECTION_ACTION_AFFIX: InflectionAction
 INFLECTION_ACTION_ROOT_CHANGE: InflectionAction
 IRREGULAR_ORIGIN_HAND_MADE: IrregularOrigin
@@ -309,14 +329,42 @@ class TagTable(_message.Message):
     def __init__(self, records: _Optional[_Iterable[_Union[Tag, _Mapping]]] = ...) -> None: ...
 
 class ContextSide(_message.Message):
-    __slots__ = ("kind", "id", "symbol")
+    __slots__ = ("kind", "id", "symbol", "conditions")
     KIND_FIELD_NUMBER: _ClassVar[int]
     ID_FIELD_NUMBER: _ClassVar[int]
     SYMBOL_FIELD_NUMBER: _ClassVar[int]
+    CONDITIONS_FIELD_NUMBER: _ClassVar[int]
     kind: ContextKind
     id: int
     symbol: int
-    def __init__(self, kind: _Optional[_Union[ContextKind, str]] = ..., id: _Optional[int] = ..., symbol: _Optional[int] = ...) -> None: ...
+    conditions: SyllableConditions
+    def __init__(self, kind: _Optional[_Union[ContextKind, str]] = ..., id: _Optional[int] = ..., symbol: _Optional[int] = ..., conditions: _Optional[_Union[SyllableConditions, _Mapping]] = ...) -> None: ...
+
+class SyllableConditions(_message.Message):
+    __slots__ = ("part", "stress", "length", "tone", "tone_test")
+    PART_FIELD_NUMBER: _ClassVar[int]
+    STRESS_FIELD_NUMBER: _ClassVar[int]
+    LENGTH_FIELD_NUMBER: _ClassVar[int]
+    TONE_FIELD_NUMBER: _ClassVar[int]
+    TONE_TEST_FIELD_NUMBER: _ClassVar[int]
+    part: int
+    stress: Requirement
+    length: Requirement
+    tone: int
+    tone_test: ToneTest
+    def __init__(self, part: _Optional[int] = ..., stress: _Optional[_Union[Requirement, str]] = ..., length: _Optional[_Union[Requirement, str]] = ..., tone: _Optional[int] = ..., tone_test: _Optional[_Union[ToneTest, str]] = ...) -> None: ...
+
+class SuprasegmentalEdit(_message.Message):
+    __slots__ = ("stress", "length", "tone", "toneless")
+    STRESS_FIELD_NUMBER: _ClassVar[int]
+    LENGTH_FIELD_NUMBER: _ClassVar[int]
+    TONE_FIELD_NUMBER: _ClassVar[int]
+    TONELESS_FIELD_NUMBER: _ClassVar[int]
+    stress: Requirement
+    length: Requirement
+    tone: int
+    toneless: bool
+    def __init__(self, stress: _Optional[_Union[Requirement, str]] = ..., length: _Optional[_Union[Requirement, str]] = ..., tone: _Optional[int] = ..., toneless: _Optional[bool] = ...) -> None: ...
 
 class AllophoneRule(_message.Message):
     __slots__ = ("id", "language_id", "phoneme_id", "allophone", "before", "after")
@@ -579,7 +627,7 @@ class EtymonTable(_message.Message):
     def __init__(self, records: _Optional[_Iterable[_Union[Etymon, _Mapping]]] = ...) -> None: ...
 
 class LanguageChange(_message.Message):
-    __slots__ = ("id", "descent_id", "position", "kind", "disabled", "name", "description", "scope", "scope_entry_ids", "scope_part_of_speech_ids", "scope_inflection_class_ids", "scope_tag_ids", "target", "replacement", "before", "after")
+    __slots__ = ("id", "descent_id", "position", "kind", "disabled", "name", "description", "scope", "scope_entry_ids", "scope_part_of_speech_ids", "scope_inflection_class_ids", "scope_tag_ids", "target", "replacement", "before", "after", "target_conditions", "suprasegmentals")
     ID_FIELD_NUMBER: _ClassVar[int]
     DESCENT_ID_FIELD_NUMBER: _ClassVar[int]
     POSITION_FIELD_NUMBER: _ClassVar[int]
@@ -596,6 +644,8 @@ class LanguageChange(_message.Message):
     REPLACEMENT_FIELD_NUMBER: _ClassVar[int]
     BEFORE_FIELD_NUMBER: _ClassVar[int]
     AFTER_FIELD_NUMBER: _ClassVar[int]
+    TARGET_CONDITIONS_FIELD_NUMBER: _ClassVar[int]
+    SUPRASEGMENTALS_FIELD_NUMBER: _ClassVar[int]
     id: int
     descent_id: int
     position: int
@@ -612,7 +662,9 @@ class LanguageChange(_message.Message):
     replacement: _containers.RepeatedScalarFieldContainer[int]
     before: ContextSide
     after: ContextSide
-    def __init__(self, id: _Optional[int] = ..., descent_id: _Optional[int] = ..., position: _Optional[int] = ..., kind: _Optional[_Union[ChangeKind, str]] = ..., disabled: _Optional[bool] = ..., name: _Optional[int] = ..., description: _Optional[int] = ..., scope: _Optional[_Union[ScopeKind, str]] = ..., scope_entry_ids: _Optional[_Iterable[int]] = ..., scope_part_of_speech_ids: _Optional[_Iterable[int]] = ..., scope_inflection_class_ids: _Optional[_Iterable[int]] = ..., scope_tag_ids: _Optional[_Iterable[int]] = ..., target: _Optional[_Iterable[_Union[ContextSide, _Mapping]]] = ..., replacement: _Optional[_Iterable[int]] = ..., before: _Optional[_Union[ContextSide, _Mapping]] = ..., after: _Optional[_Union[ContextSide, _Mapping]] = ...) -> None: ...
+    target_conditions: SyllableConditions
+    suprasegmentals: SuprasegmentalEdit
+    def __init__(self, id: _Optional[int] = ..., descent_id: _Optional[int] = ..., position: _Optional[int] = ..., kind: _Optional[_Union[ChangeKind, str]] = ..., disabled: _Optional[bool] = ..., name: _Optional[int] = ..., description: _Optional[int] = ..., scope: _Optional[_Union[ScopeKind, str]] = ..., scope_entry_ids: _Optional[_Iterable[int]] = ..., scope_part_of_speech_ids: _Optional[_Iterable[int]] = ..., scope_inflection_class_ids: _Optional[_Iterable[int]] = ..., scope_tag_ids: _Optional[_Iterable[int]] = ..., target: _Optional[_Iterable[_Union[ContextSide, _Mapping]]] = ..., replacement: _Optional[_Iterable[int]] = ..., before: _Optional[_Union[ContextSide, _Mapping]] = ..., after: _Optional[_Union[ContextSide, _Mapping]] = ..., target_conditions: _Optional[_Union[SyllableConditions, _Mapping]] = ..., suprasegmentals: _Optional[_Union[SuprasegmentalEdit, _Mapping]] = ...) -> None: ...
 
 class LanguageChangeTable(_message.Message):
     __slots__ = ("records",)

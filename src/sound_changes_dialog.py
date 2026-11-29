@@ -308,7 +308,8 @@ class SoundChangesDialog(QDialog):
         if link is not None:
             parent = self.project.descents.parent_of(link)
             self.help.setText(f"Write each one like p > b / V_V. Classes like V and C are {parent.name}'s, # is the edge of a word, "
-                              "and ∅ (or 0) is nothing. They run from top to bottom, each on what the ones before it made. "
+                              "and ∅ (or 0) is nothing. Braces name syllable positions and Suprasegmentals, like k > x / {Coda}, "
+                              "V > ə / {unstressed}, or V > {tone ˩} / _b. They run from top to bottom, each on what the ones before it made. "
                               "Drag a Change to run it earlier or later, and untick it to turn it off without removing it. "
                               f"Preview or Trace to see what they would do, and Recalculate {self.daughter.name} to make it so.")
         self._refresh(None)
