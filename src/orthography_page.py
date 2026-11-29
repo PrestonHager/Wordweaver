@@ -8,11 +8,12 @@ from PyQt6.QtGui import QBrush, QColor
 from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QFrame, QHBoxLayout, QHeaderView, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
                              QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
+from composition_card import CompositionCard
 from context_picker import ContextSidePicker
 from conventions_card import ConventionsCard
 from entry_rules_card import EntryRulesCard
 from lexicon import Form
-from orthography import Orthography, SpellingRule, SpellingUnit, WritingSystemType
+from orthography import Orthography, SpelledPiece, SpellingRule, SpellingUnit, WritingSystemType
 from scripts_page import script_font
 from sound_context import Context
 from spelling_reader import Candidate, TextReading
@@ -540,6 +541,11 @@ class OrthographyCard(Card):
         self.refresh()
         self.changed.emit()
 
+def _block_notation(piece: SpelledPiece) -> str:
+    # A missing block, as its syllable and the Graphemes it would be built from, like /kan/ (ㄱ + ㅏ + ㄴ).
+    parts = " + ".join(g.text if g.text is not None else g.name for part in piece.parts for g in part.graphemes)
+    return f"/{''.join(piece.phonemes)}/ ({parts})"
+
 class GapCard(Card):
     """The gap report: every Form the picked Orthography can't fully spell, and the Phonemes that had no rule."""
 
@@ -566,15 +572,29 @@ class GapCard(Card):
             return
         gaps = language.spelling_gaps(orthography)
         for gap in gaps:
-            missing = ", ".join(f"/{symbol}/" for symbol in gap.missing)
-            item = QListWidgetItem(f"/{gap.entry.form}/  {gap.spelling.text()}    no rule for {missing}", self.list)
+            # A syllable the rules spelled, but that has no block, needs a Grapheme in the Script rather than a rule.
+            no_block = set(gap.spelling.missing_blocks)
+            reasons = []
+            no_rule = [f"/{symbol}/" for symbol in gap.missing if symbol not in no_block]
+            if no_rule:
+                reasons.append(f"no rule for {', '.join(no_rule)}")
+            if no_block:
+                reasons.append(f"no block for {', '.join(_block_notation(piece) for piece in gap.spelling.gaps if piece.is_missing_block)}")
+            item = QListWidgetItem(f"/{gap.entry.form}/  {gap.spelling.text()}    {'; '.join(reasons)}", self.list)
             item.setData(Qt.ItemDataRole.UserRole, gap.entry.id)
-        missing = list(dict.fromkeys(symbol for gap in gaps for symbol in gap.missing))
+        missing_blocks = set(symbol for gap in gaps for symbol in gap.spelling.missing_blocks)
+        missing = list(dict.fromkeys(symbol for gap in gaps for symbol in gap.missing if symbol not in missing_blocks))
         self.count.setText(str(len(gaps)))
         self.list.setVisible(bool(gaps))
         if gaps:
+            fixes = []
+            if missing:
+                fixes.append(f"Add rules for {', '.join(f'/{symbol}/' for symbol in missing)}")
+            if missing_blocks:
+                fixes.append(f"build {_plural(len(missing_blocks), 'block')} from Components on the Scripts page, or add a Composition Rule for their layout,")
+            fix = " and ".join(fixes)
             self.summary.setText(f"{_plural(len(gaps), 'Form')} can't be fully spelled. "
-                                 f"Add rules for {', '.join(f'/{symbol}/' for symbol in missing)} to fill the gaps. A ? marks each one.")
+                                 f"{fix[0].upper()}{fix[1:]} to fill the gaps. A ? marks each one.")
         else:
             self.summary.setText(f"{orthography.name} can spell every Form in the Lexicon.")
 
@@ -725,6 +745,9 @@ class OrthographyPage(QWidget):
         self.entry_rules_card = EntryRulesCard(body)
         self.entry_rules_card.changed.connect(self._on_orthography_changed)
         layout.addWidget(self.entry_rules_card)
+        self.composition_card = CompositionCard(body)
+        self.composition_card.changed.connect(self._on_orthography_changed)
+        layout.addWidget(self.composition_card)
         self.conventions_card = ConventionsCard(body)
         self.conventions_card.changed.connect(self._on_conventions_changed)
         layout.addWidget(self.conventions_card)
@@ -767,9 +790,11 @@ class OrthographyPage(QWidget):
         if orthography is not self.orthography_card.orthography:
             self.orthography_card.set_orthography(self.language, orthography)
             self.entry_rules_card.set_orthography(self.language, orthography)
+            self.composition_card.set_orthography(orthography)
         else:
             self.orthography_card.refresh()
             self.entry_rules_card.refresh()
+            self.composition_card.refresh()
         if orthography is not self.conventions_card.orthography:
             self.conventions_card.set_orthography(self.language, orthography)
         else:
@@ -778,6 +803,7 @@ class OrthographyPage(QWidget):
         self.read_card.set_orthography(self.language, orthography)
         self.orthography_card.setVisible(orthography is not None)
         self.entry_rules_card.setVisible(orthography is not None)
+        self.composition_card.setVisible(orthography is not None)
         self.conventions_card.setVisible(orthography is not None)
         self.gap_card.setVisible(orthography is not None)
         self.read_card.setVisible(orthography is not None)

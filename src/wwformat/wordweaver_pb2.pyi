@@ -716,6 +716,24 @@ class EntrySpellingRuleTable(_message.Message):
     records: _containers.RepeatedCompositeFieldContainer[EntrySpellingRule]
     def __init__(self, records: _Optional[_Iterable[_Union[EntrySpellingRule, _Mapping]]] = ...) -> None: ...
 
+class CompositionRule(_message.Message):
+    __slots__ = ("id", "orthography_id", "placements", "position")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    ORTHOGRAPHY_ID_FIELD_NUMBER: _ClassVar[int]
+    PLACEMENTS_FIELD_NUMBER: _ClassVar[int]
+    POSITION_FIELD_NUMBER: _ClassVar[int]
+    id: int
+    orthography_id: int
+    placements: _containers.RepeatedScalarFieldContainer[ComponentPlacement]
+    position: int
+    def __init__(self, id: _Optional[int] = ..., orthography_id: _Optional[int] = ..., placements: _Optional[_Iterable[_Union[ComponentPlacement, str]]] = ..., position: _Optional[int] = ...) -> None: ...
+
+class CompositionRuleTable(_message.Message):
+    __slots__ = ("records",)
+    RECORDS_FIELD_NUMBER: _ClassVar[int]
+    records: _containers.RepeatedCompositeFieldContainer[CompositionRule]
+    def __init__(self, records: _Optional[_Iterable[_Union[CompositionRule, _Mapping]]] = ...) -> None: ...
+
 class Text(_message.Message):
     __slots__ = ("id", "language_id", "name", "position")
     ID_FIELD_NUMBER: _ClassVar[int]
