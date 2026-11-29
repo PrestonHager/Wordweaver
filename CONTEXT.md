@@ -369,6 +369,7 @@ A hand edit to an inherited Entry, attached at a point on a Descent link (an Int
 Changes after that point still apply to it.
 It keeps the Form, the Definitions, or both, and the parts it doesn't keep still come from the parent.
 Removing it brings back what the Changes make the next time the daughter is Recalculated.
+An Exception that keeps the Form also stops Recalculation from making Irregular Forms for the Entry, since its Form no longer comes from the parent's, so it inflects by the daughter's own rules. Hand-made Irregular Forms stay.
 _Avoid_: Override, irregular (that's a grammar term)
 
 ## Translation

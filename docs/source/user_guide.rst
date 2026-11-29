@@ -192,6 +192,8 @@ A word like *kat*, *kati* has no *o* to change, so its plural comes out *kat*, j
 - Until you give the daughter its own Inflection rules, it has nothing to inflect with, so every inflected cell is kept as an Irregular Form.
   Add the rules, using the inherited Affixes, then Recalculate, and only the real irregulars are left.
 - A cell that evolves into nothing is left regular.
+- An Entry whose Form you've edited, so an Exception keeps it, inflects by the daughter's rules, and Recalculating keeps no Irregular Forms for it.
+  The ones you made by hand stay. Remove the Exception and Recalculate to get the Irregular Forms back.
 
 Intermediate Stages
 ~~~~~~~~~~~~~~~~~~~

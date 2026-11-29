@@ -10,10 +10,13 @@ from os import path
 
 sys.path.append(path.abspath(path.join(path.dirname(__file__), '../src')))
 
+from descent_exception import DefinitionContent
 from descent_fingerprint import scope_inputs
+from grammar import IrregularOrigin
 from language_change import Scope
 from lexicon import Form
 from test.test_inherited_paradigms import InheritedParadigmTestCase
+from wordweaver_project import Project
 
 class TestFingerprintInputs(InheritedParadigmTestCase):
     def up_to_date(self):
@@ -109,6 +112,62 @@ class TestFingerprintInputs(InheritedParadigmTestCase):
         loaded = self.round_trip()
         daughter = next(language for language in loaded.languages if language.name == "Test")
         self.assertFalse(loaded.descents.is_out_of_date(daughter))
+
+class TestExceptionsAndIrregularForms(InheritedParadigmTestCase):
+    """An Exception's Form replaces the Entry's, so Recalculation doesn't keep Irregular Forms for it from the parent's Paradigm."""
+
+    def setUp(self):
+        super().setUp()
+        self.give_the_daughter_its_plural_rule()
+        self.project.recalculate(self.daughter)
+        self.feet = self.inherited(self.foot)
+        self.plural_cell = [self.daughter_value("plural")]
+
+    def plural_form(self) -> str:
+        cell = next(c for c in self.daughter.grammar.paradigm(self.feet) if c.values == tuple(self.plural_cell))
+        return str(cell.form)
+
+    def test_without_an_exception_feet_is_irregular(self):
+        self.assertEqual(self.plural_form(), "føt")
+
+    def test_a_form_exception_inflects_by_the_daughters_rules(self):
+        self.descents.add_exception(self.feet, form=Form.parse("fit"))
+        report = self.project.recalculate(self.daughter)
+        self.assertEqual(str(self.feet.form), "fit")
+        self.assertEqual(len(report.irregular_removed), 1)
+        self.assertEqual(self.daughter.grammar.irregular_forms_of(self.feet), [])
+        self.assertEqual(self.plural_form(), "fit")
+        # Doing it again changes nothing.
+        self.assertTrue(self.project.recalculate(self.daughter).is_empty)
+
+    def test_a_definitions_exception_keeps_the_irregular_form(self):
+        self.descents.add_exception(self.feet, definitions=[DefinitionContent(("leg end",), (), "", None)])
+        self.project.recalculate(self.daughter)
+        self.assertEqual(self.plural_form(), "føt")
+
+    def test_hand_made_irregular_forms_stay(self):
+        self.daughter.grammar.set_irregular_form(self.feet, self.plural_cell, "fiti")
+        self.descents.add_exception(self.feet, form=Form.parse("fit"))
+        self.project.recalculate(self.daughter)
+        self.assertEqual(self.plural_form(), "fiti")
+        self.assertEqual([f.origin for f in self.daughter.grammar.irregular_forms_of(self.feet)], [IrregularOrigin.HAND_MADE])
+
+    def test_removing_the_exception_brings_feet_back(self):
+        exception = self.descents.add_exception(self.feet, form=Form.parse("fit"))
+        self.project.recalculate(self.daughter)
+        self.descents.remove_exception(exception)
+        report = self.project.recalculate(self.daughter)
+        self.assertEqual(str(self.feet.form), "fot")
+        self.assertEqual(len(report.irregular_added), 1)
+        self.assertEqual(self.plural_form(), "føt")
+
+    def test_it_round_trips(self):
+        self.descents.add_exception(self.feet, form=Form.parse("fit"))
+        self.project.recalculate(self.daughter)
+        loaded: Project = self.round_trip()
+        daughter = next(language for language in loaded.languages if language.name == "Test")
+        self.assertFalse(loaded.descents.is_out_of_date(daughter))
+        self.assertTrue(loaded.recalculate(daughter).is_empty)
 
 if __name__ == "__main__":
     unittest.main()

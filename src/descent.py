@@ -515,6 +515,7 @@ class Descents:
         Then the Changes run on every cell of the parent Entry's Paradigm too, and each cell that comes out different from what
         the daughter's own rules make is kept as an Irregular Form with origin Recalculation, like foot and feet (ADR 0002).
         Those are replaced each time, while hand-made ones are left alone (see inherited_paradigms.recalculate_irregular_forms).
+        An Entry whose Exception keeps its Form gets none of those, since its Form no longer comes from the parent's.
         Inherited Entries keep their IDs from one Recalculation to the next, so doing it twice changes nothing the second time.
         An inherited Entry whose parent Entry is gone loses that Etymon, and is removed if it has no Etymon left.
         The daughter's own Coinages are left alone.
@@ -584,8 +585,14 @@ class Descents:
             if entry.id in done:
                 continue
             done.add(entry.id)
-            result = recalculate_irregular_forms(self.parent_of(descent).grammar, daughter.grammar, earlier, entry,
-                                                 lambda form, descent=descent, earlier=earlier: self.evolve(descent, earlier, form).form)
+            exception = descent._exceptions.get(entry.id)
+            if exception is not None and exception.form is not None:
+                # The Form is a hand edit now, so the parent's Paradigm no longer says how it inflects, and it inflects by the daughter's rules.
+                # Evolving every cell into nothing keeps none, and takes off the ones an earlier Recalculation made. Hand-made ones stay.
+                evolve: Callable[[Form], Form] = lambda form: Form(())
+            else:
+                evolve = lambda form, descent=descent, earlier=earlier: self.evolve(descent, earlier, form).form
+            result = recalculate_irregular_forms(self.parent_of(descent).grammar, daughter.grammar, earlier, entry, evolve)
             added += result.added
             changed += result.changed
             removed += result.removed
