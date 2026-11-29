@@ -16,11 +16,13 @@ from grammar import InflectionClass
 from language_change import REGULAR, ChangeKind, LanguageChange, Scope
 from fusion import FusionChange
 from fusion_dialog import FUSION_DESCRIPTION, FUSION_NAME, FusionDialog
+from reanalysis import ReanalysisChange
+from reanalysis_dialog import ReanalysisDialog
 from scope_dialog import ScopeDialog, scope_text
 from sound_change import NotationError, SoundChange
 from sound_change_builder import SoundChangeBuilder
 from theme import theme
-from sound_change_catalog import FUSION, CatalogEntry, catalog
+from sound_change_catalog import FUSION, REANALYSIS, CatalogEntry, catalog
 from sound_change_catalog_dialog import SoundChangeCatalogDialog
 from widgets import Button, DialogBody, fit_to_screen, label
 from wordweaver_project import Language, Project
@@ -98,6 +100,7 @@ class SoundChangesDialog(QDialog):
         self.list.currentItemChanged.connect(self._on_picked)
         self.list.itemChanged.connect(self._on_switched)
         self.list.dropped.connect(self._on_dropped)
+        # A Change that isn't written in notation, like a Fusion or a Reanalysis, has its own editor, which a double-click opens.
         self.list.itemDoubleClicked.connect(self._on_double_clicked)
         theme.changed.connect(self._style_items)
         layout.addWidget(self.list)
@@ -229,10 +232,7 @@ class SoundChangesDialog(QDialog):
         """Pick a kind of change from the catalog and add its template. Picking a Fusion asks which Affixes it merges."""
         dialog = SoundChangeCatalogDialog(self, catalog(None))
         if dialog.exec() == QDialog.DialogCode.Accepted and dialog.picked is not None:
-            if dialog.picked.kind == FUSION:
-                self.open_fusion(name=dialog.picked.name, description=dialog.picked.description)
-            else:
-                self.add_from_catalog(dialog.picked)
+            self.add_from_catalog(dialog.picked)
 
     def add_from_catalog(self, entry: CatalogEntry):
         """Add a catalog entry's template Changes to the link, with its name and description, and pick the first one to edit.
@@ -240,8 +240,18 @@ class SoundChangesDialog(QDialog):
         If the template can't be read for this parent, like when it has no Class labelled V, nothing's added.
         The template goes in the form instead, with what's wrong, so you can fix it and add it yourself.
         """
+        # A kind that's filled in by its own dialog opens it.
+        if entry.kind == FUSION:
+            self.open_fusion(name=entry.name, description=entry.description)
+            return
+        if entry.kind == REANALYSIS:
+            self.edit_reanalysis(new=True)
+            return
         link = self.link
         if link is None:
+            return
+        if entry.kind == "reanalysis":
+            self.edit_reanalysis(new=True)
             return
         try:
             added = entry.add_to(self.project.descents, link)
@@ -357,13 +367,26 @@ class SoundChangesDialog(QDialog):
         self.project.descents.set_scope(self.selected, scope)
         self._refresh(self.selected)
 
+    def edit_reanalysis(self, new: bool=False):
+        """Open the Reanalysis editor for the picked Reanalysis, or for a new one with `new`, which goes on the end of the link."""
+        link = self.link
+        change = self.selected if isinstance(self.selected, ReanalysisChange) and not new else None
+        if link is None or (change is None and not new):
+            return
+        dialog = ReanalysisDialog(self.project, link, change, self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self._refresh(dialog.change)
+        dialog.deleteLater()
+
     def open_builder(self):
-        """Build a Change in plain language, starting from the picked Change or what's in the notation box, and save it."""
+        """Build a Change in plain language, starting from the picked Change or what's in the notation box, and save it.
+
+        A picked Reanalysis opens its own editor instead.
+        """
         link = self.link
         if link is None:
             return
-        if isinstance(self.selected, FusionChange):
-            self.open_fusion(self.selected)
+        if self.edit_selected():
             return
         builder = SoundChangeBuilder(self.project, link, self.notation_input.text(), self)
         if builder.exec() == QDialog.DialogCode.Accepted and builder.rule() is not None:
@@ -450,7 +473,10 @@ class SoundChangesDialog(QDialog):
                 self._show_error(str(e))
             return
         try:
-            if isinstance(self.selected, SoundChange):
+            if isinstance(self.selected, ReanalysisChange):
+                # A Reanalysis doesn't change Forms, so this lists the words it would have to skip.
+                rows = self.project.descents.preview_change(self.selected)
+            elif isinstance(self.selected, SoundChange):
                 rows = self.project.descents.preview_change(self.selected, text)
             else:
                 rows = self.project.descents.preview_notation(link, text)
@@ -528,11 +554,11 @@ class SoundChangesDialog(QDialog):
         self.name_input.setText(change.name if change is not None else "")
         self.description_input.setText(change.description if change is not None else "")
         self.save_button.setEnabled(change is not None)
-        # Sound and Category Changes are written in notation. Other kinds, like a Leveling, show theirs but can't be rewritten or previewed.
+        # Sound and Category Changes are written in notation. Other kinds, like a Leveling, show theirs but can't be rewritten.
         written = change is None or isinstance(change, NOTATION_KINDS)
         self.notation_input.setReadOnly(not written)
-        # A Fusion's Preview says why it has nothing to show.
-        self.preview_button.setEnabled(written or isinstance(change, FusionChange))
+        # Preview shows Forms. A Reanalysis lists the words it has to skip, and a Fusion says why it has nothing to show.
+        self.preview_button.setEnabled(written or isinstance(change, (FusionChange, ReanalysisChange)))
         self._pick_kind(change, written)
         self.remove_button.setEnabled(change is not None)
         changes = self.changes()
@@ -572,18 +598,30 @@ class SoundChangesDialog(QDialog):
     def _on_double_clicked(self, item: QListWidgetItem):
         # Kinds that have their own dialog open it.
         change = self._change_for(item)
+        if change is not self.selected:
+            self._pick(change)
+        self.edit_selected()
+
+    def edit_selected(self) -> bool:
+        """Open the picked Change's own editor, for a kind that isn't written in notation, and say whether it has one."""
+        change = self.selected
         if isinstance(change, FusionChange):
             self.open_fusion(change)
+        elif isinstance(change, ReanalysisChange):
+            self.edit_reanalysis()
         elif isinstance(change, (Analogy, InflectionClassMerge)):
             self.edit_class_change(change)
+        else:
+            return False
+        return True
 
     def _pick_kind(self, change: LanguageChange | None, written: bool):
-        # A Fusion's notation is made from its Affixes, so it can't be typed, and Build opens the Fusion dialog instead.
-        fusion = isinstance(change, FusionChange)
-        self.builder_button.setEnabled(written or fusion)
-        self.builder_button.setText("Edit" if fusion else "Build")
-        self.builder_button.setToolTip("Pick the Affixes this Fusion merges, and its Form and Gloss" if fusion else
-                                       "Build a Change by answering plain questions, no notation needed")
+        # A kind with its own editor, like a Fusion or a Reanalysis, can't be typed, so Build becomes Edit and opens it.
+        # A Leveling has no editor, so Build is off for it.
+        edits = isinstance(change, (FusionChange, ReanalysisChange, Analogy, InflectionClassMerge))
+        self.builder_button.setEnabled(written or edits)
+        self.builder_button.setText("Edit" if edits else "Build")
+        self.builder_button.setToolTip("Open this Change's own editor" if edits else "Build a Change by answering plain questions, no notation needed")
 
     def _check_notation(self, text: str):
         # Say what's wrong as it's typed, but not while the box is still empty.

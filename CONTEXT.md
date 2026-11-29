@@ -501,6 +501,14 @@ Its Form is the two Forms as the Changes before it left them, joined, unless the
 Its Scope picks the Inflection Classes it fuses in. It never sets the Morphological Type, which stays the user's label.
 _Avoid_: Merger (that's a Sound Change), portmanteau Change
 
+**Reanalysis**:
+A Grammatical Change that redraws the Morpheme boundaries of one of the parent's words, like *a napron* becoming *an apron*, or *hamburger* coming apart as *ham* + *burger*.
+It moves a boundary, splits a Morpheme, or joins Morphemes, and the word's Form and Definitions stay the same.
+The boundaries are drawn on the word's Form where the Change sits on the link, so when earlier Changes later make that Form a different length, the Change skips the word and the report says why.
+Each new part either keeps one of the parent's Roots or Affixes, or is a **made Morpheme**: a new Root or Affix the Change makes in the daughter from that part of the Form, with the Gloss the user gives it (it starts as the Gloss of the old Morpheme the part overlaps most).
+A made Morpheme belongs to its Change: Recalculation remakes its Form, Gloss, and role each time and it keeps its record ID, the later Changes on the link run on it, and it goes when the Change no longer makes it. Detaching the daughter makes it the daughter's own.
+_Avoid_: Rebracketing (fine in casual talk), resegmentation
+
 **Syntactic Change**:
 A Language Change that alters sentence structure, like a shift in Word Order.
 
@@ -513,12 +521,13 @@ With two parents, a parent Entry that shares an ancestor Entry with one the daug
 The first link also carries the Inherited Grammar, with its Grammar Exceptions on top.
 The inherited Entry takes its parent Entry's Morpheme role, and the daughter's Part of Speech and Inflection Class carried from the parent Entry's ones (or, down another link, the daughter's ones with the same names).
 An Analogy or Inflection Class Merge on the way gives it the Class it moved into instead, and its Paradigm cells are worked out by that Class's rules.
+An inherited word takes its parent word's Morpheme breakdown, made of the daughter's Entries inherited from those Morphemes, or the one a Reanalysis redrew. A word whose parent has no breakdown keeps the one it has.
 The Changes also run on every cell of the parent Entry's Paradigm, and a cell that comes out different from what the daughter's own Inflection rules make is kept as an Irregular Form.
 A cell a Leveling leveled starts from what it made there, and only the Changes after the Leveling run on it.
 Cells are matched across the two Grammars by where the daughter's Values came from, or by their Categories' and Values' names down another link.
 Then the Entry's Exception, if it has one, goes on top. One attached at an Intermediate Stage puts its Form on there instead: the Changes before the Stage run, then the kept Form replaces what they made, then the Changes after the Stage run on it.
 It reports the inherited Entries it added, changed, and removed, with their old and new Forms, how many Irregular Forms it added, changed, and removed, and the Inherited Grammar records it added, changed, and removed.
-A daughter is **out of date** when anything a link into it reads has changed since its last Recalculation: the parent's Entries with their Grammar and Paradigms, the parent's whole Grammar for the first link, the Changes and their Scopes, the parent's Grammar when a Leveling is on another link, the parent's Phonotactics when a Change needs syllables, the link's Exceptions and Grammar Exceptions and the Stages they're attached at, and what the daughter's own Inflection rules make of its inherited Entries.
+A daughter is **out of date** when anything a link into it reads has changed since its last Recalculation: the parent's Entries with their Grammar, Paradigms, and Morpheme breakdowns, the parent's whole Grammar for the first link, the Changes and their Scopes, the parent's Grammar when a Leveling is on another link, the parent's Phonotactics when a Change needs syllables, the link's Exceptions and Grammar Exceptions and the Stages they're attached at, and what the daughter's own Inflection rules make of its inherited Entries.
 Intermediate Stages without Exceptions don't count, and neither does a Stage's name.
 Last, it rebuilds the daughter's copies of its parents' Carried Texts, and the Carried Texts and those copies count for out of date too.
 Recalculating a Language also updates its Loanwords that follow their source, even when it has no parents.

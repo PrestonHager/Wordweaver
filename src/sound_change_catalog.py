@@ -23,9 +23,10 @@ SOUND = "sound"
 LEVELING = "leveling"
 CATEGORY = "category"
 FUSION = "fusion"
-KINDS = (SOUND, LEVELING, CATEGORY, FUSION)
+REANALYSIS = "reanalysis"
+KINDS = (SOUND, LEVELING, CATEGORY, FUSION, REANALYSIS)
 # The kinds whose Changes are filled in by their own dialog, so their entry has template text to show instead of Changes.
-FILLED_IN = (FUSION,)
+FILLED_IN = (FUSION, REANALYSIS)
 
 # The kind of most catalog entries. Others name a Language Change kind, like "fusion".
 SOUND = "sound"
@@ -38,8 +39,9 @@ class CatalogEntry:
     Classes in it are written by the default labels, like V and C, so they're the parent Language's own once it's added.
     `example` is a Form before and after the template, and `note` says anything the template can't do yet.
     `kind` says which kind of Language Change the entry is: SOUND for Sound Changes, LEVELING (whose `changes` is its notation),
-    CATEGORY for Category Changes, written like +Value Number: dual (DU) (see category_change.py), or FUSION, which has no `changes`:
-    its `parameters` is text that shows what to fill in, and the Sound Changes dialog asks for it when one is picked.
+    CATEGORY for Category Changes, written like +Value Number: dual (DU) (see category_change.py), or a kind that's FILLED_IN by
+    its own dialog, like FUSION or REANALYSIS. Those have no `changes`: their `parameters` is text that shows what to fill in,
+    and the Sound Changes dialog opens their dialog when one is picked.
     """
     name: str
     description: str
@@ -66,7 +68,7 @@ class CatalogEntry:
         A Category Change's template has no Sound Rules, so it gives none, but its first Change is still checked against the Grammar at `index`.
 
         :raises NotationError: If a template Change can't be read there, like when the parent has no Class labelled V.
-        :raises ValueError: If the link isn't in that Project.
+        :raises ValueError: If the link isn't in that Project, or it isn't a Sound Change entry.
         """
         if self.kind == CATEGORY:
             # A Category Change's template has no Sound Rules. Only the first is checked, since later ones can name what it makes.
@@ -166,4 +168,4 @@ def _entry(item: Any, path: str | Path) -> CatalogEntry:
 def _is_pair(value: Any) -> bool:
     return isinstance(value, Sequence) and not isinstance(value, str) and len(value) == 2 and all(isinstance(v, str) for v in value)
 
-__all__ = ["CATALOG_PATH", "CATEGORY", "FUSION", "KINDS", "LEVELING", "SOUND", "CatalogEntry", "catalog", "read_catalog"]
+__all__ = ["CATALOG_PATH", "CATEGORY", "FILLED_IN", "FUSION", "KINDS", "LEVELING", "REANALYSIS", "SOUND", "CatalogEntry", "catalog", "read_catalog"]

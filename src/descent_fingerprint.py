@@ -19,6 +19,7 @@ from leveling import Leveling
 from lexicon import Entry, EtymonKind
 from phoneme_classes import PhonemeClass
 from phonology import Phoneme
+from reanalysis import ReanalysisChange
 from sound_change import SoundChange
 from sound_context import ContextSide
 from texts import Token, WordToken
@@ -104,10 +105,17 @@ def change_inputs(change: "LanguageChange", parent: "Language") -> Iterator[obje
     if isinstance(change, FusionChange):
         # The notation has the Affixes' Forms, but not which Entries they are, and only the Form it's given.
         yield ("fusion", change.first.id, change.second.id, None if change.form is None else change.form.phonemes, change.gloss)
+    if isinstance(change, ReanalysisChange):
+        # The notation only has the Forms, so the word and what each part is go in too.
+        parts = tuple((p.morpheme_id, int(p.role), None if p.affix_type is None else int(p.affix_type), p.glosses) for p in change.parts)
+        yield ("reanalysis", change.entry_id, change.boundaries, parts)
 
 def entry_inputs(entry: Entry) -> Iterator[object]:
     """What one parent Entry adds to its link's fingerprint: what Recalculation copies or evolves from it."""
     yield ("entry", entry.id, entry.form.phonemes)
+    # Recalculation carries a word's Morpheme breakdown. Only words that have one add it, so other links' fingerprints stay the same.
+    if entry.morpheme_ids:
+        yield ("morphemes", entry.morpheme_ids)
     for definition in entry.definitions:
         yield ("definition", definition.glosses, definition.terms, definition.description, repr(definition.concept_reference))
 

@@ -314,6 +314,35 @@ When you Recalculate:
 A Fusion changes the Grammar, not any Entry's Form, so **Preview** has nothing to show for it. Look at the daughter's Grammar page after Recalculating.
 If no Inflection Class uses the two Affixes together, nothing fuses. If you remove one of the Affixes from the parent, or it stops being a prefix or suffix, the Fusion is dropped.
 
+Reanalysis
+^^^^^^^^^^
+
+Sometimes speakers cut a word into different pieces than it was built from.
+English *a napron* became *an apron*, and *hamburger*, from *Hamburg* + *-er*, came apart as *ham* + *burger*.
+That's **Reanalysis**: the word sounds the same, but its Morpheme breakdown is redrawn.
+
+Daughters inherit each word's breakdown, made of the daughter's own copies of the parent's Roots and Affixes.
+To redraw one, press **From Catalog** in the Changes dialog and pick **Reanalysis**. It opens its own editor:
+
+- **Word** picks one of the parent's words. **Now** shows its breakdown and its Form at this point on the link, after the Changes above it.
+- **New breakdown** is the Form with ``+`` where each boundary goes. Move a ``+`` to move a boundary, like ``a+napron`` to ``an+apron``,
+  add one to split a Morpheme, like ``ham+burger``, or take one out to join two. Only the ``+`` marks can change, not the sounds.
+- Each part then gets a row. A part can keep one of the parent's Roots or Affixes, or be a **New Root**, **New prefix**, or **New suffix** with a Gloss.
+  The rows start with a guess: a part that lines up with an old Morpheme keeps it, and a new one takes the role and Gloss of the old Morpheme it overlaps most,
+  so *an* starts as a prefix glossed *INDEF* and *apron* as a Root glossed *apron*. Change them to what you mean.
+
+After you Recalculate, the daughter's word is built from the new parts. Its Form and Definitions don't change.
+Each new part is a new Root or Affix in the daughter, marked *made by Reanalysis* in the Lexicon.
+Recalculating remakes its Form, Gloss, and role from the Change, so edit the Change to change those. A Part of Speech or Tags you give it stay.
+The Changes after the Reanalysis run on the new parts too, so a later ``p > b`` makes *abron*.
+The old Morphemes stay in the daughter, since other words may still use them.
+
+The boundaries are drawn on the word's Form where the Change sits. If you later add a Change before it that makes the Form longer or shorter,
+the boundaries no longer fit: the Reanalysis skips the word, Recalculating says so, and **Preview** lists it. Pick the Change and press **Edit** to draw them again.
+Turning the Change off or removing it puts the parent's breakdown back and removes the new parts the next time you Recalculate.
+An Exception on the word, keeping its Form or Definitions, still works, and the breakdown stays redrawn.
+If you detach the daughter, the new parts become its own Entries.
+
 Previewing and tracing
 ^^^^^^^^^^^^^^^^^^^^^^
 

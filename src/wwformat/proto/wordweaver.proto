@@ -167,6 +167,10 @@ message Entry {
   uint64 derived_from_id = 10;
   // The Derivation rule this Entry was made with. 0 means it wasn't, or the rule was removed.
   uint64 derivation_rule_id = 11;
+  // An Entry a Language Change made in a daughter, like a Morpheme a Reanalysis split off: the Change's ID, and which of its Entries it is.
+  // 0 means a Change didn't make it. Recalculation finds it again by these, so it keeps its ID.
+  uint64 made_by_change_id = 42;
+  uint32 made_part = 43;
 }
 
 // Chunk ENTRIES.
@@ -568,6 +572,8 @@ enum ChangeKind {
   // An Analogy and an Inflection Class Merge (analogy.py).
   CHANGE_KIND_ANALOGY = 13;
   CHANGE_KIND_INFLECTION_CLASS_MERGE = 14;
+  // A Reanalysis, which redraws a word's Morpheme boundaries (#122).
+  CHANGE_KIND_REANALYSIS = 15;
   // Two Affixes merge into one (fusion.py).
   CHANGE_KIND_FUSION = 16;
 }
@@ -632,6 +638,12 @@ message LanguageChange {
   GrammarAddition grammar_addition = 57;
   // 58 and 59 are held for Category Changes.
   // 60 to 64 are held for Leveling, which needs none so far.
+  // A Reanalysis: the parent word it redraws, its Form where the Change sits (string indexes), which the boundaries were drawn on,
+  // where each new part starts, counted in Phonemes, and what each part is. There's one part more than there are boundaries.
+  uint64 reanalysis_entry_id = 70;
+  repeated uint32 reanalysis_form = 71;
+  repeated uint32 reanalysis_boundaries = 72;
+  repeated ReanalysedPart reanalysis_parts = 73;
   // A Fusion: the parent's two Affix Entries, in the order they're written in a word.
   uint64 fusion_first_affix_id = 75;
   uint64 fusion_second_affix_id = 76;
@@ -666,6 +678,17 @@ message GrammarAddition {
   // A new Category's Parts of Speech, the parent's, and its Values in order.
   repeated uint64 part_of_speech_ids = 3;
   repeated GrammarAdditionValue values = 4;
+}
+
+// One part of a Reanalysis's new breakdown: one of the parent's Roots or Affixes, or a new Morpheme the Change makes.
+message ReanalysedPart {
+  // The parent's Root or Affix the part keeps. 0 means it's a new Morpheme, with the fields below.
+  uint64 morpheme_id = 1;
+  MorphemeRole role = 2;
+  // Only set on a new Affix.
+  AffixType affix_type = 3;
+  // The new Morpheme's Glosses, as string indexes.
+  repeated uint32 glosses = 4;
 }
 
 // Chunk LANGUAGE_CHANGES.

@@ -10,6 +10,7 @@ from PyQt6.QtWidgets import (QBoxLayout, QCheckBox, QComboBox, QDialog, QDialogB
 from concepticon import concepticon_lookup
 from descent import Descents
 from descent_exception import EntryContent, EntryException
+from reanalysis import made_by_text
 from etymon_dialog import AddEtymonDialog, borrowing_text
 from intermediate_stage import IntermediateStage
 from lexicon import AffixType, ConceptReference, Definition, Entry, Etymon, EtymonKind, Form, FormCheck, MorphemeRole, check_form
@@ -546,6 +547,13 @@ class EntryEditor(QDialog):
             self.exception_label = label(text, "muted", self)
             self.exception_label.setWordWrap(True)
             form_layout.addRow("Exception:", self.exception_label)
+        # A Morpheme a Change made, like a part a Reanalysis split off, is remade by Recalculation, so say where its Form and Glosses come from.
+        made = made_by_text(descents, entry) if entry is not None and descents is not None else None
+        if made is not None:
+            made_label = label(f"It was {made}, so Recalculating remakes its Form, Glosses, and role from that Change. "
+                               "Edit the Change to change them. Its other fields stay as you set them.", "muted", self)
+            made_label.setWordWrap(True)
+            form_layout.addRow("Made by:", made_label)
         # With Intermediate Stages on the link, the Exception can go at one of them instead of the end.
         # Then the Form here is the Form at that Stage, and the Changes after it still run on it when you Recalculate.
         self.stage_picker = None

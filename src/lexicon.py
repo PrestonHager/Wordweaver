@@ -305,7 +305,7 @@ class Entry:
     def __init__(self, id: int, form: Form, definitions: Iterable[Definition], tag_ids: Iterable[int]=(), part_of_speech_id: int | None=None,
                  morpheme_role: MorphemeRole=MorphemeRole.WORD, affix_type: AffixType | None=None, morpheme_ids: Iterable[int]=(),
                  inflection_class_id: int | None=None, derived_from_id: int | None=None, derivation_rule_id: int | None=None,
-                 etymons: Iterable[Etymon]=()):
+                 etymons: Iterable[Etymon]=(), made_by: tuple[int, int] | None=None):
         # Entries are made and changed by the Lexicon, which hands out the ID.
         self._id = id
         self._form = form
@@ -325,6 +325,8 @@ class Entry:
         self._derivation_rule_id = derivation_rule_id
         # Where the Entry came from, in order. Only the Descent module sets these.
         self._etymons = list(etymons)
+        # The Language Change that made the Entry in a daughter, like a Morpheme a Reanalysis split off: its ID and which one it is.
+        self._made_by = made_by
 
     @property
     def id(self) -> int:
@@ -403,6 +405,14 @@ class Entry:
     def etymons(self) -> tuple[Etymon, ...]:
         """The earlier Entries this one came from, in order. An Entry with none is a Coinage."""
         return tuple(self._etymons)
+
+    @property
+    def made_by(self) -> tuple[int, int] | None:
+        """The Change that made the Entry, and which of its Entries it is, like (Reanalysis ID, part), or None.
+
+        Recalculation remakes such an Entry from its Change each time, keeping its ID, and removes it once the Change no longer makes it.
+        """
+        return self._made_by
 
     @property
     def is_coinage(self) -> bool:
@@ -823,6 +833,16 @@ class Lexicon:
         # Only the Descent module sets Etymons, since an inherited one has to match a Descent link.
         self._check(entry)
         entry._etymons = list(etymons)
+
+    def _set_made_by(self, entry: Entry, made_by: tuple[int, int] | None):
+        # Only the Descent module sets this, for the Entries a Language Change makes in a daughter.
+        self._check(entry)
+        entry._made_by = made_by
+
+    def _set_morpheme_ids(self, entry: Entry, morpheme_ids: Iterable[int]):
+        # Recalculation sets an inherited word's breakdown without set_morphemes' checks, since it checked them itself.
+        self._check(entry)
+        entry._morpheme_ids = list(morpheme_ids)
 
     def _add_copy(self, source: Entry, etymons: Iterable[Etymon], form: Form | None=None) -> Entry:
         # Add a new Entry with the Form and Definitions of one in another Lexicon, like an inherited Entry.
