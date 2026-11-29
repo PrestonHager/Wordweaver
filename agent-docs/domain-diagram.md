@@ -25,6 +25,10 @@ classDiagram
     SoundChange ..> Form : rewrites
     SoundChange ..> PhonemeClass : contexts from the parent
     SoundChangeCatalog ..> SoundChange : templates for
+    Preview ..> LanguageChange : without and with
+    Preview ..> Entry : lists changed
+    Trace ..> Entry : follows one
+    Trace ..> LanguageChange : step per enabled
     LanguageChange "1" --> "1" Scope
     RegularChange ..> Scope : all matching Entries
     SporadicChange ..> Scope : chosen Entries

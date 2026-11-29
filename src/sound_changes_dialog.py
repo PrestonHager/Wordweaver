@@ -5,6 +5,7 @@ from PyQt6.QtGui import QColor, QDropEvent
 from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QLineEdit, QListWidget,
                              QListWidgetItem, QVBoxLayout, QWidget)
 
+from change_preview_dialog import PreviewDialog, TraceDialog
 from descent import Descent
 from language_change import LanguageChange
 from sound_change import NotationError, SoundChange
@@ -124,6 +125,13 @@ class SoundChangesDialog(QDialog):
         self.remove_button.clicked.connect(self.remove_change)
         buttons.addWidget(self.remove_button)
         buttons.addStretch()
+        # Preview and trace only look, so they sit apart from the buttons that edit.
+        self.preview_button = Button("Preview", "eye", "ghost", tooltip="See what the Change in the form would do to every Entry", parent=self)
+        self.preview_button.clicked.connect(self.preview)
+        buttons.addWidget(self.preview_button)
+        self.trace_button = Button("Trace", "history", "ghost", tooltip="Step one Entry through the Changes", parent=self)
+        self.trace_button.clicked.connect(self.trace)
+        buttons.addWidget(self.trace_button)
         layout.addLayout(buttons)
 
         outer = QVBoxLayout(self)
@@ -239,6 +247,30 @@ class SoundChangesDialog(QDialog):
                 self.project.descents.move_change(change, index)
         # The dragged Change is the list's current one, so it stays picked.
         self._refresh(self._change_for(self.list.currentItem()) or self.selected)
+    def preview(self):
+        """Show what the notation in the form would do to every Entry: as an edit to the picked Change, or as a new one on the end."""
+        link = self.link
+        text = self.notation_input.text()
+        if link is None:
+            return
+        if not text.strip():
+            self._show_error("Write a Change to preview, like p > b / V_V")
+            return
+        try:
+            if isinstance(self.selected, SoundChange):
+                rows = self.project.descents.preview_change(self.selected, text)
+            else:
+                rows = self.project.descents.preview_notation(link, text)
+        except NotationError as e:
+            self._show_error(str(e))
+            return
+        PreviewDialog(self.project, link, text.strip(), rows, self).exec()
+
+    def trace(self):
+        """Step one of the parent's Entries through the link's Changes."""
+        link = self.link
+        if link is not None:
+            TraceDialog(self.project, link, parent=self).exec()
 
     def _on_link_picked(self):
         link = self.link
@@ -247,7 +279,7 @@ class SoundChangesDialog(QDialog):
             self.help.setText(f"Write each one like p > b / V_V. Classes like V and C are {parent.name}'s, # is the edge of a word, "
                               "and ∅ (or 0) is nothing. They run from top to bottom, each on what the ones before it made. "
                               "Drag a Change to run it earlier or later, and untick it to turn it off without removing it. "
-                              f"Recalculate {self.daughter.name} to see what they do to its Entries.")
+                              f"Preview or Trace to see what they would do, and Recalculate {self.daughter.name} to make it so.")
         self._refresh(None)
 
     def _refresh(self, picked: LanguageChange | None):
