@@ -74,6 +74,7 @@ class ContextKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     CONTEXT_WORD_BOUNDARY: _ClassVar[ContextKind]
     CONTEXT_PHONEME: _ClassVar[ContextKind]
     CONTEXT_PHONEME_CLASS: _ClassVar[ContextKind]
+    CONTEXT_SOUND: _ClassVar[ContextKind]
 
 class InflectionAction(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -91,6 +92,16 @@ class EtymonKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     ETYMON_KIND_INHERITED: _ClassVar[EtymonKind]
     ETYMON_KIND_LOANWORD: _ClassVar[EtymonKind]
     ETYMON_KIND_CALQUE: _ClassVar[EtymonKind]
+
+class ChangeKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    CHANGE_KIND_UNKNOWN: _ClassVar[ChangeKind]
+    CHANGE_KIND_SOUND: _ClassVar[ChangeKind]
+
+class ScopeKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    SCOPE_KIND_UNKNOWN: _ClassVar[ScopeKind]
+    SCOPE_KIND_REGULAR: _ClassVar[ScopeKind]
 
 class WritingDirection(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -145,6 +156,7 @@ CONTEXT_ANYTHING: ContextKind
 CONTEXT_WORD_BOUNDARY: ContextKind
 CONTEXT_PHONEME: ContextKind
 CONTEXT_PHONEME_CLASS: ContextKind
+CONTEXT_SOUND: ContextKind
 INFLECTION_ACTION_AFFIX: InflectionAction
 INFLECTION_ACTION_ROOT_CHANGE: InflectionAction
 IRREGULAR_ORIGIN_HAND_MADE: IrregularOrigin
@@ -153,6 +165,10 @@ ETYMON_KIND_UNKNOWN: EtymonKind
 ETYMON_KIND_INHERITED: EtymonKind
 ETYMON_KIND_LOANWORD: EtymonKind
 ETYMON_KIND_CALQUE: EtymonKind
+CHANGE_KIND_UNKNOWN: ChangeKind
+CHANGE_KIND_SOUND: ChangeKind
+SCOPE_KIND_UNKNOWN: ScopeKind
+SCOPE_KIND_REGULAR: ScopeKind
 WRITING_DIRECTION_LEFT_TO_RIGHT: WritingDirection
 WRITING_DIRECTION_RIGHT_TO_LEFT: WritingDirection
 WRITING_DIRECTION_TOP_TO_BOTTOM: WritingDirection
@@ -330,12 +346,14 @@ class TagTable(_message.Message):
     def __init__(self, records: _Optional[_Iterable[_Union[Tag, _Mapping]]] = ...) -> None: ...
 
 class ContextSide(_message.Message):
-    __slots__ = ("kind", "id")
+    __slots__ = ("kind", "id", "symbol")
     KIND_FIELD_NUMBER: _ClassVar[int]
     ID_FIELD_NUMBER: _ClassVar[int]
+    SYMBOL_FIELD_NUMBER: _ClassVar[int]
     kind: ContextKind
     id: int
-    def __init__(self, kind: _Optional[_Union[ContextKind, str]] = ..., id: _Optional[int] = ...) -> None: ...
+    symbol: int
+    def __init__(self, kind: _Optional[_Union[ContextKind, str]] = ..., id: _Optional[int] = ..., symbol: _Optional[int] = ...) -> None: ...
 
 class AllophoneRule(_message.Message):
     __slots__ = ("id", "language_id", "phoneme_id", "allophone", "before", "after")
@@ -604,6 +622,40 @@ class EtymonTable(_message.Message):
     RECORDS_FIELD_NUMBER: _ClassVar[int]
     records: _containers.RepeatedCompositeFieldContainer[Etymon]
     def __init__(self, records: _Optional[_Iterable[_Union[Etymon, _Mapping]]] = ...) -> None: ...
+
+class LanguageChange(_message.Message):
+    __slots__ = ("id", "descent_id", "position", "kind", "disabled", "name", "description", "scope", "target", "replacement", "before", "after")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    DESCENT_ID_FIELD_NUMBER: _ClassVar[int]
+    POSITION_FIELD_NUMBER: _ClassVar[int]
+    KIND_FIELD_NUMBER: _ClassVar[int]
+    DISABLED_FIELD_NUMBER: _ClassVar[int]
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    DESCRIPTION_FIELD_NUMBER: _ClassVar[int]
+    SCOPE_FIELD_NUMBER: _ClassVar[int]
+    TARGET_FIELD_NUMBER: _ClassVar[int]
+    REPLACEMENT_FIELD_NUMBER: _ClassVar[int]
+    BEFORE_FIELD_NUMBER: _ClassVar[int]
+    AFTER_FIELD_NUMBER: _ClassVar[int]
+    id: int
+    descent_id: int
+    position: int
+    kind: ChangeKind
+    disabled: bool
+    name: int
+    description: int
+    scope: ScopeKind
+    target: _containers.RepeatedCompositeFieldContainer[ContextSide]
+    replacement: _containers.RepeatedScalarFieldContainer[int]
+    before: ContextSide
+    after: ContextSide
+    def __init__(self, id: _Optional[int] = ..., descent_id: _Optional[int] = ..., position: _Optional[int] = ..., kind: _Optional[_Union[ChangeKind, str]] = ..., disabled: _Optional[bool] = ..., name: _Optional[int] = ..., description: _Optional[int] = ..., scope: _Optional[_Union[ScopeKind, str]] = ..., target: _Optional[_Iterable[_Union[ContextSide, _Mapping]]] = ..., replacement: _Optional[_Iterable[int]] = ..., before: _Optional[_Union[ContextSide, _Mapping]] = ..., after: _Optional[_Union[ContextSide, _Mapping]] = ...) -> None: ...
+
+class LanguageChangeTable(_message.Message):
+    __slots__ = ("records",)
+    RECORDS_FIELD_NUMBER: _ClassVar[int]
+    records: _containers.RepeatedCompositeFieldContainer[LanguageChange]
+    def __init__(self, records: _Optional[_Iterable[_Union[LanguageChange, _Mapping]]] = ...) -> None: ...
 
 class Script(_message.Message):
     __slots__ = ("id", "name", "direction", "font")
