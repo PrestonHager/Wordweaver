@@ -117,6 +117,12 @@ class WritingSystemType(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     WRITING_SYSTEM_TYPE_SYLLABARY: _ClassVar[WritingSystemType]
     WRITING_SYSTEM_TYPE_LOGOGRAPHY: _ClassVar[WritingSystemType]
     WRITING_SYSTEM_TYPE_FEATURAL: _ClassVar[WritingSystemType]
+
+class GlyphPointKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    GLYPH_POINT_KIND_ON_CURVE: _ClassVar[GlyphPointKind]
+    GLYPH_POINT_KIND_QUADRATIC: _ClassVar[GlyphPointKind]
+    GLYPH_POINT_KIND_CUBIC: _ClassVar[GlyphPointKind]
 LANGUAGE_KIND_LANGUAGE: LanguageKind
 LANGUAGE_KIND_PROTO_LANGUAGE: LanguageKind
 LANGUAGE_KIND_DIALECT: LanguageKind
@@ -180,6 +186,9 @@ WRITING_SYSTEM_TYPE_ABUGIDA: WritingSystemType
 WRITING_SYSTEM_TYPE_SYLLABARY: WritingSystemType
 WRITING_SYSTEM_TYPE_LOGOGRAPHY: WritingSystemType
 WRITING_SYSTEM_TYPE_FEATURAL: WritingSystemType
+GLYPH_POINT_KIND_ON_CURVE: GlyphPointKind
+GLYPH_POINT_KIND_QUADRATIC: GlyphPointKind
+GLYPH_POINT_KIND_CUBIC: GlyphPointKind
 
 class StringTable(_message.Message):
     __slots__ = ("strings",)
@@ -722,18 +731,22 @@ class OrthographyTable(_message.Message):
     def __init__(self, records: _Optional[_Iterable[_Union[Orthography, _Mapping]]] = ...) -> None: ...
 
 class SpellingRule(_message.Message):
-    __slots__ = ("id", "orthography_id", "phonemes", "grapheme_ids", "position")
+    __slots__ = ("id", "orthography_id", "phonemes", "grapheme_ids", "position", "context_before", "context_after")
     ID_FIELD_NUMBER: _ClassVar[int]
     ORTHOGRAPHY_ID_FIELD_NUMBER: _ClassVar[int]
     PHONEMES_FIELD_NUMBER: _ClassVar[int]
     GRAPHEME_IDS_FIELD_NUMBER: _ClassVar[int]
     POSITION_FIELD_NUMBER: _ClassVar[int]
+    CONTEXT_BEFORE_FIELD_NUMBER: _ClassVar[int]
+    CONTEXT_AFTER_FIELD_NUMBER: _ClassVar[int]
     id: int
     orthography_id: int
     phonemes: _containers.RepeatedScalarFieldContainer[int]
     grapheme_ids: _containers.RepeatedScalarFieldContainer[int]
     position: int
-    def __init__(self, id: _Optional[int] = ..., orthography_id: _Optional[int] = ..., phonemes: _Optional[_Iterable[int]] = ..., grapheme_ids: _Optional[_Iterable[int]] = ..., position: _Optional[int] = ...) -> None: ...
+    context_before: ContextSide
+    context_after: ContextSide
+    def __init__(self, id: _Optional[int] = ..., orthography_id: _Optional[int] = ..., phonemes: _Optional[_Iterable[int]] = ..., grapheme_ids: _Optional[_Iterable[int]] = ..., position: _Optional[int] = ..., context_before: _Optional[_Union[ContextSide, _Mapping]] = ..., context_after: _Optional[_Union[ContextSide, _Mapping]] = ...) -> None: ...
 
 class SpellingRuleTable(_message.Message):
     __slots__ = ("records",)
@@ -760,6 +773,64 @@ class EntrySpellingRuleTable(_message.Message):
     RECORDS_FIELD_NUMBER: _ClassVar[int]
     records: _containers.RepeatedCompositeFieldContainer[EntrySpellingRule]
     def __init__(self, records: _Optional[_Iterable[_Union[EntrySpellingRule, _Mapping]]] = ...) -> None: ...
+
+class GlyphContour(_message.Message):
+    __slots__ = ("kinds", "deltas")
+    KINDS_FIELD_NUMBER: _ClassVar[int]
+    DELTAS_FIELD_NUMBER: _ClassVar[int]
+    kinds: _containers.RepeatedScalarFieldContainer[GlyphPointKind]
+    deltas: _containers.RepeatedScalarFieldContainer[int]
+    def __init__(self, kinds: _Optional[_Iterable[_Union[GlyphPointKind, str]]] = ..., deltas: _Optional[_Iterable[int]] = ...) -> None: ...
+
+class Glyph(_message.Message):
+    __slots__ = ("id", "grapheme_id", "contours")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    GRAPHEME_ID_FIELD_NUMBER: _ClassVar[int]
+    CONTOURS_FIELD_NUMBER: _ClassVar[int]
+    id: int
+    grapheme_id: int
+    contours: _containers.RepeatedCompositeFieldContainer[GlyphContour]
+    def __init__(self, id: _Optional[int] = ..., grapheme_id: _Optional[int] = ..., contours: _Optional[_Iterable[_Union[GlyphContour, _Mapping]]] = ...) -> None: ...
+
+class GlyphTable(_message.Message):
+    __slots__ = ("records",)
+    RECORDS_FIELD_NUMBER: _ClassVar[int]
+    records: _containers.RepeatedCompositeFieldContainer[Glyph]
+    def __init__(self, records: _Optional[_Iterable[_Union[Glyph, _Mapping]]] = ...) -> None: ...
+
+class FreehandShape(_message.Message):
+    __slots__ = ("deltas",)
+    DELTAS_FIELD_NUMBER: _ClassVar[int]
+    deltas: _containers.RepeatedScalarFieldContainer[int]
+    def __init__(self, deltas: _Optional[_Iterable[int]] = ...) -> None: ...
+
+class FreehandStroke(_message.Message):
+    __slots__ = ("deltas", "width")
+    DELTAS_FIELD_NUMBER: _ClassVar[int]
+    WIDTH_FIELD_NUMBER: _ClassVar[int]
+    deltas: _containers.RepeatedScalarFieldContainer[int]
+    width: int
+    def __init__(self, deltas: _Optional[_Iterable[int]] = ..., width: _Optional[int] = ...) -> None: ...
+
+class FreehandDrawing(_message.Message):
+    __slots__ = ("id", "smoothness", "shapes", "strokes", "stroke_contours")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    SMOOTHNESS_FIELD_NUMBER: _ClassVar[int]
+    SHAPES_FIELD_NUMBER: _ClassVar[int]
+    STROKES_FIELD_NUMBER: _ClassVar[int]
+    STROKE_CONTOURS_FIELD_NUMBER: _ClassVar[int]
+    id: int
+    smoothness: int
+    shapes: _containers.RepeatedCompositeFieldContainer[FreehandShape]
+    strokes: _containers.RepeatedCompositeFieldContainer[FreehandStroke]
+    stroke_contours: int
+    def __init__(self, id: _Optional[int] = ..., smoothness: _Optional[int] = ..., shapes: _Optional[_Iterable[_Union[FreehandShape, _Mapping]]] = ..., strokes: _Optional[_Iterable[_Union[FreehandStroke, _Mapping]]] = ..., stroke_contours: _Optional[int] = ...) -> None: ...
+
+class FreehandDrawingTable(_message.Message):
+    __slots__ = ("records",)
+    RECORDS_FIELD_NUMBER: _ClassVar[int]
+    records: _containers.RepeatedCompositeFieldContainer[FreehandDrawing]
+    def __init__(self, records: _Optional[_Iterable[_Union[FreehandDrawing, _Mapping]]] = ...) -> None: ...
 
 class Patch(_message.Message):
     __slots__ = ("strings", "singles", "upserts", "deletes")
