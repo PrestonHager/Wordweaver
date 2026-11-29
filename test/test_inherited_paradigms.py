@@ -8,7 +8,7 @@ from os import path
 sys.path.append(path.abspath(path.join(path.dirname(__file__), '../src')))
 
 from grammar import IrregularOrigin, MorphologicalType, WordOrder
-from lexicon import AffixType, Form, MorphemeRole
+from lexicon import AffixType, Form, InfixEdge, MorphemeRole
 from wordweaver_project import LanguageKind, Project
 from wwformat import ChunkType, FileContents
 
@@ -140,6 +140,42 @@ class TestGrammarOutline(InheritedParadigmTestCase):
         daughter_class = self.daughter.grammar.inflection_class_of(cat)
         assert daughter_class is not None
         self.assertTrue(daughter_class.is_default)
+
+    def test_infixes_keep_their_position_by_class_name(self):
+        lexicon, grammar = self.proto.lexicon, self.proto.grammar
+        infix = lexicon.add("a", ["INF"])
+        lexicon.set_morpheme_role(infix, MorphemeRole.AFFIX, AffixType.INFIX)
+        vowels = self.proto.get_class("Vowel")
+        assert vowels is not None
+        grammar.set_infix_position(infix, InfixEdge.BEFORE_FIRST, vowels)
+        self.project.recalculate(self.daughter)
+        inherited = self.inherited(infix)
+        daughter_class = self.daughter.grammar.infix_class_of(inherited)
+        assert daughter_class is not None
+        self.assertEqual((inherited.affix_type, inherited.infix_position.edge, daughter_class.name),  # type: ignore[union-attr]
+                         (AffixType.INFIX, InfixEdge.BEFORE_FIRST, "Vowel"))
+        self.assertIs(daughter_class, self.daughter.get_class("Vowel"))
+        # A Class the daughter has no name for leaves the position off.
+        odd = self.proto.add_class("Odd")
+        grammar.set_infix_position(infix, InfixEdge.AFTER_LAST, odd)
+        report = self.project.recalculate(self.daughter)
+        self.assertIn(inherited, report.changed)
+        self.assertIsNone(inherited.infix_position)
+
+    def test_circumfixes_are_split_again_after_the_changes(self):
+        lexicon = self.proto.lexicon
+        circumfix = lexicon.add("kati", ["CIRC"])
+        lexicon.set_morpheme_role(circumfix, MorphemeRole.AFFIX, AffixType.CIRCUMFIX)
+        lexicon.set_circumfix_split(circumfix, 2)
+        self.project.recalculate(self.daughter)
+        # ka-…-ti evolves part by part into ka-…-t, the same as the whole /kati/ into /kat/, so the split stays after ka.
+        inherited = self.inherited(circumfix)
+        self.assertEqual(str(inherited.form), "kat")
+        self.assertEqual([str(p) for p in inherited.circumfix_parts], ["ka", "t"])  # type: ignore[union-attr]
+        # Split as kat-…-i, the back part is lost to final i loss on its own, so there's nowhere left to split it.
+        lexicon.set_circumfix_split(circumfix, 3)
+        self.project.recalculate(self.daughter)
+        self.assertIsNone(inherited.circumfix_split)
 
 class TestRecalculatingParadigms(InheritedParadigmTestCase):
     def test_foot_and_feet(self):

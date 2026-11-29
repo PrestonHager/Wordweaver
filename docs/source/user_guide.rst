@@ -30,6 +30,8 @@ For now, hand edits to an inherited Entry are overwritten the next time you Reca
 
 An inherited Entry is a Root, an Affix, or a word, like the parent Entry.
 It gets the Part of Speech and Inflection Class with the same names in the daughter's Grammar, or none if the daughter doesn't have one by that name.
+An infix keeps its Infix Position, using the daughter's Phoneme Class with the same name.
+A circumfix keeps its split if its two parts, changed on their own, still make up its new Form. Otherwise, split it again by hand.
 
 Each inherited Entry lists its Etymon, the parent Entry it came from, under the Lexicon list and in the Entry editor, like *Inherited from Proto-Test: /kata/ 'dog'*.
 

@@ -267,14 +267,16 @@ class Descents:
             for earlier in parent.lexicon:
                 entry = made.pop((descent.id, earlier.id), None)
                 form = self.evolve(descent, earlier).form
+                def evolve_part(form: Form, descent: Descent=descent, earlier: Entry=earlier) -> Form:
+                    return self.evolve(descent, earlier, form).form
                 if entry is None:
                     etymon = Etymon(self._new_id(), EtymonKind.INHERITED, earlier.id, descent.id)
                     entry = lexicon._add_copy(earlier, [etymon], form)
-                    carry_grammar(parent.grammar, daughter.grammar, earlier, entry)
+                    carry_grammar(parent.grammar, daughter.grammar, earlier, entry, evolve_part)
                     added.append(entry)
                 else:
                     copied = lexicon._copy_into(entry, earlier, form)
-                    if (carry_grammar(parent.grammar, daughter.grammar, earlier, entry) or copied) and entry not in changed:
+                    if (carry_grammar(parent.grammar, daughter.grammar, earlier, entry, evolve_part) or copied) and entry not in changed:
                         changed.append(entry)
                 inherited.append((descent, earlier, entry))
         # Whatever's left came from a parent Entry that's gone, so it loses that Etymon.

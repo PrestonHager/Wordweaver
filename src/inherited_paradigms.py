@@ -7,7 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from grammar import Grammar, IrregularForm, IrregularOrigin, ParadigmCell
-from lexicon import Entry, Form, MorphemeRole
+from lexicon import AffixType, Entry, Form, InfixPosition, MorphemeRole
 
 def copy_grammar_outline(parent: Grammar, daughter: Grammar):
     """Give a new daughter the parent's Parts of Speech, Inflection Classes, Grammatical Categories and Values, Word Order, and Morphological Type.
@@ -34,18 +34,25 @@ def copy_grammar_outline(parent: Grammar, daughter: Grammar):
     daughter.word_order = parent.word_order
     daughter.morphological_type = parent.morphological_type
 
-def carry_grammar(parent: Grammar, daughter: Grammar, earlier: Entry, entry: Entry) -> bool:
+def carry_grammar(parent: Grammar, daughter: Grammar, earlier: Entry, entry: Entry, evolve: Callable[[Form], Form] | None=None) -> bool:
     """Give an inherited Entry the Morpheme role, Part of Speech, and Inflection Class of the parent Entry it came from, and say whether that changed it.
 
     The Part of Speech and Inflection Class are the daughter Grammar's ones with the same names, ignoring case.
     One the daughter doesn't have a name for is left off: no Part of Speech, or the default Inflection Class.
     An Entry other words in the daughter are built from stays a Morpheme, even if the parent Entry became a word.
+
+    An infix keeps its Infix Position, with the daughter's Phoneme Class of the same name, or none if it has no Class by that name.
+    A circumfix's split is worked out again with `evolve`, which runs the link's Changes on a Form: each part is evolved on its own,
+    and if the two together make the Entry's new Form, the split goes between them. Otherwise, or without `evolve`, the split is left off,
+    since the Changes moved sounds across it, and the user splits it again by hand.
     """
     lexicon = daughter._lexicon
-    before = (entry.morpheme_role, entry.affix_type, entry.part_of_speech_id, entry.inflection_class_id)
+    before = _grammar_of(entry)
     if earlier.morpheme_role is not MorphemeRole.WORD or not lexicon.built_from(entry):
         entry._morpheme_role = earlier.morpheme_role
         entry._affix_type = earlier.affix_type
+    entry._infix_position = _carry_infix_position(parent, daughter, earlier) if entry.affix_type is AffixType.INFIX else None
+    entry._circumfix_split = _carry_circumfix_split(earlier, entry, evolve) if entry.affix_type is AffixType.CIRCUMFIX else None
     earlier_part = parent.part_of_speech_of(earlier)
     part_of_speech = daughter.find_part_of_speech(earlier_part.name) if earlier_part is not None else None
     lexicon._set_part_of_speech(entry, part_of_speech.id if part_of_speech is not None else None)
@@ -54,7 +61,27 @@ def carry_grammar(parent: Grammar, daughter: Grammar, earlier: Entry, entry: Ent
     if part_of_speech is not None and earlier_class is not None:
         inflection_class = daughter.find_inflection_class(part_of_speech, earlier_class.name)
     lexicon._set_inflection_class(entry, None if inflection_class is None or inflection_class.is_default else inflection_class.id)
-    return (entry.morpheme_role, entry.affix_type, entry.part_of_speech_id, entry.inflection_class_id) != before
+    return _grammar_of(entry) != before
+
+def _grammar_of(entry: Entry) -> tuple:
+    # The parts of an Entry that carry_grammar sets, to tell whether it changed.
+    return (entry.morpheme_role, entry.affix_type, entry.infix_position, entry.circumfix_split, entry.part_of_speech_id, entry.inflection_class_id)
+
+def _carry_infix_position(parent: Grammar, daughter: Grammar, earlier: Entry) -> InfixPosition | None:
+    phoneme_class = parent.infix_class_of(earlier)
+    if earlier.infix_position is None or phoneme_class is None:
+        return None
+    same = daughter._classes.get(phoneme_class.name)
+    return InfixPosition(earlier.infix_position.edge, same.id) if same is not None else None
+
+def _carry_circumfix_split(earlier: Entry, entry: Entry, evolve: Callable[[Form], Form] | None) -> int | None:
+    parts = earlier.circumfix_parts
+    if parts is None or evolve is None:
+        return None
+    front, back = (evolve(part) for part in parts)
+    if front.phonemes + back.phonemes != entry.form.phonemes or not front.phonemes or not back.phonemes:
+        return None
+    return len(front.phonemes)
 
 @dataclass(frozen=True)
 class IrregularFormChanges:
