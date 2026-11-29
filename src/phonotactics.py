@@ -557,6 +557,14 @@ class Phonotactics:
         return list(self._structures)
 
     @property
+    def usable_syllable_structures(self) -> list[SyllableStructure]:
+        """The Syllable Structures without a problem, the ones Forms actually get split by.
+
+        When this is empty, every Form that isn't empty breaks the Phonotactics.
+        """
+        return [s for s in self._structures if s.problem is None]
+
+    @property
     def constraints(self) -> list[PhonotacticConstraint]:
         return list(self._constraints)
 
@@ -679,7 +687,7 @@ class Phonotactics:
         syllables = self.syllabify(phonemes)
         text = "".join(phonemes)
         if syllables is None:
-            if not any(s.problem is None for s in self._structures):
+            if not self.usable_syllable_structures:
                 return [CantSyllabify(f"/{text}/ can't be split into syllables, since there aren't any Syllable Structures that can be used")]
             return [CantSyllabify(f"/{text}/ can't be split into syllables that fit the Syllable Structures")]
         violations: list[Violation] = []
@@ -737,7 +745,7 @@ class Phonotactics:
             attempt_limit = max(100, count * 100)
         if attempt_limit < 1:
             raise ValueError("The attempt limit must be positive")
-        usable = [s for s in self._structures if s.problem is None]
+        usable = self.usable_syllable_structures
         if not usable:
             raise ValueError("Can't generate Forms: this Language has no usable Syllable Structures")
         weights = self._inventory.weights()
