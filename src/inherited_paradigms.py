@@ -50,7 +50,8 @@ class IrregularFormChanges:
     removed: tuple[IrregularForm, ...] = ()
 
 def recalculate_irregular_forms(parent: Grammar, daughter: Grammar, earlier: Entry, entry: Entry,
-                                evolve: Callable[[Form], Form], values: Mapping[int, Value] | None=None) -> IrregularFormChanges:
+                                evolve: Callable[[Form], Form], values: Mapping[int, Value] | None=None,
+                                evolve_cell: Callable[[ParadigmCell], Form] | None=None) -> IrregularFormChanges:
     """Evolve every cell of the parent Entry's Paradigm, and keep the ones the daughter's own rules don't make as Irregular Forms.
 
     `evolve` runs the link's Changes on one cell's Form. `values` gives the daughter's Value for each of the parent's, by the parent's ID,
@@ -61,6 +62,7 @@ def recalculate_irregular_forms(parent: Grammar, daughter: Grammar, earlier: Ent
     has no parent cell any more, or isn't in the daughter's Paradigm at all.
     Hand-made Irregular Forms and Suppletion are the user's, so a cell with one is left alone.
     A cell that evolves into nothing is left regular, since an Irregular Form needs a Form.
+    `evolve_cell`, when given, evolves each parent cell in place of `evolve`, like after a Leveling (see leveling.cell_evolver).
     The one cell of a Paradigm with no Categories is the Entry's own Form, so it's never irregular.
     """
     # Cells are keyed by the daughter's Value IDs, or by names without `values`.
@@ -82,7 +84,7 @@ def recalculate_irregular_forms(parent: Grammar, daughter: Grammar, earlier: Ent
         if earlier_cell is None:
             continue
         regular = cell.regular_form if cell.irregular is not None and cell.regular_form is not None else cell.form
-        form = evolve(earlier_cell.form)
+        form = evolve_cell(earlier_cell) if evolve_cell is not None else evolve(earlier_cell.form)
         if form == regular or not form.phonemes:
             continue
         irregular = old.pop(key, None)

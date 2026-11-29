@@ -139,7 +139,7 @@ class SoundChangesDialog(QDialog):
         self.add_button.clicked.connect(self.add_change)
         buttons.addWidget(self.add_button)
         self.catalog_button = Button("From Catalog", "book-open", parent=self)
-        self.catalog_button.setToolTip("Pick a common kind of sound change, like Lenition, and adjust its template")
+        self.catalog_button.setToolTip("Pick a common kind of change, like Lenition or Leveling, and adjust its template")
         self.catalog_button.clicked.connect(self.open_catalog)
         buttons.addWidget(self.catalog_button)
         self.save_button = Button("Save Changes", "save", parent=self)
@@ -219,6 +219,10 @@ class SoundChangesDialog(QDialog):
     def save_change(self):
         """Save the form into the picked Change, or add a new one if none is picked."""
         change = self.selected
+        if change is not None and not isinstance(change, SoundChange):
+            # Other kinds, like a Leveling, have no notation to write, so only the name and description are saved.
+            self._save_names(change)
+            return
         if not isinstance(change, SoundChange):
             self.add_change()
             return
@@ -227,6 +231,11 @@ class SoundChangesDialog(QDialog):
         except NotationError as e:
             self._show_error(str(e))
             return
+        change.name = self.name_input.text()
+        change.description = self.description_input.text()
+        self._refresh(change)
+
+    def _save_names(self, change: LanguageChange):
         change.name = self.name_input.text()
         change.description = self.description_input.text()
         self._refresh(change)
@@ -330,6 +339,7 @@ class SoundChangesDialog(QDialog):
                               "and ∅ (or 0) is nothing. Braces name syllable positions and Suprasegmentals, like k > x / {Coda}, "
                               "V > ə / {unstressed}, or V > {tone ˩} / _b. They run from top to bottom, each on what the ones before it made. "
                               "Drag a Change to run it earlier or later, and untick it to turn it off without removing it. "
+                              "Leveling, from the catalog, makes the Irregular Forms the Changes before it made regular again. "
                               f"Preview or Trace to see what they would do, and Recalculate {self.daughter.name} to make it so.")
         self._refresh(None)
 
@@ -382,7 +392,12 @@ class SoundChangesDialog(QDialog):
         self.notation_input.blockSignals(False)
         self.name_input.setText(change.name if change is not None else "")
         self.description_input.setText(change.description if change is not None else "")
-        self.save_button.setEnabled(isinstance(change, SoundChange))
+        self.save_button.setEnabled(change is not None)
+        # Only Sound Changes are written in notation. Other kinds, like a Leveling, show theirs but can't be rewritten or previewed.
+        sound = change is None or isinstance(change, SoundChange)
+        self.notation_input.setReadOnly(not sound)
+        self.builder_button.setEnabled(sound)
+        self.preview_button.setEnabled(sound)
         self.remove_button.setEnabled(change is not None)
         changes = self.changes()
         index = changes.index(change) if change in changes else -1

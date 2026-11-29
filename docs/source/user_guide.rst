@@ -271,6 +271,7 @@ Pick one to see its template, an example, and anything the template can't do yet
 
 The catalog covers assimilation, dissimilation, lenition, fortition, elision (with apocope, syncope, and aphaeresis), epenthesis,
 metathesis, palatalization, merger, split, chain shift, monophthongization, diphthongization, compensatory lengthening, and tonogenesis.
+It also has Leveling, a Grammatical Change that makes irregular forms regular again (see *Leveling*, below).
 
 Adding one puts its template Changes on the end of the link, like ``p > b / V_V`` for lenition, with the catalog's name and description,
 and picks the first one so you can adjust it to your Language right away.
@@ -334,7 +335,8 @@ A word like *kat*, *kati* has no *o* to change, so its plural comes out *kat*, j
 - Cells are matched by the names of their Categories and Values, so renaming one in the daughter's Grammar loses the match.
 - The status bar says how many Irregular Forms were added, changed, and removed.
 - In the Paradigm table, hover over an irregular cell to see whether it's *from Recalculating* or *made by hand*, and what it replaces.
-- Recalculating again replaces the Irregular Forms it made before. Ones you made yourself, and Suppletion, are never touched.
+- Recalculating again replaces the Irregular Forms it made before. Ones you made yourself, and Suppletion, are never touched,
+  unless a Sporadic Leveling picks the Entry (see *Leveling*).
   Editing one that came from Recalculating makes it yours, so it's kept from then on.
 - Until you give the daughter its own Inflection rules, it has nothing to inflect with, so every inflected cell is kept as an Irregular Form.
   Add the rules, using the inherited Affixes, then Recalculate, and only the real irregulars are left.
@@ -342,6 +344,28 @@ A word like *kat*, *kati* has no *o* to change, so its plural comes out *kat*, j
 - An Entry whose Form you've edited, so an Exception keeps it, inflects by the daughter's rules, and Recalculating keeps no Irregular Forms for it.
   The ones you made by hand stay. Remove the Exception and Recalculate to get the Irregular Forms back.
   Picking one of two parents' Competing Forms is different: the Entry takes that parent's Irregular Forms (see Competing Forms).
+
+Leveling
+^^^^^^^^
+
+Over time, languages often get rid of irregular forms, like English *foots* for *feet* in children's speech, or *helped* for the old *holp*.
+A **Leveling** Change does this.
+Press **From Catalog** in the Changes dialog and pick **Leveling**, or Analogical leveling, *irregular forms in a Paradigm become regular*.
+It goes on the end of the link, shown as ``level``, and you can rename it, give it a Scope, move it, and turn it off like any other Change.
+Its notation can't be rewritten, and Preview has nothing to show for it, since it doesn't change any Entry's Form.
+
+Where it goes in the list matters, just like with Sound Changes.
+At its place, every cell of each Entry's Paradigm goes back to what the rules make at that point, and the Changes after it run on that.
+
+- After the Changes that made *føt*, it takes *føt* away, so the plural is *fot*, just what the daughter's rules make.
+- Before them, there's nothing irregular yet, so it does nothing, and *føt* still comes out.
+- A Change after it can make a new irregular plural, which is kept as usual.
+
+Give it a Scope to level only some words, like one Inflection Class or the Entries with a Tag.
+Irregular Forms you made yourself and Suppletion are left alone,
+unless the Scope is **Sporadic** and picks that Entry: then they're taken off too, for as long as the Change is there.
+An Entry whose Form you've edited is left alone, since it already inflects by the daughter's rules.
+The status bar counts the Irregular Forms a Leveling takes off as removed. Turn it off and Recalculate to get them back.
 
 Intermediate Stages
 ~~~~~~~~~~~~~~~~~~~
