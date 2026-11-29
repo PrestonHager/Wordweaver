@@ -40,6 +40,7 @@ ICONS = [
     "spell-check",
     "sun",
     "trash-2",
+    "triangle-alert",
     "x",
 ]
 
