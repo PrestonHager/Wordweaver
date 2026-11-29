@@ -44,6 +44,16 @@ class Scope:
 REGULAR = Scope()
 
 @dataclass(frozen=True)
+class ChangeProblem:
+    """Something a Change couldn't do to one Entry, so it skipped it, like a Form it couldn't split into syllables.
+
+    `entry` is the parent Entry the inherited Entry comes from, and `message` says what went wrong, for the user.
+    """
+    entry: Entry
+    change: "LanguageChange"
+    message: str
+
+@dataclass(frozen=True)
 class Draft:
     """An inherited Entry partway along a Descent link: what the Changes so far have made of the parent Entry.
 
@@ -52,6 +62,8 @@ class Draft:
     """
     earlier: Entry
     form: Form
+    # What the Changes so far couldn't do to it, in the order they ran.
+    problems: tuple[ChangeProblem, ...] = ()
 
     @classmethod
     def of(cls, earlier: Entry, form: Form | None=None) -> "Draft":
@@ -60,6 +72,10 @@ class Draft:
 
     def with_form(self, form: Form) -> "Draft":
         return replace(self, form=form)
+
+    def with_problem(self, change: "LanguageChange", message: str) -> "Draft":
+        """The same Draft, noting that `change` skipped it and why."""
+        return replace(self, problems=(*self.problems, ChangeProblem(self.earlier, change, message)))
 
 class LanguageChange(ABC):
     """One Change on a Descent link that turns a parent Language's features into a daughter's.
@@ -144,4 +160,4 @@ class LanguageChange(ABC):
     def __repr__(self) -> str:
         return f"<{type(self).__name__} {self.id} {self.notation}>"
 
-__all__ = ["REGULAR", "ChangeKind", "Draft", "LanguageChange", "Scope", "ScopeKind"]
+__all__ = ["REGULAR", "ChangeKind", "ChangeProblem", "Draft", "LanguageChange", "Scope", "ScopeKind"]

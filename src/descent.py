@@ -8,7 +8,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from language_change import Draft, LanguageChange
+from language_change import ChangeProblem, Draft, LanguageChange
 from lexicon import Entry, Etymon, EtymonKind, Form
 from sound_change import SoundChange, SoundRule, parse_notation
 
@@ -60,6 +60,8 @@ class RecalculationReport:
     added: tuple[Entry, ...] = ()
     changed: tuple[Entry, ...] = ()
     removed: tuple[Entry, ...] = ()
+    # What the Changes couldn't do, like Forms they couldn't split into syllables, so the user can be told instead of them being skipped quietly.
+    problems: tuple[ChangeProblem, ...] = ()
 
     @property
     def is_empty(self) -> bool:
@@ -165,7 +167,7 @@ class Descents:
         """
         self._check_descent(descent)
         parent = self.parent_of(descent)
-        return parse_notation(notation, parent.inventory.symbols, parent.classes, parent.name)
+        return parse_notation(notation, parent.inventory.symbols, parent.classes, parent.name, parent.phonotactics)
 
     def add_sound_change(self, descent: Descent, notation: str, name: str="", description: str="", index: int | None=None) -> SoundChange:
         """Add a Sound Change to a link, written like p > b / V_V. It goes on the end, or at `index` in the order.
@@ -235,6 +237,7 @@ class Descents:
         Inherited Entries keep their IDs from one Recalculation to the next, so doing it twice changes nothing the second time.
         An inherited Entry whose parent Entry is gone loses that Etymon, and is removed if it has no Etymon left.
         The daughter's own Coinages are left alone.
+        A Change that can't run on a Form, like one that needs syllables when the Form can't be split, skips it and is listed in the report's `problems`.
 
         NOTE: hand edits to an inherited Entry are overwritten for now. Exceptions, which keep them, come later.
 
@@ -250,10 +253,13 @@ class Descents:
                     made.setdefault((etymon.descent_id, etymon.earlier_entry_id), entry)
         # Then walk each parent's Lexicon, updating the Entries that are there and adding the ones that aren't.
         added, changed, removed = [], [], []
+        problems: list[ChangeProblem] = []
         for descent in self.links_into(daughter):
             for earlier in self.parent_of(descent).lexicon:
                 entry = made.pop((descent.id, earlier.id), None)
-                form = self.evolve(descent, earlier).form
+                draft = self.evolve(descent, earlier)
+                form = draft.form
+                problems.extend(draft.problems)
                 if entry is None:
                     etymon = Etymon(self._new_id(), EtymonKind.INHERITED, earlier.id, descent.id)
                     added.append(lexicon._add_copy(earlier, [etymon], form))
@@ -271,7 +277,7 @@ class Descents:
                 lexicon.remove(entry, unlink=True)
                 removed.append(entry)
         changed = [entry for entry in changed if entry not in removed]
-        return RecalculationReport(tuple(added), tuple(changed), tuple(removed))
+        return RecalculationReport(tuple(added), tuple(changed), tuple(removed), tuple(problems))
 
     def earlier_entry(self, etymon: Etymon) -> "tuple[Language, Entry] | None":
         """Find an Etymon's earlier Entry and the Language it's in, or None if it was removed."""

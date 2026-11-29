@@ -17,6 +17,7 @@ from phoneme_classes import DEFAULT_CLASS_ID_BLOCK, PhonemeClass, PhonemeClasses
 from phonology import Phoneme, PhonemeInventory
 from sound_change import NotationError, SoundChange, SoundRule
 from sound_context import WORD_BOUNDARY, Context, ContextSide, Sound
+from syllable_context import SuprasegmentalEdit, SyllableConditions, ToneTest
 from phonotactics import ConstraintAtom, ConstraintMode, IPAFeature, Phonotactics, StressRule, Syllable, SyllablePart, SyllablePosition, SyllableStructure, Violation, parse_notation
 from suprasegmentals import Suprasegmentals
 from tags import Tag, Tags
@@ -829,7 +830,39 @@ def _change_to_record(change: LanguageChange, descent: Descent, position: int, s
         record.replacement.extend(strings.index(sound) for sound in rule.replacement)
         record.before.CopyFrom(_change_side_to_record(rule.context.before, strings))
         record.after.CopyFrom(_change_side_to_record(rule.context.after, strings))
+        # Syllable positions and Suprasegmentals are only written when there are some, so plain Changes stay as small as before.
+        if not rule.conditions.is_empty:
+            record.target_conditions.CopyFrom(_conditions_to_record(rule.conditions, strings))
+        if not rule.before_conditions.is_empty:
+            record.before.conditions.CopyFrom(_conditions_to_record(rule.before_conditions, strings))
+        if not rule.after_conditions.is_empty:
+            record.after.conditions.CopyFrom(_conditions_to_record(rule.after_conditions, strings))
+        if not rule.edit.is_empty:
+            edit = rule.edit
+            record.suprasegmentals.CopyFrom(pb.SuprasegmentalEdit(stress=_requirement(edit.stressed), length=_requirement(edit.long),
+                                                                  tone=strings.index(edit.tone), toneless=edit.toneless))
     return record
+
+def _requirement(value: bool | None) -> "pb.Requirement":
+    return pb.REQUIREMENT_ANY if value is None else pb.REQUIREMENT_YES if value else pb.REQUIREMENT_NO
+
+def _requirement_from(value: int) -> bool | None:
+    # A value from a newer version that we don't know about means either.
+    return True if value == pb.REQUIREMENT_YES else False if value == pb.REQUIREMENT_NO else None
+
+def _conditions_to_record(conditions: SyllableConditions, strings: StringTable) -> pb.SyllableConditions:
+    return pb.SyllableConditions(part=0 if conditions.part is None else list(SyllablePart).index(conditions.part) + 1,
+                                 stress=_requirement(conditions.stressed), length=_requirement(conditions.long),
+                                 tone=strings.index(conditions.tone), tone_test=int(conditions.tone_test))  # pyright: ignore[reportArgumentType]  ToneTest has the proto enum's values.
+
+def _conditions_from_record(record: pb.SyllableConditions, strings: StringTable, owner: str) -> SyllableConditions:
+    # A position or tone test from a newer version that we don't know about means anywhere, or any tone.
+    part = list(SyllablePart)[record.part - 1] if 1 <= record.part <= len(SyllablePart) else None
+    tone_test = ToneTest(record.tone_test) if record.tone_test in ToneTest._value2member_map_ else ToneTest.ANY
+    tone = strings[record.tone] if tone_test in (ToneTest.IS, ToneTest.IS_NOT) else ""
+    if tone_test in (ToneTest.IS, ToneTest.IS_NOT) and not tone.strip():
+        raise CorruptFileError(f"{owner} looks for a tone that's blank")
+    return SyllableConditions(part, _requirement_from(record.stress), _requirement_from(record.length), tone, tone_test)
 
 def _change_side_to_record(side: ContextSide, strings: StringTable) -> pb.ContextSide:
     # Sound Changes can use free Sounds as well as everything an Allophone Rule can.
@@ -853,10 +886,23 @@ def _load_changes(project: "Project", contents: FileContents):
         owner = f"Sound Change {record.id}"
         target = tuple(_load_change_side(side, strings, classes, owner, target=True) for side in record.target)
         replacement = tuple(strings[sound] for sound in record.replacement)
+        # An empty replacement keeps the target when it gives a Suprasegmental, so that's only wrong with nothing to keep.
         if not all(replacement) or not (target or replacement):
             raise CorruptFileError(f"{owner} has a sound that's blank, or doesn't change anything")
         context = Context(_load_change_side(record.before, strings, classes, owner), _load_change_side(record.after, strings, classes, owner))
-        rule = SoundRule(target, replacement, context)  # pyright: ignore[reportArgumentType]  The target sides are checked to be Sounds or Classes.
+        conditions = _conditions_from_record(record.target_conditions, strings, owner)
+        before = _conditions_from_record(record.before.conditions, strings, owner)
+        after = _conditions_from_record(record.after.conditions, strings, owner)
+        edit_record = record.suprasegmentals
+        edit = SuprasegmentalEdit(_requirement_from(edit_record.stress), _requirement_from(edit_record.length), strings[edit_record.tone], edit_record.toneless)
+        if edit.tone and edit.toneless:
+            raise CorruptFileError(f"{owner} both gives a tone and takes it away")
+        if not target and not conditions.is_empty:
+            raise CorruptFileError(f"{owner} adds a sound, but has a syllable position or Suprasegmental for the sounds that change")
+        if any(not c.is_empty and (side is None or side is WORD_BOUNDARY) for c, side in ((before, context.before), (after, context.after))):
+            raise CorruptFileError(f"{owner} has a syllable position or Suprasegmental on a context side that isn't a sound or Class")
+        rule = SoundRule(target, replacement, context, conditions, before, after, edit,  # pyright: ignore[reportArgumentType]  The target sides are checked to be Sounds or Classes.
+                         project._descents.parent_of(descent).phonotactics)
         change = SoundChange(record.id, rule, strings[record.name], strings[record.description], not record.disabled, scope)
         project._descents._restore_change(descent, change)
 

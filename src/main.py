@@ -339,8 +339,25 @@ class App(QMainWindow):
             message = f"{daughter.name} was already up to date."
         else:
             message = f"Recalculated {daughter.name}: {len(report.added)} added, {len(report.changed)} changed, {len(report.removed)} removed."
+        if report.problems:
+            message += f" Some Changes skipped {len(report.problems)} {'Form' if len(report.problems) == 1 else 'Forms'}."
         self.status_bar.showMessage(message, 8000)
         self.logger.info(message)
+        if report.problems:
+            self._show_change_problems(daughter, report.problems)
+
+    def _show_change_problems(self, daughter: Language, problems):
+        # Say which Forms a Change had to skip, like ones it couldn't split into syllables, instead of skipping them quietly.
+        count = len(problems)
+        box = QMessageBox(QMessageBox.Icon.Warning, "Some Changes Skipped Forms",
+                          f"{count} {'time' if count == 1 else 'times'}, a Sound Change into {daughter.name} couldn't run on a Form, so it was left "
+                          "as the Changes before it made it. The details say which.", QMessageBox.StandardButton.Ok, self)
+        box.setDetailedText("\n".join(problem.message for problem in problems))
+        for problem in problems:
+            self.logger.warning(problem.message)
+        # It doesn't block, so the Lexicon can still be looked at with it open.
+        self.change_problems = box
+        box.open()
 
     def edit_sound_changes(self, daughter: Language | None = None):
         daughter = daughter or self.language

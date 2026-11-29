@@ -292,6 +292,9 @@ Changes on a Descent link run in order, and that order (the relative chronology)
 A Language Change that alters Phonemes in Forms, like "/p/ becomes /f/ between vowels".
 It's written in the usual notation, `p > f / V_V`: the sounds that change, what they become, and a context.
 Its Phoneme Classes are the parent Language's, and it changes every match in a Form at once.
+Its context can also name a syllable position or a Suprasegmental in braces, like `k > x / {Coda}` or `V > ə / {unstressed}`,
+and it can give or take away a Suprasegmental, like `V > {tone ˩} / _b`.
+For those, Forms are split into syllables with the parent's Syllable Structures, and a Form that can't be split is skipped and reported.
 _Avoid_: Sound rule, transformation
 
 **Intermediate Stage**:

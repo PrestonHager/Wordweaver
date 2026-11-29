@@ -618,15 +618,17 @@ class Phonotactics:
         """
         self._structures.remove(structure)
 
-    def syllabify(self, form: Form | str | tuple[str, ...]) -> list[Syllable] | None:
+    def syllabify(self, form: Form | str | tuple[str, ...], member: Callable[[PhonemeClass, str], bool] | None = None) -> list[Syllable] | None:
         """Split a Form into syllables by maximal Onset, or return None if it can't be split.
 
         Each syllable has to fit one of the Syllable Structures. When there's more than one way to split it,
         consonants between two Nuclei go to the Onset of the second syllable whenever the structures allow it.
         An empty Form splits into no syllables.
         A long Phoneme, written with ː after it, stays one Phoneme and is listed in its syllable's `long`.
+        `member` can let in sounds outside a position's Class, like PhonemeClass.covers does for Sound Changes. By default only its Phonemes fit.
         """
         phonemes, long = self._split_length(self._phonemes(form))
+        sounds = set(phonemes)
         count = len(phonemes)
         # First, gather the structures we can use, with each position's Phonemes as a set so matching is quick.
         usable = []
@@ -638,7 +640,10 @@ class Phonotactics:
                     phoneme_class = position.phoneme_class
                     if phoneme_class is None:
                         break
-                    phoneme_sets.append(set(phoneme_class.symbols))
+                    fits = set(phoneme_class.symbols)
+                    if member is not None:
+                        fits |= {sound for sound in sounds if member(phoneme_class, sound)}
+                    phoneme_sets.append(fits)
                 else:
                     usable.append((structure, positions, phoneme_sets))
         if not usable:

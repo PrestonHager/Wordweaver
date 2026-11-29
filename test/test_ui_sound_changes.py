@@ -16,6 +16,7 @@ from main import App
 from pages import LanguageCard
 from sound_changes_dialog import SoundChangesDialog, change_text
 from theme import theme
+from lexicon import Form
 from wordweaver_project import Project
 
 app = QApplication.instance() or QApplication([])
@@ -121,6 +122,25 @@ class TestSoundChangesUI(unittest.TestCase):
         finally:
             window.project = None
             window.deleteLater()
+
+    def test_recalculating_reports_forms_that_cant_be_split(self):
+        self.proto.phonotactics.add_syllable_structure("(C)V(C)")
+        self.project.descents.add_sound_change(self.project.descents.links_into(self.daughter)[0], "t > d / {Coda}")
+        self.proto.lexicon.add(Form.parse("ttat", self.proto.inventory.symbols), ["clump"])
+        window = App(self.project)
+        try:
+            window.recalculate(self.daughter)
+            self.assertIn("Some Changes skipped 1 Form.", window.status_bar.currentMessage())
+            box = window.change_problems
+            self.assertTrue(box.isVisible())
+            self.assertIn("/ttat/ can't be split into syllables", box.detailedText())
+            box.close()
+        finally:
+            window.project = None
+            window.deleteLater()
+
+    def test_help_mentions_braces(self):
+        self.assertIn("{Coda}", self.dialog().help.text())
 
 if __name__ == "__main__":
     unittest.main()
