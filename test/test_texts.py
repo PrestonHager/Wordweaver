@@ -8,7 +8,7 @@ import sys
 from os import path
 sys.path.append(path.abspath(path.join(path.dirname(__file__), '../src')))
 
-from lexicon import AffixType, Form, MorphemeRole
+from lexicon import AffixType, Form, InfixEdge, MorphemeRole
 from texts import NO_FORM, PunctuationToken, UnknownWordToken, WordToken, join_tokens
 from wordweaver_project import Project
 from wwformat import ChunkType, CorruptFileError, FileContents, pb
@@ -144,6 +144,36 @@ class TestTexts(unittest.TestCase):
         sentence = self.cats_see()
         self.grammar.set_irregular_form(self.cat, [self.plural], "ʃit")
         self.assertEqual(self.texts.spell(sentence).text(), "ʃit mira.")
+
+    def test_infixed_and_circumfixed_words_resolve_and_spell(self):
+        # Verbs mark aspect with the infix -um- after the first consonant, and the circumfix ge-…-t.
+        for symbol in ("s", "u", "l", "m", "g", "e", "t", "a"):
+            self.language.inventory.add(symbol)
+        verb = self.grammar.add_part_of_speech("verb")
+        aspect = self.grammar.add_category("aspect", [verb])
+        actor = self.grammar.add_value(aspect, "actor", "AV")
+        perfect = self.grammar.add_value(aspect, "perfect", "PRF")
+        infix = self.lexicon.add("um", ["AV"])
+        self.lexicon.set_morpheme_role(infix, MorphemeRole.AFFIX, AffixType.INFIX)
+        self.grammar.set_infix_position(infix, InfixEdge.AFTER_FIRST, self.language.get_class("Consonant"))
+        circumfix = self.lexicon.add("get", ["PRF"])
+        self.lexicon.set_morpheme_role(circumfix, MorphemeRole.AFFIX, AffixType.CIRCUMFIX)
+        self.lexicon.set_circumfix_split(circumfix, 2)
+        verbs = self.grammar.default_inflection_class(verb)
+        self.grammar.add_inflection_rule(verbs, [actor], infix)
+        self.grammar.add_inflection_rule(verbs, [perfect], circumfix)
+        sulat = self.lexicon.add("sulat", ["write"])
+        self.grammar.set_part_of_speech(sulat, verb)
+        tokens = self.texts.parse("sumulat gesulatt.")
+        self.assertEqual(tokens, (WordToken(sulat.id, (actor.id,)), WordToken(sulat.id, (perfect.id,)), PunctuationToken(".")))
+        sentence = self.texts.add("Story").add_sentence(tokens)
+        self.assertEqual([r.values for r in self.texts.resolve(sentence)[:2]], [(actor,), (perfect,)])
+        self.assertEqual(self.texts.spell(sentence).text(), "sumulat gesulatt.")
+        latin = self.project.scripts.add_from_preset("Latin")
+        orthography = self.language.orthographies.add("Romanization", latin)
+        for symbol in ("s", "u", "l", "m", "g", "e", "t", "a"):
+            orthography.add_rule(symbol, orthography.parse_graphemes(symbol))
+        self.assertEqual(self.texts.spell(sentence, orthography).text(), "sumulat gesulatt.")
 
     def test_a_word_whose_values_no_longer_fit_is_flagged(self):
         sentence = self.cats_see()
