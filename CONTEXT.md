@@ -148,12 +148,15 @@ _Avoid_: New word, original
 
 **Borrowing**:
 An Entry one Language takes from another Language, usually one it doesn't descend from.
-Recalculation never rebuilds it, even when it was taken from a parent.
+Recalculation never rebuilds it, even when it was taken from a parent, unless it's a Loanword that follows its source.
 _Avoid_: Import, copy
 
 **Loanword**:
 A Borrowing that takes the source Entry's Form and Definitions, with the Form adapted to the borrower's sounds.
 Adapting swaps each Phoneme the borrower doesn't have for the closest one it does, then drops or adds sounds until the Form passes the borrower's Phonotactics.
+A Loanword can **follow its source**: then each time the borrower is Recalculated, it takes its source Entry's Definitions again and its source's Form adapted again.
+One that doesn't follow its source keeps its Form.
+An Entry follows at most one source, a Calque or an inherited Entry can't follow one, and a hand edit to the Form or Definitions stops it following.
 _Avoid_: Loan, foreign word
 
 **Calque**:
@@ -369,6 +372,8 @@ Then the Entry's Exception, if it has one, goes on top.
 It reports the inherited Entries it added, changed, and removed, with their old and new Forms, and how many Irregular Forms it added, changed, and removed.
 A daughter is **out of date** when anything a link into it reads has changed since its last Recalculation: the parent's Entries with their Grammar and Paradigms, the Changes and their Scopes, the link's Exceptions, and what the daughter's own Inflection rules make of its inherited Entries.
 Intermediate Stages don't count, since Recalculation runs the whole link.
+Recalculating a Language also updates its Loanwords that follow their source, even when it has no parents.
+It's out of date, too, when updating one would change it: when its source Entry's Form or Definitions changed, or the borrower's own Phonotactics now adapt the Form differently.
 _Avoid_: Refresh, sync, regenerate
 
 **Exception**:

@@ -278,7 +278,26 @@ It's checked against the Phonotactics as you type.
 When the Form can't be made to fit, the dialog says so and shows what it still breaks, and you can fix it by hand or borrow it anyway.
 
 The Loanword gets the source word's Definitions, and its Etymon says where it came from, like *Borrowed as a Loanword from Lender: /kat/ 'cat'*.
-Recalculating doesn't change Loanwords, even when a daughter borrows from its own parent.
+Recalculating doesn't change Loanwords, even when a daughter borrows from its own parent, unless they follow their source.
+
+Following the source
+^^^^^^^^^^^^^^^^^^^^
+
+Tick **Follow source** in the Borrow dialog to keep a Loanword in step with the word it came from.
+Each time you Recalculate the borrowing Language, the Loanword gets the source word's Definitions again, and its Form is adapted again from the source word's Form as it is then.
+A Loanword that doesn't follow its source keeps its Form.
+While **Follow source** is ticked, the dialog keeps the adapted Form, since that's what Recalculating would put back.
+
+You can turn it on or off later in the Entry editor: pick the Loanword's Etymon in the **Etymons** row and tick or untick **Follow source**, then press OK.
+Its Etymon then ends in *(follows its source)*.
+An Entry can follow only one source, and only a Loanword can follow one: a Calque is built from your own Morphemes, and an inherited Entry already comes from its parent.
+If you edit a followed Loanword's Form or Definitions by hand, it stops following its source, so Recalculating doesn't undo your edit.
+
+When a followed source word changes, the borrowing Language is out of date, like a daughter whose parent changed.
+Its card on the Overview shows the *Out of date* badge, and hovering over it names the Languages the changed words came from.
+A Language with followed Loanwords has a **Recalculate** button even if it has no parents.
+Changing the borrowing Language's own sounds or Phonotactics in a way that adapts the Form differently counts too.
+After Recalculating, the report lists each updated Loanword under *Changed*.
 
 Calques
 ~~~~~~~

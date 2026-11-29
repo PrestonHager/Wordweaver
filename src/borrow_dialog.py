@@ -3,7 +3,7 @@
 from collections.abc import Callable
 
 from PyQt6.QtCore import QSize, Qt, pyqtSignal
-from PyQt6.QtWidgets import QComboBox, QDialog, QDialogButtonBox, QLineEdit, QListWidget, QListWidgetItem, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QCheckBox, QComboBox, QDialog, QDialogButtonBox, QLineEdit, QListWidget, QListWidgetItem, QVBoxLayout, QWidget
 
 from lexicon import Entry, Form, SearchField, check_form
 from loanwords import Adaptation, adapt
@@ -95,6 +95,7 @@ class BorrowDialog(QDialog):
     """Picks an Entry from another Language and borrows it as a Loanword, with its Form adapted to the borrower.
 
     The adapted Form can be changed before borrowing, and it's checked against the borrower's Phonotactics as you type.
+    A Loanword that follows its source keeps the adapted Form, since each Recalculation adapts the source's Form again.
     """
 
     def __init__(self, project: Project, borrower: Language, parent: QWidget | None=None, available: QSize | None=None):
@@ -131,6 +132,14 @@ class BorrowDialog(QDialog):
         self.problems = label("", "error", self)
         self.problems.setWordWrap(True)
         layout.addWidget(self.problems)
+        self.follow_box = QCheckBox("Follow source", self)
+        self.follow_box.setToolTip("Recalculating this Language updates the Loanword from its source, adapting the Form again")
+        self.follow_box.toggled.connect(self._update_follow)
+        layout.addWidget(self.follow_box)
+        self.follow_note = label("When the source changes, Recalculating updates this Loanword. Editing it by hand later stops that.", "muted", self)
+        self.follow_note.setWordWrap(True)
+        self.follow_note.hide()
+        layout.addWidget(self.follow_note)
         outer = QVBoxLayout(self)
         self.body = DialogBody(body, self)
         outer.addWidget(self.body)
@@ -172,6 +181,15 @@ class BorrowDialog(QDialog):
                                f"/{self.adaptation.source}/ already fits {self.borrower.name}.")
             self.form_input.setText(str(self.adaptation.form))
         self.steps.setVisible(bool(self.steps.text()))
+        self._update_follow()
+
+    def _update_follow(self):
+        # A followed Loanword's Form is what the adaptation makes, so the field goes back to that and can't be edited.
+        follows = self.follow_box.isChecked()
+        self.follow_note.setVisible(follows)
+        self.form_input.setReadOnly(follows)
+        if follows and self.adaptation is not None and self.form_input.text() != str(self.adaptation.form):
+            self.form_input.setText(str(self.adaptation.form))
         self._update_problems()
 
     def _update_problems(self):
@@ -197,7 +215,7 @@ class BorrowDialog(QDialog):
         form = self.form()
         if entry is None or form is None:
             return
-        self.borrowed = self.project.borrow(entry, self.borrower, form)
+        self.borrowed = self.project.borrow(entry, self.borrower, form, self.follow_box.isChecked())
         super().accept()
 
 __all__ = ["BorrowDialog", "SourceEntryPicker", "form_problems"]

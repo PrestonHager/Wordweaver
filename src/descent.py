@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 from descent_exception import DefinitionContent, EntryContent, EntryException
 from descent_fingerprint import fingerprint
+import follow_source
 from grammar import IrregularForm
 from inherited_paradigms import carry_grammar, recalculate_irregular_forms
 from intermediate_stage import IntermediateStage, check_stage_name
@@ -190,11 +191,12 @@ class Descents:
         return [descent for descent in self.links_into(daughter) if self.is_link_out_of_date(descent)]
 
     def is_out_of_date(self, language: "Language") -> bool:
-        """Whether a daughter should be Recalculated, since a parent's Entries or the Changes on a link into it changed since the last time.
+        """Whether a Language should be Recalculated, since a parent's Entries or the Changes on a link into it changed since the last time,
+        or a Loanword in it follows a source that changed (see out_of_date_borrowings).
 
-        A Language with no parents is never out of date. Nothing changes in the daughter until it's Recalculated (ADR 0001).
+        A Language with no parents and no followed Loanwords is never out of date. Nothing changes until it's Recalculated (ADR 0001).
         """
-        return any(self.is_link_out_of_date(descent) for descent in self.links_into(language))
+        return any(self.is_link_out_of_date(descent) for descent in self.links_into(language)) or bool(self.out_of_date_borrowings(language))
 
     def possible_parents(self, daughter: "Language") -> "list[Language]":
         """Every Language that could be linked as another parent of `daughter`, in Project order."""
@@ -523,6 +525,8 @@ class Descents:
         The daughter's own Coinages are left alone.
         A Change that can't run on a Form, like one that needs syllables when the Form can't be split, skips it and is listed in the report's `problems`.
         Hand edits that aren't kept as an Exception (see keep_edits) are overwritten.
+        Last, each Loanword that follows its source is updated from it, running the adaptation again, and is listed as changed
+        (see follow_source.py). That works for a Language with no parents too. Other Borrowings are left alone.
 
         :raises ValueError: If the Language isn't in the Project.
         """
@@ -573,6 +577,7 @@ class Descents:
         for descent in self.links_into(daughter):
             descent._exceptions = {e.entry_id: e for e in self.exceptions(descent)}
         irregular = self._recalculate_paradigms(daughter, inherited)
+        changed += [entry for entry in follow_source.update_followed_borrowings(self, daughter) if entry not in changed]
         # The daughter's up to date with each link now. Nothing above touches the parents, so this is what it read.
         for descent in self.links_into(daughter):
             descent._fingerprint = fingerprint(self, descent)
@@ -716,12 +721,13 @@ class Descents:
                 return language, entry
         return None
 
-    def borrow(self, entry: Entry, borrower: "Language", form: Form | str | None=None) -> Entry:
+    def borrow(self, entry: Entry, borrower: "Language", form: Form | str | None=None, follows_source: bool=False) -> Entry:
         """Borrow an Entry from another Language as a Loanword, and get back the new Entry in the borrower's Lexicon.
 
         The new Entry has the source Entry's Definitions and a Loanword Etymon pointing at it.
         Its Form is `form` when given, like one the user adjusted, or else the source's Form adapted to the borrower (see loanwords.adapt).
-        A Loanword isn't inherited, so Recalculation leaves it alone, even when the borrower descends from the source's Language.
+        A Loanword isn't inherited, so Recalculation leaves it alone, even when the borrower descends from the source's Language,
+        unless it `follows_source`: then each Recalculation updates it from the source (see set_follows_source).
 
         :raises ValueError: If the borrower or the Entry isn't in the Project, or the Entry is already in the borrower's Lexicon.
         """
@@ -731,7 +737,7 @@ class Descents:
         elif not isinstance(form, Form):
             form = Form.parse(form, borrower.inventory.symbols)
         lexicon = borrower.lexicon
-        loanword = lexicon._add_copy(entry, [Etymon(self._new_id(), EtymonKind.LOANWORD, entry.id)])
+        loanword = lexicon._add_copy(entry, [Etymon(self._new_id(), EtymonKind.LOANWORD, entry.id, follows_source=follows_source)])
         lexicon.edit(loanword, form=form)
         return loanword
 
@@ -802,6 +808,51 @@ class Descents:
         if etymon.kind is EtymonKind.INHERITED:
             raise ValueError("Inherited Etymons come from Recalculating the daughter, so removing one would only bring it back")
         language.lexicon._set_etymons(entry, [e for e in entry.etymons if e != etymon])
+
+    def set_follows_source(self, entry: Entry, etymon: Etymon, follows: bool=True) -> Etymon:
+        """Turn "follow source" on or off for a Loanword Etymon, and give back the Etymon as it is now (Etymons are frozen, so it's a new one).
+
+        A followed Loanword is updated from its source each time its Language is Recalculated, running the adaptation again.
+        Only a Loanword on an Entry that isn't inherited can follow its source, and an Entry follows at most one:
+        turning it on turns it off for the Entry's other Etymons. See follow_source.py.
+
+        :raises ValueError: If the Entry isn't in the Project, the Etymon isn't one of its own,
+            or it's turned on for one that can't follow (a Calque, an inherited Etymon or Entry, or a source that was removed).
+        """
+        return follow_source.set_follows_source(self, entry, etymon, follows)
+
+    def follow_problem(self, entry: Entry, etymon: Etymon) -> str | None:
+        """Why set_follows_source would refuse to turn following on for this Etymon, or None if it wouldn't."""
+        return follow_source.follow_problem(self, entry, etymon)
+
+    def is_borrowing_out_of_date(self, entry: Entry) -> bool:
+        """Whether an Entry follows a source that changed, so Recalculating its Language would update it."""
+        return follow_source.is_borrowing_out_of_date(self, entry)
+
+    def out_of_date_borrowings(self, language: "Language") -> list[Entry]:
+        """The followed Loanwords in a Language whose sources changed, so Recalculating it would update them, in Lexicon order."""
+        return follow_source.out_of_date_borrowings(self, language)
+
+    def out_of_date_lenders(self, language: "Language") -> "list[Language]":
+        """The Languages whose Entries the out-of-date followed Loanwords in `language` come from, in Project order."""
+        ids = set()
+        for entry in self.out_of_date_borrowings(language):
+            etymon = follow_source.followed_etymon(entry)
+            found = self.earlier_entry(etymon) if etymon is not None else None
+            if found is not None:
+                ids.add(found[0].id)
+        return [lender for lender in self._languages() if lender.id in ids]
+
+    def follows_any_source(self, language: "Language") -> bool:
+        """Whether any Entry in a Language follows a Borrowing's source, so Recalculating it can update something."""
+        return any(follow_source.followed_etymon(entry) is not None for entry in language.lexicon)
+
+    def keep_borrowing_edits(self, entry: Entry, before: EntryContent) -> bool:
+        """Stop following the source if a followed Loanword's Form or Definitions were hand-edited since `before`, and say whether it stopped.
+
+        Like keep_edits, take `before` with EntryContent.of(entry) just before editing. Safe to call after editing any Entry.
+        """
+        return follow_source.keep_borrowing_edits(self, entry, before)
 
     def lenders(self, borrower: "Language") -> "list[Language]":
         """Every Language that `borrower` can take a Loanword or a Calque from, which is every other one, in Project order."""

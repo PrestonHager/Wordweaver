@@ -285,6 +285,8 @@ class Etymon:
     earlier_entry_id: int
     # The Descent link an inherited Etymon came down. Borrowings don't have one.
     descent_id: int | None = None
+    # A Loanword that follows its source is refreshed from it each time its Language is Recalculated (see follow_source.py).
+    follows_source: bool = False
 
 class Entry:
     """One item in a Lexicon, with one Form and one or more Definitions in order.

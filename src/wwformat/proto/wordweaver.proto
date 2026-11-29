@@ -507,6 +507,8 @@ message Etymon {
   uint64 descent_id = 5;
   // Where it sits in the Entry's list of Etymons.
   uint32 position = 6;
+  // A Loanword that's refreshed from its source each time its Language is Recalculated. Only a Loanword can follow its source.
+  bool follows_source = 10;
 }
 
 // Chunk ETYMONS.
