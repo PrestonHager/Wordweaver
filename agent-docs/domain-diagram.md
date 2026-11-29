@@ -22,6 +22,8 @@ classDiagram
     SemanticChange --|> LanguageChange
     GrammaticalChange --|> LanguageChange
     SyntacticChange --|> LanguageChange
+    SoundChange ..> Form : rewrites
+    SoundChange ..> PhonemeClass : contexts from the parent
     LanguageChange "1" --> "1" Scope
     RegularChange ..> Scope : all matching Entries
     SporadicChange ..> Scope : chosen Entries
@@ -32,6 +34,8 @@ classDiagram
     Promotion ..> IntermediateStage : turns into Language
     Recalculation ..> Descent : reruns Changes
     Recalculation ..> Entry : rebuilds inherited
+    Recalculation ..> Etymon : follows inherited
+    Etymon ..> Descent : inherited down
     ChangeException ..> Entry : hand edit kept
     ChangeException ..> IntermediateStage : attached at
     class ChangeException["Exception"]
@@ -91,6 +95,8 @@ classDiagram
     Borrowing --|> Etymon
     Loanword --|> Borrowing
     Calque --|> Borrowing
+    Loanword ..> Phonotactics : Form adapted to
+    Loanword ..> PhonemeInventory : sounds swapped into
     WordGenerator ..> Form : coins
     Entry "*" --> "*" Tag
     ConceptList ..> Lexicon : seeds unfinished Entries

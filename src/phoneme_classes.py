@@ -3,6 +3,7 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from ipapy import UNICODE_TO_IPA
 from ipapy.ipachar import IPAChar, IPAConsonant, IPAVowel
 
 from phonology import Phoneme, PhonemeInventory
@@ -195,6 +196,21 @@ class PhonemeClass:
 
     def __contains__(self, symbol: str) -> bool:
         return symbol in self.symbols
+
+    def covers(self, sound: str) -> bool:
+        """Check whether a sound is in this Class, even if it isn't in the Phoneme Inventory.
+
+        A sound that's in the inventory is in the Class when it's one of its Phonemes, the same as `in`.
+        A sound outside the inventory, like one an earlier Sound Change made, is in an untouched default Class when it has the Class's IPA features,
+        so a new vowel still counts as a Vowel. Classes made or edited by hand only ever hold their own Phonemes.
+        A long sound like aː goes by its base sound.
+        """
+        if sound in self._inventory:
+            return sound in self
+        if self._member_ids is not None or self._default is None:
+            return False
+        char = UNICODE_TO_IPA.get(sound) or UNICODE_TO_IPA.get(sound.rstrip("ː"))
+        return char is not None and bool(self._default.test(char))
 
     def __repr__(self) -> str:
         return f"<PhonemeClass {self.id} {self.name!r}: {', '.join(self.symbols)}>"
