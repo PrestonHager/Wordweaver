@@ -20,6 +20,7 @@
 # - An infix goes in angle brackets with no hyphen: s<um>ulat over write<AV>.
 # - A circumfix is glossed on both sides of what it wraps: ge-spiel-t over PTCP-play-PTCP.
 
+import re
 import unicodedata
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
@@ -38,6 +39,11 @@ if TYPE_CHECKING:
 NO_GLOSS = "?"
 # Shown between columns when the lines are written out as plain text.
 COLUMN_GAP = "  "
+# What splits a Gloss into pieces: hyphens between Morphemes, periods between fused Values, a backslash before a Root change,
+# angle brackets around an infix, and = for a clitic.
+_GLOSS_SEPARATORS = re.compile(r"([-.=\\<>])")
+# A grammatical gloss: capitals and digits, with at least one capital, like PST or 3SG.
+_GRAMMATICAL = re.compile(r"(\d*)([A-Z][A-Z0-9]*)")
 
 class OrthographyChoice(Enum):
     """Which Orthography to spell the Interlinear Gloss's first line in, when it isn't one picked by hand."""
@@ -239,6 +245,38 @@ def abbreviation(value: Value) -> str:
     """A Value as a Gloss shows it: its abbreviation, like PST, or its name in capitals if it has no abbreviation."""
     return value.abbreviation or ".".join(value.name.upper().split())
 
+def gloss_pieces(gloss: str, abbreviations: frozenset[str] = frozenset()) -> list[tuple[str, bool]]:
+    """A Gloss split into pieces, each with whether the Leipzig rules set it in small caps, like [("cat-", False), ("PL", True)].
+
+    The grammatical glosses, the all-capital pieces like PST, go in small caps, and so do `abbreviations`, like the Language's
+    Value abbreviations that aren't all capitals. A person number in front, like the 3 in 3SG, doesn't. Pieces next to each
+    other in the same style are joined, so the text of the pieces put together is always the Gloss.
+    """
+    pieces: list[tuple[str, bool]] = []
+
+    def add(text: str, small_caps: bool):
+        if not text:
+            return
+        if pieces and pieces[-1][1] == small_caps:
+            pieces[-1] = (pieces[-1][0] + text, small_caps)
+        else:
+            pieces.append((text, small_caps))
+
+    for piece in _GLOSS_SEPARATORS.split(gloss):
+        match = _GRAMMATICAL.fullmatch(piece)
+        if piece in abbreviations:
+            add(piece, True)
+        elif match is not None:
+            add(match.group(1), False)
+            add(match.group(2), True)
+        else:
+            add(piece, False)
+    return pieces
+
+def value_abbreviations(language: "Language") -> frozenset[str]:
+    """Every Value's abbreviation as a Gloss shows it, so even ones that aren't all capitals are set in small caps."""
+    return frozenset(abbreviation(v) for category in language.grammar.categories for v in category.values)
+
 def display_width(text: str) -> int:
     """How many columns text takes up in a fixed-width font. Combining marks take none, and wide characters like 字 take two."""
     width = 0
@@ -335,4 +373,4 @@ def _layouts(morphemes: list[Entry], pieces: tuple[tuple[int, str], ...] = (), g
         yield from _layouts(rest, pieces + hyphen + sounds, f"{gloss}-{first_gloss(morpheme)}" if joined else first_gloss(morpheme), True)
 
 __all__ = ["COLUMN_GAP", "InterlinearGloss", "InterlinearWord", "NO_GLOSS", "OrthographyChoice", "PRIMARY", "abbreviation",
-           "display_width", "first_gloss", "interlinear_gloss", "word_breakdown"]
+           "display_width", "first_gloss", "gloss_pieces", "interlinear_gloss", "value_abbreviations", "word_breakdown"]

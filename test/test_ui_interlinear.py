@@ -9,9 +9,12 @@ from unittest import mock
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.append(str(Path(__file__).resolve().parent.parent / "src"))
 
-from PyQt6.QtCore import QEvent
+from PyQt6.QtCore import QEvent, Qt
 from PyQt6.QtWidgets import QApplication, QFileDialog, QMessageBox
 
+from pypdf import PdfReader
+
+from interlinear_pdf_dialog import ExportInterlinearDialog
 from lexicon import AffixType, Form, MorphemeRole
 from main import App
 from texts_page import IPA_VIEW
@@ -143,6 +146,49 @@ class TestInterlinearView(unittest.TestCase):
                     mock.patch.object(QMessageBox, "warning") as warning:
                 self.view.save_latex_button.click()
             self.assertEqual(warning.call_args.args[1], "Couldn't Save LaTeX")
+
+    def test_save_text_as_pdf(self):
+        self.assertFalse(self.view.save_pdf_button.isEnabled())
+        self.add_sentence("ʃati mira.", "The cats see.")
+        self.add_sentence("ʃat", "A cat.")
+        self.add_sentence("mira", "Sees.")
+        self.assertTrue(self.view.save_pdf_button.isEnabled())
+        self.card.view_picker.setCurrentIndex(self.card.view_picker.findData(self.roman.id))
+        with mock.patch.object(ExportInterlinearDialog, "exec") as run:
+            dialog = self.view.save_pdf()
+        run.assert_called_once()
+        assert dialog is not None
+        # Every Sentence is ticked to start with, spelled the way the view shows them.
+        self.assertEqual(dialog.orthography, self.roman)
+        self.assertEqual([dialog.sentence_list.item(i).text() for i in range(3)],  # pyright: ignore[reportOptionalMemberAccess]  They're there.
+                         ["1. shati mira.  ‘The cats see.’", "2. shat  ‘A cat.’", "3. mira  ‘Sees.’"])
+        self.assertEqual(len(dialog.picked()), 3)
+        self.assertEqual(dialog.summary.text(), "All 3 Sentences will go in it.")
+        # None can't be exported, and the Sentences you tick go in.
+        dialog.none_button.click()
+        self.assertFalse(dialog.export_button.isEnabled())  # pyright: ignore[reportOptionalMemberAccess]  It's there.
+        dialog.sentence_list.item(0).setCheckState(Qt.CheckState.Checked)  # pyright: ignore[reportOptionalMemberAccess]  It's there.
+        dialog.sentence_list.item(2).setCheckState(Qt.CheckState.Checked)  # pyright: ignore[reportOptionalMemberAccess]  It's there.
+        self.assertEqual(dialog.summary.text(), "2 of 3 Sentences will go in it, numbered as they are in the Text.")
+        self.assertTrue(dialog.export_button.isEnabled())  # pyright: ignore[reportOptionalMemberAccess]  It's there.
+        with tempfile.TemporaryDirectory() as directory:
+            file = os.path.join(directory, "Story")
+            with mock.patch.object(QFileDialog, "getSaveFileName", return_value=(file, "")) as ask:
+                dialog.export_button.click()  # pyright: ignore[reportOptionalMemberAccess]  It's there.
+            self.assertEqual(ask.call_args.args[2], "Story Interlinear Glosses.pdf")
+            self.assertEqual(dialog.file, Path(f"{file}.pdf"))
+            text = "\n".join(page.extract_text() for page in PdfReader(f"{file}.pdf").pages)
+            self.assertIn("(1) shati mira.", text)
+            self.assertIn("cat-PL see", text)
+            self.assertIn("(3) mira", text)
+            self.assertNotIn("A cat.", text)
+            # A file that can't be written says so in the dialog.
+            dialog = ExportInterlinearDialog(self.project, self.language, self.language.texts.find("Story"), None)  # pyright: ignore[reportArgumentType]  It's there.
+            with mock.patch.object(QFileDialog, "getSaveFileName", return_value=(os.path.join(directory, "missing", "Story.pdf"), "")):
+                dialog.export()
+            self.assertIsNone(dialog.file)
+            self.assertTrue(dialog.error.text().startswith("Couldn't save the Interlinear Glosses"))
+            dialog.deleteLater()
 
     def test_grammar_edits_reach_the_gloss(self):
         self.add_sentence("ʃati")

@@ -15,6 +15,7 @@ The exports so far:
 - ``export_dictionary_pdf``: a Language's printable dictionary as PDF, built by dictionary_export.py and rendered by pdf_document.py.
 - ``export_grammar_sketch_pdf``: a Language's Grammar Sketch as PDF, with the sections and notes kept on the Language, built by
   grammar_sketch.py and rendered by pdf_document.py.
+- ``export_interlinear_pdf``: a Text's Interlinear Glosses as PDF, all its Sentences or the ones picked, built by interlinear_pdf.py.
 
 The Lexicon CSV (lexicon_csv.py) and Script Font (font_export.py) exports came first and live in their own modules.
 
@@ -26,10 +27,14 @@ import unicodedata
 import uuid
 import xml.etree.ElementTree as ET
 from collections import Counter
+from collections.abc import Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from interlinear import PRIMARY, OrthographyChoice
 from lexicon import AffixType, Definition, Entry, EtymonKind, MorphemeRole
+from orthography import Orthography
+from texts import Sentence, Text
 
 if TYPE_CHECKING:
     from wordweaver_project import Language, Project
@@ -146,6 +151,28 @@ def export_grammar_sketch_pdf(project: "Project", language: "Language", path: st
         Path(path).write_bytes(contents)
     return contents
 
+def export_interlinear_pdf(project: "Project", language: "Language", text: Text, sentences: Iterable[Sentence] | None=None,
+                           orthography: Orthography | OrthographyChoice | None=PRIMARY, path: str | Path | None=None) -> bytes:
+    """Return a Text's Interlinear Glosses as a PDF, and write it to `path` too when one is given. See interlinear_pdf.
+
+    Each Sentence is a numbered example with its spelling, Form, Morphemes, and Glosses lined up word by word, then its
+    free translation. The bundled IPA font is embedded in it, and so is the Script's font when the first line is spelled in one with Glyphs.
+
+    :param sentences: The Sentences to put in, or None for the whole Text. They're always in the Text's order.
+    :param orthography: What the first line is spelled in: the primary Orthography by default, or IPA for None.
+    :raises ValueError: If the Language isn't in the Project, the Text isn't the Language's, or a Sentence isn't in the Text.
+    :raises OSError: If the file can't be written.
+    """
+    if language not in project.languages:
+        raise ValueError(f"Language {language.id} isn't in this Project")
+    # ReportLab is only loaded once a PDF is exported.
+    from interlinear_pdf import build_interlinear
+    from pdf_document import render_pdf
+    contents = render_pdf(build_interlinear(language, text, sentences, orthography, project.glyphs))
+    if path is not None:
+        Path(path).write_bytes(contents)
+    return contents
+
 def lift_writing_system(project: "Project", language: "Language", ipa: bool=False) -> str:
     """The BCP 47 tag LIFT marks a Language's text with, like ``qaa-x-proto`` for spellings or ``qaa-fonipa-x-proto`` for Forms.
 
@@ -220,4 +247,5 @@ def _producer() -> str:
         return "Wordweaver"
     return f"Wordweaver {version}"
 
-__all__ = ["IPA_VARIANT", "LIFT_VERSION", "UNCODED_LANGUAGE", "export_dictionary_pdf", "export_grammar_sketch_pdf", "export_lift", "lift_writing_system"]
+__all__ = ["IPA_VARIANT", "LIFT_VERSION", "UNCODED_LANGUAGE", "export_dictionary_pdf", "export_grammar_sketch_pdf", "export_interlinear_pdf", "export_lift",
+           "lift_writing_system"]
