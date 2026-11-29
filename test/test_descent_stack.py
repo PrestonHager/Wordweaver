@@ -15,7 +15,7 @@ from descent_fingerprint import scope_inputs
 from grammar import IrregularOrigin
 from language_change import Scope
 from lexicon import Form
-from test.test_inherited_paradigms import InheritedParadigmTestCase
+from test.test_inherited_paradigms import InheritedParadigmTestCase  # pyright: ignore[reportMissingImports]  Run from the repo root, like unittest discover.
 from wordweaver_project import Project
 
 class TestFingerprintInputs(InheritedParadigmTestCase):

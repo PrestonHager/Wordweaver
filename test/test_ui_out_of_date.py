@@ -129,7 +129,7 @@ class TestOutOfDateUI(unittest.TestCase):
                 self.assertLessEqual(wrapped.height(), title.contentsRect().height())
                 for button in card.findChildren(QPushButton):
                     if button.isVisible():
-                        self.assertLessEqual(button.mapTo(card, button.rect().topRight()).x(), card.width(), button.text())
+                        self.assertLessEqual(card.mapFromGlobal(button.mapToGlobal(button.rect().topRight())).x(), card.width(), button.text())
                         # Buttons with only an icon have a fixed size, smaller than their hint.
                         if button.text():
                             self.assertGreaterEqual(button.width(), button.sizeHint().width(), button.text())
