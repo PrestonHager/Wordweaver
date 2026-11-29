@@ -1464,6 +1464,23 @@ spelled the way the view shows them. Each Sentence is one numbered example for t
 Wordweaver uses ``expex`` rather than ``gb4e``, the other common glossing package, because ``expex`` takes any number of lines with the free translation inside the same example,
 and ``gb4e`` changes how ``^`` and ``_`` work, which can break other packages and IPA typed into the file.
 
+Concept Lists and Concept References
+------------------------------------
+
+A Definition can link to one exact sense in an open dictionary, called its Concept Reference.
+In the Entry editor, pick a Definition and use **Link Sense…** to search the wordnet for your Gloss Language, or **Link Concept…** to search Concepticon.
+**Unlink** takes the link off the Definition you picked, and every Definition of an Entry has its own link.
+
+**File › Seed from Concept List…** adds an unfinished Entry for each concept in a list like the Swadesh 100, with a Gloss and a link to the concept, so you only need to fill in the Forms.
+Concepts that a Definition in the Language already links to are skipped, so seeding twice, or seeding two lists that share concepts, doesn't make duplicates.
+When a list has the same concept twice under different words, like *desk* and *table*, both words go on one Entry as Glosses.
+
+The Lexicon shows each linked Definition's concept after its Glosses, like *water ⇢ WATER*, and the Entry editor shows the concept's gloss and definition.
+The concepts in the lists that come with Wordweaver are always named.
+Any other Concepticon concept is named once Concepticon is downloaded, which happens the first time you search it. Until then, only its ID shows, like ``concepticon:3362``, and the editor says why.
+Concepticon has retired some concepts in favor of others, like *THIGH* in favor of *UPPER LEG (THIGH)*.
+Searching gives the one that replaces it, and the editor tells you when a Definition still links to a retired one, so you can link it again.
+
 Exports
 -------
 

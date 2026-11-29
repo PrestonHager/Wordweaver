@@ -7,16 +7,16 @@ from PyQt6.QtCore import QSize, pyqtSignal
 from PyQt6.QtWidgets import (QBoxLayout, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
                              QListWidget, QMessageBox, QPlainTextEdit, QPushButton, QSizePolicy, QSpacerItem, QVBoxLayout, QWidget)
 
-from concepticon import concepticon_lookup
+from concepticon import ConcepticonSenses, concepticon_lookup
 from descent import Descents
 from descent_exception import EntryContent, EntryException
 from reanalysis import made_by_text
 from etymon_dialog import AddEtymonDialog, borrowing_text
 from intermediate_stage import IntermediateStage
-from lexicon import AffixType, ConceptReference, Definition, Entry, Etymon, EtymonKind, Form, FormCheck, InfixEdge, MorphemeRole, check_form
+from lexicon import AffixType, ConceptReference, ConceptSource, Definition, Entry, Etymon, EtymonKind, Form, FormCheck, InfixEdge, MorphemeRole, check_form
 from phoneme_classes import PhonemeClass
 from sense_picker import SensePicker
-from senses import Sense, SenseLookup, lookup_for
+from senses import LinkedSense, Sense, SenseLookup, look_up_reference, lookup_for
 from tag_widgets import TagPicker
 from widgets import DialogBody, fit_to_screen, label
 from wordweaver_project import DEFAULT_GLOSS_LANGUAGE, Language
@@ -36,12 +36,19 @@ class _DefinitionDraft:
         glosses = "; ".join(g.strip() for g in self.glosses if g.strip())
         return f"{number}. {glosses or '(no Glosses yet)'}"
 
-    def reference_text(self) -> str:
+    def reference_text(self, lookup: SenseLookup | None=None) -> str:
+        """What the Concept Reference links to, looked up in `lookup` unless it was picked in this editor."""
         if self.concept_reference is None:
             return "None linked"
-        if self.sense is not None:
-            return f"{self.sense.label()}\n{self.concept_reference}"
-        return str(self.concept_reference)
+        if self.sense is not None and self.sense.reference == self.concept_reference:
+            return LinkedSense(self.concept_reference, self.sense).text()
+        linked = look_up_reference(self.concept_reference, lookup)
+        # Concepticon retires some concepts, and a link to one won't match the concept lists anymore.
+        if isinstance(lookup, ConcepticonSenses) and linked.sense is not None:
+            replacement = lookup.replacement(self.concept_reference.id)
+            if replacement is not None:
+                return f"{linked.text()}\n{lookup.name} has replaced it with {replacement.lemmas[0]}. Link the concept again to use that one."
+        return linked.text()
 
 class FormWarnings(QWidget):
     """The Form check's warnings, shown under the Form field, with a button to add each unknown Phoneme to the Inventory."""
@@ -707,11 +714,14 @@ class EntryEditor(QDialog):
         self.description_input = QPlainTextEdit(self)
         self.description_input.setPlaceholderText("Optional, describe the meaning in your own words")
         definition_layout.addRow("Description:", self.description_input)
-        # The Concept Reference is optional, so it's just a label with buttons to link or unlink a sense.
-        reference_row = QHBoxLayout()
+        # The Concept Reference is optional, so it's just a label with buttons to link or unlink a sense under it.
+        # The label names the sense with its definition, which can be long, so it wraps to the column instead of widening the dialog.
         self.reference_label = QLabel(self)
         self.reference_label.setWordWrap(True)
-        reference_row.addWidget(self.reference_label, 1)
+        self.reference_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        definition_layout.addRow("Concept Reference:", self.reference_label)
+        reference_row = QHBoxLayout()
+        reference_row.addStretch(1)
         self.link_button = QPushButton("Link Sense…", self)
         self.link_button.clicked.connect(self.link_sense)
         reference_row.addWidget(self.link_button)
@@ -723,7 +733,7 @@ class EntryEditor(QDialog):
         self.unlink_button = QPushButton("Unlink", self)
         self.unlink_button.clicked.connect(self.unlink_sense)
         reference_row.addWidget(self.unlink_button)
-        definition_layout.addRow("Concept Reference:", reference_row)
+        definition_layout.addRow("", reference_row)
         definitions.addLayout(definition_layout)
 
         # The buttons stay outside the body, so they show even when it scrolls.
@@ -806,12 +816,22 @@ class EntryEditor(QDialog):
         if not 0 <= self._current < len(self._drafts):
             return
         draft = self._drafts[self._current]
-        self.reference_label.setText(draft.reference_text())
-        self.unlink_button.setEnabled(draft.concept_reference is not None)
+        reference = draft.concept_reference
+        self.reference_label.setText(draft.reference_text(self._lookup_for(reference) if reference is not None else None))
+        self.unlink_button.setEnabled(reference is not None)
 
     def _lookup(self) -> SenseLookup | None:
         # Getting the lookup doesn't load any data, that waits for the first search.
         return self._senses if self._senses is not None else lookup_for(self.gloss_language)
+
+    def _concept_lookup(self) -> SenseLookup:
+        return self._concepts if self._concepts is not None else concepticon_lookup()
+
+    def _lookup_for(self, reference: ConceptReference) -> SenseLookup | None:
+        # The dictionary to name a linked sense from. A wordnet for another Gloss Language just shows the ID.
+        if reference.source is ConceptSource.CONCEPTICON:
+            return self._concept_lookup()
+        return self._lookup()
 
     def link_sense(self):
         if not 0 <= self._current < len(self._drafts):
@@ -828,7 +848,7 @@ class EntryEditor(QDialog):
     def link_concept(self):
         if not 0 <= self._current < len(self._drafts):
             return
-        self._link_from(self._concepts if self._concepts is not None else concepticon_lookup())
+        self._link_from(self._concept_lookup())
 
     def _link_from(self, lookup: SenseLookup):
         self._store_fields()
