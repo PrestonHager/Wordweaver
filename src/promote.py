@@ -5,6 +5,7 @@
 # and the ones after go on the link out of it, in order. Exceptions attached at or before the Stage move into it as hand edits.
 # split_link does the splitting, so suggesting a shared ancestor (#90) can split a link the same way.
 
+from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
@@ -82,8 +83,20 @@ def split_link(project: "Project", descent: "Descent", position: int, name: str,
     :raises ValueError: If the link isn't in this Project, or a Change after `position` can't be read against the new Language.
         Nothing changes then.
     """
+    return _split(project, descent, position, name, kind, stage)
+
+def _split(project: "Project", descent: "Descent", position: int, name: str, kind: "LanguageKind | None"=None,
+           stage: IntermediateStage | None=None, siblings: "Iterable[Descent]"=()) -> "Language":
+    # split_link, and with `siblings`, also hang other links from the same parent off the new Language (see shared_ancestor).
+    # Each sibling's first `position` live Changes are dropped, since they're the same as the ones on the link into the new Language,
+    # and the rest are read against it the same as the split link's. Its Stages before the split go on the link into the new Language,
+    # unless one with the same name and place is already there. The caller checks the siblings first: same parent, the same first Changes,
+    # and no Exception at a Stage before the split, on the split link or a sibling, since those would move into every daughter.
     descents = project.descents
     descents._check_descent(descent)
+    siblings = list(siblings)
+    for sibling in siblings:
+        descents._check_descent(sibling)
     if stage is not None and descents.descent_of_stage(stage) is not descent:
         raise ValueError(f"Stage {stage.id} isn't on that link")
     parent, daughter = descents.parent_of(descent), descents.daughter_of(descent)
@@ -98,6 +111,7 @@ def split_link(project: "Project", descent: "Descent", position: int, name: str,
         first_stages = [s for s in stages if s.position < position]
         second_stages = [s for s in stages if s.position >= position]
     moving = _moving_exceptions(descents, descent, stage, first_stages)
+    sibling_late = {sibling.id: descents.changes(sibling)[position:] for sibling in siblings}
 
     # First, make the new Language and check every later Change reads the same against it, before anything else changes.
     middle = project.add_language(name, kind if kind is not None else parent.kind)
@@ -105,7 +119,7 @@ def split_link(project: "Project", descent: "Descent", position: int, name: str,
     copy_grammar_outline(parent.grammar, middle.grammar)
     try:
         rules = {change.id: parse_notation(change.notation, middle.inventory.symbols, middle.classes, middle.name, middle.phonotactics)
-                 for change in late if isinstance(change, SoundChange)}
+                 for change in [*late, *(c for changes in sibling_late.values() for c in changes)] if isinstance(change, SoundChange)}
     except NotationError as e:
         project.remove_language(middle)
         raise ValueError(f"A Change after the split can't be read in {name}: {e}") from e
@@ -118,6 +132,15 @@ def split_link(project: "Project", descent: "Descent", position: int, name: str,
     descent._stages = second_stages
     for later in second_stages:
         later._position = max(0, later._position - position)
+    for sibling in siblings:
+        shared = descents.changes(sibling)[:position]
+        sibling._changes = [change for change in sibling._changes if not any(change is s for s in shared)]
+        for early in [s for s in sibling._stages if s.position < position]:
+            if not any(s.name == early.name and s.position == early.position for s in first._stages):
+                descents._place(first, early)
+        sibling._stages = [s for s in sibling._stages if s.position >= position]
+        for later in sibling._stages:
+            later._position = max(0, later._position - position)
 
     # Recalculate the new Language, so it has an Entry for each parent Entry, then put the moved Exceptions on its Entries.
     descents.recalculate(middle)
@@ -137,17 +160,24 @@ def split_link(project: "Project", descent: "Descent", position: int, name: str,
     if moving:
         descents.recalculate(middle)
 
-    # Last, the old link starts at the new Language, with its Changes pointing at it, and the daughter's Etymons follow.
+    # Last, the old link (and each sibling) starts at the new Language, with its Changes pointing at it, and the daughter's Etymons follow.
+    _start_at(descents, descent, late, parent, middle, made, rules)
+    for sibling in siblings:
+        _start_at(descents, sibling, sibling_late[sibling.id], parent, middle, made, rules)
+    return middle
+
+def _start_at(descents: "Descents", descent: "Descent", late: "list[LanguageChange]", parent: "Language", middle: "Language",
+              made: dict[int, Entry], rules: dict):
+    # Move a link from the parent to start at the new Language: its Changes read against it, and its daughter's Etymons point at its Entries.
     for change in late:
         if isinstance(change, SoundChange):
             change._rule = rules[change.id]
         change._scope = _moved_scope(change, parent, middle, made)
     descent._parent_id = middle.id
-    lexicon = daughter.lexicon
+    lexicon = descents.daughter_of(descent).lexicon
     for entry in lexicon:
         if any(e.descent_id == descent.id for e in entry.etymons):
             lexicon._set_etymons(entry, [_repointed(e, descent, made) for e in entry.etymons])
-    return middle
 
 def copy_sounds(parent: "Language", language: "Language", new_id):
     """Give a Language a copy of another's sounds: its Phoneme Inventory with the Frequencies, its Phoneme Classes with their labels and

@@ -15,6 +15,7 @@ import pyperclip
 from about import About
 from concepticon import concept_lists
 from detach_dialog import DetachDialog
+from shared_ancestor_dialog import SharedAncestorDialog
 from grammar_page import GrammarPage
 from icons import bind_icon, icon as make_icon
 from lexicon_page import LexiconPage
@@ -90,6 +91,7 @@ class App(QMainWindow):
         self.report_dialog: RecalculationReportDialog | None = None
         self.overview_page.stages_requested.connect(self.edit_stages)
         self.overview_page.detach_requested.connect(self.detach)
+        self.overview_page.ancestor_requested.connect(self.add_shared_ancestor)
         self.phonology_page = PhonologyPage(self.pages)
         self.phonology_page.changed.connect(self._on_inventory_changed)
         self.phonotactics_page = PhonotacticsPage(self.pages)
@@ -405,6 +407,29 @@ class App(QMainWindow):
         parent = self.project.descents.parent_of(descent)
         report = self.project.descents.detach(descent)
         message = f"Detached {daughter.name} from {parent.name}: {len(report.ordinary)} inherited " + ("Entry is" if len(report.ordinary) == 1 else "Entries are") + " ordinary now."
+        self.status_bar.showMessage(message, 8000)
+        self.logger.info(message)
+        self._update_project_view()
+
+    def add_shared_ancestor(self, parent: Language | None = None):
+        # Show the suggested shared ancestor for some of a Language's daughters, and only add it once the user accepts.
+        parent = parent or self.language
+        if self.project is None or parent is None or not self.project.shared_ancestors(parent):
+            return
+        dialog = SharedAncestorDialog(self.project, parent, self)
+        accepted = dialog.exec() == QDialog.DialogCode.Accepted
+        suggestion, name = dialog.suggestion, dialog.name
+        dialog.deleteLater()
+        if not accepted or suggestion is None or not name:
+            return
+        try:
+            ancestor = self.project.add_shared_ancestor(suggestion, name)
+        except ValueError as e:
+            QMessageBox.warning(self, "Shared Ancestor", f"Couldn't add {name}: {e}")
+            return
+        daughters = [self.project.descents.daughter_of(link).name for link in suggestion.links]
+        message = (f"Added {ancestor.name} between {parent.name} and {', '.join(daughters)}. "
+                   f"Recalculate {'them' if len(daughters) > 1 else daughters[0]}: their Forms come out the same.")
         self.status_bar.showMessage(message, 8000)
         self.logger.info(message)
         self._update_project_view()

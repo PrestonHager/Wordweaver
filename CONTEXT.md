@@ -356,6 +356,15 @@ The Exceptions attached at or before the Stage move into it as hand edits, and t
 The daughter's inherited Etymons then point at the new Language's Entries, and Recalculating the daughter gives every Form it had before.
 _Avoid_: Conversion, upgrade
 
+**Shared Ancestor**:
+A Language the app suggests putting between a parent and two or more of its daughters whose Descent links start with the same Changes.
+Two Changes are the same when they're the same kind, with the same notation and Scope, and both on or both off. Their names don't count.
+The shared Changes stop before any Intermediate Stage with Exceptions attached, since those are hand edits for one daughter only.
+Accepting it splits the first daughter's link like Promotion, and the other daughters' links then start at the new Language without the shared Changes.
+Their Stages within the shared Changes move to the link into the new Language, and their Exceptions stay with them.
+Nothing changes until the suggestion is accepted, and Recalculating each daughter afterwards gives every Form it had before.
+_Avoid_: Merge, common parent
+
 **Scope**:
 Which Entries a Language Change applies to, checked on the parent Entry each inherited Entry comes from.
 It's Regular or Sporadic, and either kind can filter by the parent's Parts of Speech and Inflection Classes, and by Tags.
