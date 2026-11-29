@@ -10,20 +10,26 @@ from typing import TYPE_CHECKING
 
 from competing_forms import ancestor_ids
 from grammar import Grammar, ParadigmCell
+from grammar_draft import GrammarDraft
 from language_change import Scope
 from lexicon import Entry, EtymonKind
+from phoneme_classes import PhonemeClass
+from phonology import Phoneme
 from sound_change import SoundChange
+from sound_context import ContextSide
 
 # The Descent module imports this one, so we only import it back for type checking.
 if TYPE_CHECKING:
     from descent import Descent, Descents
     from descent_exception import EntryException
+    from grammar_exception import GrammarException
     from intermediate_stage import IntermediateStage
     from language_change import LanguageChange
     from wordweaver_project import Language
 
 # Goes first in every fingerprint. Bump it if the same inputs ever get written differently, so old fingerprints all count as changed.
-VERSION = "descent-fingerprint/2"
+# 3 added the parent's whole Grammar and the Grammar Exceptions, since the first link carries the Grammar now (ADR 0005).
+VERSION = "descent-fingerprint/3"
 
 def fingerprint(descents: "Descents", descent: "Descent") -> bytes:
     """A short digest of everything the link's Recalculation reads. It changes whenever the result could change."""
@@ -40,6 +46,7 @@ def link_inputs(descents: "Descents", descent: "Descent") -> Iterator[object]:
     That's the link's Language Changes, as Descents.changes gives them, and the parent's Phonotactics when one of them needs syllables,
     then every Entry in the parent's Lexicon with its Grammar and Paradigm cells (and, when the daughter has more than one parent,
     the oldest Entries it was inherited from), then the link's Exceptions, then the Paradigm cells of the daughter's Entries inherited down the link.
+    A daughter's first link carries its Grammar too, so that one also has the parent's Grammar and the link's Grammar Exceptions.
     Each part is a tuple that starts with what it is, so two kinds of part never look the same.
     Intermediate Stages only count through the Exceptions attached at them, since Recalculation runs the whole link
     and only reads a Stage to put an Exception on there.
@@ -62,6 +69,11 @@ def link_inputs(descents: "Descents", descent: "Descent") -> Iterator[object]:
             yield ("ancestors", entry.id, tuple(sorted(ancestor_ids(descents, entry))))
     for exception in descents.exceptions(descent):
         yield from exception_inputs(exception, descents.exception_stage(exception))
+    if descents.grammar_link(descents.daughter_of(descent)) is descent:
+        yield ("grammar carried", descent._grammar_carried)
+        yield from grammar_inputs(GrammarDraft.of(parent.grammar))
+        for grammar_exception in descents.grammar_exceptions(descent):
+            yield from grammar_exception_inputs(grammar_exception)
     yield from daughter_inputs(descents, descent)
 
 def change_inputs(change: "LanguageChange", parent: "Language") -> Iterator[object]:
@@ -116,6 +128,37 @@ def paradigm_inputs(grammar: Grammar, entry: Entry, tagged: bool=False) -> Itera
         if cell.values:
             yield ("cell", _cell_names(grammar, cell), cell.form.phonemes)
 
+def grammar_inputs(grammar: GrammarDraft) -> Iterator[object]:
+    """What the parent's Grammar adds to its daughter's Grammar link: every record Recalculation carries down, in order (see inherited_grammar.py)."""
+    yield ("settings", int(grammar.word_order), int(grammar.morphological_type))
+    for part_of_speech in grammar.parts_of_speech:
+        yield ("part of speech", part_of_speech.key, part_of_speech.name)
+    for category in grammar.categories:
+        yield ("category", category.key, category.name, category.part_of_speech_keys)
+        for value in category.values:
+            yield ("value", value.key, value.name, value.abbreviation)
+    for inflection_class in grammar.inflection_classes:
+        yield ("class", inflection_class.key, inflection_class.part_of_speech_key, inflection_class.name, inflection_class.is_default)
+        for rule in inflection_class.rules:
+            yield ("rule", rule.key, rule.value_keys, rule.affix_id, side_input(rule.condition.before), side_input(rule.condition.after),
+                   int(rule.action), side_input(rule.change_from), side_input(rule.change_to))
+
+def grammar_exception_inputs(exception: "GrammarException") -> Iterator[object]:
+    """What a Grammar Exception adds: what it keeps, or that it removes its record."""
+    rule = exception.rule
+    kept_rule = None if rule is None else (rule.value_ids, rule.affix_id, side_input(rule.condition.before), side_input(rule.condition.after),
+                                           int(rule.action), side_input(rule.change_from), side_input(rule.change_to))
+    yield ("grammar exception", exception.key, exception.removed, exception.name, exception.abbreviation, exception.part_of_speech_ids,
+           kept_rule, exception.setting)
+
+def side_input(side: ContextSide) -> object:
+    """One side of a rule's condition as a plain value. The daughter's own Phonemes and Classes take the parent's place by symbol and name."""
+    if isinstance(side, Phoneme):
+        return ("phoneme", side.symbol)
+    if isinstance(side, PhonemeClass):
+        return ("class", side.name.casefold())
+    return None if side is None else str(side)
+
 def exception_inputs(exception: "EntryException", stage: "IntermediateStage | None"=None) -> Iterator[object]:
     """What an Exception adds: the Form and Definitions it keeps, which Recalculation puts on top (see descent_exception.py).
 
@@ -149,5 +192,5 @@ def _cell_names(grammar: Grammar, cell: ParadigmCell) -> tuple[tuple[str, str], 
     # A cell by its Categories' and Values' names, ignoring case, the way Recalculation matches cells across Grammars.
     return tuple(sorted((grammar.category_of(value).name.casefold(), value.name.casefold()) for value in cell.values))
 
-__all__ = ["VERSION", "change_inputs", "daughter_inputs", "entry_inputs", "exception_inputs", "fingerprint", "link_inputs", "paradigm_inputs",
-           "phonotactics_inputs", "scope_inputs"]
+__all__ = ["VERSION", "change_inputs", "daughter_inputs", "entry_inputs", "exception_inputs", "fingerprint", "grammar_exception_inputs",
+           "grammar_inputs", "link_inputs", "paradigm_inputs", "phonotactics_inputs", "scope_inputs", "side_input"]
