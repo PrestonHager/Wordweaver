@@ -5,20 +5,29 @@ from PyQt6.QtGui import QColor, QDropEvent
 from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QLineEdit, QListWidget,
                              QListWidgetItem, QVBoxLayout, QWidget)
 
+from change_preview_dialog import PreviewDialog, TraceDialog
 from descent import Descent
-from language_change import LanguageChange
+from language_change import REGULAR, LanguageChange, Scope
+from scope_dialog import ScopeDialog, scope_text
 from sound_change import NotationError, SoundChange
 from sound_change_builder import SoundChangeBuilder
+from sound_change_catalog import CatalogEntry
+from sound_change_catalog_dialog import SoundChangeCatalogDialog
 from theme import theme
 from widgets import Button, DialogBody, fit_to_screen, label
 from wordweaver_project import Language, Project
 
-def change_text(change: LanguageChange) -> str:
-    """One Change as a line in a list, like "p > b / V_V   Lenition: a sound softens", with "(off)" when it's turned off."""
+def change_text(change: LanguageChange, parent: Language | None=None) -> str:
+    """One Change as a line in a list, like "p > b / V_V   Lenition: a sound softens", with "(off)" when it's turned off.
+
+    Given the link's parent, it also shows a Scope that isn't plain Regular, like "[Sporadic: 2 Entries · verb]".
+    """
     text = change.notation
     about = ": ".join(part for part in (change.name, change.description) if part)
     if about:
         text += f"   {about}"
+    if parent is not None and change.scope != REGULAR:
+        text += f"   [{scope_text(change.scope, parent)}]"
     if not change.enabled:
         text += "   (off)"
     return text
@@ -96,6 +105,14 @@ class SoundChangesDialog(QDialog):
         self.description_input.setPlaceholderText("Plain description, like a sound softens")
         names.addWidget(self.description_input, 2)
         layout.addLayout(names)
+        # The Scope is picked in its own dialog, and saved as soon as it's picked.
+        scope_row = QHBoxLayout()
+        self.scope_label = label("", "muted", self)
+        scope_row.addWidget(self.scope_label, 1)
+        self.scope_button = Button("Scope", "funnel", "ghost", tooltip="Pick which Entries the Change applies to", parent=self)
+        self.scope_button.clicked.connect(self.edit_scope)
+        scope_row.addWidget(self.scope_button)
+        layout.addLayout(scope_row)
         self.error = label("", "error", self)
         self.error.setWordWrap(True)
         self.error.hide()
@@ -106,6 +123,10 @@ class SoundChangesDialog(QDialog):
         self.add_button = Button("Add Change", "plus", "primary", parent=self)
         self.add_button.clicked.connect(self.add_change)
         buttons.addWidget(self.add_button)
+        self.catalog_button = Button("From Catalog", "book-open", parent=self)
+        self.catalog_button.setToolTip("Pick a common kind of sound change, like Lenition, and adjust its template")
+        self.catalog_button.clicked.connect(self.open_catalog)
+        buttons.addWidget(self.catalog_button)
         self.save_button = Button("Save Changes", "save", parent=self)
         self.save_button.clicked.connect(self.save_change)
         buttons.addWidget(self.save_button)
@@ -123,6 +144,13 @@ class SoundChangesDialog(QDialog):
         self.remove_button.clicked.connect(self.remove_change)
         buttons.addWidget(self.remove_button)
         buttons.addStretch()
+        # Preview and trace only look, so they sit apart from the buttons that edit.
+        self.preview_button = Button("Preview", "eye", "ghost", tooltip="See what the Change in the form would do to every Entry", parent=self)
+        self.preview_button.clicked.connect(self.preview)
+        buttons.addWidget(self.preview_button)
+        self.trace_button = Button("Trace", "history", "ghost", tooltip="Step one Entry through the Changes", parent=self)
+        self.trace_button.clicked.connect(self.trace)
+        buttons.addWidget(self.trace_button)
         layout.addLayout(buttons)
 
         outer = QVBoxLayout(self)
@@ -158,6 +186,33 @@ class SoundChangesDialog(QDialog):
             return
         self._refresh(change)
 
+    def open_catalog(self):
+        """Pick a kind of sound change from the catalog and add its template."""
+        dialog = SoundChangeCatalogDialog(self)
+        if dialog.exec() == QDialog.DialogCode.Accepted and dialog.picked is not None:
+            self.add_from_catalog(dialog.picked)
+        dialog.deleteLater()
+
+    def add_from_catalog(self, entry: CatalogEntry):
+        """Add a catalog entry's template Changes to the link, with its name and description, and pick the first one to edit.
+
+        If the template can't be read for this parent, like when it has no Class labelled V, nothing's added.
+        The template goes in the form instead, with what's wrong, so you can fix it and add it yourself.
+        """
+        link = self.link
+        if link is None:
+            return
+        try:
+            added = entry.add_to(self.project.descents, link)
+        except NotationError as e:
+            self._refresh(None)
+            self.notation_input.setText(entry.changes[0])
+            self.name_input.setText(entry.name)
+            self.description_input.setText(entry.description)
+            self._show_error(str(e))
+            return
+        self._refresh(added[0])
+
     def save_change(self):
         """Save the form into the picked Change, or add a new one if none is picked."""
         change = self.selected
@@ -173,6 +228,21 @@ class SoundChangesDialog(QDialog):
         change.description = self.description_input.text()
         self._refresh(change)
 
+    def edit_scope(self):
+        """Open the Scope dialog for the picked Change, and save the Scope if it's OK'd."""
+        change, link = self.selected, self.link
+        if change is None or link is None:
+            return
+        dialog = ScopeDialog(self.project.descents.parent_of(link), change.scope, self)
+        if dialog.exec() == ScopeDialog.DialogCode.Accepted:
+            self.set_scope(dialog.scope())
+
+    def set_scope(self, scope: Scope):
+        """Give the picked Change a new Scope."""
+        if self.selected is None:
+            return
+        self.project.descents.set_scope(self.selected, scope)
+        self._refresh(self.selected)
     def open_builder(self):
         """Build a Change in plain language, starting from the picked Change or what's in the notation box, and save it."""
         link = self.link
@@ -189,6 +259,31 @@ class SoundChangesDialog(QDialog):
             return
         self.project.descents.remove_change(self.selected)
         self._refresh(None)
+
+    def preview(self):
+        """Show what the notation in the form would do to every Entry: as an edit to the picked Change, or as a new one on the end."""
+        link = self.link
+        text = self.notation_input.text()
+        if link is None:
+            return
+        if not text.strip():
+            self._show_error("Write a Change to preview, like p > b / V_V")
+            return
+        try:
+            if isinstance(self.selected, SoundChange):
+                rows = self.project.descents.preview_change(self.selected, text)
+            else:
+                rows = self.project.descents.preview_notation(link, text)
+        except NotationError as e:
+            self._show_error(str(e))
+            return
+        PreviewDialog(self.project, link, text.strip(), rows, self).exec()
+
+    def trace(self):
+        """Step one of the parent's Entries through the link's Changes."""
+        link = self.link
+        if link is not None:
+            TraceDialog(self.project, link, parent=self).exec()
 
     def move_change(self, step: int):
         """Move the picked Change `step` places, so -1 runs it one Change earlier."""
@@ -231,7 +326,7 @@ class SoundChangesDialog(QDialog):
             self.help.setText(f"Write each one like p > b / V_V. Classes like V and C are {parent.name}'s, # is the edge of a word, "
                               "and ∅ (or 0) is nothing. They run from top to bottom, each on what the ones before it made. "
                               "Drag a Change to run it earlier or later, and untick it to turn it off without removing it. "
-                              f"Recalculate {self.daughter.name} to see what they do to its Entries.")
+                              f"Preview or Trace to see what they would do, and Recalculate {self.daughter.name} to make it so.")
         self._refresh(None)
 
     def _refresh(self, picked: LanguageChange | None):
@@ -252,7 +347,8 @@ class SoundChangesDialog(QDialog):
 
     def _style_item(self, item: QListWidgetItem, change: LanguageChange):
         # Changes that are off are greyed out and say so, so you can spot them at a glance.
-        item.setText(change_text(change))
+        link = self.link
+        item.setText(change_text(change, self.project.descents.parent_of(link) if link is not None else None))
         item.setCheckState(Qt.CheckState.Checked if change.enabled else Qt.CheckState.Unchecked)
         item.setForeground(QColor(theme.color("text" if change.enabled else "muted")))
         item.setToolTip("On. Untick to turn it off. Drag it to run it earlier or later." if change.enabled else
@@ -284,6 +380,12 @@ class SoundChangesDialog(QDialog):
         self.description_input.setText(change.description if change is not None else "")
         self.save_button.setEnabled(isinstance(change, SoundChange))
         self.remove_button.setEnabled(change is not None)
+        self.scope_button.setEnabled(change is not None)
+        link = self.link
+        if change is not None and link is not None:
+            self.scope_label.setText(f"Scope: {scope_text(change.scope, self.project.descents.parent_of(link))}")
+        else:
+            self.scope_label.setText("Scope: Regular. Add the Change first to pick its Scope.")
         changes = self.changes()
         index = changes.index(change) if change in changes else -1
         self.up_button.setEnabled(index > 0)
