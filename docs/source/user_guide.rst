@@ -217,7 +217,9 @@ Glyphs are as tall as the text around them, spaced by their widths, and follow t
 A right to left Script reads right to left, and a top to bottom Script is written across, since a line in a list or table only goes one way.
 When you change a Glyph, every page shows the new one straight away.
 
-The boxes you type in, like a Sentence's words, and tooltips still show the Graphemes' code points in the Script's font, since they can only show text.
+Boxes you type a Script's Graphemes in, like **Read Back** and the word separator, and the Grapheme pickers on the **Scripts** page,
+can only show text, so Wordweaver loads your Glyphs as a font while it runs (the same font **Export Font** makes) and shows them in it.
+It's made again whenever your Glyphs change. Tooltips still show the Graphemes' code points in the Script's font.
 
 Keyboard Layouts
 ^^^^^^^^^^^^^^^^

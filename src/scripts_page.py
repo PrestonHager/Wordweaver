@@ -14,6 +14,7 @@ from freehand_editor import FreehandGlyphEditor
 from glyph_editor import glyph_pixmap
 from glyph_run import GlyphRunView, drawn_glyphs
 from keyboard_editor import KeyboardLayoutCard
+from script_fonts import script_fonts, set_text_font
 from theme import theme
 from widgets import Button, Card, EmptyState, PageHeader, label
 from wordweaver_project import Project
@@ -750,10 +751,13 @@ class ComponentsCard(Card):
         font = QFont(self.font())
         if script.font:
             font.setFamily(script.font)
-        self.part_picker.setFont(font)
+        # A combo box can only show text, so drawn Graphemes come from the Glyphs loaded as a font, when there are any.
+        glyph_font = script_fonts.with_glyphs(font, self.project.glyphs if self.project is not None else None, script)
+        set_text_font(self.part_picker, glyph_font)
         for part in script:
             if part is not grapheme and not script.contains(part, grapheme):
-                self.part_picker.addItem(grapheme_label(part), part.id)
+                shown = f"{part.text}  {part.name}" if glyph_font is not font and part.has_glyph else grapheme_label(part)
+                self.part_picker.addItem(shown, part.id)
         self.part_picker.setCurrentIndex(max(self.part_picker.findData(current), 0))
         self.part_picker.blockSignals(False)
 

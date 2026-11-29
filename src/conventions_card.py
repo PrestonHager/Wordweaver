@@ -4,13 +4,14 @@
 # with its capitalization, the Graphemes for each punctuation mark, and what goes between words.
 
 from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtGui import QBrush, QColor
+from PyQt6.QtGui import QBrush, QColor, QFont
 from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QHBoxLayout, QHeaderView, QLineEdit, QTableWidget, QTableWidgetItem,
                              QWidget)
 
 from conventions import Capitalization, WordBreak
 from orthography import Orthography
 from glyphs import Glyphs
+from script_fonts import script_fonts, set_text_font
 from script_text import ScriptWriter, WrittenLabel, WrittenTextDelegate, set_written
 from scripts_page import script_font
 from texts_page import text_font
@@ -152,9 +153,9 @@ class ConventionsCard(Card):
         self.word_break_picker.setCurrentIndex(list(WordBreak).index(conventions.word_break))
         self.word_break_picker.blockSignals(False)
         is_separator = conventions.word_break is WordBreak.SEPARATOR
-        font = text_font(self.separator_input, orthography)
-        if font is not None:
-            self.separator_input.setFont(font)
+        # A line edit can only show text, so a drawn separator comes from the Glyphs loaded as a font.
+        font = text_font(self.separator_input, orthography) or QFont(self.separator_input.font())
+        set_text_font(self.separator_input, script_fonts.with_glyphs(font, self.glyphs, orthography.script))
         self.separator_warning.setVisible(conventions.separator_is_broken)
         self.separator_input.setEnabled(is_separator)
         self.separator_button.setEnabled(is_separator)

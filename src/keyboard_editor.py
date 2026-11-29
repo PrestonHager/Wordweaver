@@ -14,6 +14,7 @@ from PyQt6.QtWidgets import (QAbstractButton, QButtonGroup, QComboBox, QFileDial
 from keyboard import KEY_ROWS, Key, KeyboardLayout, Layer
 from keyboard_export import KEYBOARD_FORMATS, KeyboardFormat
 from keyboard_suggestion import fill_suggested
+from script_fonts import script_fonts, set_text_font
 from script_text import ScriptWriter, TextLayout, WrittenText
 from theme import theme
 from widgets import Button, Card, label
@@ -455,6 +456,8 @@ class KeyboardLayoutCard(Card):
         fallback = key.us_output(self.layer)
         self.grapheme_picker.addItem(f"Nothing, so it types {fallback!r}" if fallback and fallback.strip() else
                                      ("Nothing, so it types a space" if fallback else "Nothing"), None)
+        # A combo box can only show text, so drawn Graphemes come from the Glyphs loaded as a font.
+        set_text_font(self.grapheme_picker, script_fonts.with_glyphs(QFont(self.grapheme_picker.font()), self.project.glyphs if self.project is not None else None, self.script))
         for grapheme in self.script:
             self.grapheme_picker.addItem(f"{grapheme.text or ''}    {grapheme.name}  {grapheme.notation}", grapheme.id)
         current = layout.grapheme_at(key, self.layer)

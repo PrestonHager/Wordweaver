@@ -15,6 +15,7 @@ from entry_rules_card import EntryRulesCard
 from lexicon import Form
 from orthography import Orthography, SpelledPiece, SpellingRule, SpellingUnit, WritingSystemType
 from glyphs import Glyphs
+from script_fonts import script_fonts, set_text_font
 from script_text import ScriptWriter, WrittenTextDelegate, set_written
 from scripts_page import script_font
 from sound_context import Context
@@ -652,7 +653,8 @@ class ReadBackCard(Card):
         self.language = language
         self.orthography = orthography
         if orthography is not None:
-            self.text_input.setFont(script_font(orthography.script, READ_POINT_SIZE))
+            # A line edit can only show text, so drawn Graphemes come from the Glyphs loaded as a font.
+            set_text_font(self.text_input, script_fonts.with_glyphs(script_font(orthography.script, READ_POINT_SIZE), self.glyphs, orthography.script))
         if self.text_input.text().strip():
             self.read()
         else:
