@@ -413,6 +413,12 @@ class LexiconPage(QWidget):
         if derivatives:
             question += f"\n\nThese Entries were derived from it. They'll stay, but won't link back to it:\n" + \
                 "\n".join(f"/{d.form}/  {'; '.join(d.glosses)}" for d in derivatives)
+        # Words in Texts that use it stay in place as unknown words, so you can coin them again.
+        uses = self.language.texts.using(entry)
+        if uses:
+            texts = list(dict.fromkeys(text.name for text, _ in uses))
+            question += (f"\n\n{len(uses)} Sentence{' uses' if len(uses) == 1 else 's use'} it, in {', '.join(texts)}. "
+                         "Its words there will be marked as not in the Lexicon.")
         answer = QMessageBox.question(self, "Remove Entry", question)
         if answer == QMessageBox.StandardButton.Yes:
             self.language.lexicon.remove(entry, unlink=True)

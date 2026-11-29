@@ -325,3 +325,70 @@ Lexicon Entries are always found, however many readings there are.
 
 When a word can't be read, Read Back says where it stopped: a character that isn't a Grapheme in the Script,
 a Grapheme no Spelling Rule writes, or a spot where the rules that write it don't fit.
+
+Texts
+-----
+
+A Text is a story, a poem, or a set of examples written in one Language.
+Open the **Texts** page from the sidebar to write Texts in the picked Language.
+Type a name and click **Add** to start one. You can rename or remove it, and removing a Text with Sentences asks first.
+
+Writing Sentences
+^^^^^^^^^^^^^^^^^
+
+Type a Sentence's words in the first box, and what it means in the **Free translation** box, then click **Add** or press Enter.
+Type each word in IPA, like ``ʃati``, or spelled in the Orthography you're viewing, like ``shati``.
+Wordweaver links each word to an Entry in the Lexicon, or to one of its inflected forms from its Paradigm.
+So ``ʃati`` can be the plural of the Entry /ʃat/, and the Sentence shows it as a plural even if you later change the Grammar's rules.
+Punctuation, like ``.``, ``,``, ``¿``, or ``«``, is kept as it is.
+
+Pick a Sentence to change it. Its words and translation go back in the boxes, and **Update** saves your changes.
+Use the arrow buttons to move it up or down, and **Remove** to take it out.
+**New Sentence** clears the boxes so you can type another.
+
+Under the boxes, **Words** shows each word of the picked Sentence, with its Form, its Entry's Glosses, and the Values of the inflected form, like ``PL``.
+If a word could be more than one Entry, like two Homophones, pick it in the table and choose which one it is.
+
+Words that aren't in the Lexicon
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+A word that doesn't match any Entry is marked with ⚠ and "Not in the Lexicon".
+Pick it in the **Words** table, check its Form, type a Gloss, and click **Coin Entry** to add it to the Lexicon.
+Every place you typed that word, in any Text, then uses the new Entry.
+
+If you remove an Entry that a Text uses, the Lexicon warns you first.
+Its words stay in the Text, marked as not in the Lexicon, so you can coin them again.
+
+Reading a Text in an Orthography
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Use **Show in** to read the Text in IPA or in any of the Language's Orthographies. It starts on the primary one.
+Each word is spelled from its inflected Form, and a ``?`` marks each Phoneme with no Spelling Rule.
+Sentences with gaps or unknown words are shown in red, with a ⚠ line saying what's wrong.
+
+Interlinear Gloss
+^^^^^^^^^^^^^^^^^
+
+Pick a Sentence to see it as an **Interlinear Gloss**, the layout linguists use for examples.
+Each word gets a column with three lines, and the free translation goes underneath in quotes:
+
+.. code-block:: text
+
+    shati   miranu.
+    ʃat-i   mira-nu
+    cat-PL  see-PST.PL
+    ‘The cats saw.’
+
+- The first line is the Sentence spelled in the Orthography picked in **Show in**, or in IPA.
+- The second line splits each word into its Morphemes, in IPA, with a hyphen between them.
+- The third line glosses each Morpheme. A Root uses its first Definition's first Gloss, and an inflectional Affix uses the
+  abbreviations of the Values it marks, like ``PL``. When one Affix marks several Values, they're joined with a period, like ``PST.PL``.
+  You can change a Value's abbreviation on the **Grammar** page.
+- A Value with no Affix of its own, like an unmarked singular, goes on the Root's Gloss with a period, like ``cat.SG``.
+  An Irregular Form isn't split, so all its Values go there too, like ``go.PST``.
+- A Value made by a Root change goes on with a backslash, like ``sing\PST``, and an infix goes in angle brackets, like ``s<um>ulat`` over ``write<AV>``.
+- A circumfix is glossed on both sides of what it wraps, like ``ge-spil-t`` over ``PTCP-play-PTCP``.
+- A word built from Morphemes is split into them, like ``u-sol`` over ``not-sun``, as long as their Forms still add up to the word's Form.
+- A word that isn't in the Lexicon shows as typed, with ``?`` for its Gloss, in red.
+
+Click **Copy** to copy the Interlinear Gloss as plain text, with the columns lined up for a fixed-width font.

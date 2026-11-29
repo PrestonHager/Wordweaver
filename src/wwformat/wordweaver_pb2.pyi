@@ -765,6 +765,62 @@ class SpellingRuleTable(_message.Message):
     records: _containers.RepeatedCompositeFieldContainer[SpellingRule]
     def __init__(self, records: _Optional[_Iterable[_Union[SpellingRule, _Mapping]]] = ...) -> None: ...
 
+class Text(_message.Message):
+    __slots__ = ("id", "language_id", "name", "position")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    LANGUAGE_ID_FIELD_NUMBER: _ClassVar[int]
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    POSITION_FIELD_NUMBER: _ClassVar[int]
+    id: int
+    language_id: int
+    name: int
+    position: int
+    def __init__(self, id: _Optional[int] = ..., language_id: _Optional[int] = ..., name: _Optional[int] = ..., position: _Optional[int] = ...) -> None: ...
+
+class TextTable(_message.Message):
+    __slots__ = ("records",)
+    RECORDS_FIELD_NUMBER: _ClassVar[int]
+    records: _containers.RepeatedCompositeFieldContainer[Text]
+    def __init__(self, records: _Optional[_Iterable[_Union[Text, _Mapping]]] = ...) -> None: ...
+
+class WordToken(_message.Message):
+    __slots__ = ("entry_id", "value_ids")
+    ENTRY_ID_FIELD_NUMBER: _ClassVar[int]
+    VALUE_IDS_FIELD_NUMBER: _ClassVar[int]
+    entry_id: int
+    value_ids: _containers.RepeatedScalarFieldContainer[int]
+    def __init__(self, entry_id: _Optional[int] = ..., value_ids: _Optional[_Iterable[int]] = ...) -> None: ...
+
+class SentenceToken(_message.Message):
+    __slots__ = ("word", "punctuation", "unknown_word")
+    WORD_FIELD_NUMBER: _ClassVar[int]
+    PUNCTUATION_FIELD_NUMBER: _ClassVar[int]
+    UNKNOWN_WORD_FIELD_NUMBER: _ClassVar[int]
+    word: WordToken
+    punctuation: int
+    unknown_word: int
+    def __init__(self, word: _Optional[_Union[WordToken, _Mapping]] = ..., punctuation: _Optional[int] = ..., unknown_word: _Optional[int] = ...) -> None: ...
+
+class Sentence(_message.Message):
+    __slots__ = ("id", "text_id", "tokens", "translation", "position")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    TEXT_ID_FIELD_NUMBER: _ClassVar[int]
+    TOKENS_FIELD_NUMBER: _ClassVar[int]
+    TRANSLATION_FIELD_NUMBER: _ClassVar[int]
+    POSITION_FIELD_NUMBER: _ClassVar[int]
+    id: int
+    text_id: int
+    tokens: _containers.RepeatedCompositeFieldContainer[SentenceToken]
+    translation: int
+    position: int
+    def __init__(self, id: _Optional[int] = ..., text_id: _Optional[int] = ..., tokens: _Optional[_Iterable[_Union[SentenceToken, _Mapping]]] = ..., translation: _Optional[int] = ..., position: _Optional[int] = ...) -> None: ...
+
+class SentenceTable(_message.Message):
+    __slots__ = ("records",)
+    RECORDS_FIELD_NUMBER: _ClassVar[int]
+    records: _containers.RepeatedCompositeFieldContainer[Sentence]
+    def __init__(self, records: _Optional[_Iterable[_Union[Sentence, _Mapping]]] = ...) -> None: ...
+
 class GlyphContour(_message.Message):
     __slots__ = ("kinds", "deltas")
     KINDS_FIELD_NUMBER: _ClassVar[int]
