@@ -117,6 +117,18 @@ class TestReanalysis(ReanalysisTestCase):
         self.assertEqual(str(self.inherited(self.napron).form), "napron")
         self.assertEqual(word.definitions[0].glosses, ("an apron",))
 
+    def test_the_report_says_which_breakdowns_changed(self):
+        self.descents.recalculate(self.daughter)
+        word = self.inherited(self.an_apron)
+        before = word.morpheme_ids
+        self.descents.add_reanalysis(self.link, self.an_apron, [2])
+        report = self.descents.recalculate(self.daughter)
+        self.assertEqual(report.breakdowns, (word,))
+        self.assertEqual(report.old_breakdown(word), before)
+        self.assertNotEqual(word.morpheme_ids, before)
+        self.assertIsNone(report.old_breakdown(self.inherited(self.lord)))
+        self.assertEqual(self.descents.recalculate(self.daughter).breakdowns, ())
+
     def test_hamburger_splits_into_ham_and_burger(self):
         self.descents.add_reanalysis(self.link, self.hamburger, [3], [ReanalysedPart.root("ham"), ReanalysedPart.root("burger")])
         self.descents.recalculate(self.daughter)
