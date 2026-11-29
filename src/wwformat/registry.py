@@ -41,13 +41,15 @@ class ChunkType(IntEnum):
     GRAPHEMES = 65
     ORTHOGRAPHIES = 67
     SPELLING_RULES = 69
+    ENTRY_SPELLING_RULES = 71
+    COMPOSITION_RULES = 73
     TEXTS = 75
     SENTENCES = 77
     # 83-99 are for Glyphs, fonts, and Keyboard Layouts (spec #24).
     GLYPHS = 83
     # The raw drawings of Freehand Glyphs are ancillary: without them a Glyph still has its outline, it just can't be refitted.
     FREEHAND_DRAWINGS = 88
-    # 93-97 are for Keyboard Layouts (spec #24).
+    # 93-97 of those are for Keyboard Layouts.
     KEYBOARD_LAYOUTS = 93
     # Patches sit at the top of the one-byte range so record tables can keep counting up from the bottom.
     # The container needs to know it too, to drop a cut-off patch.
@@ -89,6 +91,8 @@ RECORD_TABLES = {
     ChunkType.GRAPHEMES: pb.GraphemeTable,
     ChunkType.ORTHOGRAPHIES: pb.OrthographyTable,
     ChunkType.SPELLING_RULES: pb.SpellingRuleTable,
+    ChunkType.ENTRY_SPELLING_RULES: pb.EntrySpellingRuleTable,
+    ChunkType.COMPOSITION_RULES: pb.CompositionRuleTable,
     ChunkType.TEXTS: pb.TextTable,
     ChunkType.SENTENCES: pb.SentenceTable,
     ChunkType.GLYPHS: pb.GlyphTable,

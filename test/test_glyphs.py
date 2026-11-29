@@ -113,17 +113,18 @@ class TestGlyphs(unittest.TestCase):
     def test_set_and_get_an_outline(self):
         self.assertIsNone(self.glyphs.outline(self.tinco))
         self.assertFalse(self.tinco.has_glyph)
-        # It was added without a code point, so it has an automatic one.
+        # It was added without a code point, so it got an automatic one (#134) and can already be shown.
         self.assertEqual(self.tinco.code_point, 0xE000)
+        self.assertTrue(self.tinco.is_displayable)
         outline = Outline((square(),))
         glyph = self.glyphs.set_outline(self.tinco, outline)
         self.assertEqual(self.glyphs.outline(self.tinco), outline)
         self.assertIs(self.glyphs.get(self.tinco), glyph)
         self.assertEqual(glyph.grapheme_id, self.tinco.id)
-        # Drawing it keeps its automatic code point, so a font exported later maps it there.
+        # Drawing it keeps its code point, and it's still displayable.
         self.assertTrue(self.tinco.has_glyph)
         self.assertTrue(self.tinco.is_displayable)
-        self.assertEqual(self.tinco.text, "\ue000")
+        self.assertEqual(self.tinco.code_point, 0xE000)
         # Setting a new outline keeps the Glyph and its ID.
         again = self.glyphs.set_outline(self.tinco, Outline((drop(),)))
         self.assertIs(again, glyph)

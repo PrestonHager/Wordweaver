@@ -59,7 +59,7 @@ class TestSpellingContexts(unittest.TestCase):
         self.assertEqual(self.spell(orthography, "isusi"), "issussi")
         # The contextual rule wins over the general one even though it's lower in the list.
         spelling = orthography.spell(Form(["a", "s", "a"]))
-        self.assertEqual(str(spelling.pieces[1].rule.context), "Vowel _ Vowel")  # pyright: ignore[reportOptionalMemberAccess]  None would fail the test anyway.
+        self.assertEqual(str(spelling.pieces[1].rule.context), "Vowel _ Vowel")  # pyright: ignore[reportOptionalMemberAccess, reportAttributeAccessIssue]  None would fail the test anyway.
 
     def test_word_edge_and_phoneme_contexts(self):
         orthography = self.roman()
