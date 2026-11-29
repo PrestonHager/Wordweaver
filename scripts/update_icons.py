@@ -22,6 +22,7 @@ ICONS = [
     "check",
     "chevron-down",
     "clipboard-paste",
+    "combine",
     "component",
     "copy",
     "download",

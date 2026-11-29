@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import NamedTuple
 
+from block_composition import CompositionRule, decompose
 from conventions import Capitalization, WordBreak, capital_pairs
 from lexicon import Entry, Form
 from orthography import EntrySpellingRule, Orthography, Spelling, SpellingRule, SpellingUnit
@@ -77,11 +78,41 @@ def syllable_rule_steps(orthography: Orthography) -> StepSource:
     """
     return _rule_steps(orthography, frozenset({SpellingUnit.SYLLABLE, SpellingUnit.VOWEL_MARK}))
 
+def block_steps(orthography: Orthography, inner: Sequence[StepSource], limit: int = 200) -> StepSource:
+    """The step source for blocks written by an Orthography's Composition Rules (#102), like Hangul 간.
+
+    A block whose layout is one of the rules' is split into its Components (block_composition.decompose),
+    and those are read with the `inner` sources as one syllable. Each whole reading is one step over the block.
+    Blocks with any other layout are left alone, so they're only read if a rule writes them.
+    """
+    layouts = {rule.placements for rule in orthography.composition_rules}
+    script = orthography.script
+    cache: dict[int, list[tuple[str, ...]]] = {}
+
+    def readings(block_id: int) -> list[tuple[str, ...]]:
+        if block_id not in cache:
+            block = script.get_grapheme(block_id)
+            found: list[tuple[str, ...]] = []
+            if block is not None and block.is_composed and tuple(c.placement for c in block.components) in layouts:
+                parts = _ids(decompose(block, script))
+                found = list(_Search(parts, inner, 1, limit))
+            cache[block_id] = found
+        return cache[block_id]
+
+    def steps(ids: tuple[int, ...], position: int) -> Iterator[ReadStep]:
+        if position < len(ids):
+            for phonemes in readings(ids[position]):
+                yield ReadStep(position + 1, phonemes)
+    return steps
+
 def default_sources(orthography: Orthography) -> list[StepSource]:
     """The step sources for every kind of Spelling Rule an Orthography has."""
     # Entry-level rules (#99) don't need a source: a rule only knows its Entry's ID, and the reader's Entry index
     # already spells each Lexicon Entry with spell(entry), logograms and Morpheme-built words included.
-    return [sound_rule_steps(orthography), syllable_rule_steps(orthography)]
+    sources = [sound_rule_steps(orthography), syllable_rule_steps(orthography)]
+    if orthography.composition_rules:
+        sources.append(block_steps(orthography, list(sources)))
+    return sources
 
 @dataclass(frozen=True)
 class ReadPiece:
@@ -92,8 +123,8 @@ class ReadPiece:
     start: int
     end: int
     phonemes: tuple[str, ...]
-    # An EntrySpellingRule for a word read as a logogram.
-    rule: SpellingRule | EntrySpellingRule | None
+    # An EntrySpellingRule for a word read as a logogram, and a CompositionRule for a block.
+    rule: SpellingRule | EntrySpellingRule | CompositionRule | None
 
     @property
     def is_left_out(self) -> bool:
@@ -505,4 +536,4 @@ def read(orthography: Orthography, text: str, lexicon: Iterable[Entry] = (), che
     return SpellingReader(orthography, lexicon, check).read(text)
 
 __all__ = ["Ambiguity", "Candidate", "FailureKind", "ReadFailure", "ReadPiece", "ReadStep", "SpellingReader", "StepSource", "TextReading",
-           "WordReading", "default_sources", "read", "sound_rule_steps", "syllable_rule_steps"]
+           "WordReading", "block_steps", "default_sources", "read", "sound_rule_steps", "syllable_rule_steps"]

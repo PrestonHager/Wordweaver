@@ -749,6 +749,23 @@ message EntrySpellingRuleTable {
   repeated EntrySpellingRule records = 1;
 }
 
+// A Composition Rule: the layout of a block, as one placement per Grapheme, like Left + Right + Below (#102).
+// With any, an Orthography writes each syllable as the block whose Components are the syllable's Graphemes with these placements.
+// An Orthography's Composition Rules are kept in `position` order, then ID order for any ties.
+// They're in their own critical chunk, so an older version refuses the file instead of spelling it without blocks.
+message CompositionRule {
+  uint64 id = 1;
+  uint64 orthography_id = 2;
+  // One placement per Grapheme in the block, in order. There are always at least two, and no two rules of an Orthography share a layout.
+  repeated ComponentPlacement placements = 3;
+  uint32 position = 4;
+}
+
+// Chunk COMPOSITION_RULES.
+message CompositionRuleTable {
+  repeated CompositionRule records = 1;
+}
+
 // A passage written in one Language, made of Sentences.
 // A Language's Texts are kept in `position` order, then ID order for any ties.
 // Fields 5-9 are held for carrying a Text into daughter Languages (#107).

@@ -38,6 +38,7 @@ class ChunkType(IntEnum):
     ORTHOGRAPHIES = 67
     SPELLING_RULES = 69
     ENTRY_SPELLING_RULES = 71
+    COMPOSITION_RULES = 73
     TEXTS = 75
     SENTENCES = 77
     # 83-99 are for Glyphs, fonts, and Keyboard Layouts (spec #24).
@@ -84,6 +85,7 @@ RECORD_TABLES = {
     ChunkType.ORTHOGRAPHIES: pb.OrthographyTable,
     ChunkType.SPELLING_RULES: pb.SpellingRuleTable,
     ChunkType.ENTRY_SPELLING_RULES: pb.EntrySpellingRuleTable,
+    ChunkType.COMPOSITION_RULES: pb.CompositionRuleTable,
     ChunkType.TEXTS: pb.TextTable,
     ChunkType.SENTENCES: pb.SentenceTable,
     ChunkType.GLYPHS: pb.GlyphTable,
