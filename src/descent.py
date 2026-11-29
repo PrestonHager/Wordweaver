@@ -19,7 +19,7 @@ from descent_exception import DefinitionContent, EntryContent, EntryException
 from descent_fingerprint import fingerprint
 from detach import DetachReport, detach_link, detach_plan
 import follow_source
-from fusion import FusionChange, fusion_candidates, fusion_problem
+from fusion import FusedAffix, FusionChange, fusion_candidates, fusion_problem
 from grammar import GrammarOrigin, InflectionClass, IrregularForm
 from grammar_draft import GrammarDraft
 from grammar_exception import KEPT_PARTS, SETTINGS, GrammarContent, GrammarException, GrammarRecordKind
@@ -599,6 +599,20 @@ class Descents:
         """
         descent = self._links.get(etymon.descent_id) if etymon.kind is EtymonKind.INHERITED and etymon.descent_id is not None else None
         return next((c for c in descent._changes if c.id == etymon.earlier_entry_id), None) if descent is not None else None
+
+    def fused_affixes(self, daughter: "Language") -> list[FusedAffix]:
+        """The daughter's fused Affixes as its last Recalculation made them, in Lexicon order, each with its Fusion and the Values it marks.
+
+        :raises ValueError: If the Language isn't in the Project.
+        """
+        self._check(daughter)
+        grammar = daughter.grammar
+        fused: list[FusedAffix] = []
+        for entry in daughter.lexicon:
+            change = next((c for e in entry.etymons if isinstance(c := self.made_by(e), FusionChange)), None)
+            if isinstance(change, FusionChange):
+                fused.append(FusedAffix(change, entry, tuple(frozenset(r.value_ids) for r in grammar.rules_attaching(entry))))
+        return fused
 
     def _check_fusion(self, descent: Descent, first: Entry, second: Entry):
         parent = self.parent_of(descent)

@@ -105,6 +105,16 @@ class TestFusion(FusionTestCase):
         self.assertEqual(str(self.inherited(self.ta).form), "ta")
         self.assertEqual(str(self.inherited(self.pi).form), "pi")
 
+    def test_the_fused_affixes_say_what_they_stand_for(self):
+        self.assertEqual(self.descents.fused_affixes(self.daughter), [])
+        change = self.fuse()
+        self.descents.recalculate(self.daughter)
+        [fused] = self.descents.fused_affixes(self.daughter)
+        grammar = self.daughter.grammar
+        values = {v.abbreviation: v.id for c in grammar.categories for v in c.values}
+        self.assertEqual((fused.change, fused.affix, fused.value_ids), (change, self.fused_affix(change), (frozenset({values["PST"], values["PL"]}),)))
+        self.assertEqual((fused.change.first, fused.change.second), (self.ta, self.pi))
+
     def test_fusion_turns_an_agglutinative_paradigm_fusional(self):
         self.descents.recalculate(self.daughter)
         kata = self.inherited(self.kata)
