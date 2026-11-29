@@ -178,6 +178,33 @@ class TestBlockComposition(unittest.TestCase):
         self.assertEqual(hangul.spell(entry).text(), "안")
         self.assertEqual(hangul.spell(entry.form).text(), "가나")
 
+    def test_read_blocks_back(self):
+        # #103's reader splits each block into its jamo and reads them as one syllable, so spelling and reading round-trip.
+        hangul = self.hangul()
+        forms = ("kan", "kana", "kon", "ako", "anko", "nunima", "kanko")
+        for form in forms:
+            written = self.spell(hangul, form).text()
+            reading = hangul.read(written)
+            self.assertTrue(reading.is_read, written)
+            self.assertEqual(str(reading.words[0].best.form), form, written)  # pyright: ignore[reportOptionalMemberAccess]  It's read.
+            self.assertTrue(all(piece.rule is not None for piece in reading.words[0].best.pieces))  # pyright: ignore[reportOptionalMemberAccess]  It's read.
+        # Through the Language, the Entries come first and are marked.
+        reading = self.language.read_spelling(hangul, "가나 곤")
+        self.assertEqual([[str(e.form) for e in w.best.entries] for w in reading.words], [["kana"], ["kon"]])  # pyright: ignore[reportOptionalMemberAccess]  It's read.
+        # Jamo written apart aren't how this Orthography writes /kan/, so they don't read back.
+        self.assertFalse(hangul.read("ㄱㅏㄴ").is_read)
+        # A block whose layout has no rule isn't split.
+        hangul.remove_composition_rule(next(r for r in hangul.composition_rules if r.placements == (ABOVE, BELOW)))
+        self.assertFalse(hangul.read("고").is_read)
+        self.assertTrue(hangul.read("가").is_read)
+
+    def test_read_back_needs_the_block_to_spell_back(self):
+        # A block is only read as what spelling writes as that block: with ㅇ + ㅏ as /a/, 아 isn't /ʔa/ or anything else,
+        # and the jamo of one block never read across a syllable break.
+        hangul = self.hangul()
+        self.assertEqual([str(f) for f in hangul.read("아").words[0].forms], ["a"])
+        self.assertEqual([str(f) for f in hangul.read("가나").words[0].forms], ["kana"])
+
     def test_rule_checks(self):
         hangul = self.hangul(layouts=[])
         with self.assertRaises(ValueError):
