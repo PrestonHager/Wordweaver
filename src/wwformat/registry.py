@@ -51,6 +51,8 @@ class ChunkType(IntEnum):
     GLYPHS = 83
     # The raw drawings of Freehand Glyphs are ancillary: without them a Glyph still has its outline, it just can't be refitted.
     FREEHAND_DRAWINGS = 88
+    # 93-97 are for Keyboard Layouts (spec #24).
+    KEYBOARD_LAYOUTS = 93
     # 103 to 109 are held for the computed daughter Grammar (ADR 0005).
     GRAMMAR_EXCEPTIONS = 103
     # Patches sit at the top of the one-byte range so record tables can keep counting up from the bottom.
@@ -101,6 +103,7 @@ RECORD_TABLES = {
     ChunkType.SENTENCES: pb.SentenceTable,
     ChunkType.GLYPHS: pb.GlyphTable,
     ChunkType.FREEHAND_DRAWINGS: pb.FreehandDrawingTable,  # pyright: ignore[reportAttributeAccessIssue]  Generated protobuf module.
+    ChunkType.KEYBOARD_LAYOUTS: pb.KeyboardLayoutTable,
     ChunkType.GRAMMAR_EXCEPTIONS: pb.GrammarExceptionTable,  # pyright: ignore[reportAttributeAccessIssue]  Generated protobuf module.
 }
 
