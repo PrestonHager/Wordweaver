@@ -274,6 +274,7 @@ class SoundChangesDialog(QDialog):
         dialog = SoundChangeCatalogDialog(self, catalog(None))
         if dialog.exec() == QDialog.DialogCode.Accepted and dialog.picked is not None:
             self.add_from_catalog(dialog.picked)
+        dialog.deleteLater()
 
     def add_from_catalog(self, entry: CatalogEntry):
         """Add a catalog entry's template Changes to the link, with its name and description, and pick the first one to edit.
