@@ -13,4 +13,4 @@ Recalculation only happens when the user explicitly asks for it, so a daughter n
 
 - A daughter can be out of date with its parents until it's recalculated, and the app needs to show that.
 - Hand edits to a computed Entry are stored as exceptions so they survive a recalculation.
-- A daughter can be detached from a parent, which turns its inherited Entries into ordinary ones.
+- A daughter can be detached from a parent, which turns its inherited Entries into ordinary ones with every Form kept. They keep their Etymons, detached from the link, so you can still see where they came from.

@@ -116,18 +116,20 @@ FOLLOWS_SOURCE_TEXT = " (follows its source)"
 def etymon_text(etymon: Etymon, descents: Descents | None, following: bool=True) -> str:
     """One Etymon as a line of text, like "Inherited from Proto-X: /kata/ 'dog'".
 
-    A Loanword that follows its source says so at the end, unless `following` is off.
+    A Loanword that follows its source says so at the end, unless `following` is off, and one whose link is gone says "(detached)".
     """
     if following and etymon.follows_source:
         return etymon_text(etymon, descents, False) + FOLLOWS_SOURCE_TEXT
     how = "Inherited from" if etymon.kind is EtymonKind.INHERITED else f"Borrowed as a {etymon.kind} from"
     if descents is None:
         return f"{how} Entry {etymon.earlier_entry_id}"
+    # A detached one says so, since Recalculation doesn't follow it any more.
+    detached = " (detached)" if etymon.is_detached else ""
     found = descents.earlier_entry(etymon)
     if found is None:
-        # The earlier Entry was removed, and the next Recalculation will catch up.
-        return f"{how} an Entry that's been removed"
-    return borrowing_text(etymon.kind, *found)
+        # The earlier Entry was removed. For an inherited Etymon down a link, the next Recalculation will catch up.
+        return f"{how} an Entry that's been removed{detached}"
+    return borrowing_text(etymon.kind, *found) + detached
 
 @dataclass
 class _EtymonDraft:
@@ -238,7 +240,8 @@ class EtymonFields(QWidget):
                         draft.etymon = self.descents.set_follows_source(entry, current, follows)
 
     def _can_remove(self, draft: _EtymonDraft) -> bool:
-        return draft.etymon is None or draft.etymon.kind is not EtymonKind.INHERITED
+        # A detached inherited Etymon can go too, since no link would bring it back.
+        return draft.etymon is None or draft.etymon.kind is not EtymonKind.INHERITED or draft.etymon.is_detached
 
     def _follow_problem(self, draft: _EtymonDraft) -> str | None:
         # Why the Etymon can't follow its source, or None if it can. One added here isn't in the Project yet, so it's checked by hand.

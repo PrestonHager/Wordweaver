@@ -56,6 +56,11 @@ classDiagram
     CompetingForms ..> Entry : two inherited Etymons, different Forms
     CompetingForms ..> ChangeException : the pick is kept as
     class CompetingForms["Competing Forms"]
+    Detach ..> Descent : takes away
+    Detach ..> Entry : makes inherited ones ordinary
+    Detach ..> Etymon : keeps, detached
+    Detach ..> ChangeException : folds into the Entry
+    Detach ..> IrregularForm : turns Recalculated ones hand-made
     class ChangeException["Exception"]
 ```
 

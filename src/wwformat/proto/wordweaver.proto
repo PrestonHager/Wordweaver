@@ -503,12 +503,16 @@ message Etymon {
   // The earlier Entry, in another Language.
   // It can be missing when it was removed since the last Recalculation, which then removes an inherited Entry.
   uint64 earlier_entry_id = 4;
-  // For an inherited Etymon, the Descent link it came down. 0 for a Borrowing.
+  // For an inherited Etymon, the Descent link it came down. 0 for a Borrowing or a detached Etymon.
   uint64 descent_id = 5;
   // Where it sits in the Entry's list of Etymons.
   uint32 position = 6;
   // A Loanword that's refreshed from its source each time its Language is Recalculated. Only a Loanword can follow its source.
   bool follows_source = 10;
+  // An inherited Etymon whose link was taken away, by detaching the daughter or removing the parent. Its descent_id is 0.
+  // An inherited Etymon with no link that isn't detached is corrupt, as in files from before detaching.
+  bool detached = 30;
+  // 31 to 34 are held for detaching.
 }
 
 // Chunk ETYMONS.

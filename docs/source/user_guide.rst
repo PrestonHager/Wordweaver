@@ -20,6 +20,7 @@ A Language can have any number of parents and daughters, like a creole with two 
 - The **Parent** button links a Language to another parent.
   Only Languages that wouldn't make a loop, like a Language descending from its own daughter, are offered.
 - A daughter's card says which Languages it descends from, and has a **Recalculate** button and a **Changes** button.
+  Its unlink button detaches it from a parent (see `Detaching a daughter`_).
 
 Once one Language descends from another, the Overview also shows a **Family** graph under the cards.
 It has a box for every Language in the Project, with its name and Language Kind, and an arrow from each parent to each daughter.
@@ -92,6 +93,24 @@ If the parents' Sound Changes give the word different Forms, Wordweaver doesn't 
 
 The Definitions, Part of Speech, and Inflection Class still come from the first parent. If you pick a parent's Form, the Entry's Irregular Forms come from that parent's Paradigm.
 Like any Exception, a pick keeps its Form when the parents change, so look again after a big change upstream.
+
+Detaching a daughter
+~~~~~~~~~~~~~~~~~~~~
+
+When you want to take a daughter's words over by hand for good, detach it from its parent with the unlink button on its card.
+Wordweaver asks first, and says what will happen. With more than one parent, pick which one to detach from.
+
+- The link goes, with its Sound Changes and Intermediate Stages.
+- The Entries inherited through it become ordinary Entries, with the Forms and Definitions they have now. Recalculating the daughter won't change them, so later edits to the parent don't flow down.
+- Each one's Exception is folded into it, so it keeps what the Exception kept, even if you hadn't Recalculated since.
+- Irregular Forms that came from Recalculation become hand-made ones, so they stay too.
+- Their Etymons stay, marked *(detached)*, like *Inherited from Proto-Test: /kata/ 'dog' (detached)*, so you can still see where they came from.
+  Nothing would put a detached Etymon back, so you can remove it in the Entry editor.
+
+A daughter with other parents keeps those links, and their Entries stay inherited.
+Detaching can't be undone, but you can add the parent again with **Parent** and Recalculate, which adds new inherited Entries next to the old ones.
+
+Removing a parent Language detaches its daughters from it the same way, except that their Etymons now point at Entries that are gone.
 
 Sound Changes
 ~~~~~~~~~~~~~

@@ -278,15 +278,22 @@ class Etymon:
     """An earlier Entry that an Entry came from, usually in another Language.
 
     An inherited Etymon also names the Descent link it came down, so Recalculation can find the Entries it made.
+    One whose link was taken away, by detaching the daughter or removing the parent, is detached: it names no link,
+    so Recalculation leaves its Entry alone, but it still says where the Entry came from.
     The earlier Entry is only kept by ID, since it's in another Lexicon. Descents.earlier_entry looks it up.
     """
     id: int
     kind: EtymonKind
     earlier_entry_id: int
-    # The Descent link an inherited Etymon came down. Borrowings don't have one.
+    # The Descent link an inherited Etymon came down. Borrowings and detached Etymons don't have one.
     descent_id: int | None = None
     # A Loanword that follows its source is refreshed from it each time its Language is Recalculated (see follow_source.py).
     follows_source: bool = False
+
+    @property
+    def is_detached(self) -> bool:
+        """Whether it's an inherited Etymon whose Descent link is gone, so it no longer makes the Entry inherited."""
+        return self.kind is EtymonKind.INHERITED and self.descent_id is None
 
 class Entry:
     """One item in a Lexicon, with one Form and one or more Definitions in order.
@@ -403,8 +410,8 @@ class Entry:
 
     @property
     def is_inherited(self) -> bool:
-        """Whether the Entry came down a Descent link, so Recalculation rebuilds it."""
-        return any(etymon.kind is EtymonKind.INHERITED for etymon in self._etymons)
+        """Whether the Entry came down a Descent link, so Recalculation rebuilds it. A detached inherited Etymon doesn't count."""
+        return any(etymon.kind is EtymonKind.INHERITED and etymon.descent_id is not None for etymon in self._etymons)
 
     @property
     def is_unfinished(self) -> bool:
