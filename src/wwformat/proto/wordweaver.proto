@@ -189,6 +189,11 @@ message Entry {
   // Only set on circumfixes, and it leaves at least one Phoneme in each part.
   // 0 means it isn't split yet, and so do files from before circumfix parts.
   uint32 circumfix_split = 14;
+  // An Entry a Language Change made in a daughter, like a Morpheme a Reanalysis split off or one a Semantic split gave some of a
+  // Polysemous Entry's Definitions: the Change's ID, and which of its Entries it is.
+  // 0 means a Change didn't make it. Recalculation finds it again by these, so it keeps its ID.
+  uint64 made_by_change_id = 42;
+  uint32 made_part = 43;
 }
 
 // Chunk ENTRIES.
@@ -254,6 +259,49 @@ message ContextSide {
   uint64 id = 2;
   // The sound's IPA, as a string index, for CONTEXT_SOUND.
   uint32 symbol = 3;
+  // What its syllable has to be like, for a Sound Change's context sides, like the s{Coda} in V > {long} / _s{Coda}.
+  SyllableConditions conditions = 4;
+  // 5 to 9 are held for Sound Change contexts.
+}
+
+// Whether a Sound Change context needs a Suprasegmental, rules it out, or doesn't mind.
+enum Requirement {
+  REQUIREMENT_ANY = 0;
+  REQUIREMENT_YES = 1;
+  REQUIREMENT_NO = 2;
+}
+
+// What a Sound Change context says about Tone.
+enum ToneTest {
+  TONE_ANY = 0;
+  // This tone.
+  TONE_IS = 1;
+  // Any tone but this one, or none.
+  TONE_IS_NOT = 2;
+  // No tone.
+  TONE_NONE = 3;
+}
+
+// What a sound's syllable has to be like for a Sound Change to match it, like {Coda, unstressed}.
+message SyllableConditions {
+  // The syllable position: 0 anywhere, then Onset, Nucleus, and Coda from 1, the same as PhonotacticConstraint.part.
+  uint32 part = 1;
+  Requirement stress = 2;
+  Requirement length = 3;
+  // The tone as it's written, like ˥, 55, or high, as a string index, for TONE_IS and TONE_IS_NOT.
+  uint32 tone = 4;
+  ToneTest tone_test = 5;
+}
+
+// What a Sound Change gives or takes away from the sounds it makes, like {long} or {tone ˩}.
+message SuprasegmentalEdit {
+  // Yes moves the Stress onto their syllable, and no takes a written stress mark off it.
+  Requirement stress = 1;
+  Requirement length = 2;
+  // The tone their syllable gets, as a string index. 0 leaves it alone.
+  uint32 tone = 3;
+  // Take their syllable's tone away.
+  bool toneless = 4;
 }
 
 // /phoneme/ → [allophone] / before _ after
@@ -318,6 +366,12 @@ message PartOfSpeech {
   uint64 id = 1;
   uint64 language_id = 2;
   uint32 name = 3;
+  // Where an inherited record came from (see GrammarOrigin in grammar.py): the Descent link that carries it into this daughter,
+  // and the parent's record it's computed from, or the Language Change that made it, with which of its records it is.
+  // A descent of 0 means it's the Language's own. Files from before computed Grammar leave these out.
+  uint64 inherited_descent_id = 20;
+  uint64 inherited_source_id = 21;
+  uint32 inherited_part = 22;
 }
 
 // Chunk PARTS_OF_SPEECH.
@@ -335,6 +389,12 @@ message GrammaticalCategory {
   repeated uint64 part_of_speech_ids = 4;
   // Where the Category goes among its Language's Categories, starting at 0.
   uint32 position = 5;
+  // Where an inherited record came from (see GrammarOrigin in grammar.py): the Descent link that carries it into this daughter,
+  // and the parent's record it's computed from, or the Language Change that made it, with which of its records it is.
+  // A descent of 0 means it's the Language's own. Files from before computed Grammar leave these out.
+  uint64 inherited_descent_id = 20;
+  uint64 inherited_source_id = 21;
+  uint32 inherited_part = 22;
 }
 
 // Chunk GRAMMATICAL_CATEGORIES.
@@ -352,6 +412,12 @@ message CategoryValue {
   uint32 abbreviation = 4;
   // Where the Value goes among its Category's Values, starting at 0.
   uint32 position = 5;
+  // Where an inherited record came from (see GrammarOrigin in grammar.py): the Descent link that carries it into this daughter,
+  // and the parent's record it's computed from, or the Language Change that made it, with which of its records it is.
+  // A descent of 0 means it's the Language's own. Files from before computed Grammar leave these out.
+  uint64 inherited_descent_id = 20;
+  uint64 inherited_source_id = 21;
+  uint32 inherited_part = 22;
 }
 
 // Chunk CATEGORY_VALUES.
@@ -365,6 +431,12 @@ message InflectionClass {
   uint64 part_of_speech_id = 2;
   uint32 name = 3;
   bool is_default = 4;
+  // Where an inherited record came from (see GrammarOrigin in grammar.py): the Descent link that carries it into this daughter,
+  // and the parent's record it's computed from, or the Language Change that made it, with which of its records it is.
+  // A descent of 0 means it's the Language's own. Files from before computed Grammar leave these out.
+  uint64 inherited_descent_id = 20;
+  uint64 inherited_source_id = 21;
+  uint32 inherited_part = 22;
 }
 
 // Chunk INFLECTION_CLASSES.
@@ -393,6 +465,12 @@ message InflectionRule {
   // For a Root change, X → Y as Phoneme IDs. A change_to of 0 deletes X. The condition above is the A_B.
   uint64 change_from = 31;
   uint64 change_to = 32;
+  // Where an inherited record came from (see GrammarOrigin in grammar.py): the Descent link that carries it into this daughter,
+  // and the parent's record it's computed from, or the Language Change that made it, with which of its records it is.
+  // 20 and 21 are the condition, so these start at 22. A descent of 0 means it's the Language's own. Files from before computed Grammar leave these out.
+  uint64 inherited_descent_id = 22;
+  uint64 inherited_source_id = 23;
+  uint32 inherited_part = 24;
 }
 
 // What a Morpheme action does. Inflection and Derivation rules both use it.
@@ -407,10 +485,11 @@ message InflectionRuleTable {
 }
 
 // Where an Irregular Form came from. The values match IrregularOrigin in grammar.py.
-// 2 is held for Recalculation, which comes with the Descent spec (ADR 0002).
 enum IrregularOrigin {
   IRREGULAR_ORIGIN_HAND_MADE = 0;
   IRREGULAR_ORIGIN_SUPPLETION = 1;
+  // Made by Recalculating a daughter (ADR 0002). Recalculation replaces these each time.
+  IRREGULAR_ORIGIN_RECALCULATION = 2;
 }
 
 // One Paradigm cell of an Entry that doesn't follow the Inflection rules.
@@ -458,11 +537,19 @@ message DerivationRuleTable {
 
 // A Descent link: the daughter Language evolved from the parent Language.
 // A Language can have any number of parents and daughters, but a link never makes a loop.
-// The link's Language Changes are in their own table, LANGUAGE_CHANGES. Stages and Exceptions come in later versions.
+// The link's Language Changes and Intermediate Stages are in their own tables, LANGUAGE_CHANGES and INTERMEDIATE_STAGES.
+// Exceptions come in later versions.
 message Descent {
   uint64 id = 1;
   uint64 parent_language_id = 2;
   uint64 daughter_language_id = 3;
+  // A digest of the parent's Entries and the link's Changes at the last Recalculation, from descent_fingerprint.py.
+  // Empty means it's never been Recalculated, or the file is from before fingerprints, so the daughter shows as out of date.
+  bytes fingerprint = 10;
+  // 11 to 14 are held for out-of-date tracking.
+  // Whether the link has carried the parent's Grammar into the daughter at a Recalculation yet.
+  // Files from before computed Grammar leave it out, so their first Recalculation fits the Grammar in around the daughter's own (ADR 0005).
+  bool grammar_carried = 25;
 }
 
 // Chunk DESCENTS.
@@ -488,10 +575,16 @@ message Etymon {
   // The earlier Entry, in another Language.
   // It can be missing when it was removed since the last Recalculation, which then removes an inherited Entry.
   uint64 earlier_entry_id = 4;
-  // For an inherited Etymon, the Descent link it came down. 0 for a Borrowing.
+  // For an inherited Etymon, the Descent link it came down. 0 for a Borrowing or a detached Etymon.
   uint64 descent_id = 5;
   // Where it sits in the Entry's list of Etymons.
   uint32 position = 6;
+  // A Loanword that's refreshed from its source each time its Language is Recalculated. Only a Loanword can follow its source.
+  bool follows_source = 10;
+  // An inherited Etymon whose link was taken away, by detaching the daughter or removing the parent. Its descent_id is 0.
+  // An inherited Etymon with no link that isn't detached is corrupt, as in files from before detaching.
+  bool detached = 30;
+  // 31 to 34 are held for detaching.
 }
 
 // Chunk ETYMONS.
@@ -504,6 +597,39 @@ message EtymonTable {
 enum ChangeKind {
   CHANGE_KIND_UNKNOWN = 0;
   CHANGE_KIND_SOUND = 1;
+  // A Semantic Change (semantic_change.py). 3 to 9 are left for other kinds.
+  CHANGE_KIND_SEMANTIC = 2;
+  // A Polysemous Entry splitting into separate Entries, and two Definitions merging into one (polysemy.py).
+  CHANGE_KIND_SEMANTIC_SPLIT = 3;
+  CHANGE_KIND_SEMANTIC_MERGER = 4;
+  // A Grammatical Change that adds or removes a Grammatical Category, or a Value (category_change.py).
+  CHANGE_KIND_CATEGORY = 10;
+  CHANGE_KIND_VALUE = 11;
+  // A Leveling: Irregular Forms from Recalculation become regular again. It has nothing of its own past the Scope.
+  CHANGE_KIND_LEVELING = 12;
+  // An Analogy and an Inflection Class Merge (analogy.py).
+  CHANGE_KIND_ANALOGY = 13;
+  CHANGE_KIND_INFLECTION_CLASS_MERGE = 14;
+  // A Reanalysis, which redraws a word's Morpheme boundaries (#122).
+  CHANGE_KIND_REANALYSIS = 15;
+  // Two Affixes merge into one (fusion.py).
+  CHANGE_KIND_FUSION = 16;
+  // A Grammatical Change that turns a word into an Affix (grammaticalization.py).
+  CHANGE_KIND_GRAMMATICALIZATION = 17;
+  // A Syntactic Change: the basic order of subject, verb, and object changes.
+  CHANGE_KIND_WORD_ORDER_SHIFT = 18;
+}
+
+// Which named kind a Semantic Change is. The values match SemanticKind in semantic_change.py.
+// 0 is never written, and a Semantic Change with a kind this version doesn't know is dropped, like an unknown Change kind.
+enum SemanticKind {
+  SEMANTIC_KIND_UNKNOWN = 0;
+  SEMANTIC_KIND_BROADENING = 1;
+  SEMANTIC_KIND_NARROWING = 2;
+  SEMANTIC_KIND_AMELIORATION = 3;
+  SEMANTIC_KIND_PEJORATION = 4;
+  SEMANTIC_KIND_METAPHOR = 5;
+  SEMANTIC_KIND_METONYMY = 6;
 }
 
 // How a Change's Scope picks Entries. The values match ScopeKind in language_change.py.
@@ -546,12 +672,223 @@ message LanguageChange {
   repeated uint32 replacement = 21;
   ContextSide before = 22;
   ContextSide after = 23;
-  // 24 to 39 are held for Sound Changes. The other kinds start at 40.
+  // What each target sound's syllable has to be like, like {Coda} in k > x / {Coda}.
+  SyllableConditions target_conditions = 24;
+  // What the sounds get, like {long}. With no replacement sounds, the target sounds stay and only get this.
+  SuprasegmentalEdit suprasegmentals = 25;
+
+  // An Analogy: the parent's Inflection Class whose pattern the Entries in its Scope take on.
+  uint64 analogy_model_class_id = 65;
+  // An Inflection Class Merge: the parent's Class that goes, and the one of the same Part of Speech that it merges into.
+  uint64 merged_class_id = 66;
+  uint64 merged_into_class_id = 67;
+  // 26 to 39 are held for Sound Changes. The other kinds start at 40.
+
+  // A Semantic Change: one Definition of each Entry in its Scope becomes semantic_definition, written in the user's words.
+  SemanticKind semantic_kind = 45;
+  // The new Definition. It needs a Gloss. Its Concept Reference is the one the changed Definition gets, and none clears it.
+  ExceptionDefinition semantic_definition = 46;
+  // Which of the Entry's Definitions it changes, counting from 0.
+  uint32 semantic_position = 47;
+  // Whether the changed Definition keeps the Concept Reference it had, in place of semantic_definition's.
+  bool keeps_concept_reference = 48;
+  // A Semantic split: the parent Entry it splits, and the Definitions each new Entry takes, by position from 0. The Entry keeps the rest.
+  uint64 split_entry_id = 49;
+  repeated DefinitionGroup split_groups = 50;
+  // A Semantic merger: the two Definitions it joins, by position from 0. The second comes after the first.
+  uint32 merger_first = 51;
+  uint32 merger_second = 52;
+  // 53 and 54 are held for Semantic Changes.
+  // A Category Change (CHANGE_KIND_CATEGORY or CHANGE_KIND_VALUE): whether it removes rather than adds one.
+  bool removes = 55;
+  // The Category or Value it removes, or the Category a new Value goes in. A new Category has none.
+  GrammarTarget grammar_target = 56;
+  // What a new Category or Value is: its name, and a Value's abbreviation or a Category's Parts of Speech and Values.
+  GrammarAddition grammar_addition = 57;
+  // 58 and 59 are held for Category Changes.
+  // 60 to 64 are held for Leveling, which needs none so far.
+  // A Reanalysis: the parent word it redraws, its Form where the Change sits (string indexes), which the boundaries were drawn on,
+  // where each new part starts, counted in Phonemes, and what each part is. There's one part more than there are boundaries.
+  uint64 reanalysis_entry_id = 70;
+  repeated uint32 reanalysis_form = 71;
+  repeated uint32 reanalysis_boundaries = 72;
+  repeated ReanalysedPart reanalysis_parts = 73;
+  // A Fusion: the parent's two Affix Entries, in the order they're written in a word.
+  uint64 fusion_first_affix_id = 75;
+  uint64 fusion_second_affix_id = 76;
+  // The fused Affix's Form, as string indexes, when it's given. Without it, the two Affixes' evolved Forms are joined.
+  bool fusion_keeps_form = 77;
+  repeated uint32 fusion_form = 78;
+  // The fused Affix's Gloss, as a string index. 0 means its Values' abbreviations, like PST.PL.
+  uint32 fusion_gloss = 79;
+
+  // A Grammaticalization (CHANGE_KIND_GRAMMATICALIZATION): the parent's Entry that becomes an Affix, and how the Affix attaches.
+  uint64 grammaticalization_source_id = 85;
+  AffixType affix_type = 86;
+  // The Affix's shape when it's made, one sound per string index. Empty means the word's own Form at that point.
+  repeated uint32 affix_shape = 87;
+  // The Values the Affix marks, in order.
+  repeated GrammaticalizationMark grammaticalization_marks = 88;
+  // The Inflection Classes its rule goes in, in order, by draft key. One that's gone by then is skipped.
+  repeated GrammarTarget grammaticalization_classes = 89;
+  // A Word Order Shift: the Word Order it shifts from and to, which are never the same.
+  WordOrder old_word_order = 90;
+  WordOrder new_word_order = 91;
+  // The parent's Parts of Speech it finds a carried Sentence's verb by, and the nouns that head its subject and object.
+  repeated uint64 verb_part_of_speech_ids = 92;
+  repeated uint64 noun_part_of_speech_ids = 93;
+  // 94 is held for Word Order Shifts.
+}
+
+// A Value a Grammaticalization's Affix marks: one the Grammar has by then (target is the Value),
+// or one it adds (target is its Category, and new_value is set).
+message GrammaticalizationMark {
+  GrammarTarget target = 1;
+  GrammarAdditionValue new_value = 2;
+}
+
+// A Category or Value a Category Change points at, as it is just before the Change: its draft key (see grammar_draft.py).
+// A parent's record is its own ID and part 0, and one an earlier Change on the link made is that Change's ID and its number.
+message GrammarTarget {
+  uint64 source_id = 1;
+  uint32 part = 2;
+  // Whether it's the parent's own record. The Change isn't loaded if that's gone.
+  bool from_parent = 3;
+  // What it and a Value's Category were called when the Change was written, as string indexes, for the notation.
+  uint32 name = 4;
+  uint32 category_name = 5;
+}
+
+// A Value a Category Change adds, or one of a new Category's.
+message GrammarAdditionValue {
+  uint32 name = 1;
+  uint32 abbreviation = 2;
+}
+
+message GrammarAddition {
+  uint32 name = 1;
+  uint32 abbreviation = 2;
+  // A new Category's Parts of Speech, the parent's, and its Values in order.
+  repeated uint64 part_of_speech_ids = 3;
+  repeated GrammarAdditionValue values = 4;
+}
+
+// One part of a Reanalysis's new breakdown: one of the parent's Roots or Affixes, or a new Morpheme the Change makes.
+message ReanalysedPart {
+  // The parent's Root or Affix the part keeps. 0 means it's a new Morpheme, with the fields below.
+  uint64 morpheme_id = 1;
+  MorphemeRole role = 2;
+  // Only set on a new Affix.
+  AffixType affix_type = 3;
+  // The new Morpheme's Glosses, as string indexes.
+  repeated uint32 glosses = 4;
+}
+
+// The Definitions one new Entry from a Semantic split takes, by position from 0.
+message DefinitionGroup {
+  repeated uint32 positions = 1;
 }
 
 // Chunk LANGUAGE_CHANGES.
 message LanguageChangeTable {
   repeated LanguageChange records = 1;
+}
+
+// What one Definition says, kept by an Exception or written by a Semantic Change. It has no ID, since the Entry's own Definitions keep theirs.
+message ExceptionDefinition {
+  repeated uint32 glosses = 1;
+  repeated uint32 terms = 2;
+  uint32 description = 3;
+  ConceptSource concept_source = 4;
+  uint32 concept_id = 5;
+}
+
+// An Exception: a hand edit to an inherited Entry, kept at the end of a Descent link so it survives Recalculation.
+// It keeps the Form, the Definitions, or both. One that keeps neither is from a newer version and is skipped.
+message DescentException {
+  uint64 id = 1;
+  uint64 descent_id = 2;
+  // The inherited Entry in the link's daughter that it's for.
+  uint64 entry_id = 3;
+  // Whether it keeps the Form, since a kept Form can be empty.
+  bool keeps_form = 4;
+  repeated uint32 form = 5;
+  // The kept Definitions, in order. Empty means it doesn't keep them.
+  repeated ExceptionDefinition definitions = 6;
+  // The Intermediate Stage on the same link it's attached at, or 0 for the end of the link.
+  uint64 stage_id = 7;
+  // 8 to 19 are held for Exceptions.
+}
+
+// Chunk EXCEPTIONS.
+message DescentExceptionTable {
+  repeated DescentException records = 1;
+}
+
+// Which part of a Grammar a Grammar Exception is for. The values match GrammarRecordKind in grammar_exception.py.
+// 0 is never written, so a kind of 0 or one from a newer version makes the Exception be skipped.
+enum GrammarRecordKind {
+  GRAMMAR_RECORD_KIND_UNKNOWN = 0;
+  GRAMMAR_RECORD_KIND_PART_OF_SPEECH = 1;
+  GRAMMAR_RECORD_KIND_CATEGORY = 2;
+  GRAMMAR_RECORD_KIND_VALUE = 3;
+  GRAMMAR_RECORD_KIND_INFLECTION_CLASS = 4;
+  GRAMMAR_RECORD_KIND_INFLECTION_RULE = 5;
+  GRAMMAR_RECORD_KIND_WORD_ORDER = 6;
+  GRAMMAR_RECORD_KIND_MORPHOLOGICAL_TYPE = 7;
+}
+
+// A Grammar Exception: a hand edit to a daughter's inherited Grammar, kept on the Descent link that carries it so it survives Recalculation.
+// It's for the computed record with this kind, source, and part (see GrammarOrigin), which doesn't have to be in the daughter,
+// since a removed one says the daughter leaves that record out. Word Order and Morphological Type have a source of 0.
+// Each part it keeps has a keeps_ flag, since a kept abbreviation can be blank. One that keeps nothing and isn't removed is skipped.
+message GrammarException {
+  uint64 id = 1;
+  uint64 descent_id = 2;
+  GrammarRecordKind kind = 3;
+  uint64 source_id = 4;
+  uint32 part = 5;
+  bool removed = 6;
+  bool keeps_name = 7;
+  uint32 name = 8;
+  bool keeps_abbreviation = 9;
+  uint32 abbreviation = 10;
+  // A Category's Parts of Speech, in the daughter.
+  bool keeps_parts_of_speech = 11;
+  repeated uint64 part_of_speech_ids = 12;
+  // An Inflection rule, in the daughter's terms, written like an InflectionRule record.
+  bool keeps_rule = 13;
+  repeated uint64 rule_value_ids = 14;
+  uint64 rule_affix_id = 15;
+  ContextSide rule_condition_before = 16;
+  ContextSide rule_condition_after = 17;
+  InflectionAction rule_action = 18;
+  uint64 rule_change_from = 19;
+  uint64 rule_change_to = 20;
+  // The Word Order or Morphological Type, as the WordOrder or MorphologicalType enum's value.
+  bool keeps_setting = 21;
+  uint32 setting = 22;
+}
+
+// Chunk GRAMMAR_EXCEPTIONS.
+message GrammarExceptionTable {
+  repeated GrammarException records = 1;
+}
+
+// A named Intermediate Stage partway along a Descent link, like "Middle Proto-X".
+// Only its name and place are saved. Its Lexicon is worked out from the parent by running the Changes before it.
+message IntermediateStage {
+  uint64 id = 1;
+  uint64 descent_id = 2;
+  // The name, as a string index. It's never blank.
+  uint32 name = 3;
+  // How many of the link's Changes come before it: the Changes whose position is less than this.
+  uint32 position = 4;
+}
+
+// Chunk INTERMEDIATE_STAGES.
+message IntermediateStageTable {
+  repeated IntermediateStage records = 1;
 }
 
 // Which way a Script's text runs. The values match WritingDirection in writing.py.
@@ -898,12 +1235,17 @@ message CompositionRuleTable {
 
 // A passage written in one Language, made of Sentences.
 // A Language's Texts are kept in `position` order, then ID order for any ties.
-// Fields 5-9 are held for carrying a Text into daughter Languages (#107).
+// Fields 5-9 are for carrying a Text into daughter Languages (#107). 7-9 are still held.
 message Text {
   uint64 id = 1;
   uint64 language_id = 2;
   uint32 name = 3;
   uint32 position = 4;
+  // Recalculating a daughter of the Language rebuilds this Text in the daughter.
+  bool carried = 5;
+  // For a daughter's copy of a carried Text, the parent's Text it's rebuilt from. 0 for a Text of the Language's own.
+  // One that isn't in a parent any more is made the daughter's own at the next Recalculation.
+  uint64 carried_from = 6;
 }
 
 // Chunk TEXTS.
@@ -930,12 +1272,17 @@ message SentenceToken {
 
 // One Sentence of a Text: its tokens and a free translation.
 // A Text's Sentences are kept in `position` order, then ID order for any ties.
+// Fields 10-14 are for carried Texts (#107). 12-14 are still held.
 message Sentence {
   uint64 id = 1;
   uint64 text_id = 2;
   repeated SentenceToken tokens = 3;
   uint32 translation = 4;
   uint32 position = 5;
+  // In a carried Text's copy, the parent's Sentence it's rebuilt from. 0 for a Sentence of the Text's own.
+  uint64 carried_from = 10;
+  // A carried Sentence edited by hand, so Recalculation keeps it as it is. Only written when carried_from is set.
+  bool edited = 11;
 }
 
 // Chunk SENTENCES.

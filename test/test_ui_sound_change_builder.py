@@ -18,6 +18,7 @@ from sound_change import parse_notation
 from sound_change_builder import SoundChangeBuilder, describe_rule, side_options
 from sound_changes_dialog import SoundChangesDialog
 from sound_context import WORD_BOUNDARY, Sound
+from suprasegmentals import Suprasegmentals
 from wordweaver_project import Project
 
 app = QApplication.instance() or QApplication([])
@@ -273,6 +274,68 @@ class TestFromTheDialog(BuilderTestCase):
         self.build(dialog, None)
         self.assertEqual(change.notation, "p > b / V_V")
         self.assertEqual(dialog.notation_input.text(), "p > b / V_V")
+
+class TestSyllablesAndSuprasegmentals(BuilderTestCase):
+    """#77's braces: the builder offers them and keeps them when it opens a Change."""
+
+    def setUp(self):
+        super().setUp()
+        self.proto.inventory.set_symbols(["p", "t", "k", "b", "s", "x", "a", "e", "i", "ə"])
+        self.proto.phonotactics.add_syllable_structure("(C)V(C)")
+        self.proto.suprasegmentals = Suprasegmentals(stress=True, tones=["˥", "˩"], length=True)
+
+    def test_opening_a_brace_change_gives_back_the_same_rule(self):
+        for notation in ("k > x / {Coda}", "V > ə / {unstressed}", "p > f / V_V {Onset}", "V > {long} / _s{Coda}",
+                         "V > {tone ˩} / _b{Onset}", "a > e {long}", "t > b / V{stressed}_V", "a > e / {Coda, not tone ˥}"):
+            with self.subTest(notation=notation):
+                builder = self.builder(notation)
+                rule = self.project.descents.read_notation(self.link, notation)
+                self.assertEqual(builder.rule(), rule)
+                self.assertEqual(builder.notation(), notation)
+
+    def test_picking_braces_writes_them(self):
+        builder = self.builder("k > x")
+        builder.conditions_picker.setCurrentText("Coda")
+        self.assertEqual(builder.notation(), "k > x / {Coda}")
+        self.assertIn("in a Coda", builder.description_label.text())
+        builder.edit_picker.setCurrentText("long")
+        # Braces on a side need the side first.
+        builder.after_conditions_picker.setCurrentText("unstressed")
+        self.assertFalse(self.ok(builder))
+        self.assertIn("Pick what comes after first", builder.error.text())
+        builder.after_picker.setCurrentText("/a/")
+        self.assertEqual(builder.notation(), "k > x {long} / _a{unstressed} {Coda}")
+        self.assertTrue(self.ok(builder))
+
+    def test_the_options_include_the_parents_tones(self):
+        builder = self.builder()
+        options = [builder.conditions_picker.itemText(i) for i in range(builder.conditions_picker.count())]
+        self.assertIn("Coda", options)
+        self.assertIn("tone ˥", options)
+        edits = [builder.edit_picker.itemText(i) for i in range(builder.edit_picker.count())]
+        self.assertIn("tone ˩", edits)
+        self.assertNotIn("Coda", edits)
+
+    def test_bad_braces_say_so(self):
+        builder = self.builder("k > x")
+        builder.conditions_picker.setCurrentText("Coda, Onset")
+        self.assertFalse(self.ok(builder))
+        self.assertTrue(builder.error.text())
+
+    def test_describes_a_tone_change(self):
+        rule = self.project.descents.read_notation(self.link, "V > {tone ˩} / _b{Onset}")
+        self.assertEqual(describe_rule(rule), "Any Vowel gets tone ˩ before /b/ (in an Onset).")
+
+class TestBraces(BuilderTestCase):
+    def test_editing_keeps_syllable_positions_and_suprasegmentals(self):
+        # The builder doesn't ask about them, so editing a Change with braces keeps its braces.
+        builder = self.builder("k > x / {Coda}")
+        self.assertEqual(builder.notation(), "k > x / {Coda}")
+        builder.replacement_input.set_pieces([Sound("h")])
+        self.assertEqual(builder.notation(), "k > h / {Coda}")
+        builder = self.builder("V > {long} / _s{Coda}")
+        self.assertEqual(builder.notation(), "V > {long} / _s{Coda}")
+        self.assertTrue(self.ok(builder))
 
 if __name__ == "__main__":
     unittest.main()

@@ -14,6 +14,8 @@ import pyperclip
 
 from about import About
 from concepticon import concept_lists
+from detach_dialog import DetachDialog
+from shared_ancestor_dialog import SharedAncestorDialog
 from grammar_page import GrammarPage
 from icons import bind_icon, icon as make_icon
 from lexicon_page import LexiconPage
@@ -22,8 +24,10 @@ from pages import OverviewPage, WelcomePage
 from phonology_page import PhonologyPage
 from phonotactics_page import PhonotacticsPage
 from project_settings import ProjectSettings
-from scripts_page import ScriptsPage
+from recalculation_report_dialog import RecalculationReportDialog, report_summary
 from sound_changes_dialog import SoundChangesDialog
+from stages_dialog import StagesDialog
+from scripts_page import ScriptsPage
 from texts_page import TextsPage
 from theme import theme
 from widgets import Button, label
@@ -89,6 +93,11 @@ class App(QMainWindow):
         self.overview_page.recalculate_requested.connect(self.recalculate)
         self.overview_page.changes_requested.connect(self.edit_sound_changes)
         self.overview_page.language_picked.connect(lambda language: self._open_page("lexicon", language))
+        # The last Recalculation's report, while it's open.
+        self.report_dialog: RecalculationReportDialog | None = None
+        self.overview_page.stages_requested.connect(self.edit_stages)
+        self.overview_page.detach_requested.connect(self.detach)
+        self.overview_page.ancestor_requested.connect(self.add_shared_ancestor)
         self.phonology_page = PhonologyPage(self.pages)
         self.phonology_page.changed.connect(self._on_inventory_changed)
         self.phonotactics_page = PhonotacticsPage(self.pages)
@@ -279,7 +288,7 @@ class App(QMainWindow):
         self.phonology_page.set_language(self.language)
         self.phonotactics_page.set_language(self.language)
         self.lexicon_page.refresh(self.project, self.language)
-        self.grammar_page.set_language(self.language)
+        self.grammar_page.set_language(self.language, self.project)
         # The Scripts page only starts over when a different Project opens, so switching Language keeps the picked Script.
         if self.scripts_page.project is not self.project:
             self.scripts_page.set_project(self.project)
@@ -291,6 +300,9 @@ class App(QMainWindow):
         if language is not None and language is not self.language:
             self.language = language
             self._update_project_view()
+        # The Overview shows which daughters are out of date, which edits on the other pages can change.
+        elif key == "overview" and self.project is not None:
+            self.overview_page.refresh(self.project, self.language)
         self.pages.setCurrentWidget(self.page_widgets[key])
         self.nav_buttons[key].setChecked(True)
 
@@ -363,18 +375,90 @@ class App(QMainWindow):
             return
         report = self.project.recalculate(daughter)
         self._update_project_view()
-        if report.is_empty:
-            message = f"{daughter.name} was already up to date."
-        else:
-            message = f"Recalculated {daughter.name}: {len(report.added)} added, {len(report.changed)} changed, {len(report.removed)} removed."
+        message = report_summary(daughter, report)
         self.status_bar.showMessage(message, 8000)
         self.logger.info(message)
+        # Show what changed, without waiting on it, so you can look at the Lexicon next to it.
+        if not report.is_empty:
+            self.report_dialog = RecalculationReportDialog(daughter, report, self)
+            self.report_dialog.open()
+        if report.problems:
+            self._show_change_problems(daughter, report.problems)
+
+    def _show_change_problems(self, daughter: Language, problems):
+        # Say which Forms a Change had to skip, like ones it couldn't split into syllables, instead of skipping them quietly.
+        count = len(problems)
+        box = QMessageBox(QMessageBox.Icon.Warning, "Some Changes Skipped Forms",
+                          f"{count} {'time' if count == 1 else 'times'}, a Sound Change into {daughter.name} couldn't run on a Form, so it was left "
+                          "as the Changes before it made it. The details say which.", QMessageBox.StandardButton.Ok, self)
+        box.setDetailedText("\n".join(problem.message for problem in problems))
+        for problem in problems:
+            self.logger.warning(problem.message)
+        # It doesn't block, so the Lexicon can still be looked at with it open.
+        self.change_problems = box
+        box.open()
 
     def edit_sound_changes(self, daughter: Language | None = None):
         daughter = daughter or self.language
         if self.project is None or daughter is None or not self.project.descents.links_into(daughter):
             return
         SoundChangesDialog(self.project, daughter, self).exec()
+        self._update_project_view()
+
+    def edit_stages(self, daughter: Language | None = None):
+        daughter = daughter or self.language
+        if self.project is None or daughter is None or not self.project.descents.links_into(daughter):
+            return
+        dialog = StagesDialog(self.project, daughter, self)
+        dialog.exec()
+        for language in dialog.promoted:
+            parent = self.project.descents.parents(language)
+            message = (f"Promoted {language.name} to a Language between {parent[0].name if parent else 'its parent'} and {daughter.name}. "
+                       f"Recalculate {daughter.name}: its Forms come out the same.")
+            self.status_bar.showMessage(message, 8000)
+            self.logger.info(message)
+        dialog.deleteLater()
+        self._update_project_view()
+
+    def detach(self, daughter: Language | None = None):
+        # Ask first, since it can't be undone, and say what it'll do.
+        daughter = daughter or self.language
+        if self.project is None or daughter is None or not self.project.descents.links_into(daughter):
+            return
+        dialog = DetachDialog(self.project, daughter, self)
+        accepted = dialog.exec() == QDialog.DialogCode.Accepted
+        descent = dialog.descent
+        dialog.deleteLater()
+        if not accepted or descent is None:
+            return
+        parent = self.project.descents.parent_of(descent)
+        report = self.project.descents.detach(descent)
+        message = f"Detached {daughter.name} from {parent.name}: {len(report.ordinary)} inherited " + ("Entry is" if len(report.ordinary) == 1 else "Entries are") + " ordinary now."
+        self.status_bar.showMessage(message, 8000)
+        self.logger.info(message)
+        self._update_project_view()
+
+    def add_shared_ancestor(self, parent: Language | None = None):
+        # Show the suggested shared ancestor for some of a Language's daughters, and only add it once the user accepts.
+        parent = parent or self.language
+        if self.project is None or parent is None or not self.project.shared_ancestors(parent):
+            return
+        dialog = SharedAncestorDialog(self.project, parent, self)
+        accepted = dialog.exec() == QDialog.DialogCode.Accepted
+        suggestion, name = dialog.suggestion, dialog.name
+        dialog.deleteLater()
+        if not accepted or suggestion is None or not name:
+            return
+        try:
+            ancestor = self.project.add_shared_ancestor(suggestion, name)
+        except ValueError as e:
+            QMessageBox.warning(self, "Shared Ancestor", f"Couldn't add {name}: {e}")
+            return
+        daughters = [self.project.descents.daughter_of(link).name for link in suggestion.links]
+        message = (f"Added {ancestor.name} between {parent.name} and {', '.join(daughters)}. "
+                   f"Recalculate {'them' if len(daughters) > 1 else daughters[0]}: their Forms come out the same.")
+        self.status_bar.showMessage(message, 8000)
+        self.logger.info(message)
         self._update_project_view()
 
     def rename_language(self, language: Language | None = None):

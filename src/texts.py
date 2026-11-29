@@ -152,13 +152,19 @@ def is_punctuation(text: str) -> bool:
     return bool(text) and all(unicodedata.category(c).startswith("P") for c in text)
 
 class Sentence:
-    """One Sentence of a Text: an ordered list of tokens, and a free translation."""
+    """One Sentence of a Text: an ordered list of tokens, and a free translation.
 
-    def __init__(self, id: int, tokens: tuple[Token, ...] = (), translation: str = ""):
+    In a Text carried into a daughter Language (see carried_texts.py), `carried_from` is the parent's Sentence it's rebuilt from.
+    Editing it by hand makes it `is_hand_edited`, so Recalculation keeps it as it is, the way an Exception keeps an Entry.
+    """
+
+    def __init__(self, id: int, tokens: tuple[Token, ...] = (), translation: str = "", carried_from: int | None = None, edited: bool = False):
         # Sentences are made and changed by their Text, which hands out the ID.
         self._id = id
         self._tokens = tokens
         self._translation = translation
+        self._carried_from = carried_from
+        self._edited = edited
 
     @property
     def id(self) -> int:
@@ -174,6 +180,16 @@ class Sentence:
         return self._translation
 
     @property
+    def carried_from(self) -> int | None:
+        """The ID of the parent's Sentence that Recalculation rebuilds this one from, or None for a Sentence of your own."""
+        return self._carried_from
+
+    @property
+    def is_hand_edited(self) -> bool:
+        """Whether it's a carried Sentence you changed by hand, so Recalculation leaves it alone. See Text.rebuild_sentence."""
+        return self._carried_from is not None and self._edited
+
+    @property
     def entry_ids(self) -> tuple[int, ...]:
         """The IDs of the Entries its words use, each once, in order."""
         return tuple(dict.fromkeys(t.entry_id for t in self._tokens if isinstance(t, WordToken)))
@@ -182,15 +198,22 @@ class Sentence:
         return f"<Sentence {self.id}: {len(self._tokens)} tokens>"
 
 class Text:
-    """A passage written in one Language, like a story, a poem, or an example, as an ordered list of Sentences."""
+    """A passage written in one Language, like a story, a poem, or an example, as an ordered list of Sentences.
 
-    def __init__(self, id: int, name: str, new_id: Callable[[], int], check_tokens: Callable[[Iterable[Token]], tuple[Token, ...]]):
+    A Text that's `carried` is rebuilt in each daughter Language when the daughter is Recalculated (see carried_texts.py).
+    The daughter's copy has `carried_from` set to this Text's ID.
+    """
+
+    def __init__(self, id: int, name: str, new_id: Callable[[], int], check_tokens: Callable[[Iterable[Token]], tuple[Token, ...]],
+                 carried: bool = False, carried_from: int | None = None):
         # Texts are made by their Language's Texts, which hands out the IDs and checks tokens against the Lexicon.
         self._id = id
         self._name = name
         self._new_id = new_id
         self._check_tokens = check_tokens
         self._sentences: list[Sentence] = []
+        self._carried = carried
+        self._carried_from = carried_from
 
     @property
     def id(self) -> int:
@@ -203,6 +226,16 @@ class Text:
     @property
     def sentences(self) -> list[Sentence]:
         return list(self._sentences)
+
+    @property
+    def carried(self) -> bool:
+        """Whether Recalculating a daughter of its Language rebuilds this Text in the daughter. See Texts.set_carried."""
+        return self._carried
+
+    @property
+    def carried_from(self) -> int | None:
+        """For a daughter's copy of a carried Text, the ID of the parent's Text it's rebuilt from. None for a Text of the Language's own."""
+        return self._carried_from
 
     def add_sentence(self, tokens: Iterable[Token] = (), translation: str = "", index: int | None = None) -> Sentence:
         """Add a Sentence, at the end or at `index`.
@@ -220,12 +253,26 @@ class Text:
         :raises ValueError: If a token isn't valid. Nothing is changed then.
         """
         self._check(sentence)
-        sentence._tokens = self._check_tokens(tokens)
+        tokens = self._check_tokens(tokens)
+        if tokens != sentence._tokens:
+            sentence._tokens = tokens
+            sentence._edited = True
 
     def set_translation(self, sentence: Sentence, translation: str):
         """:raises KeyError: If the Sentence isn't in this Text."""
         self._check(sentence)
-        sentence._translation = translation.strip()
+        translation = translation.strip()
+        if translation != sentence._translation:
+            sentence._translation = translation
+            sentence._edited = True
+
+    def rebuild_sentence(self, sentence: Sentence):
+        """Stop keeping a carried Sentence's hand edits, so the next Recalculation rebuilds it from the parent's Sentence.
+
+        :raises KeyError: If the Sentence isn't in this Text.
+        """
+        self._check(sentence)
+        sentence._edited = False
 
     def move_sentence(self, sentence: Sentence, index: int):
         """:raises KeyError: If the Sentence isn't in this Text."""
@@ -315,6 +362,21 @@ class Texts:
         """Find a Text by name, ignoring case and spaces around it."""
         key = name.strip().casefold()
         return next((t for t in self._texts if t.name.casefold() == key), None)
+
+    def set_carried(self, text: Text, carried: bool = True):
+        """Mark a Text to be carried into the Language's daughters, or unmark it.
+
+        Each time a daughter is Recalculated, it gets a copy of each carried Text whose words point at the Entries it inherited.
+        Unmarking it leaves the copies in the daughters as they are, and the next Recalculation makes them Texts of their own.
+
+        :raises KeyError: If the Text isn't in this Language.
+        """
+        self._check(text)
+        text._carried = carried
+
+    def copy_of(self, text_id: int) -> Text | None:
+        """The Language's copy of a carried Text, by the parent Text's ID, or None if it hasn't got one."""
+        return next((t for t in self._texts if t.carried_from == text_id), None)
 
     def using(self, entry: Entry) -> list[tuple[Text, Sentence]]:
         """Every Sentence with a word that uses an Entry, with its Text, in order. Handy for warning before removing it."""
@@ -451,6 +513,8 @@ class Texts:
         for text in self._texts:
             for sentence in text._sentences:
                 if any(isinstance(t, UnknownWordToken) and t.text.casefold() == key for t in sentence._tokens):
+                    # In a carried Text that's a hand edit, so Recalculation keeps the coined word.
+                    sentence._edited = True
                     sentence._tokens = tuple(WordToken(entry.id) if isinstance(t, UnknownWordToken) and t.text.casefold() == key else t
                                              for t in sentence._tokens)
         return entry
@@ -487,8 +551,8 @@ class Texts:
                     sentence._tokens = tuple(UnknownWordToken(text) if isinstance(t, WordToken) and t.entry_id == entry.id else t
                                              for t in sentence._tokens)
 
-    def _make(self, id: int, name: str) -> Text:
-        return Text(id, name, self._new_id, self.check_tokens)
+    def _make(self, id: int, name: str, carried: bool = False, carried_from: int | None = None) -> Text:
+        return Text(id, name, self._new_id, self.check_tokens, carried, carried_from)
 
     def _check(self, text: Text):
         if self.get(text.id) is not text:

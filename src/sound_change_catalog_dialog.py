@@ -7,20 +7,22 @@ from sound_change_catalog import CatalogEntry, catalog
 from widgets import Button, DialogBody, available_size, fit_to_screen, label
 
 class SoundChangeCatalogDialog(QDialog):
-    """Lists the Sound Change catalog, each kind of change with its technical name and plain description side by side.
+    """Lists the Change catalog, each kind of change with its technical name and plain description side by side.
 
-    Picking one and pressing Add gives back that entry in `picked`. The Sound Changes dialog adds its template to the link.
+    Picking one and pressing Add gives back that entry in `picked`. The Sound Changes dialog adds its template to the link,
+    or opens a Semantic Change's editor, since you write its new Definition.
     """
 
     def __init__(self, parent: QWidget | None=None, entries: list[CatalogEntry] | None=None, available: QSize | None=None):
         super().__init__(parent)
-        self.entries = entries if entries is not None else catalog()
-        self.setWindowTitle("Sound Change Catalog")
+        self.entries = entries if entries is not None else catalog(None)
+        self.setWindowTitle("Change Catalog")
 
         body = QWidget(self)
         layout = QVBoxLayout(body)
         layout.setContentsMargins(0, 0, 0, 0)
-        help = label("Pick a common kind of sound change to add it as a template, then adjust it to fit your Language.", "muted", self)
+        help = label("Pick a common kind of sound change to add it as a template, then adjust it to fit your Language. "
+                     "The Semantic Changes at the end, like Broadening, give words a new meaning you write yourself.", "muted", self)
         help.setWordWrap(True)
         layout.addWidget(help)
 
@@ -91,8 +93,7 @@ class SoundChangeCatalogDialog(QDialog):
             return
         text = f"{entry.title}\n{entry.template}"
         if entry.example is not None:
-            before, after = entry.example
-            text += f"\nFor example, /{before}/ becomes /{after}/"
+            text += f"\n{entry.example_text}"
         self.details.setText(text)
         self.note.setText(entry.note)
         self.note.setVisible(bool(entry.note))

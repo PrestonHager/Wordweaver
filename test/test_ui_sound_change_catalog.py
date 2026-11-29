@@ -50,7 +50,7 @@ class TestSoundChangeCatalogUI(unittest.TestCase):
 
     def test_lists_names_and_plain_descriptions_side_by_side(self):
         dialog = self.catalog_dialog()
-        entries = catalog()
+        entries = catalog(None)
         self.assertEqual(dialog.list.topLevelItemCount(), len(entries))
         rows = [dialog.list.topLevelItem(i) for i in range(dialog.list.topLevelItemCount())]
         self.assertEqual([(row.text(0), row.text(1), row.text(2)) for row in rows if row is not None],
@@ -70,7 +70,7 @@ class TestSoundChangeCatalogUI(unittest.TestCase):
         self.assertFalse(dialog.note.isVisibleTo(dialog))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug, see pyproject.
         dialog.pick("Tonogenesis")
         self.assertTrue(dialog.note.isVisibleTo(dialog))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug, see pyproject.
-        self.assertIn("Tone", dialog.note.text())
+        self.assertIn("Syllable Structures", dialog.note.text())
 
     def test_add_accepts_only_with_a_pick(self):
         dialog = self.catalog_dialog()

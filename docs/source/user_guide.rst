@@ -13,10 +13,13 @@ Languages in a Project can be linked by Descent, so a daughter Language evolves 
 A Language can have any number of parents and daughters, like a creole with two parents.
 
 - On the Overview, each Language card has a **Daughter** button, which adds a new Language that descends from it.
-  The new Language starts with a copy of its parent's Phoneme Inventory and an empty Lexicon.
+  The new Language starts with a copy of its parent's Phoneme Inventory, and an empty Lexicon.
+  It inherits its parent's Grammar straight away (see `Inherited Grammar`_), except the Inflection rules that attach Affixes,
+  since the daughter only gets those Affixes when you Recalculate.
 - The **Parent** button links a Language to another parent.
   Only Languages that wouldn't make a loop, like a Language descending from its own daughter, are offered.
 - A daughter's card says which Languages it descends from, and has a **Recalculate** button and a **Changes** button.
+  Its unlink button detaches it from a parent (see `Detaching a daughter`_).
 
 Once one Language descends from another, the Overview also shows a **Family** graph under the cards.
 It has a box for every Language in the Project, with its name and Language Kind, and an arrow from each parent to each daughter.
@@ -28,9 +31,182 @@ Their Forms are the parent's Forms after the Sound Changes on the link run on th
 It only happens when you press Recalculate, so editing a parent never changes a daughter behind your back.
 Recalculating again updates the inherited Entries from their parents, adds new ones, and removes the ones whose parent Entry is gone.
 Words you add to the daughter yourself are left alone.
-For now, hand edits to an inherited Entry are overwritten the next time you Recalculate.
+Hand edits to an inherited Entry are kept as an Exception (see below).
+
+An inherited Entry is a Root, an Affix, or a word, like the parent Entry.
+It gets the daughter's Part of Speech and Inflection Class that came from the parent Entry's ones, or none if the daughter left that one out.
+From a second parent, it gets the ones with the same names in the daughter's Grammar instead.
 
 Each inherited Entry lists its Etymon, the parent Entry it came from, under the Lexicon list and in the Entry editor, like *Inherited from Proto-Test: /kata/ 'dog'*.
+
+Out-of-date daughters
+~~~~~~~~~~~~~~~~~~~~~
+
+A daughter is **out of date** when something it inherits from has changed since you last Recalculated it.
+Its card on the Overview shows an *Out of date* badge, and its **Recalculate** button stands out.
+Hover over the badge to see which parents changed.
+
+These make a daughter out of date:
+
+- adding, removing, or editing an Entry in a parent: its Form, its Definitions, its Part of Speech, Inflection Class, or Morpheme role;
+- changing a parent's Grammar, since the daughter inherits it, or the daughter's in a way that changes what its rules make of its inherited Entries;
+- editing the daughter's inherited Grammar, which keeps a Grammar Exception;
+- adding, editing, moving, removing, or turning off a Sound Change on a link into it, or changing its Scope;
+- changing the parent's Syllable Structures, Stress, or tones, when one of those Sound Changes uses syllables or Suprasegmentals;
+- changing which Phonemes are in a Phoneme Class that one of those Sound Changes uses;
+- adding or removing an Exception, so the daughter shows out of date after you edit an inherited Entry, until you Recalculate it;
+- moving an Exception to another Stage, or moving a Stage that has Exceptions attached at it;
+- changing a parent Text that's carried into the daughter, ticking or unticking **Carry into daughter Languages**,
+  or removing or editing the daughter's copy of a carried Text (see `Carrying a Text into daughters`_).
+
+Things Recalculation doesn't use, like a Sound Change's name, a Stage's name, a Stage without Exceptions, or a parent Entry's Tags when no Change's Scope filters by Tags, don't count.
+A new daughter is out of date until it's first Recalculated, and so is one in a Project saved by an older version of Wordweaver.
+Recalculating a daughter can make its own daughters out of date in turn.
+
+After you Recalculate, a report lists the Entries that were added, changed, and removed, with each one's Form before and after,
+and the parts of the inherited Grammar that were added, changed, and removed, like *Value dual (DU)* or *Word Order, now SVO*.
+Entries that mean something new, like after a Semantic Change, are listed under **Meaning changed**, with their Glosses before and after.
+If nothing changed, the status bar just says the daughter was already up to date.
+
+Exceptions
+~~~~~~~~~~
+
+When you edit an inherited Entry's Form or Definitions in the Entry editor, the edit is kept as an Exception, so Recalculating doesn't undo it.
+Recalculating runs the link's Sound Changes as usual and then puts the Exception back on top, at the end of the link.
+An Exception only keeps what you edited: if you only changed the Form, the Definitions still follow the parent Entry, and the other way round.
+Edit something back to what the Changes make, and the Exception stops keeping it.
+
+- On the Lexicon page, Entries with an Exception are marked **✎ Exception**, and **Exceptions only** lists just those.
+- Under the list, a picked Entry says what its Exception keeps and what the Changes would make instead, like *Exception: keeps the Form /gada/ (the Changes make /kada/)*.
+- **Remove Exception** takes it off. The Entry goes back to what the Changes make the next time you Recalculate.
+
+An Exception goes with its Entry, so it's dropped if you remove the Entry or the parent Entry it came from.
+Only edits made in the Entry editor are kept this way. Other changes to a daughter's Forms, like filling in unfinished Entries, are still overwritten.
+
+Exceptions at a Stage
+^^^^^^^^^^^^^^^^^^^^^
+
+If the link has Intermediate Stages (see below), the Entry editor has a **Keep it at** list, so you can attach the Exception at a Stage instead of the end of the link.
+Then the Form you type is the Form *at that Stage*: Recalculating runs the Changes above the Stage, puts your Form on in place of what they made, and then runs the Changes below the Stage on it.
+So if *kata* became *kete* by Middle Test and *t > d / V_V* comes after it, keeping *kita* at Middle Test gives the daughter *kida*.
+An Exception at the end isn't changed by any Sound Change.
+
+- The Lexicon page marks it **✎ Exception at Middle Test**, and says what the Changes make at the Stage, like *keeps the Form /kita/ at Middle Test (the Changes make /kete/ there)*.
+- Pick **The end of the link** in the editor to move it back to the end.
+- An Exception moves with its Stage, so moving the Stage moves where the Form goes on.
+- The Stage's Lexicon shows the kept Form, marked **✎**, at that Stage and at the Stages after it.
+- A Trace shows a **✎ Exception** row where the Exception goes on, at its Stage or at the end, so the Form it ends on is what Recalculating gives.
+  A Preview runs the Changes below a Stage on the Forms kept there too. Exceptions at the end don't show in a Preview, since no Change touches them.
+
+Competing Forms
+^^^^^^^^^^^^^^^
+
+When a daughter has two parents that both inherited the same word, like a creole of two Languages that come from one Proto-Language, it gets one Entry for that word, with an Etymon from each parent.
+Words are only joined this way when they come from the same earlier Entry. Two parents' words that just mean the same thing stay separate Entries.
+If the parents' Sound Changes give the word different Forms, Wordweaver doesn't guess which one the daughter keeps.
+
+- Until you pick, the Entry has the first parent's Form, and it's marked **⚠ Competing Forms** on the Lexicon page. **Competing Forms** lists just those.
+- Under the list, a picked Entry says what each parent gives it, like *Competing Forms: /kada/ from West; /gata/ from East*.
+- **Pick Form…** lets you choose one. The pick is kept as an Exception at the end of the link, so Recalculating keeps it, and the Entry is no longer marked.
+  If the Entry's Exception was at a Stage, it moves to the end, and the pick replaces the Form it kept.
+- Editing the Form yourself in the Entry editor counts as a pick too.
+- **Remove Exception** unpicks it, and the Entry goes back to the first parent's Form the next time you Recalculate.
+- After you Recalculate, the status bar says how many Entries still have Competing Forms to pick from.
+
+The Definitions, Part of Speech, and Inflection Class still come from the first parent. If you pick a parent's Form, the Entry's Irregular Forms come from that parent's Paradigm.
+Like any Exception, a pick keeps its Form when the parents change, so look again after a big change upstream.
+
+Inherited Grammar
+~~~~~~~~~~~~~~~~~
+
+A daughter's Grammar is inherited from its parent too, the same way its Entries are.
+Recalculating carries the parent's Parts of Speech, Grammatical Categories and Values, Inflection Classes, Inflection rules, Word Order, and Morphological Type down into the daughter,
+so an edit to the parent's Grammar, like a new Value or a renamed Category, shows up in the daughter the next time you Recalculate it.
+The inherited Inflection rules attach the daughter's own inherited Affixes, so its Paradigms work right away: if the parent's plural is *-i*, the daughter's is whatever its Sound Changes made of *-i*.
+
+- On the Grammar page, a daughter has an **Inherited Grammar** card at the top saying where its Grammar comes from, and the inherited parts are marked *inherited* in the lists.
+- You can still add your own Parts of Speech, Categories, Values, Classes, and rules. Recalculating leaves those alone, and keeps each one right after the inherited one it came after.
+  The inherited ones follow the parent's order.
+- Derivation rules aren't inherited. Each Language has its own.
+
+With two parents, the Grammar comes from the first one, since a Language has one Grammar. Words from the other parent get the Parts of Speech and Inflection Classes with the same names.
+
+Grammar Exceptions
+^^^^^^^^^^^^^^^^^^
+
+When you edit an inherited part of a daughter's Grammar on the Grammar page, like renaming a Value, changing its abbreviation, linking a Category to another Part of Speech,
+changing what a rule attaches, or picking a different Word Order, the edit is kept as a **Grammar Exception**, so Recalculating doesn't undo it.
+Like an Exception on an Entry, it only keeps what you edited: rename a Value, and its abbreviation still follows the parent.
+Edit something back to what the parent has, and the Grammar Exception stops keeping it.
+
+Removing an inherited part keeps it removed, so Recalculating doesn't bring it back. Removing a Category doesn't need a Grammar Exception for each of its Values too.
+
+- The **Inherited Grammar** card says how many Grammar Exceptions the daughter has.
+- **Undo Kept Edits** drops them all. The next time you Recalculate, the inherited Grammar goes back to what the parent's makes.
+
+A Grammar Exception goes with its part when the parent no longer has it.
+
+Daughters from older versions
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Before Wordweaver inherited the Grammar, a new daughter got a one-time copy of its parent's Parts of Speech, Classes, Categories and Values, and you made its Inflection rules yourself.
+When you open such a Project, its daughters show as out of date. The first time you Recalculate one:
+
+- The parts it has with the same names as its parent's become inherited, and keep their IDs. Anything you'd changed about them is kept as a Grammar Exception, so nothing changes.
+- Your own Inflection rules stay. A parent rule for cells you already have your own rule for is left out (kept as a removed Grammar Exception), so the daughter's Paradigms don't change.
+  The parent's other rules, and anything the parent has that the daughter doesn't, come down.
+
+The same happens when you link an existing Language to a new parent with **Parent**, and it's the Language's first parent.
+
+When the Morphological Type no longer fits
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The **Morphological Type** on the Grammar page is a label you pick, and Wordweaver never changes it for you.
+But a Language's Grammar can drift away from it, most often in a daughter after a Grammatical Change like a Fusion.
+So when the Grammar looks like another type, a note under the label says so and why, like
+"This Grammar looks fusional, but it's labelled agglutinative. All 3 of its Inflection rules mark more than one Value at once, or change the Root, like -tapi for past and plural."
+Press **Use Fusional** (or whichever type it names) to pick that type, or leave the label as it is. In a daughter, picking it is kept as a Grammar Exception like any other edit.
+After a Recalculation, the report says so too.
+
+It's a rough guess from two things:
+
+- **Morphemes per word.** Each form in the Paradigm of every Entry that inflects, and each word built from Morphemes, counts its Morphemes:
+  the Root (or the word's Morphemes) and each Affix its rules attach. Affixes, and words with no Paradigm and no Morphemes, aren't counted.
+  Only the first 300 such Entries are read, to keep the page quick.
+- **Fused rules.** An Inflection rule that marks Values from more than one Category with one Affix, like a past plural *-tapi*, or that changes the Root, like *sing* → *sang*.
+
+Then:
+
+- 3.5 Morphemes per word or more looks **polysynthetic**.
+- Otherwise, if at least half the Inflection rules are fused, it looks **fusional**.
+- Otherwise, under 1.25 Morphemes per word looks **isolating**. That includes a Grammar with Categories but no Inflection rules.
+- Anything else looks **agglutinative**.
+
+Irregular Forms aren't counted, since they're single words. A Language with no Categories, Inflection rules, or words built from Morphemes yet gets no note.
+
+Detaching a daughter
+~~~~~~~~~~~~~~~~~~~~
+
+When you want to take a daughter's words over by hand for good, detach it from its parent with the unlink button on its card.
+Wordweaver asks first, and says what will happen. With more than one parent, pick which one to detach from.
+
+- The link goes, with its Sound Changes and Intermediate Stages.
+- The Entries inherited through it become ordinary Entries, with the Forms and Definitions they have now. Recalculating the daughter won't change them, so later edits to the parent don't flow down.
+- Each one's Exception is folded into it, so it keeps what the Exception kept, even if you hadn't Recalculated since.
+  A Form kept at a Stage gets the Changes after the Stage, as Recalculating would give it.
+- Irregular Forms that came from Recalculation become hand-made ones, so they stay too.
+- If the daughter's Grammar came down that link, it stays as it is, and becomes the daughter's own. Its Grammar Exceptions go, since what they kept is in the Grammar already.
+  If the daughter has another parent, its Grammar comes from that one from then on, fitting in around what the daughter has, like a daughter from an older version.
+- Their Etymons stay, marked *(detached)*, like *Inherited from Proto-Test: /kata/ 'dog' (detached)*, so you can still see where they came from.
+  Nothing would put a detached Etymon back, so you can remove it in the Entry editor.
+- The daughter's copies of the parent's carried Texts become Texts of its own, with the Sentences they have now.
+
+A daughter with other parents keeps those links, and their Entries stay inherited.
+An Entry that came down both links stays inherited from the other one, and its Exception moves there.
+A Form it kept at a Stage moves as the Form it gives at the end of the link that's gone. A Form it kept at the end goes, since that was a pick between the two parents' Competing Forms.
+Detaching can't be undone, but you can add the parent again with **Parent** and Recalculate, which adds new inherited Entries next to the old ones.
+
+Removing a parent Language detaches its daughters from it the same way, except that their Etymons now point at Entries that are gone.
 
 Sound Changes
 ~~~~~~~~~~~~~
@@ -56,13 +232,42 @@ Write a name with spaces in square brackets, like ``[Front vowel]``.
 A sound an earlier Change made still counts as a vowel or a stop for the default Classes, even if the parent doesn't have it.
 A Change whose Phoneme Class you remove from the parent stops counting and is dropped.
 
+Changes can also look at syllables and Suprasegmentals, written in braces:
+
+- ``k > x / {Coda}``: /k/ becomes /x/ at the end of a syllable, but not at the start of one.
+- ``V > ə / {unstressed}``: vowels in unstressed syllables reduce to /ə/.
+- ``p > f / V_V {Onset}``: braces after the context are for the sounds that change.
+- ``V > {long} / _s{Coda}``: braces right after a side of the context are for that side, so this lengthens a vowel before an /s/ that ends its syllable.
+  Follow it with ``s > ∅ / {Coda}`` for compensatory lengthening.
+- ``V > {tone ˩} / _b``: braces after the ``>`` are what the sounds get. With no sounds before them, the sounds stay as they are,
+  so this gives a vowel before /b/ a low tone. Follow it with ``b > p`` for tonogenesis.
+- ``a > e {long}``: /a/ becomes a long /eː/.
+
+In the braces you can write a syllable position, ``Onset``, ``Nucleus``, or ``Coda``,
+and Suprasegmentals: ``stressed`` or ``unstressed``, ``long`` or ``short``, ``tone ˥`` (any tone, written like ``˥``, ``55``, or ``high``),
+``not tone ˥``, and ``toneless``. Put several in one pair of braces with commas, like ``{Coda, unstressed}``.
+After the ``>``, ``stressed`` moves the word's Stress onto the syllable, ``unstressed`` takes a written ``ˈ`` off it,
+and ``tone ˥`` or ``toneless`` gives the syllable a tone or takes it away.
+
+To find syllables, Forms are split with the parent's Syllable Structures, the same way the Phonotactics check splits them.
+Stress is where a ``ˈ`` in the Form puts it, or else where the parent's stress rule puts it.
+With free stress and no ``ˈ``, the Stress can't be known, so neither ``stressed`` nor ``unstressed`` matches.
+A tone is a tone letter after the syllable, like *pak˥*, or a tone mark on its vowel, like *pák*.
+Stress and tone marks aren't sounds, so other Changes step over them, and a vowel keeps its tone mark when it changes.
+Length is part of the sound, so ``long`` and ``short`` work without syllables.
+
+If a Change needs syllables and a Form can't be split into them, the Change skips that Form and Recalculate lists it,
+so you can fix the Form or the Syllable Structures.
+
 If the notation can't be read, the dialog says what's wrong as you type.
 
-You don't have to know the notation. The **Build** button opens a builder that asks four plain questions:
+You don't have to know the notation. The **Build** button opens a builder that asks a few plain questions:
 
 - **What changes?** Pick sounds or Phoneme Classes from the list and press **Add**. Leave it empty to add a new sound.
 - **What does it become?** Pick the sounds it becomes. Leave it empty to drop it.
 - **What comes before?** and **What comes after?** Pick *anything*, *# edge of a word*, a Phoneme Class, or a sound.
+- **Only where it's…** and **What else does it get?**, and a second list next to each side, add syllable positions and Suprasegmentals,
+  like *Coda*, *unstressed*, or *tone ˩*, which go in braces in the notation (see above). Type several with commas, like *Coda, unstressed*.
 
 You can also type an IPA sound into a list, like ``ɛ``, even if the parent doesn't have it, and press **Add**.
 Remove a piece with its **×**.
@@ -83,6 +288,187 @@ To see what a Change does, untick it to turn it off without removing it.
 A Change that's off is greyed out and marked *(off)*. It keeps its place in the order, but Recalculation skips it until you tick it again.
 The order and the on/off switches are saved with the Project.
 
+The Sound Change catalog
+^^^^^^^^^^^^^^^^^^^^^^^^
+
+If you don't know where to start, press **From Catalog** in the Changes dialog.
+It lists common kinds of sound change, with the technical name next to a plain description, like *Lenition: a sound softens*,
+so you can learn the terms as you go.
+Pick one to see its template, an example, and anything the template can't do yet, then press **Add**.
+
+The catalog covers assimilation, dissimilation, lenition, fortition, elision (with apocope, syncope, and aphaeresis), epenthesis,
+metathesis, palatalization, merger, split, chain shift, monophthongization, diphthongization, compensatory lengthening, and tonogenesis.
+It also has Grammatical Changes: Leveling, which makes irregular forms regular again (see *Leveling*, below),
+Analogy and Inflection Class Merge, which move words between Inflection Classes (see *Moving words between Inflection Classes*),
+the Category Changes, Fusion, which merges Affixes (see `Fusion: Affixes that merge`_), and Reanalysis (see `Reanalysis`_).
+
+Adding one puts its template Changes on the end of the link, like ``p > b / V_V`` for lenition, with the catalog's name and description,
+and picks the first one so you can adjust it to your Language right away.
+A chain shift adds several Changes, in the order that keeps the sounds from merging.
+Templates use the default Class labels, like ``V`` and ``C``.
+If the parent has no Class with that label, nothing is added. The template goes in the form with what's wrong, so you can fix it and press **Add Change**.
+
+Dissimilation is simpler than the real thing for now: it only looks at the sound right next to it.
+Syncope, compensatory lengthening, and tonogenesis use syllables and Suprasegmentals (see above),
+so they need the parent to have Syllable Structures, and syncope also needs it to use Stress.
+
+The catalog also has the Category Changes (see `Gaining or losing a Category or Value`_): *Category innovation*, *Category loss*, *Value innovation*, and *Value loss*.
+Their templates name a Category like *Number* or *Case*. If the parent has no Category by that name, nothing is added, and the template goes in the form so you can fix the names.
+It also has *Grammaticalization* (see `Turning a word into an Affix`_), which names one of the parent's words, so picking it opens its builder.
+
+Fusion: Affixes that merge
+^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Not every change is to sounds. A **Fusion** is a Grammatical Change: two Affixes that are used together merge into one,
+which is how an agglutinative language, with one Affix per meaning, becomes fusional.
+Say the parent's verbs take a past suffix *-ta* and then a plural suffix *-pi*, so *kata-ta-pi* is "cut" in the past plural.
+After a Fusion, the daughter has one Affix, *-tapi*, that marks past and plural at once, glossed *PST.PL*, so the word is *kata-tapi*.
+
+To add one, press **From Catalog**, pick **Fusion**, and press **Add**.
+Pick the two Affixes, in the order they're written in a word. **Used together** lists the pairs the parent's Inflection rules already stack,
+so the usual pick is one click. Only two prefixes or two suffixes can fuse.
+Leave **Fused Form** blank to join the two Forms, as the Changes before the Fusion left them, or type the Form the Affix should have.
+Leave **Gloss** blank to use the Values' abbreviations, like *PST.PL*.
+The Fusion shows in the list like ``-ta + -pi > -tapi``. Pick it and press **Edit** (or double-click it) to change its Affixes.
+**Scope** picks which Inflection Classes it fuses in, by Part of Speech or Inflection Class.
+
+When you Recalculate:
+
+- The daughter gets a new Affix Entry, *-tapi*, which says which Fusion made it. It belongs to the Fusion, so Recalculating makes it again each time:
+  change its Form or Gloss on the Fusion (**Edit**), not in the Entry editor.
+- In each Inflection Class that uses both, the cell with both Values gets one rule that attaches *-tapi*. The two old Affixes still come down,
+  but each one only marks the cells without the other's Value: *-ta* marks past singular and *-pi* present plural.
+  So every Affix in the Paradigm now marks a tense and a number together.
+- A word built from *-ta* right before *-pi*, like *kat-ta-pi*, is built from *-tapi* instead.
+- Changes after the Fusion run on the fused Affix like on any other Entry.
+- The Morphological Type label isn't changed for you, since it's yours to set. The Grammar page points out that the Grammar now looks fusional, though.
+
+A Fusion changes the Grammar, not any Entry's Form, so **Preview** shows the daughter's Grammar before and after it, with how many Inflection rules it adds and drops.
+If no Inflection Class uses the two Affixes together, nothing fuses. If you remove one of the Affixes from the parent, or it stops being a prefix or suffix, the Fusion is dropped.
+
+Reanalysis
+^^^^^^^^^^
+
+Sometimes speakers cut a word into different pieces than it was built from.
+English *a napron* became *an apron*, and *hamburger*, from *Hamburg* + *-er*, came apart as *ham* + *burger*.
+That's **Reanalysis**: the word sounds the same, but its Morpheme breakdown is redrawn.
+
+Daughters inherit each word's breakdown, made of the daughter's own copies of the parent's Roots and Affixes.
+To redraw one, press **From Catalog** in the Changes dialog and pick **Reanalysis**. It opens its own editor:
+
+- **Word** picks one of the parent's words. **Now** shows its breakdown and its Form at this point on the link, after the Changes above it.
+- **New breakdown** is the Form with ``+`` where each boundary goes. Move a ``+`` to move a boundary, like ``a+napron`` to ``an+apron``,
+  add one to split a Morpheme, like ``ham+burger``, or take one out to join two. Only the ``+`` marks can change, not the sounds.
+- Each part then gets a row. A part can keep one of the parent's Roots or Affixes, or be a **New Root**, **New prefix**, or **New suffix** with a Gloss.
+  The rows start with a guess: a part that lines up with an old Morpheme keeps it, and a new one takes the role and Gloss of the old Morpheme it overlaps most,
+  so *an* starts as a prefix glossed *INDEF* and *apron* as a Root glossed *apron*. Change them to what you mean.
+
+After you Recalculate, the daughter's word is built from the new parts. Its Form and Definitions don't change.
+Each new part is a new Root or Affix in the daughter, marked *made by Reanalysis* in the Lexicon.
+Recalculating remakes its Form, Gloss, and role from the Change, so edit the Change to change those. A Part of Speech or Tags you give it stay.
+The Changes after the Reanalysis run on the new parts too, so a later ``p > b`` makes *abron*.
+The old Morphemes stay in the daughter, since other words may still use them.
+
+The boundaries are drawn on the word's Form where the Change sits. If you later add a Change before it that makes the Form longer or shorter,
+the boundaries no longer fit: the Reanalysis skips the word, Recalculating says so, and **Preview** lists it. Pick the Change and press **Edit** to draw them again.
+Turning the Change off or removing it puts the parent's breakdown back and removes the new parts the next time you Recalculate.
+An Exception on the word, keeping its Form or Definitions, still works, and the breakdown stays redrawn.
+If you detach the daughter, the new parts become its own Entries.
+
+Previewing and tracing
+^^^^^^^^^^^^^^^^^^^^^^
+
+Before you keep a Change, press **Preview** to see what it would do.
+It lists every Entry whose Form would come out differently in the daughter, with its Form *before* (from the other Changes) and *after* (with this one too).
+The after Forms are what Recalculating then gives the daughter.
+With a Change picked in the list, Preview shows what it does where it is, including any edit you've typed into the form, even if it's turned off.
+With nothing picked, it shows what the notation would do as a new Change on the end.
+A Change that a later one undoes, like ``u > o`` followed by ``o > u / _#``, only shows the Entries where its effect lasts.
+
+Press **Trace** to follow one Entry along the link.
+Pick a parent Entry at the top, and it shows its Form to start with, then its Form after each Change that's turned on, from top to bottom.
+Changes that didn't touch it are greyed out, and the last Form is what Recalculating gives the daughter.
+
+Neither one saves anything or changes the daughter.
+
+Gaining or losing a Category or Value
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+A daughter can gain or lose grammatical distinctions too, like a dual next to singular and plural, or the loss of case.
+These are **Category Changes**, a kind of Grammatical Change, and they go in the same list as the Sound Changes, in the same order,
+so you can say the dual appeared after a sound change and before another one.
+Type one in the notation box like a Sound Change:
+
+- ``+Value Number: dual (DU)`` adds the Value *dual*, abbreviated *DU*, at the end of the Category *Number*. The abbreviation is optional.
+- ``-Value Number: dual`` removes the Value *dual* from *Number*.
+- ``+Category Aspect [Verb]: perfective (PFV), imperfective (IPFV)`` adds the Category *Aspect* for verbs, with two Values.
+  The Parts of Speech in brackets and the Values after the colon are optional.
+- ``-Category Case`` removes the Category *Case* and all its Values.
+
+Or press **Add** next to the notation box, then **Category Change**, pick what happens, and pick or type the rest. It shows the notation it writes as you go.
+With a Category Change picked, **Edit** opens it with its parts, and saving updates it.
+
+The names are the parent's, as the Changes above this one left them, ignoring case. So a Change can remove a Value that a Change above it added.
+New names can't use ``: , [ ] ( )``, since the notation uses them.
+A Change follows its Category or Value even if you rename it in the parent later. If the parent removes it, the Change stops counting, and isn't saved.
+
+When you Recalculate:
+
+- **Adding a Value** gives the daughter's Paradigms a cell for it in every row, since a Paradigm has a cell for every combination of Values.
+  No Inflection rule marks it yet, so its cells are the bare Form until you give the daughter a rule for it, using the Affixes it has.
+- **Removing a Value** drops its Paradigm cells, and every Inflection rule that marks it.
+  That includes a fused rule that marks it along with other Values, like a past-plural rule when the plural goes, since keeping the rest of the rule would mark more cells than before.
+  The daughter's own rules that mark it go too, and so do Irregular Forms in its cells, like *feet* when the plural goes, even ones you made by hand.
+- **Removing a Category** removes all its Values that way.
+- **Adding a Category** gives the Parts of Speech it's for a cell for each of its Values, times the cells they had.
+- In a carried Text, a word keeps the Values the daughter still has. Losing a whole Category leaves the word bare, but losing one Value leaves it without one,
+  and it's marked as not fitting its Paradigm, since nothing says which Value takes the lost one's place. Pick its cell again in the daughter's copy.
+  The same goes for a word whose Part of Speech gains a Category.
+
+The daughter's new Category or Value is marked *inherited*, keeps its ID from one Recalculation to the next, and you can rename it on the Grammar page like any inherited part,
+which keeps a Grammar Exception. Turning the Change off takes it away again the next time you Recalculate.
+Only a daughter's first link carries its Grammar, so on another link a Category Change does nothing, and the dialog says so.
+
+Category Changes don't change any Entry's Form, so they have no Scope and don't show in a Trace.
+**Preview** shows the parent's Grammar just before the Change next to the Grammar just after it, and says what it adds and removes, like
+*Removes the Value plural from Number. Drops 1 Inflection rule that marked it.*
+To see it in context, put an Intermediate Stage before and after it: the Stages dialog's **Grammar** tab shows the Grammar with and without the Value.
+
+Turning a word into an Affix
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Over time, full words wear down into grammar markers, like English *going to* becoming the future *gonna*.
+This is **Grammaticalization**, another Grammatical Change in the same list. Type one in the notation box:
+
+- ``Grammaticalize ɡoɪŋ > suffix = Tense: future`` makes a suffix out of the parent's word *ɡoɪŋ*, marking the Value *future* the Grammar already has.
+- ``Grammaticalize ɡoɪŋ ‘go’ > suffix /nə/ = Tense: +future (FUT)`` adds the gloss to pick between two words that sound the same,
+  gives the Affix its own shape *nə*, and adds a new Value *future*, abbreviated *FUT*, to *Tense*. Plain ``'go'`` quotes work too.
+- ``Grammaticalize ba > prefix = Tense: past, Aspect: perfective`` makes a prefix that marks two Values together, one from each Category.
+
+Or pick **Add ▾ › Grammaticalization…** (or *Grammaticalization* in the catalog), pick the word, how it attaches, an optional shape,
+and the Value it marks (or **New Value…**), and it writes the notation for you.
+With a Grammaticalization picked, **Edit** (or a double-click) opens the builder with its parts. Values after the first one are kept as they are.
+
+When you Recalculate:
+
+- The word stays in the daughter, the way *going* lives on next to *gonna*.
+- The daughter also gets a new Affix Entry, glossed with the Value it marks, like *future*. Its Form is the word's, as the Changes above this one left it, or the shape you gave.
+  The Changes below it run on the Affix too, so a later Sound Change can wear it down. That's why its place matters: a Sound Change above it shapes the word it came from,
+  and one below shapes the Affix.
+- Each Inflection Class whose Part of Speech has the Categories it marks gets a rule that attaches the Affix for those Values, so the daughter's Paradigms use it.
+  If a Class already has a rule for exactly those Values, the new one goes just before it and takes its place, like a new future replacing an old one.
+  The parent's cells for those Values aren't kept as Irregular Forms, since the new rule makes them now.
+- The Affix, a new Value, and the rules keep their IDs from one Recalculation to the next. Rename the Value or edit or remove the rule on the Grammar page
+  and it's kept as a Grammar Exception. The Affix Entry itself is remade from the Change each time, so change its shape in the Change, not in the Lexicon.
+- Turning the Change off, removing it, or removing the word from the parent takes the Affix, its rule, and any new Value away again.
+
+Only a daughter's first link carries its Grammar, so on another link a Grammaticalization makes the Affix but no rule, and the dialog says so.
+It has no Scope. For the Changes after it, the Affix is an Affix with no Part of Speech, so only a Regular Change with no filters reaches it.
+**Preview** shows the Grammar before and after it with a line like *Makes the suffix /nə/ ‘future’ from the word ɡoɪŋ ‘go’, which stays too.*
+The Stages dialog's **Grammar** tab shows the rule with the Affix's Form at each Stage.
+If you Detach the daughter, the Affix becomes its own Entry.
+In carried Texts, the word joins the word next to it, which takes the Affix (see `Carrying a Text into daughters`_).
+
 Which words a Change hits
 ^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -102,42 +488,238 @@ If you remove a ticked Entry from the parent, it just drops out.
 If you remove every Part of Speech, Inflection Class, or Tag ticked in one of a Change's lists, the Change could no longer hit anything, so it's dropped,
 like a Change whose Phoneme Class you remove.
 
-The Sound Change catalog
-^^^^^^^^^^^^^^^^^^^^^^^^
+Moving words between Inflection Classes
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-If you don't know where to start, press **From Catalog** in the Changes dialog.
-It lists common kinds of sound change, with the technical name next to a plain description, like *Lenition: a sound softens*,
-so you can learn the terms as you go.
-Pick one to see its template, an example, and anything the template can't do yet, then press **Add**.
+Words don't only change their sounds. They can also start inflecting like other words.
+Two kinds of Grammatical Change do this. Press **Add** next to the notation box in the Changes dialog, or **From Catalog**, and pick one: they're listed with their technical name and a plain description like every other kind.
+Before it's added, it asks for the parent's Inflection Classes it works on, and its name and description, which start as the catalog's.
+They go in the same list as the Sound Changes and run in the same order.
 
-The catalog covers assimilation, dissimilation, lenition, fortition, elision (with apocope, syncope, and aphaeresis), epenthesis,
-metathesis, palatalization, merger, split, chain shift, monophthongization, diphthongization, compensatory lengthening, and tonogenesis.
+- **Analogy: words take on the pattern of another Inflection Class.**
+  Pick the parent's *model* Class, then pick the Change in the list and press **Scope** to choose which words move, like a Sporadic Scope with just *dive*.
+  After Recalculating, those words are in the model Class in the daughter and inflect by its rules.
+  So if *drive, drove* is Strong and *dive, dived* is regular, an Analogy into Strong gives *dive, dove*.
+  It works the other way too: an Analogy into the regular Class makes Strong verbs regular.
+  Only words of the model Class's Part of Speech move, whatever the Scope says.
+- **Inflection Class Merge: two Inflection Classes fall together into one.**
+  Pick the Class that goes and the one it merges into, of the same Part of Speech.
+  Every word in the first Class moves into the second, and the first Class and its rules are gone from the daughter.
+  It takes the whole Class, so it has no Scope.
+  A Part of Speech's default Class can't go, but you can merge other Classes into it.
 
-Adding one puts its template Changes on the end of the link, like ``p > b / V_V`` for lenition, with the catalog's name and description,
-and picks the first one so you can adjust it to your Language right away.
-A chain shift adds several Changes, in the order that keeps the sounds from merging.
-Templates use the default Class labels, like ``V`` and ``C``.
-If the parent has no Class with that label, nothing is added. The template goes in the form with what's wrong, so you can fix it and press **Add Change**.
+Double-click one in the list, or pick it and press **Edit**, to pick other Classes, or edit its name and description in the form and press **Save Changes**.
+Preview only shows Forms and meanings, which these don't change, so Recalculate to see what they do.
 
-A few templates are simpler than the real thing for now.
-Dissimilation only looks at the sound right next to it, syncope can't tell which vowels are stressed,
-compensatory lengthening needs one Change for each vowel, and tonogenesis drops the sound but can't add the tone yet.
+A word that moved has its Paradigm worked out as if it had always been in its new Class, and the Sound Changes run on that.
+So Irregular Forms that came from Recalculating its old pattern go away, and new ones only come where the Sound Changes make the new pattern irregular.
+Irregular Forms the parent word itself has still come down.
 
-Previewing and tracing
-~~~~~~~~~~~~~~~~~~~~~~
+Analogy and Leveling both make words inflect more alike, but differently.
+Leveling keeps a word in its own Inflection Class and makes its Paradigm regular by that Class's rules.
+Analogy moves it into another Class, so it follows that Class's pattern, and the pattern can be irregular, like *dove*.
+A Leveling after an Analogy levels the word to the Class it moved into.
 
-Before you keep a Change, press **Preview** to see what it would do.
-It lists every Entry whose Form would come out differently in the daughter, with its Form *before* (from the other Changes) and *after* (with this one too).
-The after Forms are what Recalculating then gives the daughter.
-With a Change picked in the list, Preview shows what it does where it is, including any edit you've typed into the form, even if it's turned off.
-With nothing picked, it shows what the notation would do as a new Change on the end.
-A Change that a later one undoes, like ``u > o`` followed by ``o > u / _#``, only shows the Entries where its effect lasts.
+Order matters here too. An Analogy into a Class that a merge before it already took away does nothing,
+and words moved into a Class that later merges move on into the Class that survives.
+An Analogy or merge whose Class you remove from the parent is dropped, like a Change whose Phoneme Class you remove.
 
-Press **Trace** to follow one Entry along the link.
-Pick a parent Entry at the top, and it shows its Form to start with, then its Form after each Change that's turned on, from top to bottom.
-Changes that didn't touch it are greyed out, and the last Form is what Recalculating gives the daughter.
+Semantic Changes
+~~~~~~~~~~~~~~~~
 
-Neither one saves anything or changes the daughter.
+Meanings drift too: English *nice* once meant "foolish", and *dog* once meant one strong breed of dog.
+A **Semantic Change** gives words a new meaning in the daughter. It sits in the same list as the Sound Changes,
+runs in the same order, and works with Scopes, Intermediate Stages, and Exceptions the same way.
+
+Press **Add** next to the notation box, then **Semantic Change**, and pick a kind. Each one shows its technical name next to a plain description:
+
+- **Broadening**: a word's meaning gets wider, and **Narrowing**: it gets narrower.
+- **Amelioration**: a word's meaning gets nicer, and **Pejoration**: it gets worse.
+- **Metaphor**: a word gains a meaning by likeness, like *the foot of a hill*, and **Metonymy**: by association, like *the crown* for the monarch.
+
+The kinds are also in the catalog (**From Catalog**), after the Sound Changes, with an example of each.
+
+Then write the new Definition in your own words: its Glosses (separated by ``;``), and any technical terms and description.
+The kind is the label that teaches the term. What the daughter's Entry ends up meaning is exactly what you write, whatever the kind.
+**Changes** picks which of each Entry's Definitions it replaces, the first by default. The others stay as they are.
+An Entry that doesn't have that Definition is skipped, and Recalculating says so.
+
+A changed meaning usually doesn't match its dictionary sense any more, so the Definition's Concept Reference is cleared.
+Pick **Keep it** to keep the old one, or **Link to** and type a new one, like ``oewn:oewn-02084071-n``.
+
+A new Semantic Change hits every Entry, so pick it in the list and press **Scope** to make it Sporadic for one word, or narrow it to a Tag.
+To change its kind or Definition later, pick it and press **Edit**, or double-click it.
+**Preview** and **Trace** show the meanings next to the Forms, and so does an Intermediate Stage, so a Stage before the Change shows the old meaning and one after it the new one.
+
+If you edit an inherited Entry's Definitions by hand, the edit is kept as an Exception and wins over every Semantic Change, wherever the Exception is attached.
+
+Splitting and merging meanings
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+A word with several meanings can come apart: English *flour* and *flower* were once one word.
+Two more kinds, at the bottom of **Add** → **Semantic Change** and in the catalog, work on a Polysemous Entry's Definitions:
+
+- **Semantic split**: a word with several meanings becomes separate words.
+  Pick the Entry, then, for each of its Definitions, whether it **Stays** or goes to **New Entry 1**, **New Entry 2**, and so on.
+  Only Entries with two Definitions or more where the split goes are listed. The Entry keeps the Definitions that stay, and has to keep at least one.
+  After Recalculating, each new Entry has the same Form and is inherited from the same parent Entry, so its history shows,
+  and the Changes after the split run on each one on its own: a later Semantic Change on *Definition 2* only reaches an Entry that still has one.
+  You can edit a new Entry by hand like any inherited Entry, and the edit is kept as an Exception. Carried Texts keep using the Entry that was split.
+- **Semantic merger**: two of a word's meanings become one. Pick the two Definitions by number.
+  The merged Definition has both of their Glosses. Entries with fewer Definitions are left alone, so press **Scope** to narrow it, or leave it for every word.
+
+If a Change before a split leaves the Entry too few Definitions, the split is skipped, Recalculating says so, and its new Entries are removed.
+
+Word Order Shifts
+~~~~~~~~~~~~~~~~~
+
+A **Word Order Shift** is a *Syntactic Change*: the usual order of subject, verb, and object changes, like SOV to SVO.
+Press **Add** next to the notation box in the Changes dialog, then **Word Order Shift…**, pick the order it shifts from and to, and press **Add**.
+It's in the catalog (**From Catalog**) too, as *Word Order Shift: the usual order of subject, verb, and object changes*.
+It shows in the list like ``SOV > SVO``, and runs in its place in the order like any other Change.
+
+- When you Recalculate, the daughter's Word Order becomes the new one. An Intermediate Stage before the Shift still shows the old one.
+- It only runs if the Word Order is the one it shifts from by the time it's reached, like a Sound Change whose sound isn't there.
+  The dialog says what the Word Order is at that point. So ``SOV > SVO`` then ``SVO > VSO`` makes a VSO daughter, and turning off the first stops both.
+- It changes the whole Language, so it has no Scope, and it doesn't change any Forms, so there's nothing to Preview.
+- To change it, pick it and press **Edit**, or double-click it. Its name and description save from the form like any Change's.
+- If you set the daughter's Word Order by hand, that's kept as a Grammar Exception, like any edit to its Grammar.
+
+Carried Texts follow the Shift (see `Carrying a Text into daughters`_). Words don't say yet whether they're the subject or the object,
+so it works them out from their Parts of Speech, which you tick in the Shift's dialog: the **Verbs**, and the **Nouns and pronouns** that head the subject and object.
+It starts with the parent's Parts of Speech named *verb*, and *noun* or *pronoun*. In each carried Sentence:
+
+- The verb is the run of words whose Part of Speech is a verb, like *will eat*.
+- If the old order has the subject and object on different sides of the verb, like SVO, each side is one of them, whatever words it has.
+- If both are on one side, like SOV, that side is split between its two nouns. Other words stay with their noun:
+  after it if the side starts with a noun, and before it if the side ends with one. So *the dog the bread eats* becomes *the dog eats the bread*.
+  With just one noun, that side is the subject, as in *the dog sleeps*.
+- Punctuation at the start and end stays put, so the full stop stays last.
+
+A Sentence where that doesn't work keeps the parent's order: one with no verb, with two verbs apart, with a comma or other punctuation in the middle,
+with three nouns or none where it needs two, or with words where the old order has none, like after the verb in SOV.
+The Recalculation report says how many Sentences kept the old order and lists them, so you can edit them by hand.
+A Sentence of one word, or one you edited by hand in the copy, is left alone.
+
+Irregular Forms from history
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Recalculating runs the Changes on every cell of each parent Entry's Paradigm, not just its Form.
+Each evolved cell is compared with what the daughter's own Inflection rules make,
+and the cells that differ are kept as Irregular Forms, so irregular words come out of history the way they do in real languages.
+
+For example, say Proto-Test marks the plural with *-i*, so *fot* "foot" has the plural *foti*.
+The daughter has i-umlaut, ``o > ø`` before a sound that came from *t* before *i*, and then loses final *i*.
+The singular stays *fot*, but the plural becomes *føt*.
+The daughter's own plural rule attaches its inherited plural suffix, which is now empty, so it makes *fot*.
+The two don't match, so *føt* is kept as an Irregular Form, like English *foot* and *feet*.
+A word like *kat*, *kati* has no *o* to change, so its plural comes out *kat*, just what the rules make, and nothing is stored.
+
+- Cells are matched by the names of their Categories and Values, so renaming one in the daughter's Grammar loses the match.
+- The status bar says how many Irregular Forms were added, changed, and removed.
+- In the Paradigm table, hover over an irregular cell to see whether it's *from Recalculating* or *made by hand*, and what it replaces.
+- Recalculating again replaces the Irregular Forms it made before. Ones you made yourself, and Suppletion, are never touched,
+  unless a Sporadic Leveling picks the Entry (see *Leveling*).
+  Editing one that came from Recalculating makes it yours, so it's kept from then on.
+- Until you give the daughter its own Inflection rules, it has nothing to inflect with, so every inflected cell is kept as an Irregular Form.
+  Add the rules, using the inherited Affixes, then Recalculate, and only the real irregulars are left.
+- A cell that evolves into nothing is left regular.
+- An Entry whose Form you've edited, so an Exception keeps it, inflects by the daughter's rules, and Recalculating keeps no Irregular Forms for it.
+  The ones you made by hand stay. Remove the Exception and Recalculate to get the Irregular Forms back.
+  Picking one of two parents' Competing Forms is different: the Entry takes that parent's Irregular Forms (see Competing Forms).
+
+Leveling
+^^^^^^^^
+
+Over time, languages often get rid of irregular forms, like English *foots* for *feet* in children's speech, or *helped* for the old *holp*.
+A **Leveling** Change does this. (To make a word follow another Inflection Class's pattern instead, use Analogy: see *Moving words between Inflection Classes*.)
+Press **From Catalog** in the Changes dialog and pick **Leveling**, or Analogical leveling, *irregular forms in a Paradigm become regular*.
+It goes on the end of the link, shown as ``level``, and you can rename it, give it a Scope, move it, and turn it off like any other Change.
+Its notation can't be rewritten, and Preview has nothing to show for it, since it doesn't change any Entry's Form.
+
+Where it goes in the list matters, just like with Sound Changes.
+At its place, every cell of each Entry's Paradigm goes back to what the rules make at that point, and the Changes after it run on that.
+
+- After the Changes that made *føt*, it takes *føt* away, so the plural is *fot*, just what the daughter's rules make.
+- Before them, there's nothing irregular yet, so it does nothing, and *føt* still comes out.
+- A Change after it can make a new irregular plural, which is kept as usual.
+
+Give it a Scope to level only some words, like one Inflection Class or the Entries with a Tag.
+Irregular Forms you made yourself and Suppletion are left alone,
+unless the Scope is **Sporadic** and picks that Entry: then they're taken off too, for as long as the Change is there.
+An Entry whose Form you've edited is left alone, since it already inflects by the daughter's rules.
+The status bar counts the Irregular Forms a Leveling takes off as removed. Turn it off and Recalculate to get them back.
+
+Intermediate Stages
+~~~~~~~~~~~~~~~~~~~
+
+An Intermediate Stage is a named point partway through a link's Sound Changes, like *Middle Proto-Test*.
+It lets you look at the middle of a history without making a whole Language for it.
+
+The **Stages** button on a daughter's card lists the link's Changes from top to bottom, with its Stages between them.
+With two parents, pick the link at the top.
+
+- To add a Stage, type its name and press **Add Stage**. It goes right after the Change you've picked, or at the end if you haven't picked one.
+- To rename a Stage, pick it, type the new name, and press **Rename**.
+- The up and down arrows move the picked Stage past one Change.
+- **Remove** takes the Stage off. The Changes around it stay as they are.
+  If Exceptions are attached at the Stage, you're asked whether to **Move to the End** of the link, where the Changes below the Stage no longer run on them, or remove them too.
+
+Pick a Stage to see its parent's whole Lexicon as it was there: each Entry's Form in the parent, next to its Form after the Changes above the Stage.
+The **Grammar** tab next to it shows the Grammar as it was there too: the Word Order and Morphological Type, Parts of Speech, Categories and their Values,
+and each Inflection Class's rules, with each Affix as the Changes above the Stage left it, like *plural +/e/*.
+A Stage at the very top shows the parent's own Forms, and one at the very bottom shows what Recalculating gives the daughter, before any Exceptions at the end.
+Changes that are turned off are skipped, the same as when you Recalculate.
+
+A Stage keeps only its name and its place, so it always shows the Changes as they are now, and you don't have to Recalculate to see it.
+It has no Lexicon, Grammar, or Texts of its own. Its Grammar names the parent's records, since the daughter's are only made when you Recalculate.
+Moving Changes around doesn't move a Stage, so it stays after the same number of Changes.
+Adding or removing a Change above a Stage moves the Stage along with it, so the Changes above it stay the same.
+
+Promoting a Stage
+^^^^^^^^^^^^^^^^^
+
+When a Stage needs to be a Language of its own, with its own Lexicon you can edit and its own daughters, pick it and press **Promote**.
+Wordweaver says what will happen and asks first. Promoting *Middle Test* on the link from Proto-Test to Test:
+
+- Makes a new Language called *Middle Test*, between Proto-Test and Test. Rename it like any other Language.
+  It starts with copies of Proto-Test's sounds (its Phonemes, Phoneme Classes, Syllable Structures, Phonotactic Constraints, and Suprasegmentals)
+  and inherits Proto-Test's Grammar, the same as a new daughter.
+- Splits the link in two at the Stage. The Changes above the Stage go on the link from Proto-Test to Middle Test, and the ones below it
+  on the link from Middle Test to Test, in the same order. Turned-off Changes stay turned off, and Scopes pick the same words.
+- Gives Middle Test the Stage's Lexicon: each of Proto-Test's words as the Changes above the Stage made it.
+- Moves the Exceptions attached at the Stage, or at a Stage above it, into Middle Test, where they're hand edits on its words.
+  The ones at the end of the link, or at a Stage below it, stay with Test.
+- Keeps the other Stages on their side of the split. The Stage you promoted goes, since Middle Test takes its place.
+
+Test's words now come from Middle Test's, so Test shows **Out of date**. Recalculating it gives every word the same Form as before.
+Loanwords that follow their source aren't on the link, so they're left as they are.
+
+Middle Test inherits Proto-Test's Grammar, Inflection rules included, the same as a new daughter, and Test's Grammar now comes from Middle Test's,
+keeping every record, so its Paradigms and Irregular Forms stay the same too.
+
+Suggesting a shared ancestor
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+When two or more daughters of the same Language start with the same Sound Changes, those Changes could have happened once,
+in a Language they both come from. Wordweaver spots this and shows a fork icon on the parent's card.
+Hover over it to see which daughters share how many Changes, and click it to see the shared Changes.
+
+Two Changes count as the same when they have the same notation and Scope, and are both on or both off.
+Their names and descriptions don't have to match.
+If you've attached an Exception at a Stage partway through the shared Changes, they stop at that Stage, since the hand edit is for that daughter only.
+
+Nothing changes until you press **Add ancestor**. Type a name for the new Language first, or keep the suggested one, like *Proto-Alpha-Beta*.
+Adding it works like promoting a Stage:
+
+- The new Language goes between the parent and the daughters, with copies of the parent's sounds, and it inherits the parent's Grammar.
+  The daughters' Grammar now comes from the new Language's.
+- The link from the parent to the new Language gets the shared Changes. Each daughter's link keeps the Changes after them, in the same order.
+- Stages within the shared Changes move to the link into the new Language. A Stage with the same name in the same place on two daughters is kept once.
+- Exceptions stay with their daughters.
+
+The daughters then show **Out of date**. Recalculating them gives every word the same Form as before.
+With three daughters, where two share more Changes than all three, there's a suggestion for each. Pick the one you want at the top of the dialog.
 
 Loanwords
 ~~~~~~~~~
@@ -160,7 +742,26 @@ It's checked against the Phonotactics as you type.
 When the Form can't be made to fit, the dialog says so and shows what it still breaks, and you can fix it by hand or borrow it anyway.
 
 The Loanword gets the source word's Definitions, and its Etymon says where it came from, like *Borrowed as a Loanword from Lender: /kat/ 'cat'*.
-Recalculating doesn't change Loanwords, even when a daughter borrows from its own parent.
+Recalculating doesn't change Loanwords, even when a daughter borrows from its own parent, unless they follow their source.
+
+Following the source
+^^^^^^^^^^^^^^^^^^^^
+
+Tick **Follow source** in the Borrow dialog to keep a Loanword in step with the word it came from.
+Each time you Recalculate the borrowing Language, the Loanword gets the source word's Definitions again, and its Form is adapted again from the source word's Form as it is then.
+A Loanword that doesn't follow its source keeps its Form.
+While **Follow source** is ticked, the dialog keeps the adapted Form, since that's what Recalculating would put back.
+
+You can turn it on or off later in the Entry editor: pick the Loanword's Etymon in the **Etymons** row and tick or untick **Follow source**, then press OK.
+Its Etymon then ends in *(follows its source)*.
+An Entry can follow only one source, and only a Loanword can follow one: a Calque is built from your own Morphemes, and an inherited Entry already comes from its parent.
+If you edit a followed Loanword's Form or Definitions by hand, it stops following its source, so Recalculating doesn't undo your edit.
+
+When a followed source word changes, the borrowing Language is out of date, like a daughter whose parent changed.
+Its card on the Overview shows the *Out of date* badge, and hovering over it names the Languages the changed words came from.
+A Language with followed Loanwords has a **Recalculate** button even if it has no parents.
+Changing the borrowing Language's own sounds or Phonotactics in a way that adapts the Form differently counts too.
+After Recalculating, the report lists each updated Loanword under *Changed*.
 
 Calques
 ~~~~~~~
@@ -585,9 +1186,8 @@ Add Phonemes rules for the consonant letters, and for the vowels on their own, l
 The mark is used when the vowel comes right after a consonant in the same syllable, so /ki/ is written कि. Anywhere else, like at the start of a word, the vowel's own letter is used.
 For the inherent vowel, which the consonant letter already carries, add a Vowel mark rule with no Graphemes, like ``a`` → nothing, so /ka/ is just क.
 A Form that doesn't fit the Syllable Structures is still spelled: syllable rules don't fit anywhere in it, and a vowel mark goes on any vowel right after a consonant.
-Syllable and Vowel mark rules can have a context too, like a different sign for a syllable at the end of a word.
-When reading an abugida back, a bare consonant and one with the inherent vowel look the same, so both Forms are offered.
 Contexts (**Where**) work for Syllable and Vowel mark rules too. They look at the whole Form, so ``#`` is the edge of the word, not of the syllable.
+When reading an abugida back, a bare consonant and one with the inherent vowel look the same, so both Forms are offered.
 
 Entry Rules and logographies
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -722,6 +1322,45 @@ Reading a Text in an Orthography
 Use **Show in** to read the Text in IPA or in any of the Language's Orthographies. It starts on the primary one.
 Each word is spelled from its inflected Form, and a ``?`` marks each Phoneme with no Spelling Rule.
 Sentences with gaps or unknown words are shown in red, with a ⚠ line saying what's wrong.
+
+Carrying a Text into daughters
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+To read the same story told centuries later, tick **Carry into daughter Languages** under a Text's name.
+The next time you Recalculate a daughter, it gets a copy of the Text, with the same name, or with the parent's name added if the daughter already has a Text by that name.
+
+- Each word of the copy is the daughter's Entry inherited from the word's Entry, so it's spelled with the daughter's Form after the Sound Changes.
+- An inflected word keeps its Paradigm cell, matched in the daughter's Grammar by the names of its Grammatical Categories and Values, like *Number: plural*.
+  If the daughter has no Value by that name, the word goes without it. If what's left isn't a cell of the word's Paradigm, it's marked with ⚠.
+- A word with no inherited Entry in the daughter is marked with ⚠ as not in the Lexicon, written with its Form after the Sound Changes.
+  Unknown words and punctuation are copied as they are.
+- The free translation is copied.
+- Orthographies aren't carried, so the copy is shown in the daughter's own Orthographies, or in IPA.
+
+The copy says which Text it was carried from. Each time you Recalculate the daughter, its Sentences are rebuilt from the parent's, so editing the parent's Text reaches the copy.
+
+- If you edit a Sentence in the copy, it's marked ✎ *Edited by hand*, and Recalculating keeps your edit, like an Exception.
+  Pick it and click **Rebuild** to drop your edit, so the next Recalculation rebuilds it from the parent's.
+  If the parent's Sentence is removed, your edited copy of it goes too.
+- Sentences you add to the copy stay, after the carried Sentence they followed.
+  A carried Sentence you remove or move comes back where the parent's Text has it, and removing the whole copy brings it back too.
+  Rename the copy as you like: Recalculating keeps the name.
+- The copy is carried too, so the story goes on into the daughter's own daughters. Untick it in the daughter to stop it there.
+- A Word Order Shift on the link puts each carried Sentence's words in the daughter's order, like *the dog eats the bread* from *the dog the bread eats*
+  (see `Word Order Shifts`_). Each link's Texts follow that link's Shifts.
+- Carried words follow Grammatical Changes too:
+
+  - After a Reanalysis, a word shows its new Morpheme breakdown in the Interlinear Gloss, like *am-fo* for a word that was one Root.
+  - After a Fusion, a word whose cell used both Affixes uses the fused one, like *ed-tapi* for *ed-ta-pi*.
+  - After a Grammaticalization, the word that became an Affix joins the word next to it, which takes the Affix:
+    *ed kot* 'eat go' becomes *ed-kot* 'eat-FUT'. A suffix joins the word before it, and a prefix the word after it,
+    or the other side if that word can't take it, like a noun when the Affix marks a Tense.
+    With no word next to it that can take it, the word stays as it is, since it lives on in the daughter.
+    If the word next to it already has an Affix for that Category, like a past *ed-ta*, or has no cell for it, the app can't tell what the word meant there.
+    It's marked with ⚠ as not in the Lexicon, written the way the daughter says it, and the Recalculation report lists its Sentence
+    under *Sentences with a word to fix* each time, until you fix it by hand.
+- If you untick **Carry into daughter Languages** in the parent, remove the parent's Text, or detach the daughter, the copy becomes the daughter's own Text, with the Sentences it has then.
+  Recalculating doesn't change it after that. Ticking the box again makes a new copy.
 
 Interlinear Gloss
 ~~~~~~~~~~~~~~~~~

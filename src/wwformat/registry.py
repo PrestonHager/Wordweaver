@@ -36,6 +36,8 @@ class ChunkType(IntEnum):
     DESCENTS = 43
     ETYMONS = 45
     LANGUAGE_CHANGES = 49
+    EXCEPTIONS = 51
+    INTERMEDIATE_STAGES = 53
     # 63-81 are for Scripts, Orthographies, and Texts (spec #22).
     SCRIPTS = 63
     GRAPHEMES = 65
@@ -51,6 +53,8 @@ class ChunkType(IntEnum):
     FREEHAND_DRAWINGS = 88
     # 93-97 of those are for Keyboard Layouts.
     KEYBOARD_LAYOUTS = 93
+    # 103 to 109 are held for the computed daughter Grammar (ADR 0005).
+    GRAMMAR_EXCEPTIONS = 103
     # Patches sit at the top of the one-byte range so record tables can keep counting up from the bottom.
     # The container needs to know it too, to drop a cut-off patch.
     PATCH = PATCH_TYPE_ID
@@ -87,6 +91,8 @@ RECORD_TABLES = {
     ChunkType.DESCENTS: pb.DescentTable,
     ChunkType.ETYMONS: pb.EtymonTable,
     ChunkType.LANGUAGE_CHANGES: pb.LanguageChangeTable,
+    ChunkType.EXCEPTIONS: pb.DescentExceptionTable,
+    ChunkType.INTERMEDIATE_STAGES: pb.IntermediateStageTable,
     ChunkType.SCRIPTS: pb.ScriptTable,
     ChunkType.GRAPHEMES: pb.GraphemeTable,
     ChunkType.ORTHOGRAPHIES: pb.OrthographyTable,
@@ -98,6 +104,7 @@ RECORD_TABLES = {
     ChunkType.GLYPHS: pb.GlyphTable,
     ChunkType.FREEHAND_DRAWINGS: pb.FreehandDrawingTable,  # pyright: ignore[reportAttributeAccessIssue]  Generated protobuf module.
     ChunkType.KEYBOARD_LAYOUTS: pb.KeyboardLayoutTable,
+    ChunkType.GRAMMAR_EXCEPTIONS: pb.GrammarExceptionTable,  # pyright: ignore[reportAttributeAccessIssue]  Generated protobuf module.
 }
 
 def record_class(table: ChunkType) -> type[Message]:

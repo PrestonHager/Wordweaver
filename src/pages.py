@@ -6,6 +6,7 @@ from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QComboBox, QFrame, QHBoxLayout, QScrollArea, QVBoxLayout, QWidget
 
 from family_graph import FamilyGraph
+from shared_ancestor import suggestion_text
 from widgets import Button, Card, FlowLayout, PageHeader, label
 from wordweaver_project import Language, LanguageKind, Project
 
@@ -50,15 +51,39 @@ class WelcomePage(QWidget):
 class LanguageCard(Card):
     """One Language on the Overview, with its kind, a preview of its sounds, and actions."""
 
-    def __init__(self, language: Language, current: bool, page: "OverviewPage", parents: list[Language] | None=None):
+    def __init__(self, language: Language, current: bool, page: "OverviewPage", parents: list[Language] | None=None,
+                 out_of_date: list[Language] | None=None, lenders: list[Language] | None=None, follows: bool=False,
+                 shared: list[str] | None=None):
+        """
+        :param out_of_date: list[Language] | None: The parents whose links changed since the Language was last Recalculated.
+        :param lenders: list[Language] | None: The Languages whose Entries changed under its Loanwords that follow their source.
+        :param follows: bool: Whether any of its Loanwords follow their source, so it can be Recalculated without parents.
+        :param shared: list[str] | None: Its suggested shared ancestors, in words, like "Alpha and Beta start with the same 2 Changes".
+        """
         super().__init__(page, padding=16, spacing=10)
         self.language = language
         self.setFixedWidth(300)
         # First the name, with a badge on the one being edited.
+        # A long name wraps, so the badges next to it don't cut it off.
         top = QHBoxLayout()
-        top.addWidget(label(language.name, "cardTitle"), 1)
+        self.title = label(language.name, "cardTitle")
+        self.title.setWordWrap(True)
+        top.addWidget(self.title, 1)
         if current:
-            top.addWidget(label("Editing", "badge"))
+            top.addWidget(label("Editing", "badge"), 0, Qt.AlignmentFlag.AlignTop)
+        # A daughter whose parents or Changes moved on since it was last Recalculated says so, naming those parents.
+        # A followed Loanword's source that changed shows on the same badge, with its own line in the tooltip.
+        out_of_date = out_of_date or []
+        lenders = lenders or []
+        self.out_of_date_badge = None
+        if out_of_date or lenders:
+            self.out_of_date_badge = label("Out of date", "badge")
+            self.out_of_date_badge.setProperty("tone", "warning")
+            lines = ["Changed since it was last Recalculated: " + ", ".join(parent.name for parent in out_of_date)] if out_of_date else []
+            if lenders:
+                lines.append("Loanwords that follow their source changed in: " + ", ".join(lender.name for lender in lenders))
+            self.out_of_date_badge.setToolTip("\n".join(lines))
+            top.addWidget(self.out_of_date_badge, 0, Qt.AlignmentFlag.AlignTop)
         self.content.addLayout(top)
         # Then the Language Kind picker.
         kind = QComboBox(self)
@@ -71,12 +96,16 @@ class LanguageCard(Card):
         parents = parents or []
         self.descent_label = None
         self.recalculate_button = None
-        if parents:
+        if parents or follows:
             descent = QHBoxLayout()
-            self.descent_label = label("Descends from " + ", ".join(parent.name for parent in parents), "muted")
+            text = "Descends from " + ", ".join(parent.name for parent in parents) if parents else "Has Loanwords that follow their source"
+            self.descent_label = label(text, "muted")
             self.descent_label.setWordWrap(True)
             descent.addWidget(self.descent_label, 1)
-            self.recalculate_button = Button("Recalculate", "refresh-cw", parent=self, tooltip="Rebuild its inherited Entries from its parents")
+            # It stands out when there's something to catch up on.
+            self.recalculate_button = Button("Recalculate", "refresh-cw", "primary" if out_of_date or lenders else None, parent=self,
+                                             tooltip="Rebuild its inherited Entries from its parents" if parents else
+                                             "Update its Loanwords that follow their source")
             self.recalculate_button.clicked.connect(lambda: page.recalculate_requested.emit(language))
             descent.addWidget(self.recalculate_button)
             self.content.addLayout(descent)
@@ -97,14 +126,35 @@ class LanguageCard(Card):
         parent = Button("Parent", "git-merge", variant="ghost", tooltip="Add another Language this one descends from", parent=self)
         parent.clicked.connect(lambda: page.parent_requested.emit(language))
         family.addWidget(parent)
-        # A daughter's Sound Changes are on the links into it, so only daughters get the button.
+        family.addStretch()
+        # When some of its daughters start with the same Changes, it suggests a shared ancestor for them.
+        # It's only an icon, so the row keeps its room at 300px, and the tooltip says which daughters.
+        self.ancestor_button = None
+        if shared:
+            self.ancestor_button = Button(icon="git-fork", variant="ghost", parent=self,
+                                          tooltip="Suggested shared ancestor: " + "; ".join(shared) + ". Click to see the Changes.")
+            self.ancestor_button.clicked.connect(lambda: page.ancestor_requested.emit(language))
+            family.addWidget(self.ancestor_button)
+        self.content.addLayout(family)
+        # A daughter's Sound Changes and Intermediate Stages are on the links into it, so only daughters get these,
+        # on a row of their own so the family row keeps its room.
         self.changes_button = None
+        self.stages_button = None
+        self.detach_button = None
         if parents:
+            links = QHBoxLayout()
             self.changes_button = Button("Changes", "pencil", variant="ghost", tooltip="Add and edit the Sound Changes from its parents", parent=self)
             self.changes_button.clicked.connect(lambda: page.changes_requested.emit(language))
-            family.addWidget(self.changes_button)
-        family.addStretch()
-        self.content.addLayout(family)
+            links.addWidget(self.changes_button)
+            self.stages_button = Button("Stages", "milestone", variant="ghost", tooltip="Name points between its Changes and see the Lexicon there", parent=self)
+            self.stages_button.clicked.connect(lambda: page.stages_requested.emit(language))
+            links.addWidget(self.stages_button)
+            links.addStretch()
+            # Detaching only has an icon, so the row keeps room for the other two at 300px.
+            self.detach_button = Button(icon="unlink", variant="ghost", tooltip="Detach from a parent, so its inherited Entries become ordinary ones", parent=self)
+            self.detach_button.clicked.connect(lambda: page.detach_requested.emit(language))
+            links.addWidget(self.detach_button)
+            self.content.addLayout(links)
         # Finally the actions.
         actions = QHBoxLayout()
         phonology = Button("Phonology", "audio-lines", parent=self)
@@ -134,6 +184,10 @@ class OverviewPage(QWidget):
     changes_requested = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
     # Sent when a Language is clicked in the family graph, to edit it.
     language_picked = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
+    stages_requested = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
+    detach_requested = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
+    # Sent to see the shared ancestors suggested for a Language's daughters.
+    ancestor_requested = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)  # pyright: ignore[reportArgumentType]  PyQt6 stub bug, see pyproject.
@@ -187,7 +241,11 @@ class OverviewPage(QWidget):
         self.header.subtitle.setText(f"{count} Language" + ("" if count == 1 else "s") + " in this Project.")
         self.cards.clear()
         for language in project.languages:
-            self.cards.addWidget(LanguageCard(language, language is current, self, project.descents.parents(language)))
+            descents = project.descents
+            out_of_date = [descents.parent_of(descent) for descent in descents.out_of_date_links(language)]
+            shared = [suggestion_text(descents, s) for s in project.shared_ancestors(language)]
+            self.cards.addWidget(LanguageCard(language, language is current, self, descents.parents(language), out_of_date,
+                                              descents.out_of_date_lenders(language), descents.follows_any_source(language), shared))
         # The last card is a big dashed button for adding another Language.
         add = Button("Add a Language", "plus", "dashed", parent=self.cards_box)
         add.setFixedSize(300, 200)

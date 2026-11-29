@@ -76,6 +76,19 @@ class ContextKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     CONTEXT_PHONEME_CLASS: _ClassVar[ContextKind]
     CONTEXT_SOUND: _ClassVar[ContextKind]
 
+class Requirement(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    REQUIREMENT_ANY: _ClassVar[Requirement]
+    REQUIREMENT_YES: _ClassVar[Requirement]
+    REQUIREMENT_NO: _ClassVar[Requirement]
+
+class ToneTest(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    TONE_ANY: _ClassVar[ToneTest]
+    TONE_IS: _ClassVar[ToneTest]
+    TONE_IS_NOT: _ClassVar[ToneTest]
+    TONE_NONE: _ClassVar[ToneTest]
+
 class InflectionAction(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
     INFLECTION_ACTION_AFFIX: _ClassVar[InflectionAction]
@@ -85,6 +98,7 @@ class IrregularOrigin(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
     IRREGULAR_ORIGIN_HAND_MADE: _ClassVar[IrregularOrigin]
     IRREGULAR_ORIGIN_SUPPLETION: _ClassVar[IrregularOrigin]
+    IRREGULAR_ORIGIN_RECALCULATION: _ClassVar[IrregularOrigin]
 
 class EtymonKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -97,12 +111,45 @@ class ChangeKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
     CHANGE_KIND_UNKNOWN: _ClassVar[ChangeKind]
     CHANGE_KIND_SOUND: _ClassVar[ChangeKind]
+    CHANGE_KIND_SEMANTIC: _ClassVar[ChangeKind]
+    CHANGE_KIND_SEMANTIC_SPLIT: _ClassVar[ChangeKind]
+    CHANGE_KIND_SEMANTIC_MERGER: _ClassVar[ChangeKind]
+    CHANGE_KIND_CATEGORY: _ClassVar[ChangeKind]
+    CHANGE_KIND_VALUE: _ClassVar[ChangeKind]
+    CHANGE_KIND_LEVELING: _ClassVar[ChangeKind]
+    CHANGE_KIND_ANALOGY: _ClassVar[ChangeKind]
+    CHANGE_KIND_INFLECTION_CLASS_MERGE: _ClassVar[ChangeKind]
+    CHANGE_KIND_REANALYSIS: _ClassVar[ChangeKind]
+    CHANGE_KIND_FUSION: _ClassVar[ChangeKind]
+    CHANGE_KIND_GRAMMATICALIZATION: _ClassVar[ChangeKind]
+    CHANGE_KIND_WORD_ORDER_SHIFT: _ClassVar[ChangeKind]
+
+class SemanticKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    SEMANTIC_KIND_UNKNOWN: _ClassVar[SemanticKind]
+    SEMANTIC_KIND_BROADENING: _ClassVar[SemanticKind]
+    SEMANTIC_KIND_NARROWING: _ClassVar[SemanticKind]
+    SEMANTIC_KIND_AMELIORATION: _ClassVar[SemanticKind]
+    SEMANTIC_KIND_PEJORATION: _ClassVar[SemanticKind]
+    SEMANTIC_KIND_METAPHOR: _ClassVar[SemanticKind]
+    SEMANTIC_KIND_METONYMY: _ClassVar[SemanticKind]
 
 class ScopeKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
     SCOPE_KIND_UNKNOWN: _ClassVar[ScopeKind]
     SCOPE_KIND_REGULAR: _ClassVar[ScopeKind]
     SCOPE_KIND_SPORADIC: _ClassVar[ScopeKind]
+
+class GrammarRecordKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    GRAMMAR_RECORD_KIND_UNKNOWN: _ClassVar[GrammarRecordKind]
+    GRAMMAR_RECORD_KIND_PART_OF_SPEECH: _ClassVar[GrammarRecordKind]
+    GRAMMAR_RECORD_KIND_CATEGORY: _ClassVar[GrammarRecordKind]
+    GRAMMAR_RECORD_KIND_VALUE: _ClassVar[GrammarRecordKind]
+    GRAMMAR_RECORD_KIND_INFLECTION_CLASS: _ClassVar[GrammarRecordKind]
+    GRAMMAR_RECORD_KIND_INFLECTION_RULE: _ClassVar[GrammarRecordKind]
+    GRAMMAR_RECORD_KIND_WORD_ORDER: _ClassVar[GrammarRecordKind]
+    GRAMMAR_RECORD_KIND_MORPHOLOGICAL_TYPE: _ClassVar[GrammarRecordKind]
 
 class WritingDirection(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -206,19 +253,54 @@ CONTEXT_WORD_BOUNDARY: ContextKind
 CONTEXT_PHONEME: ContextKind
 CONTEXT_PHONEME_CLASS: ContextKind
 CONTEXT_SOUND: ContextKind
+REQUIREMENT_ANY: Requirement
+REQUIREMENT_YES: Requirement
+REQUIREMENT_NO: Requirement
+TONE_ANY: ToneTest
+TONE_IS: ToneTest
+TONE_IS_NOT: ToneTest
+TONE_NONE: ToneTest
 INFLECTION_ACTION_AFFIX: InflectionAction
 INFLECTION_ACTION_ROOT_CHANGE: InflectionAction
 IRREGULAR_ORIGIN_HAND_MADE: IrregularOrigin
 IRREGULAR_ORIGIN_SUPPLETION: IrregularOrigin
+IRREGULAR_ORIGIN_RECALCULATION: IrregularOrigin
 ETYMON_KIND_UNKNOWN: EtymonKind
 ETYMON_KIND_INHERITED: EtymonKind
 ETYMON_KIND_LOANWORD: EtymonKind
 ETYMON_KIND_CALQUE: EtymonKind
 CHANGE_KIND_UNKNOWN: ChangeKind
 CHANGE_KIND_SOUND: ChangeKind
+CHANGE_KIND_SEMANTIC: ChangeKind
+CHANGE_KIND_SEMANTIC_SPLIT: ChangeKind
+CHANGE_KIND_SEMANTIC_MERGER: ChangeKind
+CHANGE_KIND_CATEGORY: ChangeKind
+CHANGE_KIND_VALUE: ChangeKind
+CHANGE_KIND_LEVELING: ChangeKind
+CHANGE_KIND_ANALOGY: ChangeKind
+CHANGE_KIND_INFLECTION_CLASS_MERGE: ChangeKind
+CHANGE_KIND_REANALYSIS: ChangeKind
+CHANGE_KIND_FUSION: ChangeKind
+CHANGE_KIND_GRAMMATICALIZATION: ChangeKind
+CHANGE_KIND_WORD_ORDER_SHIFT: ChangeKind
+SEMANTIC_KIND_UNKNOWN: SemanticKind
+SEMANTIC_KIND_BROADENING: SemanticKind
+SEMANTIC_KIND_NARROWING: SemanticKind
+SEMANTIC_KIND_AMELIORATION: SemanticKind
+SEMANTIC_KIND_PEJORATION: SemanticKind
+SEMANTIC_KIND_METAPHOR: SemanticKind
+SEMANTIC_KIND_METONYMY: SemanticKind
 SCOPE_KIND_UNKNOWN: ScopeKind
 SCOPE_KIND_REGULAR: ScopeKind
 SCOPE_KIND_SPORADIC: ScopeKind
+GRAMMAR_RECORD_KIND_UNKNOWN: GrammarRecordKind
+GRAMMAR_RECORD_KIND_PART_OF_SPEECH: GrammarRecordKind
+GRAMMAR_RECORD_KIND_CATEGORY: GrammarRecordKind
+GRAMMAR_RECORD_KIND_VALUE: GrammarRecordKind
+GRAMMAR_RECORD_KIND_INFLECTION_CLASS: GrammarRecordKind
+GRAMMAR_RECORD_KIND_INFLECTION_RULE: GrammarRecordKind
+GRAMMAR_RECORD_KIND_WORD_ORDER: GrammarRecordKind
+GRAMMAR_RECORD_KIND_MORPHOLOGICAL_TYPE: GrammarRecordKind
 WRITING_DIRECTION_LEFT_TO_RIGHT: WritingDirection
 WRITING_DIRECTION_RIGHT_TO_LEFT: WritingDirection
 WRITING_DIRECTION_TOP_TO_BOTTOM: WritingDirection
@@ -347,7 +429,7 @@ class PhonemeClassTable(_message.Message):
     def __init__(self, records: _Optional[_Iterable[_Union[PhonemeClass, _Mapping]]] = ...) -> None: ...
 
 class Entry(_message.Message):
-    __slots__ = ("id", "language_id", "form", "tag_ids", "part_of_speech_id", "morpheme_role", "affix_type", "morpheme_ids", "inflection_class_id", "derived_from_id", "derivation_rule_id", "infix_edge", "infix_class_id", "circumfix_split")
+    __slots__ = ("id", "language_id", "form", "tag_ids", "part_of_speech_id", "morpheme_role", "affix_type", "morpheme_ids", "inflection_class_id", "derived_from_id", "derivation_rule_id", "infix_edge", "infix_class_id", "circumfix_split", "made_by_change_id", "made_part")
     ID_FIELD_NUMBER: _ClassVar[int]
     LANGUAGE_ID_FIELD_NUMBER: _ClassVar[int]
     FORM_FIELD_NUMBER: _ClassVar[int]
@@ -362,6 +444,8 @@ class Entry(_message.Message):
     INFIX_EDGE_FIELD_NUMBER: _ClassVar[int]
     INFIX_CLASS_ID_FIELD_NUMBER: _ClassVar[int]
     CIRCUMFIX_SPLIT_FIELD_NUMBER: _ClassVar[int]
+    MADE_BY_CHANGE_ID_FIELD_NUMBER: _ClassVar[int]
+    MADE_PART_FIELD_NUMBER: _ClassVar[int]
     id: int
     language_id: int
     form: _containers.RepeatedScalarFieldContainer[int]
@@ -376,7 +460,9 @@ class Entry(_message.Message):
     infix_edge: InfixEdge
     infix_class_id: int
     circumfix_split: int
-    def __init__(self, id: _Optional[int] = ..., language_id: _Optional[int] = ..., form: _Optional[_Iterable[int]] = ..., tag_ids: _Optional[_Iterable[int]] = ..., part_of_speech_id: _Optional[int] = ..., morpheme_role: _Optional[_Union[MorphemeRole, str]] = ..., affix_type: _Optional[_Union[AffixType, str]] = ..., morpheme_ids: _Optional[_Iterable[int]] = ..., inflection_class_id: _Optional[int] = ..., derived_from_id: _Optional[int] = ..., derivation_rule_id: _Optional[int] = ..., infix_edge: _Optional[_Union[InfixEdge, str]] = ..., infix_class_id: _Optional[int] = ..., circumfix_split: _Optional[int] = ...) -> None: ...
+    made_by_change_id: int
+    made_part: int
+    def __init__(self, id: _Optional[int] = ..., language_id: _Optional[int] = ..., form: _Optional[_Iterable[int]] = ..., tag_ids: _Optional[_Iterable[int]] = ..., part_of_speech_id: _Optional[int] = ..., morpheme_role: _Optional[_Union[MorphemeRole, str]] = ..., affix_type: _Optional[_Union[AffixType, str]] = ..., morpheme_ids: _Optional[_Iterable[int]] = ..., inflection_class_id: _Optional[int] = ..., derived_from_id: _Optional[int] = ..., derivation_rule_id: _Optional[int] = ..., infix_edge: _Optional[_Union[InfixEdge, str]] = ..., infix_class_id: _Optional[int] = ..., circumfix_split: _Optional[int] = ..., made_by_change_id: _Optional[int] = ..., made_part: _Optional[int] = ...) -> None: ...
 
 class EntryTable(_message.Message):
     __slots__ = ("records",)
@@ -425,14 +511,42 @@ class TagTable(_message.Message):
     def __init__(self, records: _Optional[_Iterable[_Union[Tag, _Mapping]]] = ...) -> None: ...
 
 class ContextSide(_message.Message):
-    __slots__ = ("kind", "id", "symbol")
+    __slots__ = ("kind", "id", "symbol", "conditions")
     KIND_FIELD_NUMBER: _ClassVar[int]
     ID_FIELD_NUMBER: _ClassVar[int]
     SYMBOL_FIELD_NUMBER: _ClassVar[int]
+    CONDITIONS_FIELD_NUMBER: _ClassVar[int]
     kind: ContextKind
     id: int
     symbol: int
-    def __init__(self, kind: _Optional[_Union[ContextKind, str]] = ..., id: _Optional[int] = ..., symbol: _Optional[int] = ...) -> None: ...
+    conditions: SyllableConditions
+    def __init__(self, kind: _Optional[_Union[ContextKind, str]] = ..., id: _Optional[int] = ..., symbol: _Optional[int] = ..., conditions: _Optional[_Union[SyllableConditions, _Mapping]] = ...) -> None: ...
+
+class SyllableConditions(_message.Message):
+    __slots__ = ("part", "stress", "length", "tone", "tone_test")
+    PART_FIELD_NUMBER: _ClassVar[int]
+    STRESS_FIELD_NUMBER: _ClassVar[int]
+    LENGTH_FIELD_NUMBER: _ClassVar[int]
+    TONE_FIELD_NUMBER: _ClassVar[int]
+    TONE_TEST_FIELD_NUMBER: _ClassVar[int]
+    part: int
+    stress: Requirement
+    length: Requirement
+    tone: int
+    tone_test: ToneTest
+    def __init__(self, part: _Optional[int] = ..., stress: _Optional[_Union[Requirement, str]] = ..., length: _Optional[_Union[Requirement, str]] = ..., tone: _Optional[int] = ..., tone_test: _Optional[_Union[ToneTest, str]] = ...) -> None: ...
+
+class SuprasegmentalEdit(_message.Message):
+    __slots__ = ("stress", "length", "tone", "toneless")
+    STRESS_FIELD_NUMBER: _ClassVar[int]
+    LENGTH_FIELD_NUMBER: _ClassVar[int]
+    TONE_FIELD_NUMBER: _ClassVar[int]
+    TONELESS_FIELD_NUMBER: _ClassVar[int]
+    stress: Requirement
+    length: Requirement
+    tone: int
+    toneless: bool
+    def __init__(self, stress: _Optional[_Union[Requirement, str]] = ..., length: _Optional[_Union[Requirement, str]] = ..., tone: _Optional[int] = ..., toneless: _Optional[bool] = ...) -> None: ...
 
 class AllophoneRule(_message.Message):
     __slots__ = ("id", "language_id", "phoneme_id", "allophone", "before", "after")
@@ -511,14 +625,20 @@ class PhonotacticConstraintTable(_message.Message):
     def __init__(self, records: _Optional[_Iterable[_Union[PhonotacticConstraint, _Mapping]]] = ...) -> None: ...
 
 class PartOfSpeech(_message.Message):
-    __slots__ = ("id", "language_id", "name")
+    __slots__ = ("id", "language_id", "name", "inherited_descent_id", "inherited_source_id", "inherited_part")
     ID_FIELD_NUMBER: _ClassVar[int]
     LANGUAGE_ID_FIELD_NUMBER: _ClassVar[int]
     NAME_FIELD_NUMBER: _ClassVar[int]
+    INHERITED_DESCENT_ID_FIELD_NUMBER: _ClassVar[int]
+    INHERITED_SOURCE_ID_FIELD_NUMBER: _ClassVar[int]
+    INHERITED_PART_FIELD_NUMBER: _ClassVar[int]
     id: int
     language_id: int
     name: int
-    def __init__(self, id: _Optional[int] = ..., language_id: _Optional[int] = ..., name: _Optional[int] = ...) -> None: ...
+    inherited_descent_id: int
+    inherited_source_id: int
+    inherited_part: int
+    def __init__(self, id: _Optional[int] = ..., language_id: _Optional[int] = ..., name: _Optional[int] = ..., inherited_descent_id: _Optional[int] = ..., inherited_source_id: _Optional[int] = ..., inherited_part: _Optional[int] = ...) -> None: ...
 
 class PartOfSpeechTable(_message.Message):
     __slots__ = ("records",)
@@ -527,18 +647,24 @@ class PartOfSpeechTable(_message.Message):
     def __init__(self, records: _Optional[_Iterable[_Union[PartOfSpeech, _Mapping]]] = ...) -> None: ...
 
 class GrammaticalCategory(_message.Message):
-    __slots__ = ("id", "language_id", "name", "part_of_speech_ids", "position")
+    __slots__ = ("id", "language_id", "name", "part_of_speech_ids", "position", "inherited_descent_id", "inherited_source_id", "inherited_part")
     ID_FIELD_NUMBER: _ClassVar[int]
     LANGUAGE_ID_FIELD_NUMBER: _ClassVar[int]
     NAME_FIELD_NUMBER: _ClassVar[int]
     PART_OF_SPEECH_IDS_FIELD_NUMBER: _ClassVar[int]
     POSITION_FIELD_NUMBER: _ClassVar[int]
+    INHERITED_DESCENT_ID_FIELD_NUMBER: _ClassVar[int]
+    INHERITED_SOURCE_ID_FIELD_NUMBER: _ClassVar[int]
+    INHERITED_PART_FIELD_NUMBER: _ClassVar[int]
     id: int
     language_id: int
     name: int
     part_of_speech_ids: _containers.RepeatedScalarFieldContainer[int]
     position: int
-    def __init__(self, id: _Optional[int] = ..., language_id: _Optional[int] = ..., name: _Optional[int] = ..., part_of_speech_ids: _Optional[_Iterable[int]] = ..., position: _Optional[int] = ...) -> None: ...
+    inherited_descent_id: int
+    inherited_source_id: int
+    inherited_part: int
+    def __init__(self, id: _Optional[int] = ..., language_id: _Optional[int] = ..., name: _Optional[int] = ..., part_of_speech_ids: _Optional[_Iterable[int]] = ..., position: _Optional[int] = ..., inherited_descent_id: _Optional[int] = ..., inherited_source_id: _Optional[int] = ..., inherited_part: _Optional[int] = ...) -> None: ...
 
 class GrammaticalCategoryTable(_message.Message):
     __slots__ = ("records",)
@@ -547,18 +673,24 @@ class GrammaticalCategoryTable(_message.Message):
     def __init__(self, records: _Optional[_Iterable[_Union[GrammaticalCategory, _Mapping]]] = ...) -> None: ...
 
 class CategoryValue(_message.Message):
-    __slots__ = ("id", "category_id", "name", "abbreviation", "position")
+    __slots__ = ("id", "category_id", "name", "abbreviation", "position", "inherited_descent_id", "inherited_source_id", "inherited_part")
     ID_FIELD_NUMBER: _ClassVar[int]
     CATEGORY_ID_FIELD_NUMBER: _ClassVar[int]
     NAME_FIELD_NUMBER: _ClassVar[int]
     ABBREVIATION_FIELD_NUMBER: _ClassVar[int]
     POSITION_FIELD_NUMBER: _ClassVar[int]
+    INHERITED_DESCENT_ID_FIELD_NUMBER: _ClassVar[int]
+    INHERITED_SOURCE_ID_FIELD_NUMBER: _ClassVar[int]
+    INHERITED_PART_FIELD_NUMBER: _ClassVar[int]
     id: int
     category_id: int
     name: int
     abbreviation: int
     position: int
-    def __init__(self, id: _Optional[int] = ..., category_id: _Optional[int] = ..., name: _Optional[int] = ..., abbreviation: _Optional[int] = ..., position: _Optional[int] = ...) -> None: ...
+    inherited_descent_id: int
+    inherited_source_id: int
+    inherited_part: int
+    def __init__(self, id: _Optional[int] = ..., category_id: _Optional[int] = ..., name: _Optional[int] = ..., abbreviation: _Optional[int] = ..., position: _Optional[int] = ..., inherited_descent_id: _Optional[int] = ..., inherited_source_id: _Optional[int] = ..., inherited_part: _Optional[int] = ...) -> None: ...
 
 class CategoryValueTable(_message.Message):
     __slots__ = ("records",)
@@ -567,16 +699,22 @@ class CategoryValueTable(_message.Message):
     def __init__(self, records: _Optional[_Iterable[_Union[CategoryValue, _Mapping]]] = ...) -> None: ...
 
 class InflectionClass(_message.Message):
-    __slots__ = ("id", "part_of_speech_id", "name", "is_default")
+    __slots__ = ("id", "part_of_speech_id", "name", "is_default", "inherited_descent_id", "inherited_source_id", "inherited_part")
     ID_FIELD_NUMBER: _ClassVar[int]
     PART_OF_SPEECH_ID_FIELD_NUMBER: _ClassVar[int]
     NAME_FIELD_NUMBER: _ClassVar[int]
     IS_DEFAULT_FIELD_NUMBER: _ClassVar[int]
+    INHERITED_DESCENT_ID_FIELD_NUMBER: _ClassVar[int]
+    INHERITED_SOURCE_ID_FIELD_NUMBER: _ClassVar[int]
+    INHERITED_PART_FIELD_NUMBER: _ClassVar[int]
     id: int
     part_of_speech_id: int
     name: int
     is_default: bool
-    def __init__(self, id: _Optional[int] = ..., part_of_speech_id: _Optional[int] = ..., name: _Optional[int] = ..., is_default: _Optional[bool] = ...) -> None: ...
+    inherited_descent_id: int
+    inherited_source_id: int
+    inherited_part: int
+    def __init__(self, id: _Optional[int] = ..., part_of_speech_id: _Optional[int] = ..., name: _Optional[int] = ..., is_default: _Optional[bool] = ..., inherited_descent_id: _Optional[int] = ..., inherited_source_id: _Optional[int] = ..., inherited_part: _Optional[int] = ...) -> None: ...
 
 class InflectionClassTable(_message.Message):
     __slots__ = ("records",)
@@ -585,7 +723,7 @@ class InflectionClassTable(_message.Message):
     def __init__(self, records: _Optional[_Iterable[_Union[InflectionClass, _Mapping]]] = ...) -> None: ...
 
 class InflectionRule(_message.Message):
-    __slots__ = ("id", "inflection_class_id", "value_ids", "affix_id", "position", "condition_before", "condition_after", "action", "change_from", "change_to")
+    __slots__ = ("id", "inflection_class_id", "value_ids", "affix_id", "position", "condition_before", "condition_after", "action", "change_from", "change_to", "inherited_descent_id", "inherited_source_id", "inherited_part")
     ID_FIELD_NUMBER: _ClassVar[int]
     INFLECTION_CLASS_ID_FIELD_NUMBER: _ClassVar[int]
     VALUE_IDS_FIELD_NUMBER: _ClassVar[int]
@@ -596,6 +734,9 @@ class InflectionRule(_message.Message):
     ACTION_FIELD_NUMBER: _ClassVar[int]
     CHANGE_FROM_FIELD_NUMBER: _ClassVar[int]
     CHANGE_TO_FIELD_NUMBER: _ClassVar[int]
+    INHERITED_DESCENT_ID_FIELD_NUMBER: _ClassVar[int]
+    INHERITED_SOURCE_ID_FIELD_NUMBER: _ClassVar[int]
+    INHERITED_PART_FIELD_NUMBER: _ClassVar[int]
     id: int
     inflection_class_id: int
     value_ids: _containers.RepeatedScalarFieldContainer[int]
@@ -606,7 +747,10 @@ class InflectionRule(_message.Message):
     action: InflectionAction
     change_from: int
     change_to: int
-    def __init__(self, id: _Optional[int] = ..., inflection_class_id: _Optional[int] = ..., value_ids: _Optional[_Iterable[int]] = ..., affix_id: _Optional[int] = ..., position: _Optional[int] = ..., condition_before: _Optional[_Union[ContextSide, _Mapping]] = ..., condition_after: _Optional[_Union[ContextSide, _Mapping]] = ..., action: _Optional[_Union[InflectionAction, str]] = ..., change_from: _Optional[int] = ..., change_to: _Optional[int] = ...) -> None: ...
+    inherited_descent_id: int
+    inherited_source_id: int
+    inherited_part: int
+    def __init__(self, id: _Optional[int] = ..., inflection_class_id: _Optional[int] = ..., value_ids: _Optional[_Iterable[int]] = ..., affix_id: _Optional[int] = ..., position: _Optional[int] = ..., condition_before: _Optional[_Union[ContextSide, _Mapping]] = ..., condition_after: _Optional[_Union[ContextSide, _Mapping]] = ..., action: _Optional[_Union[InflectionAction, str]] = ..., change_from: _Optional[int] = ..., change_to: _Optional[int] = ..., inherited_descent_id: _Optional[int] = ..., inherited_source_id: _Optional[int] = ..., inherited_part: _Optional[int] = ...) -> None: ...
 
 class InflectionRuleTable(_message.Message):
     __slots__ = ("records",)
@@ -665,14 +809,18 @@ class DerivationRuleTable(_message.Message):
     def __init__(self, records: _Optional[_Iterable[_Union[DerivationRule, _Mapping]]] = ...) -> None: ...
 
 class Descent(_message.Message):
-    __slots__ = ("id", "parent_language_id", "daughter_language_id")
+    __slots__ = ("id", "parent_language_id", "daughter_language_id", "fingerprint", "grammar_carried")
     ID_FIELD_NUMBER: _ClassVar[int]
     PARENT_LANGUAGE_ID_FIELD_NUMBER: _ClassVar[int]
     DAUGHTER_LANGUAGE_ID_FIELD_NUMBER: _ClassVar[int]
+    FINGERPRINT_FIELD_NUMBER: _ClassVar[int]
+    GRAMMAR_CARRIED_FIELD_NUMBER: _ClassVar[int]
     id: int
     parent_language_id: int
     daughter_language_id: int
-    def __init__(self, id: _Optional[int] = ..., parent_language_id: _Optional[int] = ..., daughter_language_id: _Optional[int] = ...) -> None: ...
+    fingerprint: bytes
+    grammar_carried: bool
+    def __init__(self, id: _Optional[int] = ..., parent_language_id: _Optional[int] = ..., daughter_language_id: _Optional[int] = ..., fingerprint: _Optional[bytes] = ..., grammar_carried: _Optional[bool] = ...) -> None: ...
 
 class DescentTable(_message.Message):
     __slots__ = ("records",)
@@ -681,20 +829,24 @@ class DescentTable(_message.Message):
     def __init__(self, records: _Optional[_Iterable[_Union[Descent, _Mapping]]] = ...) -> None: ...
 
 class Etymon(_message.Message):
-    __slots__ = ("id", "entry_id", "kind", "earlier_entry_id", "descent_id", "position")
+    __slots__ = ("id", "entry_id", "kind", "earlier_entry_id", "descent_id", "position", "follows_source", "detached")
     ID_FIELD_NUMBER: _ClassVar[int]
     ENTRY_ID_FIELD_NUMBER: _ClassVar[int]
     KIND_FIELD_NUMBER: _ClassVar[int]
     EARLIER_ENTRY_ID_FIELD_NUMBER: _ClassVar[int]
     DESCENT_ID_FIELD_NUMBER: _ClassVar[int]
     POSITION_FIELD_NUMBER: _ClassVar[int]
+    FOLLOWS_SOURCE_FIELD_NUMBER: _ClassVar[int]
+    DETACHED_FIELD_NUMBER: _ClassVar[int]
     id: int
     entry_id: int
     kind: EtymonKind
     earlier_entry_id: int
     descent_id: int
     position: int
-    def __init__(self, id: _Optional[int] = ..., entry_id: _Optional[int] = ..., kind: _Optional[_Union[EtymonKind, str]] = ..., earlier_entry_id: _Optional[int] = ..., descent_id: _Optional[int] = ..., position: _Optional[int] = ...) -> None: ...
+    follows_source: bool
+    detached: bool
+    def __init__(self, id: _Optional[int] = ..., entry_id: _Optional[int] = ..., kind: _Optional[_Union[EtymonKind, str]] = ..., earlier_entry_id: _Optional[int] = ..., descent_id: _Optional[int] = ..., position: _Optional[int] = ..., follows_source: _Optional[bool] = ..., detached: _Optional[bool] = ...) -> None: ...
 
 class EtymonTable(_message.Message):
     __slots__ = ("records",)
@@ -703,7 +855,7 @@ class EtymonTable(_message.Message):
     def __init__(self, records: _Optional[_Iterable[_Union[Etymon, _Mapping]]] = ...) -> None: ...
 
 class LanguageChange(_message.Message):
-    __slots__ = ("id", "descent_id", "position", "kind", "disabled", "name", "description", "scope", "scope_entry_ids", "scope_part_of_speech_ids", "scope_inflection_class_ids", "scope_tag_ids", "target", "replacement", "before", "after")
+    __slots__ = ("id", "descent_id", "position", "kind", "disabled", "name", "description", "scope", "scope_entry_ids", "scope_part_of_speech_ids", "scope_inflection_class_ids", "scope_tag_ids", "target", "replacement", "before", "after", "target_conditions", "suprasegmentals", "analogy_model_class_id", "merged_class_id", "merged_into_class_id", "semantic_kind", "semantic_definition", "semantic_position", "keeps_concept_reference", "split_entry_id", "split_groups", "merger_first", "merger_second", "removes", "grammar_target", "grammar_addition", "reanalysis_entry_id", "reanalysis_form", "reanalysis_boundaries", "reanalysis_parts", "fusion_first_affix_id", "fusion_second_affix_id", "fusion_keeps_form", "fusion_form", "fusion_gloss", "grammaticalization_source_id", "affix_type", "affix_shape", "grammaticalization_marks", "grammaticalization_classes", "old_word_order", "new_word_order", "verb_part_of_speech_ids", "noun_part_of_speech_ids")
     ID_FIELD_NUMBER: _ClassVar[int]
     DESCENT_ID_FIELD_NUMBER: _ClassVar[int]
     POSITION_FIELD_NUMBER: _ClassVar[int]
@@ -720,6 +872,40 @@ class LanguageChange(_message.Message):
     REPLACEMENT_FIELD_NUMBER: _ClassVar[int]
     BEFORE_FIELD_NUMBER: _ClassVar[int]
     AFTER_FIELD_NUMBER: _ClassVar[int]
+    TARGET_CONDITIONS_FIELD_NUMBER: _ClassVar[int]
+    SUPRASEGMENTALS_FIELD_NUMBER: _ClassVar[int]
+    ANALOGY_MODEL_CLASS_ID_FIELD_NUMBER: _ClassVar[int]
+    MERGED_CLASS_ID_FIELD_NUMBER: _ClassVar[int]
+    MERGED_INTO_CLASS_ID_FIELD_NUMBER: _ClassVar[int]
+    SEMANTIC_KIND_FIELD_NUMBER: _ClassVar[int]
+    SEMANTIC_DEFINITION_FIELD_NUMBER: _ClassVar[int]
+    SEMANTIC_POSITION_FIELD_NUMBER: _ClassVar[int]
+    KEEPS_CONCEPT_REFERENCE_FIELD_NUMBER: _ClassVar[int]
+    SPLIT_ENTRY_ID_FIELD_NUMBER: _ClassVar[int]
+    SPLIT_GROUPS_FIELD_NUMBER: _ClassVar[int]
+    MERGER_FIRST_FIELD_NUMBER: _ClassVar[int]
+    MERGER_SECOND_FIELD_NUMBER: _ClassVar[int]
+    REMOVES_FIELD_NUMBER: _ClassVar[int]
+    GRAMMAR_TARGET_FIELD_NUMBER: _ClassVar[int]
+    GRAMMAR_ADDITION_FIELD_NUMBER: _ClassVar[int]
+    REANALYSIS_ENTRY_ID_FIELD_NUMBER: _ClassVar[int]
+    REANALYSIS_FORM_FIELD_NUMBER: _ClassVar[int]
+    REANALYSIS_BOUNDARIES_FIELD_NUMBER: _ClassVar[int]
+    REANALYSIS_PARTS_FIELD_NUMBER: _ClassVar[int]
+    FUSION_FIRST_AFFIX_ID_FIELD_NUMBER: _ClassVar[int]
+    FUSION_SECOND_AFFIX_ID_FIELD_NUMBER: _ClassVar[int]
+    FUSION_KEEPS_FORM_FIELD_NUMBER: _ClassVar[int]
+    FUSION_FORM_FIELD_NUMBER: _ClassVar[int]
+    FUSION_GLOSS_FIELD_NUMBER: _ClassVar[int]
+    GRAMMATICALIZATION_SOURCE_ID_FIELD_NUMBER: _ClassVar[int]
+    AFFIX_TYPE_FIELD_NUMBER: _ClassVar[int]
+    AFFIX_SHAPE_FIELD_NUMBER: _ClassVar[int]
+    GRAMMATICALIZATION_MARKS_FIELD_NUMBER: _ClassVar[int]
+    GRAMMATICALIZATION_CLASSES_FIELD_NUMBER: _ClassVar[int]
+    OLD_WORD_ORDER_FIELD_NUMBER: _ClassVar[int]
+    NEW_WORD_ORDER_FIELD_NUMBER: _ClassVar[int]
+    VERB_PART_OF_SPEECH_IDS_FIELD_NUMBER: _ClassVar[int]
+    NOUN_PART_OF_SPEECH_IDS_FIELD_NUMBER: _ClassVar[int]
     id: int
     descent_id: int
     position: int
@@ -736,13 +922,217 @@ class LanguageChange(_message.Message):
     replacement: _containers.RepeatedScalarFieldContainer[int]
     before: ContextSide
     after: ContextSide
-    def __init__(self, id: _Optional[int] = ..., descent_id: _Optional[int] = ..., position: _Optional[int] = ..., kind: _Optional[_Union[ChangeKind, str]] = ..., disabled: _Optional[bool] = ..., name: _Optional[int] = ..., description: _Optional[int] = ..., scope: _Optional[_Union[ScopeKind, str]] = ..., scope_entry_ids: _Optional[_Iterable[int]] = ..., scope_part_of_speech_ids: _Optional[_Iterable[int]] = ..., scope_inflection_class_ids: _Optional[_Iterable[int]] = ..., scope_tag_ids: _Optional[_Iterable[int]] = ..., target: _Optional[_Iterable[_Union[ContextSide, _Mapping]]] = ..., replacement: _Optional[_Iterable[int]] = ..., before: _Optional[_Union[ContextSide, _Mapping]] = ..., after: _Optional[_Union[ContextSide, _Mapping]] = ...) -> None: ...
+    target_conditions: SyllableConditions
+    suprasegmentals: SuprasegmentalEdit
+    analogy_model_class_id: int
+    merged_class_id: int
+    merged_into_class_id: int
+    semantic_kind: SemanticKind
+    semantic_definition: ExceptionDefinition
+    semantic_position: int
+    keeps_concept_reference: bool
+    split_entry_id: int
+    split_groups: _containers.RepeatedCompositeFieldContainer[DefinitionGroup]
+    merger_first: int
+    merger_second: int
+    removes: bool
+    grammar_target: GrammarTarget
+    grammar_addition: GrammarAddition
+    reanalysis_entry_id: int
+    reanalysis_form: _containers.RepeatedScalarFieldContainer[int]
+    reanalysis_boundaries: _containers.RepeatedScalarFieldContainer[int]
+    reanalysis_parts: _containers.RepeatedCompositeFieldContainer[ReanalysedPart]
+    fusion_first_affix_id: int
+    fusion_second_affix_id: int
+    fusion_keeps_form: bool
+    fusion_form: _containers.RepeatedScalarFieldContainer[int]
+    fusion_gloss: int
+    grammaticalization_source_id: int
+    affix_type: AffixType
+    affix_shape: _containers.RepeatedScalarFieldContainer[int]
+    grammaticalization_marks: _containers.RepeatedCompositeFieldContainer[GrammaticalizationMark]
+    grammaticalization_classes: _containers.RepeatedCompositeFieldContainer[GrammarTarget]
+    old_word_order: WordOrder
+    new_word_order: WordOrder
+    verb_part_of_speech_ids: _containers.RepeatedScalarFieldContainer[int]
+    noun_part_of_speech_ids: _containers.RepeatedScalarFieldContainer[int]
+    def __init__(self, id: _Optional[int] = ..., descent_id: _Optional[int] = ..., position: _Optional[int] = ..., kind: _Optional[_Union[ChangeKind, str]] = ..., disabled: _Optional[bool] = ..., name: _Optional[int] = ..., description: _Optional[int] = ..., scope: _Optional[_Union[ScopeKind, str]] = ..., scope_entry_ids: _Optional[_Iterable[int]] = ..., scope_part_of_speech_ids: _Optional[_Iterable[int]] = ..., scope_inflection_class_ids: _Optional[_Iterable[int]] = ..., scope_tag_ids: _Optional[_Iterable[int]] = ..., target: _Optional[_Iterable[_Union[ContextSide, _Mapping]]] = ..., replacement: _Optional[_Iterable[int]] = ..., before: _Optional[_Union[ContextSide, _Mapping]] = ..., after: _Optional[_Union[ContextSide, _Mapping]] = ..., target_conditions: _Optional[_Union[SyllableConditions, _Mapping]] = ..., suprasegmentals: _Optional[_Union[SuprasegmentalEdit, _Mapping]] = ..., analogy_model_class_id: _Optional[int] = ..., merged_class_id: _Optional[int] = ..., merged_into_class_id: _Optional[int] = ..., semantic_kind: _Optional[_Union[SemanticKind, str]] = ..., semantic_definition: _Optional[_Union[ExceptionDefinition, _Mapping]] = ..., semantic_position: _Optional[int] = ..., keeps_concept_reference: _Optional[bool] = ..., split_entry_id: _Optional[int] = ..., split_groups: _Optional[_Iterable[_Union[DefinitionGroup, _Mapping]]] = ..., merger_first: _Optional[int] = ..., merger_second: _Optional[int] = ..., removes: _Optional[bool] = ..., grammar_target: _Optional[_Union[GrammarTarget, _Mapping]] = ..., grammar_addition: _Optional[_Union[GrammarAddition, _Mapping]] = ..., reanalysis_entry_id: _Optional[int] = ..., reanalysis_form: _Optional[_Iterable[int]] = ..., reanalysis_boundaries: _Optional[_Iterable[int]] = ..., reanalysis_parts: _Optional[_Iterable[_Union[ReanalysedPart, _Mapping]]] = ..., fusion_first_affix_id: _Optional[int] = ..., fusion_second_affix_id: _Optional[int] = ..., fusion_keeps_form: _Optional[bool] = ..., fusion_form: _Optional[_Iterable[int]] = ..., fusion_gloss: _Optional[int] = ..., grammaticalization_source_id: _Optional[int] = ..., affix_type: _Optional[_Union[AffixType, str]] = ..., affix_shape: _Optional[_Iterable[int]] = ..., grammaticalization_marks: _Optional[_Iterable[_Union[GrammaticalizationMark, _Mapping]]] = ..., grammaticalization_classes: _Optional[_Iterable[_Union[GrammarTarget, _Mapping]]] = ..., old_word_order: _Optional[_Union[WordOrder, str]] = ..., new_word_order: _Optional[_Union[WordOrder, str]] = ..., verb_part_of_speech_ids: _Optional[_Iterable[int]] = ..., noun_part_of_speech_ids: _Optional[_Iterable[int]] = ...) -> None: ...
+
+class GrammaticalizationMark(_message.Message):
+    __slots__ = ("target", "new_value")
+    TARGET_FIELD_NUMBER: _ClassVar[int]
+    NEW_VALUE_FIELD_NUMBER: _ClassVar[int]
+    target: GrammarTarget
+    new_value: GrammarAdditionValue
+    def __init__(self, target: _Optional[_Union[GrammarTarget, _Mapping]] = ..., new_value: _Optional[_Union[GrammarAdditionValue, _Mapping]] = ...) -> None: ...
+
+class GrammarTarget(_message.Message):
+    __slots__ = ("source_id", "part", "from_parent", "name", "category_name")
+    SOURCE_ID_FIELD_NUMBER: _ClassVar[int]
+    PART_FIELD_NUMBER: _ClassVar[int]
+    FROM_PARENT_FIELD_NUMBER: _ClassVar[int]
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    CATEGORY_NAME_FIELD_NUMBER: _ClassVar[int]
+    source_id: int
+    part: int
+    from_parent: bool
+    name: int
+    category_name: int
+    def __init__(self, source_id: _Optional[int] = ..., part: _Optional[int] = ..., from_parent: _Optional[bool] = ..., name: _Optional[int] = ..., category_name: _Optional[int] = ...) -> None: ...
+
+class GrammarAdditionValue(_message.Message):
+    __slots__ = ("name", "abbreviation")
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    ABBREVIATION_FIELD_NUMBER: _ClassVar[int]
+    name: int
+    abbreviation: int
+    def __init__(self, name: _Optional[int] = ..., abbreviation: _Optional[int] = ...) -> None: ...
+
+class GrammarAddition(_message.Message):
+    __slots__ = ("name", "abbreviation", "part_of_speech_ids", "values")
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    ABBREVIATION_FIELD_NUMBER: _ClassVar[int]
+    PART_OF_SPEECH_IDS_FIELD_NUMBER: _ClassVar[int]
+    VALUES_FIELD_NUMBER: _ClassVar[int]
+    name: int
+    abbreviation: int
+    part_of_speech_ids: _containers.RepeatedScalarFieldContainer[int]
+    values: _containers.RepeatedCompositeFieldContainer[GrammarAdditionValue]
+    def __init__(self, name: _Optional[int] = ..., abbreviation: _Optional[int] = ..., part_of_speech_ids: _Optional[_Iterable[int]] = ..., values: _Optional[_Iterable[_Union[GrammarAdditionValue, _Mapping]]] = ...) -> None: ...
+
+class ReanalysedPart(_message.Message):
+    __slots__ = ("morpheme_id", "role", "affix_type", "glosses")
+    MORPHEME_ID_FIELD_NUMBER: _ClassVar[int]
+    ROLE_FIELD_NUMBER: _ClassVar[int]
+    AFFIX_TYPE_FIELD_NUMBER: _ClassVar[int]
+    GLOSSES_FIELD_NUMBER: _ClassVar[int]
+    morpheme_id: int
+    role: MorphemeRole
+    affix_type: AffixType
+    glosses: _containers.RepeatedScalarFieldContainer[int]
+    def __init__(self, morpheme_id: _Optional[int] = ..., role: _Optional[_Union[MorphemeRole, str]] = ..., affix_type: _Optional[_Union[AffixType, str]] = ..., glosses: _Optional[_Iterable[int]] = ...) -> None: ...
+
+class DefinitionGroup(_message.Message):
+    __slots__ = ("positions",)
+    POSITIONS_FIELD_NUMBER: _ClassVar[int]
+    positions: _containers.RepeatedScalarFieldContainer[int]
+    def __init__(self, positions: _Optional[_Iterable[int]] = ...) -> None: ...
 
 class LanguageChangeTable(_message.Message):
     __slots__ = ("records",)
     RECORDS_FIELD_NUMBER: _ClassVar[int]
     records: _containers.RepeatedCompositeFieldContainer[LanguageChange]
     def __init__(self, records: _Optional[_Iterable[_Union[LanguageChange, _Mapping]]] = ...) -> None: ...
+
+class ExceptionDefinition(_message.Message):
+    __slots__ = ("glosses", "terms", "description", "concept_source", "concept_id")
+    GLOSSES_FIELD_NUMBER: _ClassVar[int]
+    TERMS_FIELD_NUMBER: _ClassVar[int]
+    DESCRIPTION_FIELD_NUMBER: _ClassVar[int]
+    CONCEPT_SOURCE_FIELD_NUMBER: _ClassVar[int]
+    CONCEPT_ID_FIELD_NUMBER: _ClassVar[int]
+    glosses: _containers.RepeatedScalarFieldContainer[int]
+    terms: _containers.RepeatedScalarFieldContainer[int]
+    description: int
+    concept_source: ConceptSource
+    concept_id: int
+    def __init__(self, glosses: _Optional[_Iterable[int]] = ..., terms: _Optional[_Iterable[int]] = ..., description: _Optional[int] = ..., concept_source: _Optional[_Union[ConceptSource, str]] = ..., concept_id: _Optional[int] = ...) -> None: ...
+
+class DescentException(_message.Message):
+    __slots__ = ("id", "descent_id", "entry_id", "keeps_form", "form", "definitions", "stage_id")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    DESCENT_ID_FIELD_NUMBER: _ClassVar[int]
+    ENTRY_ID_FIELD_NUMBER: _ClassVar[int]
+    KEEPS_FORM_FIELD_NUMBER: _ClassVar[int]
+    FORM_FIELD_NUMBER: _ClassVar[int]
+    DEFINITIONS_FIELD_NUMBER: _ClassVar[int]
+    STAGE_ID_FIELD_NUMBER: _ClassVar[int]
+    id: int
+    descent_id: int
+    entry_id: int
+    keeps_form: bool
+    form: _containers.RepeatedScalarFieldContainer[int]
+    definitions: _containers.RepeatedCompositeFieldContainer[ExceptionDefinition]
+    stage_id: int
+    def __init__(self, id: _Optional[int] = ..., descent_id: _Optional[int] = ..., entry_id: _Optional[int] = ..., keeps_form: _Optional[bool] = ..., form: _Optional[_Iterable[int]] = ..., definitions: _Optional[_Iterable[_Union[ExceptionDefinition, _Mapping]]] = ..., stage_id: _Optional[int] = ...) -> None: ...
+
+class DescentExceptionTable(_message.Message):
+    __slots__ = ("records",)
+    RECORDS_FIELD_NUMBER: _ClassVar[int]
+    records: _containers.RepeatedCompositeFieldContainer[DescentException]
+    def __init__(self, records: _Optional[_Iterable[_Union[DescentException, _Mapping]]] = ...) -> None: ...
+
+class GrammarException(_message.Message):
+    __slots__ = ("id", "descent_id", "kind", "source_id", "part", "removed", "keeps_name", "name", "keeps_abbreviation", "abbreviation", "keeps_parts_of_speech", "part_of_speech_ids", "keeps_rule", "rule_value_ids", "rule_affix_id", "rule_condition_before", "rule_condition_after", "rule_action", "rule_change_from", "rule_change_to", "keeps_setting", "setting")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    DESCENT_ID_FIELD_NUMBER: _ClassVar[int]
+    KIND_FIELD_NUMBER: _ClassVar[int]
+    SOURCE_ID_FIELD_NUMBER: _ClassVar[int]
+    PART_FIELD_NUMBER: _ClassVar[int]
+    REMOVED_FIELD_NUMBER: _ClassVar[int]
+    KEEPS_NAME_FIELD_NUMBER: _ClassVar[int]
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    KEEPS_ABBREVIATION_FIELD_NUMBER: _ClassVar[int]
+    ABBREVIATION_FIELD_NUMBER: _ClassVar[int]
+    KEEPS_PARTS_OF_SPEECH_FIELD_NUMBER: _ClassVar[int]
+    PART_OF_SPEECH_IDS_FIELD_NUMBER: _ClassVar[int]
+    KEEPS_RULE_FIELD_NUMBER: _ClassVar[int]
+    RULE_VALUE_IDS_FIELD_NUMBER: _ClassVar[int]
+    RULE_AFFIX_ID_FIELD_NUMBER: _ClassVar[int]
+    RULE_CONDITION_BEFORE_FIELD_NUMBER: _ClassVar[int]
+    RULE_CONDITION_AFTER_FIELD_NUMBER: _ClassVar[int]
+    RULE_ACTION_FIELD_NUMBER: _ClassVar[int]
+    RULE_CHANGE_FROM_FIELD_NUMBER: _ClassVar[int]
+    RULE_CHANGE_TO_FIELD_NUMBER: _ClassVar[int]
+    KEEPS_SETTING_FIELD_NUMBER: _ClassVar[int]
+    SETTING_FIELD_NUMBER: _ClassVar[int]
+    id: int
+    descent_id: int
+    kind: GrammarRecordKind
+    source_id: int
+    part: int
+    removed: bool
+    keeps_name: bool
+    name: int
+    keeps_abbreviation: bool
+    abbreviation: int
+    keeps_parts_of_speech: bool
+    part_of_speech_ids: _containers.RepeatedScalarFieldContainer[int]
+    keeps_rule: bool
+    rule_value_ids: _containers.RepeatedScalarFieldContainer[int]
+    rule_affix_id: int
+    rule_condition_before: ContextSide
+    rule_condition_after: ContextSide
+    rule_action: InflectionAction
+    rule_change_from: int
+    rule_change_to: int
+    keeps_setting: bool
+    setting: int
+    def __init__(self, id: _Optional[int] = ..., descent_id: _Optional[int] = ..., kind: _Optional[_Union[GrammarRecordKind, str]] = ..., source_id: _Optional[int] = ..., part: _Optional[int] = ..., removed: _Optional[bool] = ..., keeps_name: _Optional[bool] = ..., name: _Optional[int] = ..., keeps_abbreviation: _Optional[bool] = ..., abbreviation: _Optional[int] = ..., keeps_parts_of_speech: _Optional[bool] = ..., part_of_speech_ids: _Optional[_Iterable[int]] = ..., keeps_rule: _Optional[bool] = ..., rule_value_ids: _Optional[_Iterable[int]] = ..., rule_affix_id: _Optional[int] = ..., rule_condition_before: _Optional[_Union[ContextSide, _Mapping]] = ..., rule_condition_after: _Optional[_Union[ContextSide, _Mapping]] = ..., rule_action: _Optional[_Union[InflectionAction, str]] = ..., rule_change_from: _Optional[int] = ..., rule_change_to: _Optional[int] = ..., keeps_setting: _Optional[bool] = ..., setting: _Optional[int] = ...) -> None: ...
+
+class GrammarExceptionTable(_message.Message):
+    __slots__ = ("records",)
+    RECORDS_FIELD_NUMBER: _ClassVar[int]
+    records: _containers.RepeatedCompositeFieldContainer[GrammarException]
+    def __init__(self, records: _Optional[_Iterable[_Union[GrammarException, _Mapping]]] = ...) -> None: ...
+
+class IntermediateStage(_message.Message):
+    __slots__ = ("id", "descent_id", "name", "position")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    DESCENT_ID_FIELD_NUMBER: _ClassVar[int]
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    POSITION_FIELD_NUMBER: _ClassVar[int]
+    id: int
+    descent_id: int
+    name: int
+    position: int
+    def __init__(self, id: _Optional[int] = ..., descent_id: _Optional[int] = ..., name: _Optional[int] = ..., position: _Optional[int] = ...) -> None: ...
+
+class IntermediateStageTable(_message.Message):
+    __slots__ = ("records",)
+    RECORDS_FIELD_NUMBER: _ClassVar[int]
+    records: _containers.RepeatedCompositeFieldContainer[IntermediateStage]
+    def __init__(self, records: _Optional[_Iterable[_Union[IntermediateStage, _Mapping]]] = ...) -> None: ...
 
 class Script(_message.Message):
     __slots__ = ("id", "name", "direction", "font", "x_height", "cap_height", "ascender", "descender", "export_font_name", "export_font_version_major", "export_font_version_minor")
@@ -1021,16 +1411,20 @@ class CompositionRuleTable(_message.Message):
     def __init__(self, records: _Optional[_Iterable[_Union[CompositionRule, _Mapping]]] = ...) -> None: ...
 
 class Text(_message.Message):
-    __slots__ = ("id", "language_id", "name", "position")
+    __slots__ = ("id", "language_id", "name", "position", "carried", "carried_from")
     ID_FIELD_NUMBER: _ClassVar[int]
     LANGUAGE_ID_FIELD_NUMBER: _ClassVar[int]
     NAME_FIELD_NUMBER: _ClassVar[int]
     POSITION_FIELD_NUMBER: _ClassVar[int]
+    CARRIED_FIELD_NUMBER: _ClassVar[int]
+    CARRIED_FROM_FIELD_NUMBER: _ClassVar[int]
     id: int
     language_id: int
     name: int
     position: int
-    def __init__(self, id: _Optional[int] = ..., language_id: _Optional[int] = ..., name: _Optional[int] = ..., position: _Optional[int] = ...) -> None: ...
+    carried: bool
+    carried_from: int
+    def __init__(self, id: _Optional[int] = ..., language_id: _Optional[int] = ..., name: _Optional[int] = ..., position: _Optional[int] = ..., carried: _Optional[bool] = ..., carried_from: _Optional[int] = ...) -> None: ...
 
 class TextTable(_message.Message):
     __slots__ = ("records",)
@@ -1057,18 +1451,22 @@ class SentenceToken(_message.Message):
     def __init__(self, word: _Optional[_Union[WordToken, _Mapping]] = ..., punctuation: _Optional[int] = ..., unknown_word: _Optional[int] = ...) -> None: ...
 
 class Sentence(_message.Message):
-    __slots__ = ("id", "text_id", "tokens", "translation", "position")
+    __slots__ = ("id", "text_id", "tokens", "translation", "position", "carried_from", "edited")
     ID_FIELD_NUMBER: _ClassVar[int]
     TEXT_ID_FIELD_NUMBER: _ClassVar[int]
     TOKENS_FIELD_NUMBER: _ClassVar[int]
     TRANSLATION_FIELD_NUMBER: _ClassVar[int]
     POSITION_FIELD_NUMBER: _ClassVar[int]
+    CARRIED_FROM_FIELD_NUMBER: _ClassVar[int]
+    EDITED_FIELD_NUMBER: _ClassVar[int]
     id: int
     text_id: int
     tokens: _containers.RepeatedCompositeFieldContainer[SentenceToken]
     translation: int
     position: int
-    def __init__(self, id: _Optional[int] = ..., text_id: _Optional[int] = ..., tokens: _Optional[_Iterable[_Union[SentenceToken, _Mapping]]] = ..., translation: _Optional[int] = ..., position: _Optional[int] = ...) -> None: ...
+    carried_from: int
+    edited: bool
+    def __init__(self, id: _Optional[int] = ..., text_id: _Optional[int] = ..., tokens: _Optional[_Iterable[_Union[SentenceToken, _Mapping]]] = ..., translation: _Optional[int] = ..., position: _Optional[int] = ..., carried_from: _Optional[int] = ..., edited: _Optional[bool] = ...) -> None: ...
 
 class SentenceTable(_message.Message):
     __slots__ = ("records",)

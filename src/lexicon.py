@@ -278,13 +278,22 @@ class Etymon:
     """An earlier Entry that an Entry came from, usually in another Language.
 
     An inherited Etymon also names the Descent link it came down, so Recalculation can find the Entries it made.
+    One whose link was taken away, by detaching the daughter or removing the parent, is detached: it names no link,
+    so Recalculation leaves its Entry alone, but it still says where the Entry came from.
     The earlier Entry is only kept by ID, since it's in another Lexicon. Descents.earlier_entry looks it up.
     """
     id: int
     kind: EtymonKind
     earlier_entry_id: int
-    # The Descent link an inherited Etymon came down. Borrowings don't have one.
+    # The Descent link an inherited Etymon came down. Borrowings and detached Etymons don't have one.
     descent_id: int | None = None
+    # A Loanword that follows its source is refreshed from it each time its Language is Recalculated (see follow_source.py).
+    follows_source: bool = False
+
+    @property
+    def is_detached(self) -> bool:
+        """Whether it's an inherited Etymon whose Descent link is gone, so it no longer makes the Entry inherited."""
+        return self.kind is EtymonKind.INHERITED and self.descent_id is None
 
 class InfixEdge(IntEnum):
     """Which side of which matching sound an infix goes on, like after the first one. The values match the InfixEdge enum in the .proto."""
@@ -316,7 +325,8 @@ class Entry:
     def __init__(self, id: int, form: Form, definitions: Iterable[Definition], tag_ids: Iterable[int]=(), part_of_speech_id: int | None=None,
                  morpheme_role: MorphemeRole=MorphemeRole.WORD, affix_type: AffixType | None=None, morpheme_ids: Iterable[int]=(),
                  inflection_class_id: int | None=None, derived_from_id: int | None=None, derivation_rule_id: int | None=None,
-                 infix_position: InfixPosition | None=None, circumfix_split: int | None=None, etymons: Iterable[Etymon]=()):
+                 infix_position: InfixPosition | None=None, circumfix_split: int | None=None, etymons: Iterable[Etymon]=(),
+                 made_by: tuple[int, int] | None=None):
         # Entries are made and changed by the Lexicon, which hands out the ID.
         self._id = id
         self._form = form
@@ -340,6 +350,9 @@ class Entry:
         self._circumfix_split = circumfix_split
         # Where the Entry came from, in order. Only the Descent module sets these.
         self._etymons = list(etymons)
+        # The Language Change that made the Entry in a daughter, like a Morpheme a Reanalysis split off, or one a split gave some of a
+        # Polysemous Entry's Definitions: its ID and which one it is.
+        self._made_by = made_by
 
     @property
     def id(self) -> int:
@@ -438,13 +451,21 @@ class Entry:
         return tuple(self._etymons)
 
     @property
+    def made_by(self) -> tuple[int, int] | None:
+        """The Change that made the Entry, and which of its Entries it is, like (Reanalysis ID, part) or (split ID, group), or None.
+
+        Recalculation remakes such an Entry from its Change each time, keeping its ID, and removes it once the Change no longer makes it.
+        """
+        return self._made_by
+
+    @property
     def is_coinage(self) -> bool:
         return not self._etymons
 
     @property
     def is_inherited(self) -> bool:
-        """Whether the Entry came down a Descent link, so Recalculation rebuilds it."""
-        return any(etymon.kind is EtymonKind.INHERITED for etymon in self._etymons)
+        """Whether the Entry came down a Descent link, so Recalculation rebuilds it. A detached inherited Etymon doesn't count."""
+        return any(etymon.kind is EtymonKind.INHERITED and etymon.descent_id is not None for etymon in self._etymons)
 
     @property
     def is_unfinished(self) -> bool:
@@ -905,6 +926,16 @@ class Lexicon:
         # Only the Descent module sets Etymons, since an inherited one has to match a Descent link.
         self._check(entry)
         entry._etymons = list(etymons)
+
+    def _set_made_by(self, entry: Entry, made_by: tuple[int, int] | None):
+        # Only the Descent module sets this, for the Entries a Language Change makes in a daughter.
+        self._check(entry)
+        entry._made_by = made_by
+
+    def _set_morpheme_ids(self, entry: Entry, morpheme_ids: Iterable[int]):
+        # Recalculation sets an inherited word's breakdown without set_morphemes' checks, since it checked them itself.
+        self._check(entry)
+        entry._morpheme_ids = list(morpheme_ids)
 
     def _add_copy(self, source: Entry, etymons: Iterable[Etymon], form: Form | None=None) -> Entry:
         # Add a new Entry with the Form and Definitions of one in another Lexicon, like an inherited Entry.

@@ -59,6 +59,7 @@ QLabel[role="subtitle"], QLabel[role="muted"] {{ color: {muted}; }}
 QLabel[role="section"] {{ color: {muted}; font-size: 11px; font-weight: 700; letter-spacing: 1px; }}
 QLabel[role="cardTitle"] {{ font-size: 15px; font-weight: 600; }}
 QLabel[role="badge"] {{ background: {accent_soft}; color: {accent}; border-radius: 8px; padding: 2px 8px; font-size: 11px; font-weight: 600; }}
+QLabel[role="badge"][tone="warning"] {{ background: {warning_soft}; color: {warning}; }}
 QLabel[role="error"] {{ color: {danger}; }}
 QLabel[role="axis"] {{ color: {muted}; font-size: 11px; }}
 QLabel[role="ipa"] {{ font-family: {ipa_fonts}; font-size: 16px; color: {text}; }}
@@ -66,6 +67,8 @@ QLabel[role="position"] {{ background: {accent_soft}; color: {accent}; border: 1
 QLabel[role="position"][optional="true"] {{ background: transparent; color: {muted}; border: 1px dashed {muted}; }}
 
 QFrame[card="true"] {{ background: {surface}; border: 1px solid {border}; border-radius: 12px; }}
+QFrame[hint="true"] {{ background: {accent_soft}; border: none; border-radius: 8px; }}
+QFrame[hint="true"] QLabel {{ background: transparent; }}
 QFrame#ChartCell {{ border: none; border-right: 1px solid {border}; border-bottom: 1px solid {border}; background: transparent; }}
 QFrame#Notice {{ background: {warning_soft}; border-radius: 8px; }}
 QFrame#Notice QLabel {{ color: {warning}; background: transparent; }}

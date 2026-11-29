@@ -10,7 +10,8 @@ from unittest import mock
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.append(str(Path(__file__).resolve().parent.parent / "src"))
 
-from PyQt6.QtWidgets import QApplication
+from PyQt6.QtCore import QSize
+from PyQt6.QtWidgets import QApplication, QPushButton
 
 from change_preview_dialog import PreviewDialog, TraceDialog, entry_text
 from sound_changes_dialog import SoundChangesDialog
@@ -147,6 +148,17 @@ class TestChangePreviewUI(unittest.TestCase):
 
     def test_entry_text(self):
         self.assertEqual(entry_text(self.kata), "/kata/ 'dog'")
+
+    def test_the_changes_dialog_fits_its_buttons_on_a_small_screen(self):
+        # Reorder, catalog, Scope, Preview, and Trace all added buttons, so the look-only ones share the Scope row.
+        dialog = SoundChangesDialog(self.project, self.daughter, available=QSize(660, 600))
+        dialog.show()
+        app.processEvents()
+        self.assertLessEqual(dialog.minimumSizeHint().width(), 660)
+        for button in dialog.findChildren(QPushButton):
+            if button.isVisible() and button.text():
+                self.assertGreaterEqual(button.width(), button.sizeHint().width(), button.text())
+        dialog.close()
 
 if __name__ == "__main__":
     unittest.main()
