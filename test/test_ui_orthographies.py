@@ -10,6 +10,7 @@ sys.path.append(str(Path(__file__).resolve().parent.parent / "src"))
 
 from unittest import mock
 
+from PyQt6.QtCore import QEvent
 from PyQt6.QtWidgets import QApplication, QMessageBox
 
 from lexicon import Form
@@ -38,6 +39,8 @@ class TestOrthographyPage(unittest.TestCase):
     def tearDown(self):
         self.window.project = None
         self.window.deleteLater()
+        # Really delete it now, since there's no event loop to do it, so later tests don't restyle a pile of old windows.
+        app.sendPostedEvents(None, QEvent.Type.DeferredDelete.value)
 
     def open_page(self):
         self.window.nav_buttons["orthographies"].click()
@@ -229,6 +232,7 @@ class TestOrthographyPage(unittest.TestCase):
             finally:
                 window.project = None
                 window.deleteLater()
+                app.sendPostedEvents(None, QEvent.Type.DeferredDelete.value)
 
 if __name__ == "__main__":
     unittest.main()
