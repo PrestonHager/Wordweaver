@@ -124,6 +124,12 @@ class ComponentPlacement(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     COMPONENT_PLACEMENT_INSIDE: _ClassVar[ComponentPlacement]
     COMPONENT_PLACEMENT_AROUND: _ClassVar[ComponentPlacement]
     COMPONENT_PLACEMENT_OVER: _ClassVar[ComponentPlacement]
+
+class GlyphPointKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    GLYPH_POINT_KIND_ON_CURVE: _ClassVar[GlyphPointKind]
+    GLYPH_POINT_KIND_QUADRATIC: _ClassVar[GlyphPointKind]
+    GLYPH_POINT_KIND_CUBIC: _ClassVar[GlyphPointKind]
 LANGUAGE_KIND_LANGUAGE: LanguageKind
 LANGUAGE_KIND_PROTO_LANGUAGE: LanguageKind
 LANGUAGE_KIND_DIALECT: LanguageKind
@@ -191,6 +197,9 @@ COMPONENT_PLACEMENT_BELOW: ComponentPlacement
 COMPONENT_PLACEMENT_INSIDE: ComponentPlacement
 COMPONENT_PLACEMENT_AROUND: ComponentPlacement
 COMPONENT_PLACEMENT_OVER: ComponentPlacement
+GLYPH_POINT_KIND_ON_CURVE: GlyphPointKind
+GLYPH_POINT_KIND_QUADRATIC: GlyphPointKind
+GLYPH_POINT_KIND_CUBIC: GlyphPointKind
 
 class StringTable(_message.Message):
     __slots__ = ("strings",)
@@ -719,6 +728,64 @@ class GraphemeTable(_message.Message):
     RECORDS_FIELD_NUMBER: _ClassVar[int]
     records: _containers.RepeatedCompositeFieldContainer[Grapheme]
     def __init__(self, records: _Optional[_Iterable[_Union[Grapheme, _Mapping]]] = ...) -> None: ...
+
+class GlyphContour(_message.Message):
+    __slots__ = ("kinds", "deltas")
+    KINDS_FIELD_NUMBER: _ClassVar[int]
+    DELTAS_FIELD_NUMBER: _ClassVar[int]
+    kinds: _containers.RepeatedScalarFieldContainer[GlyphPointKind]
+    deltas: _containers.RepeatedScalarFieldContainer[int]
+    def __init__(self, kinds: _Optional[_Iterable[_Union[GlyphPointKind, str]]] = ..., deltas: _Optional[_Iterable[int]] = ...) -> None: ...
+
+class Glyph(_message.Message):
+    __slots__ = ("id", "grapheme_id", "contours")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    GRAPHEME_ID_FIELD_NUMBER: _ClassVar[int]
+    CONTOURS_FIELD_NUMBER: _ClassVar[int]
+    id: int
+    grapheme_id: int
+    contours: _containers.RepeatedCompositeFieldContainer[GlyphContour]
+    def __init__(self, id: _Optional[int] = ..., grapheme_id: _Optional[int] = ..., contours: _Optional[_Iterable[_Union[GlyphContour, _Mapping]]] = ...) -> None: ...
+
+class GlyphTable(_message.Message):
+    __slots__ = ("records",)
+    RECORDS_FIELD_NUMBER: _ClassVar[int]
+    records: _containers.RepeatedCompositeFieldContainer[Glyph]
+    def __init__(self, records: _Optional[_Iterable[_Union[Glyph, _Mapping]]] = ...) -> None: ...
+
+class FreehandShape(_message.Message):
+    __slots__ = ("deltas",)
+    DELTAS_FIELD_NUMBER: _ClassVar[int]
+    deltas: _containers.RepeatedScalarFieldContainer[int]
+    def __init__(self, deltas: _Optional[_Iterable[int]] = ...) -> None: ...
+
+class FreehandStroke(_message.Message):
+    __slots__ = ("deltas", "width")
+    DELTAS_FIELD_NUMBER: _ClassVar[int]
+    WIDTH_FIELD_NUMBER: _ClassVar[int]
+    deltas: _containers.RepeatedScalarFieldContainer[int]
+    width: int
+    def __init__(self, deltas: _Optional[_Iterable[int]] = ..., width: _Optional[int] = ...) -> None: ...
+
+class FreehandDrawing(_message.Message):
+    __slots__ = ("id", "smoothness", "shapes", "strokes", "stroke_contours")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    SMOOTHNESS_FIELD_NUMBER: _ClassVar[int]
+    SHAPES_FIELD_NUMBER: _ClassVar[int]
+    STROKES_FIELD_NUMBER: _ClassVar[int]
+    STROKE_CONTOURS_FIELD_NUMBER: _ClassVar[int]
+    id: int
+    smoothness: int
+    shapes: _containers.RepeatedCompositeFieldContainer[FreehandShape]
+    strokes: _containers.RepeatedCompositeFieldContainer[FreehandStroke]
+    stroke_contours: int
+    def __init__(self, id: _Optional[int] = ..., smoothness: _Optional[int] = ..., shapes: _Optional[_Iterable[_Union[FreehandShape, _Mapping]]] = ..., strokes: _Optional[_Iterable[_Union[FreehandStroke, _Mapping]]] = ..., stroke_contours: _Optional[int] = ...) -> None: ...
+
+class FreehandDrawingTable(_message.Message):
+    __slots__ = ("records",)
+    RECORDS_FIELD_NUMBER: _ClassVar[int]
+    records: _containers.RepeatedCompositeFieldContainer[FreehandDrawing]
+    def __init__(self, records: _Optional[_Iterable[_Union[FreehandDrawing, _Mapping]]] = ...) -> None: ...
 
 class Patch(_message.Message):
     __slots__ = ("strings", "singles", "upserts", "deletes")

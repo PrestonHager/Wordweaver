@@ -12,6 +12,7 @@ from unittest import mock
 
 from PyQt6.QtWidgets import QApplication, QMessageBox
 
+from glyphs import Contour, Outline, SegmentKind
 from main import App
 from theme import theme
 from wordweaver_project import Project
@@ -135,6 +136,21 @@ class TestComponentsCard(unittest.TestCase):
             self.script_card.remove_button.click()
         question.assert_not_called()
         self.assertNotIn(self.big, self.script.graphemes)
+
+    def test_component_with_a_glyph_is_drawn_from_it(self):
+        stroke = self.script.add_grapheme(name="stroke")
+        square = Contour.from_segments([((x, y), SegmentKind.LINE, []) for x, y in ((100, 0), (900, 0), (900, 800), (100, 800))])
+        self.project.glyphs.set_outline(stroke, Outline((square,)))
+        self.script.add_component(self.tree, stroke)
+        self.script.add_component(self.tree, self.big)
+        self.window.scripts_page.set_project(self.project)
+        self.pick_grapheme(self.tree)
+        drawn, plain = self.card.table.item(0, 0), self.card.table.item(1, 0)
+        assert drawn is not None and plain is not None
+        self.assertFalse(drawn.icon().isNull())
+        self.assertEqual(drawn.text(), "")
+        self.assertTrue(plain.icon().isNull())
+        self.assertEqual(plain.text(), "大")
 
     def test_saved_components_show_after_opening(self):
         self.script.add_component(self.grove, self.tree, ComponentRole.SEMANTIC)
