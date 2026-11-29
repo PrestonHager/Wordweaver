@@ -28,6 +28,10 @@ message ProjectInfo {
   uint64 next_id = 2;
   // The Gloss Language as a BCP 47 code, like "en". Empty means English, so older files load as English.
   uint32 gloss_language = 3;
+  // Fields 25-29 are for Glyphs and fonts (spec #24).
+  // The last automatic Private Use Area code point given to a Grapheme, so they're never handed out twice,
+  // even after their Grapheme is removed. 0 means none has been yet.
+  uint32 last_private_use_code_point = 25;
 }
 
 // A label for a Language. It doesn't change how the Language works.
@@ -448,7 +452,8 @@ message Grapheme {
   uint64 id = 1;
   uint64 script_id = 2;
   uint32 name = 3;
-  // The Unicode code point, which can be in a Private Use Area. Left out means it has none, so it can't be shown yet.
+  // The Unicode code point, which can be in a Private Use Area.
+  // Files from before automatic code points can leave it out, and the Grapheme gets an automatic one when it's loaded.
   optional uint32 code_point = 4;
   // Where the Grapheme goes among its Script's Graphemes, starting at 0.
   uint32 position = 5;

@@ -17,7 +17,7 @@ from sound_context import WORD_BOUNDARY, Context, ContextSide
 from phonotactics import ConstraintAtom, ConstraintMode, IPAFeature, Phonotactics, StressRule, Syllable, SyllablePart, SyllablePosition, SyllableStructure, Violation, parse_notation
 from suprasegmentals import Suprasegmentals
 from tags import Tag, Tags
-from writing import Grapheme, Script, Scripts, WritingDirection, check_code_point
+from writing import Grapheme, Script, Scripts, WritingDirection, check_code_point, is_private_use
 from wwformat import ChunkType, CorruptFileError, FileContents, NewerVersionError, ProjectFileError, StringTable, UnknownChunkError, pb
 
 DEFAULT_GLOSS_LANGUAGE = "en"
@@ -360,13 +360,13 @@ class Project:
         info.name = strings.index(self.name)
         info.next_id = self._next_id
         info.gloss_language = strings.index(self.gloss_language)
+        info.last_private_use_code_point = self._scripts.last_private_use or 0
         for tag in self.tags:
             contents.add_record(ChunkType.TAGS, pb.Tag(id=tag.id, name=strings.index(tag.name)))
         for script in self._scripts:
             contents.add_record(ChunkType.SCRIPTS, pb.Script(
                 id=script.id, name=strings.index(script.name), font=strings.index(script.font),
                 direction=int(script.direction)))  # pyright: ignore[reportArgumentType]  WritingDirection has the proto enum's values.
-            # The code point is left out when there isn't one, so it loads back as None.
             for position, grapheme in enumerate(script.graphemes):
                 contents.add_record(ChunkType.GRAPHEMES, pb.Grapheme(
                     id=grapheme.id, script_id=script.id, name=strings.index(grapheme.name),
@@ -775,6 +775,15 @@ def _load_scripts(project: "Project", contents: FileContents):
         if not name:
             raise CorruptFileError(f"Grapheme {record.id} doesn't have a name")
         script._restore(Grapheme(record.id, script.id, name, code_point))
+    # Then carry on handing out automatic code points after the last one, which gives the Graphemes
+    # from older files that don't have a code point theirs.
+    last = contents.get(ChunkType.PROJECT).last_private_use_code_point or None
+    if last is not None and not is_private_use(last):
+        raise CorruptFileError("The last automatic code point isn't in a Private Use Area")
+    try:
+        project.scripts._restore_private_use(last)
+    except ValueError as e:
+        raise CorruptFileError("There aren't enough Private Use Area code points for the Graphemes without one") from e
 
 def _load_irregular_forms(project: "Project", contents: FileContents):
     # Put back each Entry's Irregular Forms, once the Entries and Values they point at are loaded.
