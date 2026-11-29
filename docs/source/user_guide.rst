@@ -1389,3 +1389,30 @@ Each word gets a column with three lines, and the free translation goes undernea
 - A word that isn't in the Lexicon shows as typed, with ``?`` for its Gloss, in red.
 
 Click **Copy** to copy the Interlinear Gloss as plain text, with the columns lined up for a fixed-width font.
+
+Interlinear Glosses as LaTeX
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+To put examples in a paper, click **Copy as LaTeX** to copy the Sentence, or **Save .tex…** to save every Sentence of the Text,
+spelled the way the view shows them. Each Sentence is one numbered example for the ``expex`` package:
+
+.. code-block:: latex
+
+    \ex
+    \begingl
+    \gla shati miranu. //
+    \glb ʃat-i mira-nu //
+    \glc cat-\textsc{pl} see-\textsc{pst}.\textsc{pl} //
+    \glft ‘The cats saw.’ //
+    \endgl
+    \xe
+
+- Put ``\usepackage{expex}`` in your preamble, and compile with XeLaTeX or LuaLaTeX, since the IPA line needs a Unicode engine
+  and a font with IPA, like Charis SIL or Doulos SIL.
+- Abbreviations like ``PST`` are in small caps, the way the Leipzig Glossing Rules print them. A person number in front, like the 3 in ``3SG``, isn't.
+- Characters LaTeX treats specially, like ``%``, ``&``, and ``_``, are escaped, so they print as they are.
+- A Script you made up has its Graphemes at Private Use code points, which LaTeX writes as ``\symbol{"E000}``.
+  A comment at the top of the file says how to load the Script's font for the first line. Export the font first with **Export Font** on the **Scripts** page, and install it.
+
+Wordweaver uses ``expex`` rather than ``gb4e``, the other common glossing package, because ``expex`` takes any number of lines with the free translation inside the same example,
+and ``gb4e`` changes how ``^`` and ``_`` work, which can break other packages and IPA typed into the file.

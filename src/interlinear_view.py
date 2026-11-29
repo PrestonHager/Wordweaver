@@ -3,15 +3,24 @@
 # Shows a Sentence as an Interlinear Gloss: each word is a column with its spelling, its Morpheme breakdown, and its Gloss,
 # and the columns wrap like words in a paragraph. The free translation goes underneath.
 # The lines themselves come from interlinear.py, so this file only lays them out.
+# It can also copy the Sentence as LaTeX, or save its whole Text as a .tex file, from interlinear_latex.py.
+
+from pathlib import Path
+from typing import TYPE_CHECKING
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QFont, QGuiApplication
-from PyQt6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QFileDialog, QHBoxLayout, QMessageBox, QVBoxLayout, QWidget
 
 from interlinear import InterlinearGloss, InterlinearWord
+from interlinear_latex import sentence_latex, text_latex
+from texts import Text
 from script_text import ScriptWriter, WrittenLabel
 from widgets import Button, FlowLayout, label
 from writing import Script
+
+if TYPE_CHECKING:
+    from wordweaver_project import Language
 
 UNKNOWN_TIP = "This word isn't in the Lexicon yet, so it has no Morpheme breakdown. Coin it to gloss it."
 STALE_TIP = "This word's Values don't pick a cell of its Paradigm any more."
@@ -51,11 +60,15 @@ class InterlinearColumn(QWidget):
             self.setToolTip(STALE_TIP)
 
 class InterlinearView(QWidget):
-    """A Sentence's Interlinear Gloss, with a button to copy it as plain text with the columns lined up."""
+    """A Sentence's Interlinear Gloss, with buttons to copy it as plain text with the columns lined up or as LaTeX,
+    and to save its whole Text as a .tex file."""
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)  # pyright: ignore[reportArgumentType]  PyQt6 stub bug, see pyproject.
         self.gloss: InterlinearGloss | None = None
+        # The Language and Text the Sentence is in, for the LaTeX exports.
+        self.language: "Language | None" = None
+        self.text: Text | None = None
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(8)
@@ -66,6 +79,14 @@ class InterlinearView(QWidget):
         self.copy_button = Button("Copy", "copy", tooltip="Copy the Interlinear Gloss as plain text, lined up in columns", parent=self)
         self.copy_button.clicked.connect(self.copy)
         title.addWidget(self.copy_button)
+        self.copy_latex_button = Button("Copy as LaTeX", "copy", tooltip="Copy the Interlinear Gloss as an expex example to paste into a paper",
+                                        parent=self)
+        self.copy_latex_button.clicked.connect(self.copy_latex)
+        title.addWidget(self.copy_latex_button)
+        self.save_latex_button = Button("Save .tex…", "download", tooltip="Save every Sentence of the Text as LaTeX, one expex example each",
+                                        parent=self)
+        self.save_latex_button.clicked.connect(self.save_latex)
+        title.addWidget(self.save_latex_button)
         layout.addLayout(title)
 
         self.columns_widget = QWidget(self)
@@ -79,12 +100,17 @@ class InterlinearView(QWidget):
         layout.addWidget(self.empty)
         self.show_gloss(None)
 
-    def show_gloss(self, gloss: InterlinearGloss | None, font: QFont | None = None, writer: ScriptWriter | None = None):
+    def show_gloss(self, gloss: InterlinearGloss | None, font: QFont | None = None, writer: ScriptWriter | None = None,
+                   language: "Language | None" = None, text: Text | None = None):
         """Show an Interlinear Gloss, with the first line in `font` if the Script has its own, or nothing.
 
         :param writer: Draws the first line with its Script's Glyphs.
+        :param language: The Language the Sentence is in, so it can be copied as LaTeX.
+        :param text: The Text the Sentence is in, so the whole Text can be saved as LaTeX.
         """
         self.gloss = gloss
+        self.language = language if gloss is not None else None
+        self.text = text if gloss is not None else None
         # The old columns are only deleted once the event loop gets to them, so hide them now.
         for column in self.column_widgets():
             column.hide()
@@ -97,6 +123,8 @@ class InterlinearView(QWidget):
         self.empty.setVisible(gloss is None)
         self.columns_widget.setVisible(gloss is not None)
         self.copy_button.setEnabled(gloss is not None and bool(gloss.words))
+        self.copy_latex_button.setEnabled(self.copy_button.isEnabled() and self.language is not None)
+        self.save_latex_button.setEnabled(self.language is not None and self.text is not None)
         self.columns_widget.updateGeometry()
 
     def column_widgets(self) -> list[InterlinearColumn]:
@@ -109,5 +137,25 @@ class InterlinearView(QWidget):
         clipboard = QGuiApplication.clipboard()
         if self.gloss is not None and clipboard is not None:
             clipboard.setText(str(self.gloss))
+
+    def copy_latex(self):
+        """Put the Interlinear Gloss on the clipboard as LaTeX, one expex example with a comment on how to compile it."""
+        clipboard = QGuiApplication.clipboard()
+        if self.gloss is not None and self.language is not None and clipboard is not None:
+            clipboard.setText(sentence_latex(self.language, self.gloss.sentence, self.gloss.orthography))
+
+    def save_latex(self):
+        """Ask where to save the Text's Interlinear Glosses as LaTeX, spelled like the one shown, and save them there."""
+        if self.gloss is None or self.language is None or self.text is None:
+            return
+        file, _ = QFileDialog.getSaveFileName(self, "Save as LaTeX", f"{self.text.name}.tex", "LaTeX (*.tex);;All Files (*)")
+        if not file:
+            return
+        if not Path(file).suffix:
+            file = f"{file}.tex"
+        try:
+            Path(file).write_text(text_latex(self.language, self.text, self.gloss.orthography), encoding="utf-8")
+        except OSError as e:
+            QMessageBox.warning(self, "Couldn't Save LaTeX", str(e))
 
 __all__ = ["InterlinearColumn", "InterlinearView"]

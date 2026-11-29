@@ -489,7 +489,8 @@ class TextCard(Card):
             self.interlinear.show_gloss(None)
             return
         orthography = self.orthography()
-        self.interlinear.show_gloss(interlinear_gloss(self.language, sentence, orthography), text_font(self.interlinear, orthography), ScriptWriter(self.glyphs))
+        self.interlinear.show_gloss(interlinear_gloss(self.language, sentence, orthography), text_font(self.interlinear, orthography), ScriptWriter(self.glyphs),
+                                     self.language, self.text)
 
     def _fill_words(self):
         sentence = self.picked()

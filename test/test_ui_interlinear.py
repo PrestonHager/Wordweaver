@@ -1,14 +1,16 @@
 import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 # Run Qt without a screen, so this works in CI.
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.append(str(Path(__file__).resolve().parent.parent / "src"))
 
 from PyQt6.QtCore import QEvent
-from PyQt6.QtWidgets import QApplication
+from PyQt6.QtWidgets import QApplication, QFileDialog, QMessageBox
 
 from lexicon import AffixType, Form, MorphemeRole
 from main import App
@@ -100,6 +102,47 @@ class TestInterlinearView(unittest.TestCase):
         clipboard = QApplication.clipboard()
         assert clipboard is not None
         self.assertEqual(clipboard.text(), "shati   mira.\nʃat-i   mira\ncat-PL  see\n‘The cats see.’")
+
+    def test_copy_as_latex(self):
+        self.assertFalse(self.view.copy_latex_button.isEnabled())
+        self.add_sentence("ʃati mira.", "The cats see.")
+        self.assertTrue(self.view.copy_latex_button.isEnabled())
+        self.view.copy_latex_button.click()
+        clipboard = QApplication.clipboard()
+        assert clipboard is not None
+        latex = clipboard.text()
+        self.assertTrue(latex.startswith("% An Interlinear Gloss in Testish"))
+        self.assertIn("\\gla shati mira. //\n\\glb ʃat-i mira //\n\\glc cat-\\textsc{pl} see //\n\\glft ‘The cats see.’ //", latex)
+        # It's spelled the way the view shows it.
+        self.card.view_picker.setCurrentIndex(self.card.view_picker.findText(IPA_VIEW))
+        self.view.copy_latex_button.click()
+        self.assertIn("\\gla ʃati mira. //", clipboard.text())
+
+    def test_save_text_as_latex(self):
+        self.assertFalse(self.view.save_latex_button.isEnabled())
+        self.add_sentence("ʃati mira.", "The cats see.")
+        self.add_sentence("ʃat", "A cat.")
+        self.assertTrue(self.view.save_latex_button.isEnabled())
+        with tempfile.TemporaryDirectory() as directory:
+            file = os.path.join(directory, "Story")
+            with mock.patch.object(QFileDialog, "getSaveFileName", return_value=(file, "")) as ask:
+                self.view.save_latex_button.click()
+            # It suggests the Text's name, adds .tex, and saves every Sentence, not just the one shown.
+            self.assertEqual(ask.call_args.args[2], "Story.tex")
+            latex = Path(f"{file}.tex").read_text(encoding="utf-8")
+            self.assertTrue(latex.startswith("% Interlinear Glosses of Story in Testish"))
+            self.assertEqual(latex.count("\\begingl"), 2)
+            self.assertIn("\\gla shati mira. //", latex)
+            self.assertIn("\\gla shat //", latex)
+            # Cancelling saves nothing, and a file that can't be written says so.
+            with mock.patch.object(QFileDialog, "getSaveFileName", return_value=("", "")), \
+                    mock.patch.object(QMessageBox, "warning") as warning:
+                self.view.save_latex_button.click()
+            warning.assert_not_called()
+            with mock.patch.object(QFileDialog, "getSaveFileName", return_value=(os.path.join(directory, "missing", "Story.tex"), "")), \
+                    mock.patch.object(QMessageBox, "warning") as warning:
+                self.view.save_latex_button.click()
+            self.assertEqual(warning.call_args.args[1], "Couldn't Save LaTeX")
 
     def test_grammar_edits_reach_the_gloss(self):
         self.add_sentence("ʃati")
