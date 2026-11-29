@@ -585,6 +585,75 @@ message GraphemeTable {
   repeated Grapheme records = 1;
 }
 
+// What a point in a Glyph's outline is. The values match PointKind in glyphs.py.
+enum GlyphPointKind {
+  // A point the outline passes through.
+  GLYPH_POINT_KIND_ON_CURVE = 0;
+  // The one control point of a quadratic segment.
+  GLYPH_POINT_KIND_QUADRATIC = 1;
+  // One of the two control points of a cubic segment.
+  GLYPH_POINT_KIND_CUBIC = 2;
+}
+
+// One closed loop of a Glyph's outline. The last point joins back to the first.
+// Between two on-curve points there's nothing (a straight line), one quadratic point, or two cubic points.
+message GlyphContour {
+  // One kind for each point.
+  repeated GlyphPointKind kinds = 1;
+  // The x and then the y of each point, on the 1000-unit em grid with y up, as the change from the point before it.
+  // The changes carry on from one contour to the next, and the Glyph's first point is from 0, 0.
+  repeated sint32 deltas = 2;
+}
+
+// The drawn shape of a Grapheme (see ADR 0003). A Grapheme has at most one, and it goes when the Grapheme does.
+message Glyph {
+  uint64 id = 1;
+  uint64 grapheme_id = 2;
+  repeated GlyphContour contours = 3;
+}
+
+// Chunk GLYPHS.
+message GlyphTable {
+  repeated Glyph records = 1;
+}
+
+// One closed shape of a freehand drawing, as it was drawn.
+message FreehandShape {
+  // The x and then the y of each point, on the em grid with y up, as the change from the point before it.
+  // The changes carry on from one shape to the next, and the drawing's first point is from 0, 0.
+  repeated sint32 deltas = 1;
+}
+
+// One pen stroke of a freehand drawing, as it was drawn: the points along its centre line, and its width.
+message FreehandStroke {
+  // The x and then the y of each point, like FreehandShape.deltas. The changes carry on from the last point of the
+  // drawing's last shape (or from 0, 0 if it has none), and from one stroke to the next.
+  repeated sint32 deltas = 1;
+  // How wide the pen is, in em units.
+  uint32 width = 2;
+}
+
+// What was drawn by hand for a Freehand Glyph, kept so it can be refitted with another Smoothness (see ADR 0003).
+// A Glyph has at most one, so it shares the Glyph's ID. The Glyph's outline is saved in GLYPHS as usual, so a reader that
+// skips this chunk still has the Glyph, just not the drawing.
+message FreehandDrawing {
+  // The ID of the Glyph it was fitted for.
+  uint64 id = 1;
+  // From 0 to 100.
+  uint32 smoothness = 2;
+  repeated FreehandShape shapes = 3;
+  // 4-9 are free.
+  repeated FreehandStroke strokes = 10;
+  // How many contours the strokes were fitted to, after the shapes' one each. It's saved so the Glyph's contours still line up
+  // with the drawing if a later version fits strokes differently.
+  uint32 stroke_contours = 11;
+}
+
+// Chunk FREEHAND_DRAWINGS. Ancillary.
+message FreehandDrawingTable {
+  repeated FreehandDrawing records = 1;
+}
+
 // A modifier layer of a Keyboard Layout. The values match Layer in keyboard.py.
 enum KeyboardLayer {
   KEYBOARD_LAYER_BASE = 0;

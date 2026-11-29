@@ -137,6 +137,8 @@ _Avoid_: Duplicate
 **Etymon**:
 An earlier Entry that an Entry came from.
 Each Etymon is marked inherited (from a parent Language, down one Descent link) or borrowed (from any other Language), and an Entry can have several.
+A compound or a blend has one for each word it came from, in order.
+Borrowed Etymons can be added and removed by hand, but only Recalculation adds or removes inherited ones.
 An Entry with an inherited Etymon is an **inherited Entry**: Recalculation made it, and rebuilds it from that Etymon each time.
 _Avoid_: Source, origin, ancestor
 
@@ -156,6 +158,7 @@ _Avoid_: Loan, foreign word
 
 **Calque**:
 A Borrowing that takes the source Entry's meaning and structure, but builds it from the borrower's own Morphemes.
+It gets the source Entry's Definitions, and the Morphemes are its Morpheme breakdown. Its Form starts as their Forms joined in order.
 _Avoid_: Loan translation (fine as a plain-language label)
 
 **Word Generator**:
@@ -300,17 +303,24 @@ One added without a code point gets the next free Private Use Area code point au
 _Avoid_: Letter, character, glyph
 
 **Glyph**:
-The drawn shape of a Grapheme.
+The drawn shape of a Grapheme, made of closed outlines of straight lines and Bézier curves on a 1000-unit em grid.
+A Grapheme has at most one.
 _Avoid_: Grapheme, icon
 
 **Freehand Glyph**:
 A Glyph the user draws by hand, which the app fits to smooth curves.
 It can be drawn as pen strokes with a width, or as closed shapes.
+It keeps the original drawing, so it can be refitted with another Smoothness, and its fitted outline can still be fixed with the Bézier tools.
 _Avoid_: Handwritten glyph, handwriting (that sounds like handwriting recognition), sketch
 
 **Smoothness**:
 How much small wobble in a Freehand Glyph gets ignored when it's fitted to curves.
 _Avoid_: Tolerance, precision
+
+**Pen Stroke**:
+One line of a Freehand Glyph drawn like writing with a round pen: its centre line is fitted with the Glyph's Smoothness, then swept as wide as its **Stroke Width**, with round ends and joins.
+Pen Strokes that overlap are joined into one outline, so overlaps stay filled.
+_Avoid_: Brush stroke, line (fine in casual talk; the editor's tool is just called Stroke)
 
 **Component**:
 A Grapheme used as part of a bigger Grapheme, like a jamo in a Hangul block or a radical in a Chinese character.
@@ -368,11 +378,13 @@ Each one is shown with its technical name and a plain description, has a Scope, 
 _Avoid_: Evolution, mutation
 
 Changes on a Descent link run in order, and that order (the relative chronology) matters.
+A Change that's turned off keeps its place in the order, and Recalculation skips it.
 
 **Sound Change**:
 A Language Change that alters Phonemes in Forms, like "/p/ becomes /f/ between vowels".
 It's written in the usual notation, `p > f / V_V`: the sounds that change, what they become, and a context.
 Its Phoneme Classes are the parent Language's, and it changes every match in a Form at once.
+You can type the notation or build it by answering plain questions (what changes, what it becomes, what comes before and after), which writes the same notation.
 _Avoid_: Sound rule, transformation
 
 **Intermediate Stage**:
