@@ -36,6 +36,7 @@ ICONS = [
     "plus",
     "save",
     "save-all",
+    "scan-text",
     "scroll-text",
     "spell-check",
     "sun",

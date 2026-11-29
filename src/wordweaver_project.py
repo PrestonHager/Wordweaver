@@ -15,6 +15,7 @@ from orthography import EntrySpellingRule, Orthographies, Orthography, SpellingG
 from phoneme_classes import DEFAULT_CLASS_ID_BLOCK, PhonemeClass, PhonemeClasses
 from phonology import Phoneme, PhonemeInventory
 from sound_context import WORD_BOUNDARY, Context, ContextSide
+from spelling_reader import TextReading
 from phonotactics import ConstraintAtom, ConstraintMode, IPAFeature, Phonotactics, StressRule, Syllable, SyllablePart, SyllablePosition, SyllableStructure, Violation, parse_notation
 from suprasegmentals import Suprasegmentals
 from texts import PunctuationToken, Sentence, Text, Texts, Token, UnknownWordToken, WordToken
@@ -96,6 +97,18 @@ class Language:
         """
         self._orthographies._check(orthography)
         return orthography.gaps(self.lexicon)
+
+    def read_spelling(self, orthography: Orthography, text: str) -> TextReading:
+        """Read text written in one of the Language's Orthographies back into Forms, word by word.
+
+        Each word gets every Form that spells it. Forms Lexicon Entries have come first, then ones the Phonotactics allow.
+
+        :raises KeyError: If the Orthography isn't one of this Language's.
+        """
+        self._orthographies._check(orthography)
+        # Without Syllable Structures every Form breaks the Phonotactics, so they'd tell nothing apart.
+        check = self._phonotactics.check if self._phonotactics.syllable_structures else None
+        return orthography.read(text, self.lexicon, check)
 
     @property
     def grammar(self) -> Grammar:

@@ -1,7 +1,7 @@
 # orthography_page.py
 #
 # The Orthographies page: how the picked Language writes its Forms, as Orthographies with Spelling Rules,
-# and the gap report of Forms the rules can't spell.
+# the gap report of Forms the rules can't spell, and reading spelled text back into Forms.
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QBrush, QColor
@@ -14,6 +14,7 @@ from lexicon import Form
 from orthography import Orthography, SpellingRule, SpellingUnit, WritingSystemType
 from scripts_page import script_font
 from sound_context import Context
+from spelling_reader import Candidate, TextReading
 from theme import theme
 from widgets import Button, Card, EmptyState, PageHeader, label
 from wordweaver_project import Language, Project
@@ -34,6 +35,10 @@ UNIT_TIPS = {
     SpellingUnit.VOWEL_MARK: "Writes a vowel that comes right after a consonant in its syllable, as a mark, for an abugida. "
                              "Leave the Graphemes empty for the inherent vowel. Elsewhere the vowel's Phoneme rule writes it.",
 }
+# The size Read Back shows typed text in, in the Script's font.
+READ_POINT_SIZE = 14
+# How many candidate Forms Read Back lists for one word before saying how many more there are.
+SHOWN_CANDIDATES = 12
 
 def _plural(count: int, noun: str) -> str:
     return f"{count} {noun}{'' if count == 1 else 's'}"
@@ -572,6 +577,117 @@ class GapCard(Card):
         else:
             self.summary.setText(f"{orthography.name} can spell every Form in the Lexicon.")
 
+class ReadBackCard(Card):
+    """Read text written in the picked Orthography back into the Forms it spells, with every candidate when it's ambiguous."""
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.language: Language | None = None
+        self.orthography: Orthography | None = None
+        self.reading: TextReading | None = None
+        self.content.addWidget(label("READ BACK", "section", self))
+        how_to = label("Type or paste text written in this Orthography to see the Forms it spells. Where it could be more than one Form, "
+                       "like an abjad that leaves vowels out, you get every one, with Lexicon Entries first.", "muted", self)
+        how_to.setWordWrap(True)
+        self.content.addWidget(how_to)
+        row = QHBoxLayout()
+        self.text_input = QLineEdit(self)
+        self.text_input.setPlaceholderText("Text to read, like shala")
+        self.text_input.returnPressed.connect(self.read)
+        row.addWidget(self.text_input, 1)
+        self.read_button = Button("Read", "scan-text", "primary", tooltip="Read the text back into Forms", parent=self)
+        self.read_button.clicked.connect(self.read)
+        row.addWidget(self.read_button)
+        self.content.addLayout(row)
+        self.summary = label("", "muted", self)
+        self.summary.setWordWrap(True)
+        self.summary.hide()
+        self.content.addWidget(self.summary)
+        self.list = QListWidget(self)
+        self.list.setObjectName("EntryList")
+        self.list.setMinimumHeight(80)
+        self.list.setMaximumHeight(320)
+        self.list.hide()
+        self.content.addWidget(self.list)
+        theme.changed.connect(self._show)
+
+    def set_orthography(self, language: Language | None, orthography: Orthography | None):
+        """Show an Orthography. The typed text is kept and read again, so changing the rules shows what changed."""
+        self.language = language
+        self.orthography = orthography
+        if orthography is not None:
+            self.text_input.setFont(script_font(orthography.script, READ_POINT_SIZE))
+        if self.text_input.text().strip():
+            self.read()
+        else:
+            self.reading = None
+            self._show()
+
+    def read(self):
+        if self.language is None or self.orthography is None or self.orthography not in self.language.orthographies:
+            self.reading = None
+        else:
+            self.reading = self.language.read_spelling(self.orthography, self.text_input.text())
+        self._show()
+
+    def _show(self):
+        self.list.clear()
+        reading = self.reading
+        if reading is None or not reading.words or self.orthography is None:
+            self.summary.hide()
+            self.list.hide()
+            return
+        muted = QBrush(QColor(theme.color("muted")))
+        danger = QBrush(QColor(theme.color("danger")))
+        font = script_font(self.orthography.script, READ_POINT_SIZE)
+        for word in reading.words:
+            heading = QListWidgetItem(f"⟨{word.text}⟩", self.list)
+            heading.setFont(font)
+            if word.failure is not None:
+                item = QListWidgetItem(f"    {word.failure.message}", self.list)
+                item.setForeground(danger)
+                continue
+            for candidate in word.candidates[:SHOWN_CANDIDATES]:
+                item = QListWidgetItem(f"    /{candidate.form}/{_describe(candidate)}", self.list)
+                if not candidate.is_entry:
+                    item.setForeground(muted)
+                if candidate.entries:
+                    item.setData(Qt.ItemDataRole.UserRole, candidate.entries[0].id)
+            hidden = len(word.candidates) - SHOWN_CANDIDATES
+            if hidden > 0 or word.truncated:
+                more = f"and {hidden} more" if hidden > 0 else "and maybe more"
+                if word.truncated:
+                    more += ". There are too many ways to read this word to try them all, but Lexicon Entries are always found"
+                QListWidgetItem(f"    …{more}", self.list).setForeground(muted)
+            for ambiguity in word.ambiguities:
+                QListWidgetItem(f"    {ambiguity.message}", self.list).setForeground(muted)
+        self.list.show()
+        self.summary.setText(_summary(reading))
+        self.summary.show()
+
+def _describe(candidate: Candidate) -> str:
+    # What goes after a candidate Form: the Entries that have it, and whether it breaks the Phonotactics.
+    notes = []
+    if candidate.entries:
+        glosses = ", ".join(f"‘{entry.glosses[0]}’" if entry.glosses else "an Entry" for entry in candidate.entries)
+        notes.append(f"{glosses} in the Lexicon")
+    if candidate.breaks_phonotactics:
+        notes.append("breaks the Phonotactics")
+    return f"    {', '.join(notes)}" if notes else ""
+
+def _summary(reading: TextReading) -> str:
+    words = len(reading.words)
+    failed = sum(1 for word in reading.words if not word.is_read)
+    ambiguous = sum(1 for word in reading.words if word.is_ambiguous)
+    parts = [f"Read {_plural(words, 'word')}."]
+    if ambiguous:
+        parts.append(f"{_plural(ambiguous, 'word')} can be read more than one way.")
+    if failed:
+        parts.append(f"{_plural(failed, 'word')} couldn't be read.")
+    if not ambiguous and not failed:
+        parts.append("Each one spells exactly one Form.")
+    return " ".join(parts)
+
 class OrthographyPage(QWidget):
     """Edit the picked Language's Orthographies and their Spelling Rules, and see what they can't spell."""
 
@@ -610,6 +726,8 @@ class OrthographyPage(QWidget):
         layout.addWidget(self.entry_rules_card)
         self.gap_card = GapCard(body)
         layout.addWidget(self.gap_card)
+        self.read_card = ReadBackCard(body)
+        layout.addWidget(self.read_card)
         self.empty = EmptyState("spell-check", "Pick an Orthography", "Pick an Orthography above to see its Spelling Rules, or add one.", body)
         layout.addWidget(self.empty)
         layout.addStretch()
@@ -649,9 +767,11 @@ class OrthographyPage(QWidget):
             self.orthography_card.refresh()
             self.entry_rules_card.refresh()
         self.gap_card.show_gaps(self.language, orthography)
+        self.read_card.set_orthography(self.language, orthography)
         self.orthography_card.setVisible(orthography is not None)
         self.entry_rules_card.setVisible(orthography is not None)
         self.gap_card.setVisible(orthography is not None)
+        self.read_card.setVisible(orthography is not None)
         self.empty.setVisible(orthography is None)
 
     def _on_list_changed(self):
@@ -664,6 +784,7 @@ class OrthographyPage(QWidget):
         # The list shows each one's Writing System Type, and the gaps follow the rules.
         self.list_card.refresh()
         self.gap_card.show_gaps(self.language, self.orthography_card.orthography)
+        self.read_card.set_orthography(self.language, self.orthography_card.orthography)
         self.changed.emit()
 
-__all__ = ["BROKEN_CONTEXT_TIP", "EVERYWHERE", "GapCard", "OrthographyCard", "OrthographyListCard", "OrthographyPage"]
+__all__ = ["BROKEN_CONTEXT_TIP", "EVERYWHERE", "SHOWN_CANDIDATES", "GapCard", "OrthographyCard", "OrthographyListCard", "OrthographyPage", "ReadBackCard"]

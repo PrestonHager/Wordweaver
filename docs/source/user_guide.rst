@@ -155,6 +155,31 @@ Add rules for those Phonemes to fill the gaps.
 The **Lexicon** shows each Entry's spelling in every Orthography next to its Form, written like ⟨shala⟩, with the primary one first.
 Hover over an Entry to see which Orthography each spelling is from.
 
+Reading Text Back
+^^^^^^^^^^^^^^^^^
+
+**Read Back** turns text written in the Orthography back into the Forms it spells.
+Type or paste the text and click **Read**. Each word is read on its own, and words are split at spaces and at punctuation the Script doesn't have.
+Type Graphemes as the characters themselves, or as code points like ``U+E000``.
+
+Reading back isn't always one-to-one, so each word lists every Form that spells it:
+
+- With rules /ʃ/ → ``sh``, /s/ → ``s``, and /h/ → ``h``, the word ``shak`` could be /ʃak/ or /shak/.
+- In an abjad, the vowels aren't written, so ``kt`` could be /kt/, /kata/, /kit/, and many more.
+- If two rules write the same Graphemes, either Phoneme could be behind them.
+
+Under the Forms, Read Back says where the word is ambiguous, like "⟨sh⟩ can be read as /ʃ/ or /sh/".
+Forms that an Entry in the Lexicon has come first, with the Entry's Gloss. Then come Forms that fit the Phonotactics,
+if the Language has Syllable Structures, then the Forms that leave the fewest Phonemes unwritten.
+A Form is only listed if spelling it gives back exactly the same text, so contexts are respected:
+with a rule that writes /s/ as ``ss`` between vowels, ``assa`` reads as /asa/ (or /assa/), but ``asa`` can't be read.
+
+An abjad word can have thousands of readings, so Read Back stops after the first 200, starting with the ones that leave the fewest Phonemes out.
+Lexicon Entries are always found, however many readings there are.
+
+When a word can't be read, Read Back says where it stopped: a character that isn't a Grapheme in the Script,
+a Grapheme no Spelling Rule writes, or a spot where the rules that write it don't fit.
+
 Texts
 -----
 

@@ -142,6 +142,9 @@ classDiagram
     Orthography ..> Form : spells
     Orthography ..> SpellingGap : reports
     SpellingGap ..> Form : can't fully spell
+    Orthography ..> Reading : reads text into
+    Reading ..> Form : gives candidate
+    Reading ..> Entry : lists first
     KeyboardLayout ..> Script : types
     Language "1" *-- "*" Text
     Text "1" *-- "*" Sentence
