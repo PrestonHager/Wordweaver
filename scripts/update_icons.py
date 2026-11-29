@@ -30,6 +30,7 @@ ICONS = [
     "info",
     "layout-dashboard",
     "log-out",
+    "milestone",
     "moon",
     "parentheses",
     "pencil",

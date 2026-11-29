@@ -96,14 +96,22 @@ class LanguageCard(Card):
         parent = Button("Parent", "git-merge", variant="ghost", tooltip="Add another Language this one descends from", parent=self)
         parent.clicked.connect(lambda: page.parent_requested.emit(language))
         family.addWidget(parent)
-        # A daughter's Sound Changes are on the links into it, so only daughters get the button.
-        self.changes_button = None
-        if parents:
-            self.changes_button = Button("Changes", "pencil", variant="ghost", tooltip="Add and edit the Sound Changes from its parents", parent=self)
-            self.changes_button.clicked.connect(lambda: page.changes_requested.emit(language))
-            family.addWidget(self.changes_button)
         family.addStretch()
         self.content.addLayout(family)
+        # A daughter's Sound Changes and Intermediate Stages are on the links into it, so only daughters get these,
+        # on a row of their own so the family row keeps its room.
+        self.changes_button = None
+        self.stages_button = None
+        if parents:
+            links = QHBoxLayout()
+            self.changes_button = Button("Changes", "pencil", variant="ghost", tooltip="Add and edit the Sound Changes from its parents", parent=self)
+            self.changes_button.clicked.connect(lambda: page.changes_requested.emit(language))
+            links.addWidget(self.changes_button)
+            self.stages_button = Button("Stages", "milestone", variant="ghost", tooltip="Name points between its Changes and see the Lexicon there", parent=self)
+            self.stages_button.clicked.connect(lambda: page.stages_requested.emit(language))
+            links.addWidget(self.stages_button)
+            links.addStretch()
+            self.content.addLayout(links)
         # Finally the actions.
         actions = QHBoxLayout()
         phonology = Button("Phonology", "audio-lines", parent=self)
@@ -131,6 +139,7 @@ class OverviewPage(QWidget):
     parent_requested = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
     recalculate_requested = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
     changes_requested = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
+    stages_requested = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)  # pyright: ignore[reportArgumentType]  PyQt6 stub bug, see pyproject.

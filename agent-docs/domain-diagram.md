@@ -18,6 +18,7 @@ classDiagram
     Descent "*" --> "1" Language : daughter
     Descent "1" *-- "*" LanguageChange : ordered
     Descent "1" *-- "*" IntermediateStage : between Changes
+    IntermediateStage ..> LanguageChange : views the Lexicon after the ones before it
     SoundChange --|> LanguageChange
     SemanticChange --|> LanguageChange
     GrammaticalChange --|> LanguageChange

@@ -606,6 +606,24 @@ class LanguageChangeTable(_message.Message):
     records: _containers.RepeatedCompositeFieldContainer[LanguageChange]
     def __init__(self, records: _Optional[_Iterable[_Union[LanguageChange, _Mapping]]] = ...) -> None: ...
 
+class IntermediateStage(_message.Message):
+    __slots__ = ("id", "descent_id", "name", "position")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    DESCENT_ID_FIELD_NUMBER: _ClassVar[int]
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    POSITION_FIELD_NUMBER: _ClassVar[int]
+    id: int
+    descent_id: int
+    name: int
+    position: int
+    def __init__(self, id: _Optional[int] = ..., descent_id: _Optional[int] = ..., name: _Optional[int] = ..., position: _Optional[int] = ...) -> None: ...
+
+class IntermediateStageTable(_message.Message):
+    __slots__ = ("records",)
+    RECORDS_FIELD_NUMBER: _ClassVar[int]
+    records: _containers.RepeatedCompositeFieldContainer[IntermediateStage]
+    def __init__(self, records: _Optional[_Iterable[_Union[IntermediateStage, _Mapping]]] = ...) -> None: ...
+
 class Patch(_message.Message):
     __slots__ = ("strings", "singles", "upserts", "deletes")
     STRINGS_FIELD_NUMBER: _ClassVar[int]

@@ -60,3 +60,26 @@ For example, with ``a > e`` and then ``k > s / _e``, /ka/ becomes /se/. In the o
 Each Change changes every place it matches at once, so it can't feed itself.
 
 Editing the Changes doesn't change the daughter until you Recalculate it.
+
+Intermediate Stages
+~~~~~~~~~~~~~~~~~~~
+
+An Intermediate Stage is a named point partway through a link's Sound Changes, like *Middle Proto-Test*.
+It lets you look at the middle of a history without making a whole Language for it.
+
+The **Stages** button on a daughter's card lists the link's Changes from top to bottom, with its Stages between them.
+With two parents, pick the link at the top.
+
+- To add a Stage, type its name and press **Add Stage**. It goes right after the Change you've picked, or at the end if you haven't picked one.
+- To rename a Stage, pick it, type the new name, and press **Rename**.
+- The up and down arrows move the picked Stage past one Change.
+- **Remove** takes the Stage off. The Changes around it stay as they are.
+
+Pick a Stage to see its parent's whole Lexicon as it was there: each Entry's Form in the parent, next to its Form after the Changes above the Stage.
+A Stage at the very top shows the parent's own Forms, and one at the very bottom shows what Recalculating gives the daughter.
+Changes that are turned off are skipped, the same as when you Recalculate.
+
+A Stage keeps only its name and its place, so it always shows the Changes as they are now, and you don't have to Recalculate to see it.
+It has no Lexicon, Grammar, or Texts of its own.
+Moving Changes around doesn't move a Stage, so it stays after the same number of Changes.
+Adding or removing a Change above a Stage moves the Stage along with it, so the Changes above it stay the same.

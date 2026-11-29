@@ -9,6 +9,7 @@ from pathlib import Path
 
 from allophones import AllophoneRule, AllophoneRules
 from descent import Descent, Descents, RecalculationReport
+from intermediate_stage import IntermediateStage
 from language_change import REGULAR, ChangeKind, LanguageChange, Scope, ScopeKind
 from grammar import DerivationRule, Grammar, GrammaticalCategory, InflectionAction, InflectionClass, InflectionRule, IrregularForm, IrregularOrigin, MorphologicalType, Paradigm, PartOfSpeech, Value, WordOrder
 from lexicon import AffixType, ConceptReference, ConceptSource, Definition, Entry, Etymon, EtymonKind, Form, Lexicon, MorphemeRole
@@ -511,6 +512,7 @@ class Project:
             # Only the Changes that still count are saved, like Allophone Rules.
             for position, change in enumerate(self._descents.changes(descent)):
                 contents.add_record(ChunkType.LANGUAGE_CHANGES, _change_to_record(change, descent, position, strings))
+            _add_stage_records(self._descents, descent, contents, strings)
         contents.unknown_chunks = list(self._unknown_chunks)
         return contents
 
@@ -656,6 +658,7 @@ class Project:
             raise CorruptFileError("A Definition belongs to an Entry that isn't in the file")
         _load_etymons(project, contents)
         _load_changes(project, contents)
+        _load_stages(project, contents)
         # Now every Entry is back, check each word's Morphemes are Roots or Affixes in its own Lexicon.
         for language in project._languages:
             for entry in language.lexicon:
@@ -879,6 +882,33 @@ def _load_change_side(record: pb.ContextSide, strings: StringTable, classes: dic
     # Anything else, including a kind from a newer version, means nothing in particular.
     return None
 
+def _add_stage_records(descents: Descents, descent: Descent, contents: FileContents, strings: StringTable):
+    # Only a Stage's name and place are saved. A Change that stopped counting isn't saved, so no Stage is saved past the last one that is.
+    count = len(descents.changes(descent))
+    for stage in descents.stages(descent):
+        contents.add_record(ChunkType.INTERMEDIATE_STAGES, pb.IntermediateStage(
+            id=stage.id, descent_id=descent.id, name=strings.index(stage.name), position=min(stage.position, count)))
+
+def _load_stages(project: "Project", contents: FileContents):
+    # Put back each link's Intermediate Stages in order, once its Changes are loaded.
+    strings = contents.strings
+    descents = project._descents
+    change_records: dict[int, list[pb.LanguageChange]] = {}
+    for record in contents.records(ChunkType.LANGUAGE_CHANGES):
+        change_records.setdefault(record.descent_id, []).append(record)
+    for record in sorted(contents.records(ChunkType.INTERMEDIATE_STAGES), key=lambda record: (record.descent_id, record.position)):
+        descent = descents.get(record.descent_id)
+        if descent is None:
+            raise CorruptFileError(f"Stage {record.id} is on a Descent link that isn't in the file")
+        name = " ".join(strings[record.name].split())
+        if not name:
+            raise CorruptFileError(f"Stage {record.id} has no name")
+        # The position counts the Changes in the file before it. Some may have been dropped, like a kind from a newer version,
+        # so count only the ones that loaded. That also keeps it from going past the last Change.
+        loaded = {change.id for change in descents.changes(descent)}
+        position = sum(1 for change in change_records.get(descent.id, []) if change.position < record.position and change.id in loaded)
+        descents._restore_stage(descent, IntermediateStage(record.id, name, position))
+
 def _load_irregular_forms(project: "Project", contents: FileContents):
     # Put back each Entry's Irregular Forms, once the Entries and Values they point at are loaded.
     strings = contents.strings
@@ -934,4 +964,4 @@ def _load_inflection_class_id(record, grammar: Grammar, part_of_speech_id: int |
     # The default is kept as None in memory, so the Entry follows it.
     return None if inflection_class.is_default else inflection_class.id
 
-__all__ = ["DEFAULT_GLOSS_LANGUAGE", "ChangeKind", "Descent", "Descents", "Etymon", "EtymonKind", "LanguageChange", "NotationError", "Scope", "ScopeKind", "SoundChange", "Language", "RecalculationReport", "LanguageKind", "Project", "ProjectFileError", "CorruptFileError", "NewerVersionError", "UnknownChunkError", "Tag", "normalize_language_code", "WORD_BOUNDARY", "AllophoneRule", "Context", "SyllableStructure", "Grammar", "GrammaticalCategory", "PartOfSpeech", "Value"]
+__all__ = ["DEFAULT_GLOSS_LANGUAGE", "ChangeKind", "Descent", "Descents", "Etymon", "EtymonKind", "IntermediateStage", "LanguageChange", "NotationError", "Scope", "ScopeKind", "SoundChange", "Language", "RecalculationReport", "LanguageKind", "Project", "ProjectFileError", "CorruptFileError", "NewerVersionError", "UnknownChunkError", "Tag", "normalize_language_code", "WORD_BOUNDARY", "AllophoneRule", "Context", "SyllableStructure", "Grammar", "GrammaticalCategory", "PartOfSpeech", "Value"]
