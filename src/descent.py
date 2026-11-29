@@ -24,14 +24,14 @@ from inherited_grammar import (CarriedGrammar, ExceptionKey, GrammarChanges, Gra
                                snapshot_key)
 from inherited_paradigms import carry_grammar, recalculate_irregular_forms
 from intermediate_stage import IntermediateStage, check_stage_name
-from language_change import ChangeProblem, Draft, LanguageChange, LanguageDraft, Scope
+from language_change import REGULAR, ChangeProblem, Draft, LanguageChange, LanguageDraft, Scope
 from lexicon import Definition, Entry, Etymon, EtymonKind, Form
 from sound_change import SoundChange, SoundRule, parse_notation
 from loanwords import adapt
 
 # The Project module imports this one, so we only import the Language back for type checking.
 if TYPE_CHECKING:
-    from texts import Text
+    from texts import Sentence, Text
     from wordweaver_project import Language
 
 class Descent:
@@ -117,6 +117,11 @@ class RecalculationReport:
     grammar_settings_changed: tuple[GrammarRecordKind, ...] = ()
     # The daughter's copies of carried Texts that were made, rebuilt with changes, or made its own (see carried_texts.carry_texts).
     texts: "tuple[Text, ...]" = ()
+    # The ones of those whose Sentences a Word Order Shift put in a different order from the parent's.
+    texts_reordered: "tuple[Text, ...]" = ()
+    # The carried Sentences a Word Order Shift couldn't reorder, since it couldn't find their subject, verb, and object,
+    # so they kept the parent's order. Like `competing`, they're listed every time, even when nothing changed.
+    sentences_unordered: "tuple[Sentence, ...]" = ()
 
     def old_form(self, entry: Entry) -> Form | None:
         """The Form an Entry had before Recalculation: a changed Entry's old Form, or a removed Entry's last one. None for an added Entry."""
@@ -350,10 +355,13 @@ class Descents:
         A Sporadic Scope's Entries and the filters' Parts of Speech and Inflection Classes have to be the link's parent's,
         since Changes run on the parent's Entries. The Tags have to be the Project's. The daughter doesn't change until it's Recalculated.
 
-        :raises ValueError: If the Change isn't on a link in this Project, or the Scope points at something that isn't the parent's.
+        :raises ValueError: If the Change isn't on a link in this Project, the Scope points at something that isn't the parent's,
+            or the Change can't have a Scope (see LanguageChange.has_scope) and this one isn't plain Regular.
         """
         parent = self.parent_of(self.descent_of(change))
         grammar = parent.grammar
+        if not change.has_scope and scope != REGULAR:
+            raise ValueError("This kind of Change changes the whole Language, so it can't have a Scope")
         if any(parent.lexicon.get(id) is None for id in scope.entry_ids):
             raise ValueError(f"A Sporadic Change can only pick Entries in {parent.name}'s Lexicon")
         if any(grammar.get_part_of_speech(p.id) is not p for p in scope.parts_of_speech):
@@ -711,7 +719,8 @@ class Descents:
         Then each Loanword that follows its source is updated from it, running the adaptation again, and is listed as changed
         (see follow_source.py). That works for a Language with no parents too. Other Borrowings are left alone.
         Last, each parent Text marked carried is rebuilt in the daughter, its words pointing at the inherited Entries,
-        and listed in the report's `texts` (see carried_texts.carry_texts).
+        and listed in the report's `texts` (see carried_texts.carry_texts). A Word Order Shift on the link puts each one's words
+        in the new order first, and the Sentences it can't reorder are listed in `sentences_unordered` (see word_order_shift.py).
 
         It goes in steps, each a method of its own: evolve each link's parent Language (evolve_language), rebuild the Entries
         (_recalculate_entries), drop what came from parent Entries that are gone (_drop_orphans), carry the Grammar (_recalculate_grammar),
@@ -743,7 +752,7 @@ class Descents:
         irregular = self._recalculate_paradigms(daughter, inherited, carried)
         changed += [entry for entry in follow_source.update_followed_borrowings(self, daughter) if entry not in changed]
         # Carried Texts go last, once every word they point at has its Form, Grammar, and Irregular Forms.
-        texts = carry_texts(self, daughter)
+        carried_texts = carry_texts(self, daughter)
         # The daughter's up to date with each link now. Nothing above touches the parents, so this is what it read.
         for descent in self.links_into(daughter):
             descent._fingerprint = fingerprint(self, descent)
@@ -751,7 +760,8 @@ class Descents:
         return RecalculationReport(tuple(added), tuple(changed), tuple(removed), *irregular,
                                    problems=tuple(problems), old_forms={entry.id: old_forms[entry.id] for entry in changed}, competing=competing,
                                    grammar_added=grammar.added, grammar_changed=grammar.changed, grammar_removed=grammar.removed,
-                                   grammar_settings_changed=grammar.settings_changed, texts=texts)
+                                   grammar_settings_changed=grammar.settings_changed, texts=carried_texts.changed,
+                                   texts_reordered=carried_texts.reordered, sentences_unordered=carried_texts.unordered)
 
     def _made_entries(self, daughter: "Language") -> dict[tuple[int, int], Entry]:
         # The Entries each link made last time, by the link and the parent Entry they came from.

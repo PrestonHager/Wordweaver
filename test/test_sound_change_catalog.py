@@ -10,6 +10,7 @@ sys.path.append(path.abspath(path.join(path.dirname(__file__), '../src')))
 
 from lexicon import Form
 from sound_change import NotationError, SoundChange
+from language_change import ChangeKind
 from sound_change_catalog import CatalogEntry, catalog, read_catalog
 from suprasegmentals import Suprasegmentals
 from wordweaver_project import LanguageKind, Project
@@ -18,6 +19,11 @@ from wordweaver_project import LanguageKind, Project
 KINDS = ["Assimilation", "Dissimilation", "Lenition", "Fortition", "Elision", "Apocope", "Syncope", "Aphaeresis", "Epenthesis",
          "Metathesis", "Palatalization", "Merger", "Split", "Chain shift", "Monophthongization", "Diphthongization",
          "Compensatory lengthening", "Tonogenesis"]
+# The other kinds of Language Change in the same catalog, after the sound changes (#23).
+OTHER_KINDS = ["Word Order Shift"]
+
+def sound_entries() -> list[CatalogEntry]:
+    return [entry for entry in catalog() if entry.kind is ChangeKind.SOUND]
 
 class CatalogTestCase(unittest.TestCase):
     def setUp(self):
@@ -47,14 +53,14 @@ class CatalogTestCase(unittest.TestCase):
 class TestCatalog(CatalogTestCase):
     def test_covers_every_kind_with_a_name_and_plain_description(self):
         entries = catalog()
-        self.assertEqual([entry.name for entry in entries], KINDS)
+        self.assertEqual([entry.name for entry in entries], KINDS + OTHER_KINDS)
         for entry in entries:
             self.assertTrue(entry.description, entry.name)
-            self.assertTrue(entry.changes, entry.name)
+            self.assertTrue(entry.changes or entry.kind is not ChangeKind.SOUND, entry.name)
         self.assertEqual(self.entry("Lenition").title, "Lenition: a sound softens")
 
     def test_every_template_parses_as_a_sound_change(self):
-        for entry in catalog():
+        for entry in sound_entries():
             for notation in entry.changes:
                 with self.subTest(entry=entry.name, notation=notation):
                     rule = self.descents.read_notation(self.link, notation)
@@ -62,7 +68,7 @@ class TestCatalog(CatalogTestCase):
 
     def test_every_example_comes_out_of_its_template(self):
         # Each example is a Form before and after the template's Changes, so the catalog teaches what it does.
-        for entry in catalog():
+        for entry in sound_entries():
             with self.subTest(entry=entry.name):
                 self.assertIsNotNone(entry.example)
                 assert entry.example is not None
@@ -77,7 +83,7 @@ class TestCatalog(CatalogTestCase):
     def test_catalog_is_read_once_and_copied(self):
         entries = catalog()
         entries.clear()
-        self.assertEqual(len(catalog()), len(KINDS))
+        self.assertEqual(len(catalog()), len(KINDS + OTHER_KINDS))
 
 class TestAddingFromTheCatalog(CatalogTestCase):
     def test_adds_a_sound_change_with_the_template_name_and_description(self):
@@ -89,6 +95,7 @@ class TestAddingFromTheCatalog(CatalogTestCase):
 
     def test_added_change_is_ready_to_edit(self):
         [change] = self.entry("Lenition").add_to(self.descents, self.link)
+        assert isinstance(change, SoundChange)
         self.descents.set_notation(change, "t > d / V_V")
         self.assertEqual((change.notation, change.name), ("t > d / V_V", "Lenition"))
         self.proto.lexicon.add("ata", ["that"])

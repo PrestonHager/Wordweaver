@@ -1,5 +1,5 @@
 {
-  "about": "The Sound Change catalog. Each entry is a common kind of historical sound change, with its technical name, a plain description, and template Changes in Sound Change notation that run in order. Classes are written by the default labels (C, V, N, S, F, L) and sounds are free IPA. The example is one made-up Form before and after the template Changes. Add an entry here and it shows up in the app.",
+  "about": "The Sound Change catalog. Each entry is a common kind of historical sound change, with its technical name, a plain description, and template Changes in Sound Change notation that run in order. Classes are written by the default labels (C, V, N, S, F, L) and sounds are free IPA. The example is one made-up Form before and after the template Changes. An entry with a \"kind\" is another kind of Language Change, like a \"word order shift\", whose template is the \"word_order\" it shifts from and to. Add an entry here and it shows up in the app.",
   "entries": [
     {
       "name": "Assimilation",
@@ -114,6 +114,13 @@
       "changes": ["V > {tone ˩} / _ʔ", "ʔ > ∅"],
       "example": ["kaʔ", "ka˩"],
       "note": "The parent needs Syllable Structures to put the tone on a syllable. Write another tone in place of ˩, like ˥ for a high one."
+    },
+    {
+      "name": "Word Order Shift",
+      "kind": "word order shift",
+      "description": "the usual order of subject, verb, and object changes",
+      "word_order": ["SOV", "SVO"],
+      "note": "A Syntactic Change. It only runs where the Word Order is the first one by then, so pick the orders to fit. Carried Texts follow it: it finds each Sentence's verb, subject, and object by their Parts of Speech, and leaves a Sentence it can't sort out in the old order."
     }
   ]
 }

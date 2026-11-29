@@ -3,28 +3,46 @@
 # Carrying Texts into daughter Languages on Recalculation (#107), so you can read the same story told centuries later.
 # A parent's Text marked carried gets a copy in each daughter. Each word of the copy points at the daughter Entry inherited
 # from the word's Entry, with the same Paradigm cell, so the Sentence reads in the daughter's own Forms and Orthographies.
+# Syntactic Changes on the link, like a Word Order Shift, reorder each Sentence first (see word_order_shift.py).
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from grammar import Grammar, Value
 from inherited_grammar import CarriedGrammar
 from lexicon import Entry, EtymonKind
+from grammar_draft import GrammarDraft
 from texts import NO_FORM, PunctuationToken, Sentence, Text, Texts, Token, UnknownWordToken, WordToken
+from word_order_shift import SyntacticChange, follow_syntax, syntactic_steps
 
 # The Descent module imports this one, so we only import it back for type checking.
 if TYPE_CHECKING:
     from descent import Descent, Descents
     from wordweaver_project import Language
 
-def carry_texts(descents: "Descents", daughter: "Language") -> tuple[Text, ...]:
-    """Rebuild a daughter's copy of each carried Text of each of its parents, and give back the copies that changed.
+@dataclass(frozen=True)
+class CarriedTexts:
+    """What carrying Texts into a daughter did, for the Recalculation report.
+
+    `changed` has the copies that were made, rebuilt with changes, or made the daughter's own, in that order.
+    `reordered` has the ones of those with a Sentence that a Syntactic Change, like a Word Order Shift, put in a different order from the parent's.
+    `unordered` has the carried Sentences, in any copy, that a Syntactic Change couldn't follow, so they kept the parent's order (see word_order_shift.reorder).
+    """
+    changed: tuple[Text, ...] = ()
+    reordered: tuple[Text, ...] = ()
+    unordered: tuple[Sentence, ...] = ()
+
+def carry_texts(descents: "Descents", daughter: "Language") -> CarriedTexts:
+    """Rebuild a daughter's copy of each carried Text of each of its parents, and say which copies changed.
 
     - A carried Text the daughter has no copy of yet gets one, after its own Texts, with the parent Text's name
       (or the name and the parent's name, if the daughter already has a Text by that name). The copy is carried too,
       so the story goes on down the family, and you can unmark it in the daughter. After that, its name is the daughter's own.
     - Each of the parent's Sentences is rebuilt in the copy, in the parent's order, with its tokens carried (see carry_token)
       and its free translation copied. The copy's Sentences keep their IDs from one Recalculation to the next.
+    - The link's Syntactic Changes run on each of those Sentences first, so a Word Order Shift puts its words in the daughter's order.
+      One a Change can't follow, like a Sentence with no verb it knows, keeps the parent's order and is listed in `unordered`.
     - A Sentence you edited by hand in the copy is kept as it is, like an Exception (see Text.rebuild_sentence),
       unless the parent's Sentence it came from is gone, and then it goes too.
     - Sentences you added to the copy yourself stay, after the carried Sentence they came after.
@@ -41,19 +59,26 @@ def carry_texts(descents: "Descents", daughter: "Language") -> tuple[Text, ...]:
             if text.carried:
                 carried[text.id] = (descent, text)
     changed: list[Text] = []
+    reordered: list[Text] = []
+    unordered: list[Sentence] = []
     for text in texts:
         if text.carried_from is not None and text.carried_from not in carried:
             release(text)
             changed.append(text)
+    steps = {descent.id: syntactic_steps(descents, descent) for descent, _ in carried.values()}
     for source_id, (descent, source) in carried.items():
         copy = texts.copy_of(source_id)
         if copy is None:
             copy = texts._make(texts._new_id(), _free_name(texts, source, descents.parent_of(descent)), carried=True, carried_from=source_id)
             texts._restore(copy)
             changed.append(copy)
-        if _rebuild(descents, descent, source, copy) and copy not in changed:
+        rebuilt, moved, left = _rebuild(descents, descent, source, copy, steps[descent.id])
+        if rebuilt and copy not in changed:
             changed.append(copy)
-    return tuple(changed)
+        if moved and copy in changed:
+            reordered.append(copy)
+        unordered += left
+    return CarriedTexts(tuple(changed), tuple(reordered), tuple(unordered))
 
 def release(text: Text):
     """Make a carried copy a Text of its Language's own, keeping its Sentences, so Recalculation leaves it alone."""
@@ -140,8 +165,13 @@ def inherited_entries(descents: "Descents", descent: "Descent") -> dict[int, Ent
                 inherited.setdefault(etymon.earlier_entry_id, entry)
     return inherited
 
-def _rebuild(descents: "Descents", descent: "Descent", source: Text, copy: Text) -> bool:
-    # Rebuild the copy's Sentences from the parent Text's, and say whether anything changed.
+def _rebuild(descents: "Descents", descent: "Descent", source: Text, copy: Text,
+             steps: "Sequence[tuple[SyntacticChange, GrammarDraft]]"=()) -> tuple[bool, bool, list[Sentence]]:
+    # Rebuild the copy's Sentences from the parent Text's. Gives whether anything changed, whether a Syntactic Change reordered a Sentence,
+    # and the Sentences one couldn't follow.
+    lexicon = descents.parent_of(descent).lexicon
+    moved = False
+    left: list[Sentence] = []
     before = [(s.id, s._tokens, s._translation) for s in copy._sentences]
     inherited = inherited_entries(descents, descent)
     origins = value_origins(descents, descent)
@@ -161,12 +191,18 @@ def _rebuild(descents: "Descents", descent: "Descent", source: Text, copy: Text)
         if sentence is None:
             sentence = Sentence(copy._new_id(), carried_from=earlier.id)
         if not sentence._edited:
-            sentence._tokens = tuple(carry_token(descents, descent, token, inherited, origins) for token in earlier._tokens)
+            # The Syntactic Changes run on the parent's words, whose Parts of Speech they read, and then each word is carried.
+            tokens = follow_syntax(steps, earlier._tokens, lexicon)
+            if tokens is None:
+                tokens = earlier._tokens
+                left.append(sentence)
+            moved = moved or tokens != earlier._tokens
+            sentence._tokens = tuple(carry_token(descents, descent, token, inherited, origins) for token in tokens)
             sentence._translation = earlier._translation
         sentences.append(sentence)
         sentences.extend(after.get(earlier.id, []))
     copy._sentences = sentences
-    return before != [(s.id, s._tokens, s._translation) for s in copy._sentences]
+    return before != [(s.id, s._tokens, s._translation) for s in copy._sentences], moved, left
 
 def _free_name(texts: Texts, source: Text, parent: "Language") -> str:
     # The parent Text's name, unless the daughter already has a Text by that name.
@@ -175,4 +211,4 @@ def _free_name(texts: Texts, source: Text, parent: "Language") -> str:
             return name
     return f"{source.name} ({source.id})"
 
-__all__ = ["carry_texts", "carry_token", "carry_values", "inherited_entries", "release", "release_link", "value_origins"]
+__all__ = ["CarriedTexts", "carry_texts", "carry_token", "carry_values", "inherited_entries", "release", "release_link", "value_origins"]

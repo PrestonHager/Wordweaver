@@ -24,6 +24,8 @@ class ChangeKind(IntEnum):
     """Which kind of Language Change it is. The values match the file format's, and 0 is never used."""
     SOUND = 1
     # SEMANTIC, GRAMMATICAL, and SYNTACTIC come with the Changes spec, from 2 on.
+    # A Syntactic Change: the basic order of subject, verb, and object changes (word_order_shift.py).
+    WORD_ORDER_SHIFT = 18
 
 class ScopeKind(IntEnum):
     """How a Scope picks Entries. The values match the file format's, and 0 is never used."""
@@ -203,6 +205,8 @@ class LanguageChange(ABC):
 
     # Each subclass sets its own kind.
     kind: ChangeKind
+    # Whether it can have a Scope. A Change to the whole Language, like a Word Order Shift, can't, so Descents.set_scope refuses one.
+    has_scope: bool = True
 
     def __init__(self, id: int, name: str="", description: str="", enabled: bool=True, scope: Scope=REGULAR):
         # Changes are made by Descents, which hands out the ID and keeps their order.

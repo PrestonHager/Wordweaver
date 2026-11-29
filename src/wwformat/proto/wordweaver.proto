@@ -560,6 +560,8 @@ message EtymonTable {
 enum ChangeKind {
   CHANGE_KIND_UNKNOWN = 0;
   CHANGE_KIND_SOUND = 1;
+  // A Syntactic Change: the basic order of subject, verb, and object changes.
+  CHANGE_KIND_WORD_ORDER_SHIFT = 18;
 }
 
 // How a Change's Scope picks Entries. The values match ScopeKind in language_change.py.
@@ -607,6 +609,14 @@ message LanguageChange {
   // What the sounds get, like {long}. With no replacement sounds, the target sounds stay and only get this.
   SuprasegmentalEdit suprasegmentals = 25;
   // 26 to 39 are held for Sound Changes. The other kinds start at 40.
+
+  // A Word Order Shift: the Word Order it shifts from and to, which are never the same.
+  WordOrder old_word_order = 90;
+  WordOrder new_word_order = 91;
+  // The parent's Parts of Speech it finds a carried Sentence's verb by, and the nouns that head its subject and object.
+  repeated uint64 verb_part_of_speech_ids = 92;
+  repeated uint64 noun_part_of_speech_ids = 93;
+  // 94 is held for Word Order Shifts.
 }
 
 // Chunk LANGUAGE_CHANGES.

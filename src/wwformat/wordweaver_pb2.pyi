@@ -103,6 +103,7 @@ class ChangeKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
     CHANGE_KIND_UNKNOWN: _ClassVar[ChangeKind]
     CHANGE_KIND_SOUND: _ClassVar[ChangeKind]
+    CHANGE_KIND_WORD_ORDER_SHIFT: _ClassVar[ChangeKind]
 
 class ScopeKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -223,6 +224,7 @@ ETYMON_KIND_LOANWORD: EtymonKind
 ETYMON_KIND_CALQUE: EtymonKind
 CHANGE_KIND_UNKNOWN: ChangeKind
 CHANGE_KIND_SOUND: ChangeKind
+CHANGE_KIND_WORD_ORDER_SHIFT: ChangeKind
 SCOPE_KIND_UNKNOWN: ScopeKind
 SCOPE_KIND_REGULAR: ScopeKind
 SCOPE_KIND_SPORADIC: ScopeKind
@@ -759,7 +761,7 @@ class EtymonTable(_message.Message):
     def __init__(self, records: _Optional[_Iterable[_Union[Etymon, _Mapping]]] = ...) -> None: ...
 
 class LanguageChange(_message.Message):
-    __slots__ = ("id", "descent_id", "position", "kind", "disabled", "name", "description", "scope", "scope_entry_ids", "scope_part_of_speech_ids", "scope_inflection_class_ids", "scope_tag_ids", "target", "replacement", "before", "after", "target_conditions", "suprasegmentals")
+    __slots__ = ("id", "descent_id", "position", "kind", "disabled", "name", "description", "scope", "scope_entry_ids", "scope_part_of_speech_ids", "scope_inflection_class_ids", "scope_tag_ids", "target", "replacement", "before", "after", "target_conditions", "suprasegmentals", "old_word_order", "new_word_order", "verb_part_of_speech_ids", "noun_part_of_speech_ids")
     ID_FIELD_NUMBER: _ClassVar[int]
     DESCENT_ID_FIELD_NUMBER: _ClassVar[int]
     POSITION_FIELD_NUMBER: _ClassVar[int]
@@ -778,6 +780,10 @@ class LanguageChange(_message.Message):
     AFTER_FIELD_NUMBER: _ClassVar[int]
     TARGET_CONDITIONS_FIELD_NUMBER: _ClassVar[int]
     SUPRASEGMENTALS_FIELD_NUMBER: _ClassVar[int]
+    OLD_WORD_ORDER_FIELD_NUMBER: _ClassVar[int]
+    NEW_WORD_ORDER_FIELD_NUMBER: _ClassVar[int]
+    VERB_PART_OF_SPEECH_IDS_FIELD_NUMBER: _ClassVar[int]
+    NOUN_PART_OF_SPEECH_IDS_FIELD_NUMBER: _ClassVar[int]
     id: int
     descent_id: int
     position: int
@@ -796,7 +802,11 @@ class LanguageChange(_message.Message):
     after: ContextSide
     target_conditions: SyllableConditions
     suprasegmentals: SuprasegmentalEdit
-    def __init__(self, id: _Optional[int] = ..., descent_id: _Optional[int] = ..., position: _Optional[int] = ..., kind: _Optional[_Union[ChangeKind, str]] = ..., disabled: _Optional[bool] = ..., name: _Optional[int] = ..., description: _Optional[int] = ..., scope: _Optional[_Union[ScopeKind, str]] = ..., scope_entry_ids: _Optional[_Iterable[int]] = ..., scope_part_of_speech_ids: _Optional[_Iterable[int]] = ..., scope_inflection_class_ids: _Optional[_Iterable[int]] = ..., scope_tag_ids: _Optional[_Iterable[int]] = ..., target: _Optional[_Iterable[_Union[ContextSide, _Mapping]]] = ..., replacement: _Optional[_Iterable[int]] = ..., before: _Optional[_Union[ContextSide, _Mapping]] = ..., after: _Optional[_Union[ContextSide, _Mapping]] = ..., target_conditions: _Optional[_Union[SyllableConditions, _Mapping]] = ..., suprasegmentals: _Optional[_Union[SuprasegmentalEdit, _Mapping]] = ...) -> None: ...
+    old_word_order: WordOrder
+    new_word_order: WordOrder
+    verb_part_of_speech_ids: _containers.RepeatedScalarFieldContainer[int]
+    noun_part_of_speech_ids: _containers.RepeatedScalarFieldContainer[int]
+    def __init__(self, id: _Optional[int] = ..., descent_id: _Optional[int] = ..., position: _Optional[int] = ..., kind: _Optional[_Union[ChangeKind, str]] = ..., disabled: _Optional[bool] = ..., name: _Optional[int] = ..., description: _Optional[int] = ..., scope: _Optional[_Union[ScopeKind, str]] = ..., scope_entry_ids: _Optional[_Iterable[int]] = ..., scope_part_of_speech_ids: _Optional[_Iterable[int]] = ..., scope_inflection_class_ids: _Optional[_Iterable[int]] = ..., scope_tag_ids: _Optional[_Iterable[int]] = ..., target: _Optional[_Iterable[_Union[ContextSide, _Mapping]]] = ..., replacement: _Optional[_Iterable[int]] = ..., before: _Optional[_Union[ContextSide, _Mapping]] = ..., after: _Optional[_Union[ContextSide, _Mapping]] = ..., target_conditions: _Optional[_Union[SyllableConditions, _Mapping]] = ..., suprasegmentals: _Optional[_Union[SuprasegmentalEdit, _Mapping]] = ..., old_word_order: _Optional[_Union[WordOrder, str]] = ..., new_word_order: _Optional[_Union[WordOrder, str]] = ..., verb_part_of_speech_ids: _Optional[_Iterable[int]] = ..., noun_part_of_speech_ids: _Optional[_Iterable[int]] = ...) -> None: ...
 
 class LanguageChangeTable(_message.Message):
     __slots__ = ("records",)

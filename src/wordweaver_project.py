@@ -29,6 +29,7 @@ from phonotactics import ConstraintAtom, ConstraintMode, IPAFeature, Phonotactic
 from suprasegmentals import Suprasegmentals
 from texts import PunctuationToken, Sentence, Text, Texts, Token, UnknownWordToken, WordToken
 from tags import Tag, Tags
+from word_order_shift import WordOrderShift
 from writing import Component, ComponentPlacement, ComponentRole, Grapheme, Script, Scripts, WritingDirection, check_code_point
 from wwformat import ChunkType, CorruptFileError, FileContents, NewerVersionError, ProjectFileError, StringTable, UnknownChunkError, pb
 
@@ -1016,7 +1017,32 @@ def _change_to_record(change: LanguageChange, descent: Descent, descents: Descen
             edit = rule.edit
             record.suprasegmentals.CopyFrom(pb.SuprasegmentalEdit(stress=_requirement(edit.stressed), length=_requirement(edit.long),
                                                                   tone=strings.index(edit.tone), toneless=edit.toneless))
+    if isinstance(change, WordOrderShift):
+        _word_order_shift_to_record(change, parent, record)
     return record
+
+def _word_order_shift_to_record(change: WordOrderShift, parent: "Language", record: pb.LanguageChange):
+    # Only the verbs and nouns still in the parent are saved.
+    record.old_word_order = int(change.old_order)  # pyright: ignore[reportAttributeAccessIssue]  WordOrder has the proto enum's values.
+    record.new_word_order = int(change.new_order)  # pyright: ignore[reportAttributeAccessIssue]  Same.
+    record.verb_part_of_speech_ids.extend(p.id for p in change.live_verbs(parent))
+    record.noun_part_of_speech_ids.extend(p.id for p in change.live_nouns(parent))
+
+def _load_word_order_shift(record: pb.LanguageChange, parent: "Language", strings: StringTable) -> WordOrderShift | None:
+    # A Word Order Shift has no Scope, so any Scope in the record is left out. One with a Word Order from a newer version is dropped,
+    # like an unknown kind of Change, since we can't tell what it does.
+    orders = (record.old_word_order, record.new_word_order)
+    if any(order not in WordOrder._value2member_map_ for order in orders):
+        return None
+    if orders[0] == orders[1]:
+        raise CorruptFileError(f"Word Order Shift {record.id} shifts {WordOrder(orders[0]).name} to itself")
+    grammar = parent.grammar
+    verbs = [grammar.get_part_of_speech(id) for id in record.verb_part_of_speech_ids]
+    nouns = [grammar.get_part_of_speech(id) for id in record.noun_part_of_speech_ids]
+    if None in verbs or None in nouns:
+        raise CorruptFileError(f"Word Order Shift {record.id} finds verbs or nouns by a Part of Speech that isn't in its parent Language")
+    return WordOrderShift(record.id, WordOrder(orders[0]), WordOrder(orders[1]), verbs, nouns,  # pyright: ignore[reportArgumentType]  None was ruled out above.
+                          strings[record.name], strings[record.description], not record.disabled)
 
 def _requirement(value: bool | None) -> "pb.Requirement":
     return pb.REQUIREMENT_ANY if value is None else pb.REQUIREMENT_YES if value else pb.REQUIREMENT_NO
@@ -1054,6 +1080,11 @@ def _load_changes(project: "Project", contents: FileContents):
             raise CorruptFileError(f"Language Change {record.id} is on a Descent link that isn't in the file")
         # NOTE: a kind from a newer version that we don't know about is dropped, like an unknown Etymon kind.
         if record.kind not in ChangeKind._value2member_map_:
+            continue
+        if record.kind == ChangeKind.WORD_ORDER_SHIFT:
+            shift = _load_word_order_shift(record, project._descents.parent_of(descent), strings)
+            if shift is not None:
+                project._descents._restore_change(descent, shift)
             continue
         scope = _load_scope(record, project._descents.parent_of(descent), project)
         classes = {c.id: c for c in project._descents.parent_of(descent).classes}
