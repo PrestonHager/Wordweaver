@@ -13,9 +13,10 @@ from unittest import mock
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QApplication, QMessageBox
 
+from concepticon import ConcepticonSenses
 from derive_dialog import DeriveDialog
 from main import App
-from lexicon import AffixType, Form, MorphemeRole
+from lexicon import AffixType, ConceptReference, ConceptSource, Form, MorphemeRole
 from paradigm_table import IrregularFormDialog
 from phonotactics import STRESS_MARK, ConstraintAtom, ConstraintMode, StressRule, SyllablePart
 from theme import theme
@@ -252,6 +253,33 @@ class TestApp(unittest.TestCase):
         self.assertIn("/paa/", question.call_args.args[2])
         self.assertNotIn(root, lexicon)
         self.assertEqual(lexicon.morphemes_of(word), [suffix])
+
+    def test_seeding_links_concepts_the_lexicon_shows_by_name(self):
+        # A new user hasn't downloaded the Concepticon table, but the seeded Entries still show what they link to.
+        with tempfile.TemporaryDirectory() as folder:
+            page = self.window.lexicon_page
+            page.concepts = ConcepticonSenses(Path(folder) / "concepticon.tsv")
+            # Baroni's list has TABLE twice, as "desk" and "table", which used to count as already linked.
+            pick = lambda parent, title, text, names, *args: (next(name for name in names if name.startswith("Concrete Nouns")), True)
+            with mock.patch("main.QInputDialog.getItem", side_effect=pick), mock.patch("main.QMessageBox.information") as information:
+                self.window.seed_from_concept_list()
+            message = information.call_args.args[2]
+            self.assertTrue(message.startswith("Added 148 Entries from Concrete Nouns 200."))
+            self.assertNotIn("Skipped", message)
+            self.assertIn("1 concept is in the list twice", message)
+            texts = {page.lexicon_list.item(row).text(): page.lexicon_list.item(row).toolTip() for row in range(page.lexicon_list.count())}
+            self.assertEqual(len(texts), 148)
+            self.assertEqual(texts["(no Form yet)  alligator  ⇢ ALLIGATOR"], "Concept Reference: ALLIGATOR (concepticon:1581)")
+            self.assertIn("(no Form yet)  desk; table  ⇢ TABLE", texts)
+            # A concept that isn't in any list says why it only shows the ID, and Polysemy numbers each link.
+            lexicon = self.language.lexicon
+            entry = lexicon.add("pa", ["water"])
+            lexicon.add_definition(entry, ["boiled water"])
+            lexicon.set_concept_reference(entry, entry.definitions[1], ConceptReference(ConceptSource.CONCEPTICON, "3362"))
+            page.unfinished_filter.setChecked(False)
+            item = next(page.lexicon_list.item(row) for row in range(page.lexicon_list.count()) if "/pa/" in page.lexicon_list.item(row).text())
+            self.assertIn("1. water  2. boiled water  ⇢ concepticon:3362", item.text())
+            self.assertIn("Definition 2's Concept Reference: concepticon:3362. Concepticon isn't downloaded, so only the ID is shown.", item.toolTip())
 
     def test_lexicon_lists_entries_that_break_the_phonotactics(self):
         self.language.inventory.set_symbols(["p", "t", "a"])

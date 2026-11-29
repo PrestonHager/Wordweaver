@@ -10,11 +10,13 @@ sys.path.append(str(Path(__file__).resolve().parent.parent / "src"))
 
 from unittest import mock
 
-from PyQt6.QtCore import QEvent
-from PyQt6.QtWidgets import QApplication, QMessageBox
+from PyQt6.QtCore import QEvent, Qt
+from PyQt6.QtWidgets import QApplication, QDialog, QDialogButtonBox, QHBoxLayout, QMessageBox
 
 from lexicon import AffixType, Form, MorphemeRole
 from main import App
+from seed_text_dialog import SeedTextDialog, WordsYouNeedDialog
+from seed_texts import seed_texts
 from texts import UnknownWordToken, WordToken
 from texts_page import IPA_VIEW
 from theme import theme
@@ -243,6 +245,133 @@ class TestTextsPage(unittest.TestCase):
                 window.project = None
                 window.deleteLater()
                 app.sendPostedEvents(None, QEvent.Type.DeferredDelete.value)
+
+class TestNewTextFromSeed(unittest.TestCase):
+    def setUp(self):
+        theme.mode = "light"
+        theme.apply(app)
+        self.project = Project("Test Project")
+        self.language = self.project.add_language("Testish")
+        self.language.inventory.set_symbols(["w", "i", "n", "d", "a"])
+        # The Lexicon already has "wind", and "sun" from a Concept List, still unfinished.
+        self.wind = self.language.lexicon.add("wind", ["wind"])
+        self.sun = self.language.lexicon.add(Form(), ["sun"])
+        self.window = App(self.project)
+        self.page = self.window.texts_page
+        self.list_card = self.page.list_card
+        self.card = self.page.text_card
+        self.window.nav_buttons["texts"].click()
+
+    def tearDown(self):
+        self.window.project = None
+        self.window.deleteLater()
+        app.sendPostedEvents(None, QEvent.Type.DeferredDelete.value)
+
+    def seed(self, name: str, words=None):
+        """Click New Text from Seed…, pick `name`, and then tick only `words` in Words You Need, or skip it when None."""
+        dialogs = {}
+
+        def pick(dialog: SeedTextDialog):
+            dialogs["seed"] = dialog
+            dialog.pick(next(seed for seed in dialog.seeds if seed.name == name))
+            return QDialog.DialogCode.Accepted
+
+        def tick(dialog: WordsYouNeedDialog):
+            dialogs["words"] = dialog
+            if words is None:
+                return QDialog.DialogCode.Rejected
+            for row in range(dialog.list.count()):
+                item = dialog.list.item(row)
+                item.setCheckState(Qt.CheckState.Checked if item.text() in words else Qt.CheckState.Unchecked)  # pyright: ignore[reportOptionalMemberAccess]  Every row has an item.
+            return QDialog.DialogCode.Accepted
+
+        with mock.patch.object(SeedTextDialog, "exec", pick), \
+             mock.patch.object(WordsYouNeedDialog, "exec", tick):
+            self.list_card.seed_button.click()
+        return dialogs
+
+    def test_button_sits_next_to_add(self):
+        self.assertEqual(self.list_card.seed_button.text(), "New Text from Seed…")
+        self.assertTrue(self.list_card.seed_button.isEnabled())
+        row = next(layout for layout in self.list_card.findChildren(QHBoxLayout) if layout.indexOf(self.list_card.add_button) >= 0)
+        self.assertEqual(row.indexOf(self.list_card.seed_button), row.indexOf(self.list_card.add_button) + 1)
+
+    def test_picker_lists_each_text_with_its_sentences(self):
+        dialog = SeedTextDialog(seed_texts())
+        rows = [dialog.list.item(row).text() for row in range(dialog.list.count())]  # pyright: ignore[reportOptionalMemberAccess]  Every row has an item.
+        self.assertEqual(len(rows), 4)
+        self.assertTrue(rows[1].startswith("The North Wind and the Sun, 5 Sentences\n"))
+        self.assertTrue(rows[3].startswith("The Tower of Babel, 9 Sentences\n"))
+        # The picked one says where it's from and why it's free to use.
+        dialog.list.setCurrentRow(3)
+        self.assertIn("King James", dialog.source.text())
+        self.assertIn("Public domain", dialog.source.text())
+        dialog.deleteLater()
+
+    def test_seed_a_text_and_add_the_words_it_needs(self):
+        dialogs = self.seed("The North Wind and the Sun", words={"north", "cloak"})
+        text = self.language.texts.find("The North Wind and the Sun")
+        assert text is not None
+        self.assertIs(self.list_card.picked(), text)
+        self.assertEqual(self.card.title.text(), "The North Wind and the Sun")
+        self.assertEqual(len(text), 5)
+        self.assertTrue(all(not s.tokens for s in text))
+        # Each Sentence shows with its translation and no words yet.
+        first = self.card.list.item(0).text()  # pyright: ignore[reportOptionalMemberAccess]  It's there.
+        self.assertTrue(first.startswith("1. (no words yet)\n    ‘The North Wind and the Sun were disputing"))
+        self.assertNotIn("⚠", first)
+        # The words it needs leave out the ones the Lexicon already has a Gloss for, even unfinished ones.
+        needed = [dialogs["words"].list.item(row).text() for row in range(dialogs["words"].list.count())]
+        self.assertEqual(needed[:3], ["north", "dispute", "strong"])
+        self.assertNotIn("wind", needed)
+        self.assertNotIn("sun", needed)
+        self.assertEqual(dialogs["words"].buttons.button(QDialogButtonBox.StandardButton.Ok).text(), "Add 2 Entries")  # pyright: ignore[reportOptionalMemberAccess]  It has one.
+        self.assertEqual([entry.glosses for entry in self.language.lexicon.unfinished()], [("sun",), ("north",), ("cloak",)])
+        # The Lexicon page gets the new Entries too.
+        lexicon_list = self.window.lexicon_page.lexicon_list
+        self.assertTrue(any("north" in lexicon_list.item(row).text() for row in range(lexicon_list.count())))  # pyright: ignore[reportOptionalMemberAccess]  Every row has an item.
+
+    def test_skip_the_words(self):
+        self.seed("First Sentences")
+        self.assertEqual(len(self.language.texts), 1)
+        self.assertEqual(list(self.language.lexicon), [self.wind, self.sun])
+
+    def test_pick_a_translation_only_sentence_and_translate_it(self):
+        self.seed("First Sentences")
+        self.card.list.setCurrentRow(0)
+        # The boxes hold no words, and the translation, and the Interlinear Gloss shows just the translation.
+        self.assertEqual(self.card.words_input.text(), "")
+        self.assertEqual(self.card.translation_input.text(), "Good morning.")
+        self.assertEqual(self.card.interlinear.column_widgets(), [])
+        self.assertIn("Good morning.", self.card.interlinear.translation.text())
+        self.assertEqual(self.card.words.rowCount(), 0)
+        self.card.words_input.setText("wind")
+        self.card.update_button.click()
+        text = self.language.texts.find("First Sentences")
+        assert text is not None
+        self.assertEqual(text.sentences[0].tokens, (WordToken(self.wind.id),))
+        self.assertEqual(text.sentences[0].translation, "Good morning.")
+
+    def test_seeding_twice_numbers_the_name(self):
+        self.seed("First Sentences")
+        self.seed("First Sentences")
+        self.assertEqual([text.name for text in self.language.texts], ["First Sentences", "First Sentences 2"])
+
+    def test_cancel_adds_nothing(self):
+        with mock.patch.object(SeedTextDialog, "exec", return_value=QDialog.DialogCode.Rejected):
+            self.list_card.seed_button.click()
+        self.assertEqual(len(self.language.texts), 0)
+
+    def test_seeded_text_round_trips(self):
+        self.seed("The Tower of Babel", words={"tower"})
+        with tempfile.TemporaryDirectory() as folder:
+            file = os.path.join(folder, "seeded.wwproj")
+            self.project.save(file)
+            loaded = Project.load(file)
+        text = loaded.languages[0].texts.find("The Tower of Babel")
+        assert text is not None
+        self.assertEqual(text.sentences[0].translation, "And the whole earth was of one language, and of one speech.")
+        self.assertEqual([entry.glosses for entry in loaded.languages[0].lexicon.unfinished()], [("sun",), ("tower",)])
 
 if __name__ == "__main__":
     unittest.main()

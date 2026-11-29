@@ -9,3 +9,5 @@ ID	GLOSS	SEMANTICFIELD	DEFINITION	ONTOLOGICAL_CATEGORY	REPLACEMENT_ID
 1277	HAND	The body	That part of the fore limb below the forearm or wrist in primates (including humans).	Person/Thing	
 2121	ARM OR HAND	The body	Extremities emerging from the upper part of the human body.	Person/Thing	
 3362	BOILED WATER	Food and drink	Water that was boiled and is still hot.	Person/Thing	
+471	UPPER LEG (THIGH)	The body	The part of the leg between the pelvis and the knee.	Person/Thing	
+800	THIGH	The body	The area between the pelvis and buttocks and the knee.	Person/Thing	471
