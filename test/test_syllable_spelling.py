@@ -9,6 +9,7 @@ from os import path
 sys.path.append(path.abspath(path.join(path.dirname(__file__), '../src')))
 
 from orthography import SpellingUnit, WritingSystemType
+from sound_context import WORD_BOUNDARY, Context
 from wordweaver_project import Project
 from wwformat import ChunkType, CorruptFileError, FileContents
 
@@ -46,7 +47,7 @@ class TestSyllableSpelling(unittest.TestCase):
         kana = self.project.scripts.add("Kana")
         orthography = self.orthographies.add("Kana", kana, WritingSystemType.SYLLABARY)
         for syllable, sign in (("ka", "か"), ("ki", "き"), ("ku", "く"), ("ta", "た"), ("na", "な"), ("a", "あ"), ("i", "い")):
-            orthography.add_rule(syllable, [kana.add_grapheme(sign)], SYLLABLE)
+            orthography.add_rule(syllable, [kana.add_grapheme(sign)], unit=SYLLABLE)
         orthography.add_rule("n", [kana.add_grapheme("ん")])
         return orthography
 
@@ -58,9 +59,9 @@ class TestSyllableSpelling(unittest.TestCase):
         orthography = self.orthographies.add("Native", script, WritingSystemType.ABUGIDA)
         for phoneme, letter in (("k", "क"), ("t", "त"), ("n", "न"), ("s", "स"), ("a", "अ"), ("i", "इ"), ("u", "उ")):
             orthography.add_rule(phoneme, [g[letter]])
-        orthography.add_rule("a", [], MARK)
-        orthography.add_rule("i", [g["ि"]], MARK)
-        orthography.add_rule("u", [g["ु"]], MARK)
+        orthography.add_rule("a", [], unit=MARK)
+        orthography.add_rule("i", [g["ि"]], unit=MARK)
+        orthography.add_rule("u", [g["ु"]], unit=MARK)
         return orthography
 
     def test_spell_a_small_syllabary(self):
@@ -83,7 +84,7 @@ class TestSyllableSpelling(unittest.TestCase):
         self.assertEqual([(gap.entry.form.phonemes, gap.missing, gap.positions) for gap in gaps], [(("t", "u", "s", "a"), ("tu", "sa"), (0, 2))])
         # A Coda the syllable rule leaves is spelled with Phoneme rules, and is a gap of its own when there isn't one.
         self.assertEqual(kana.spell(self.language.lexicon.add("kas", ["y"])).missing, ("s",))
-        kana.add_rule("tu", [kana.script.add_grapheme("つ")], SYLLABLE)
+        kana.add_rule("tu", [kana.script.add_grapheme("つ")], unit=SYLLABLE)
         self.assertEqual(kana.spell(self.language.lexicon.add("tuna", ["z"])).text(), "つな")
 
     def test_syllable_rules_beat_phoneme_rules(self):
@@ -102,7 +103,7 @@ class TestSyllableSpelling(unittest.TestCase):
     def test_syllable_rules_dont_cross_syllables(self):
         kana = self.syllabary()
         # /ak/ isn't a syllable of a.ka, so this rule never fits there.
-        kana.add_rule("ak", [kana.script.add_grapheme("x")], SYLLABLE)
+        kana.add_rule("ak", [kana.script.add_grapheme("x")], unit=SYLLABLE)
         self.assertEqual(self.spell(kana, "aka"), "あか")
         self.assertEqual(self.spell(kana, "ak"), "x")
 
@@ -141,6 +142,26 @@ class TestSyllableSpelling(unittest.TestCase):
         native = self.abugida()
         self.assertEqual(self.spell(native, "akita"), "अकित")
 
+    def test_syllable_and_vowel_mark_rules_can_have_a_context(self):
+        kana = self.syllabary()
+        # A different sign for /ka/ at the end of a word, which beats the plain /ka/ rule there.
+        kana.add_rule("ka", [kana.script.add_grapheme("カ")], Context(None, WORD_BOUNDARY), unit=SYLLABLE)
+        self.assertEqual(self.spell(kana, "kaka"), "かカ")
+        native = self.abugida()
+        # A long mark for /i/ at the end of a word.
+        native.add_rule("i", [native.script.add_grapheme("ी")], Context(None, WORD_BOUNDARY), unit=MARK)
+        self.assertEqual(self.spell(native, "kiki"), "किकी")
+
+    def test_read_syllabary_and_abugida_text_back(self):
+        kana = self.syllabary()
+        self.assertEqual(kana.read("かな").words[0].best.form.phonemes, ("k", "a", "n", "a"))  # pyright: ignore[reportOptionalMemberAccess]  None would fail the test anyway.
+        native = self.abugida()
+        # The inherent vowel isn't written, and without a virama a bare consonant looks the same, so both are offered.
+        read = [candidate.form.phonemes for candidate in native.read("कित").words[0].candidates]
+        self.assertIn(("k", "i", "t", "a"), read)
+        self.assertIn(("k", "i", "t"), read)
+        self.assertEqual(native.read("इक").words[0].best.form.phonemes, ("i", "k", "a"))  # pyright: ignore[reportOptionalMemberAccess]  None would fail the test anyway.
+
     def test_alphabets_are_unchanged(self):
         # An Orthography with only Phoneme rules still lets a digraph run across a syllable break.
         latin = self.project.scripts.add_from_preset("Latin")
@@ -174,7 +195,7 @@ class TestSyllableSpelling(unittest.TestCase):
         self.assertEqual(after, before)
         # Edits after loading still syllabify with the loaded Phonotactics.
         new = language.orthographies.add("New", loaded.scripts.find("Kana"))  # pyright: ignore[reportArgumentType]  None would fail the test anyway.
-        new.add_rule("ka", [loaded.scripts.find("Kana").grapheme_for(ord("か"))], SYLLABLE)  # pyright: ignore[reportOptionalMemberAccess, reportArgumentType]  It's there.
+        new.add_rule("ka", [loaded.scripts.find("Kana").grapheme_for(ord("か"))], unit=SYLLABLE)  # pyright: ignore[reportOptionalMemberAccess, reportArgumentType]  It's there.
         self.assertEqual(new.spell(language.lexicon.add("kaka", ["k"])).text(), "かか")
 
     def test_edits_save_as_patches(self):
@@ -183,7 +204,7 @@ class TestSyllableSpelling(unittest.TestCase):
         self.project.scripts.add_from_preset("Greek")
         self.project.save(self.file)
         kana.set_rule(kana.rules[0], unit=SpellingUnit.PHONEMES)
-        kana.add_rule("a", [], MARK)
+        kana.add_rule("a", [], unit=MARK)
         self.assertTrue(self.project.is_dirty)
         self.project.save(self.file)
         self.assertGreater(FileContents.read(self.file).patch_bytes, 0)

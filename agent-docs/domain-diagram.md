@@ -97,6 +97,7 @@ classDiagram
     Calque --|> Borrowing
     Loanword ..> Phonotactics : Form adapted to
     Loanword ..> PhonemeInventory : sounds swapped into
+    Calque ..> Morpheme : built from the borrower's
     WordGenerator ..> Form : coins
     Entry "*" --> "*" Tag
     ConceptList ..> Lexicon : seeds unfinished Entries
@@ -164,6 +165,8 @@ classDiagram
     Grapheme "1" --> "0..1" Glyph
     FreehandGlyph --|> Glyph
     FreehandGlyph "1" --> "1" Smoothness
+    FreehandGlyph "1" *-- "*" PenStroke
+    PenStroke ..> Smoothness : fitted with
     Grapheme "1" *-- "*" Component
     Component ..> Grapheme : is a
     SemanticComponent --|> Component
@@ -176,9 +179,13 @@ classDiagram
     SpellingRule ..> Grapheme : writes
     SpellingRule "1" --> "1" SpellingUnit : phonemes, syllable, or vowel mark
     Orthography ..> Phonotactics : splits Forms into syllables with
+    SpellingRule "1" --> "1" Context : applies in
     Orthography ..> Form : spells
     Orthography ..> SpellingGap : reports
     SpellingGap ..> Form : can't fully spell
+    Orthography ..> Reading : reads text into
+    Reading ..> Form : gives candidate
+    Reading ..> Entry : lists first
     KeyboardLayout ..> Script : types
     Language "1" *-- "*" Text
     Text "1" *-- "*" Sentence

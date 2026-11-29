@@ -1,21 +1,25 @@
 # orthography.py
 #
 # Orthographies: a Language's conventions for writing its Forms in one of the Project's Scripts.
-# An Orthography holds an ordered list of Spelling Rules, and its interface is "spell this Form" and "list the gaps".
+# An Orthography holds an ordered list of Spelling Rules, and its interface is "spell this Form", "read this text back", and "list the gaps".
 # Spelling Rules point at Phonemes by IPA symbol, like Forms do, and at Graphemes by their stable ID.
 
 import re
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from enum import IntEnum
-
 from typing import TYPE_CHECKING
 
 from lexicon import Entry, Form
+from phoneme_classes import PhonemeClasses
+from phonology import PhonemeInventory
+from sound_context import ANYWHERE, WORD_BOUNDARY, Context, check_context, context_exists
+from spelling_context import rule_fits, rule_order_key
 from writing import Grapheme, Script, parse_code_point
 
 if TYPE_CHECKING:
     from phonotactics import Syllable
+    from spelling_reader import TextReading
 
 class WritingSystemType(IntEnum):
     """A label saying how an Orthography uses its Script. It's only a description and doesn't change spelling."""
@@ -44,19 +48,23 @@ class SpellingUnit(IntEnum):
 GAP_MARK = "?"
 
 class SpellingRule:
-    """One Spelling Rule: a Phoneme sequence, and the Graphemes it's written with.
+    """One Spelling Rule: a Phoneme sequence, the Graphemes it's written with, and where it applies.
 
-    The Graphemes can be empty, for a sequence that isn't written at all.
-    A rule whose Grapheme was removed from the Script is broken, and spells nothing until it's fixed.
+    The Graphemes can be empty, for a sequence that isn't written at all, like the vowels of an abjad.
+    The context is in the shared A_B notation, like Vowel _ Vowel, and the rule only applies where it fits.
+    A rule whose Grapheme was removed from the Script, or whose context names a Phoneme or Class that was removed
+    from the Language, is broken, and spells nothing until it's fixed.
     Its unit says how it matches: see SpellingUnit, and syllable_spelling.py for the syllable and vowel mark rules.
     """
-    # NOTE: later rules add a context, and Entry-level rules, as new fields here.
+    # NOTE: Entry-level rules add a unit or a field of their own here.
 
-    def __init__(self, id: int, phonemes: tuple[str, ...], grapheme_ids: tuple[int, ...], unit: "SpellingUnit" = SpellingUnit.PHONEMES):
+    def __init__(self, id: int, phonemes: tuple[str, ...], grapheme_ids: tuple[int, ...], context: Context = ANYWHERE,
+                 unit: "SpellingUnit" = SpellingUnit.PHONEMES):
         # Rules are made and changed by their Orthography, which hands out the ID.
         self._id = id
         self._phonemes = phonemes
         self._grapheme_ids = grapheme_ids
+        self._context = context
         self._unit = SpellingUnit(unit)
 
     @property
@@ -74,6 +82,11 @@ class SpellingRule:
         return self._grapheme_ids
 
     @property
+    def context(self) -> Context:
+        """Where the rule applies, like Vowel _ Vowel. ANYWHERE, the default, means everywhere."""
+        return self._context
+
+    @property
     def unit(self) -> SpellingUnit:
         """What the rule matches: Phonemes anywhere, the start of a syllable, or a vowel right after a consonant."""
         return self._unit
@@ -85,7 +98,8 @@ class SpellingRule:
 
     def __repr__(self) -> str:
         unit = "" if self._unit is SpellingUnit.PHONEMES else f" ({self._unit})"
-        return f"<SpellingRule {self.id} /{self.notation}/{unit} → {list(self._grapheme_ids)}>"
+        where = f" / {self._context}" if not self._context.is_empty else ""
+        return f"<SpellingRule {self.id} /{self.notation}/{unit} → {list(self._grapheme_ids)}{where}>"
 
 @dataclass(frozen=True)
 class SpelledPiece:
@@ -163,8 +177,9 @@ class Orthography:
     """A Language's conventions for writing its Forms in one Script.
 
     It has a name, the Script it writes with, a Writing System Type label, and an ordered list of Spelling Rules.
-    Rules are tried longest match first, so a digraph rule like /ʃ/ → "sh" beats single-Phoneme rules,
-    and of two rules for the same Phonemes the earlier one wins.
+    Rules are tried longest match first, so a digraph rule like /ʃ/ → "sh" beats single-Phoneme rules.
+    A rule with a context only applies where it fits, and of two rules for the same Phonemes that both fit,
+    the one with the more specific context wins, then the earlier one.
     Syllable and vowel mark rules need the Form split into syllables, which `syllabify` does (the Language's Phonotactics).
     """
 
@@ -179,6 +194,9 @@ class Orthography:
         self.writing_system_type = writing_system_type
         self._rules: list[SpellingRule] = []
         self._syllabify = syllabify
+        # The Language's Phonemes and Classes, which rule contexts can name. Its Orthographies set them.
+        self._inventory: PhonemeInventory | None = None
+        self._classes: PhonemeClasses | None = None
 
     @property
     def id(self) -> int:
@@ -207,25 +225,31 @@ class Orthography:
         """The Spelling Rules, in order."""
         return list(self._rules)
 
-    def add_rule(self, phonemes: Iterable[str] | Form, graphemes: Iterable[Grapheme | int],
+    def add_rule(self, phonemes: Iterable[str] | Form, graphemes: Iterable[Grapheme | int], context: Context | None = None,
                  unit: SpellingUnit = SpellingUnit.PHONEMES) -> SpellingRule:
-        """Add a Spelling Rule to the end: a Phoneme sequence, and the Graphemes it's written with.
+        """Add a Spelling Rule to the end: a Phoneme sequence, the Graphemes it's written with, and where it applies.
 
         The Phonemes are IPA symbols, or a Form. The Graphemes are Graphemes of this Orthography's Script, or their IDs,
         and can be empty for Phonemes that aren't written.
+        The context's sides can each be a Phoneme (or its IPA symbol), a Phoneme Class, WORD_BOUNDARY, or None for anything.
+        Leaving it out means the rule applies everywhere.
         A SYLLABLE rule writes a whole syllable, or the start of one, like /ka/ → か.
         A VOWEL_MARK rule writes a vowel that comes right after a consonant in its syllable, like /i/ → ि in Devanagari.
         A vowel mark rule with no Graphemes is the inherent vowel, which the consonant already carries.
 
-        :raises ValueError: If there are no Phonemes, or a Grapheme isn't in the Script.
+        :raises ValueError: If there are no Phonemes, a Grapheme isn't in the Script,
+            or the context names a Phoneme or Class that isn't in the Language.
         """
-        rule = SpellingRule(self._new_id(), self._check_phonemes(phonemes), self._check_graphemes(graphemes), SpellingUnit(unit))
+        rule = SpellingRule(self._new_id(), self._check_phonemes(phonemes), self._check_graphemes(graphemes), self._check_context(context),
+                            SpellingUnit(unit))
         self._rules.append(rule)
         return rule
 
     def set_rule(self, rule: SpellingRule, phonemes: Iterable[str] | Form | None = None,
-                 graphemes: Iterable[Grapheme | int] | None = None, unit: SpellingUnit | None = None):
-        """Change a rule's Phonemes, its Graphemes, its unit, or any of them. None leaves that part as it is.
+                 graphemes: Iterable[Grapheme | int] | None = None, context: Context | None = None, unit: SpellingUnit | None = None):
+        """Change a rule's Phonemes, its Graphemes, its context, its unit, or any of them. None leaves that part as it is.
+
+        Give ANYWHERE as the context to take it off.
 
         :raises KeyError: If the rule isn't in this Orthography.
         :raises ValueError: Like add_rule. Nothing is changed then.
@@ -233,9 +257,23 @@ class Orthography:
         self._check(rule)
         new_phonemes = rule._phonemes if phonemes is None else self._check_phonemes(phonemes)
         new_graphemes = rule._grapheme_ids if graphemes is None else self._check_graphemes(graphemes)
-        rule._phonemes, rule._grapheme_ids = new_phonemes, new_graphemes
+        new_context = rule._context if context is None else self._check_context(context)
+        rule._phonemes, rule._grapheme_ids, rule._context = new_phonemes, new_graphemes, new_context
         if unit is not None:
             rule._unit = SpellingUnit(unit)
+
+    def leave_out(self, symbols: Iterable[str]) -> list[SpellingRule]:
+        """Add a rule that writes nothing for each Phoneme that doesn't have a rule of its own yet, like an abjad's vowels.
+
+        A Phoneme that already has a one-Phoneme rule with no context is skipped, so it keeps its spelling.
+        Gives back the rules it added, in order.
+        """
+        have = {rule.phonemes for rule in self._rules if rule.context.is_empty and rule.unit is SpellingUnit.PHONEMES}
+        added = []
+        for symbol in dict.fromkeys(symbols):
+            if (symbol,) not in have:
+                added.append(self.add_rule([symbol], []))
+        return added
 
     def move_rule(self, rule: SpellingRule, index: int):
         """Move a rule to a new place in the order. Order only matters between rules of the same length.
@@ -262,8 +300,19 @@ class Orthography:
         return [self._script.get_grapheme(id) for id in rule.grapheme_ids]
 
     def is_broken(self, rule: SpellingRule) -> bool:
-        """Whether a rule writes a Grapheme that's been removed from the Script, so it can't spell anything."""
-        return any(grapheme is None for grapheme in self.graphemes_of(rule))
+        """Whether a rule can't spell anything: it writes a Grapheme that's been removed from the Script,
+        or its context names a Phoneme or Class that's been removed from the Language.
+        """
+        return any(grapheme is None for grapheme in self.graphemes_of(rule)) or not self.context_is_live(rule)
+
+    def context_is_live(self, rule: SpellingRule) -> bool:
+        """Whether the Phonemes and Classes a rule's context names are still in the Language.
+
+        A rule whose context lost one is broken, and isn't saved, the same as an Allophone Rule.
+        """
+        if self._inventory is None or self._classes is None:
+            return True
+        return context_exists(rule.context, self._inventory, self._classes)
 
     def parse_graphemes(self, text: str) -> list[Grapheme]:
         """Read typed text as Graphemes of the Script, one per character, so "sh" is s then h.
@@ -289,7 +338,8 @@ class Orthography:
     def spell(self, form: Form | Entry) -> Spelling:
         """Spell a Form, or an Entry's Form, in this Orthography.
 
-        At each Phoneme the longest rule that matches wins, and the earlier rule wins a tie.
+        At each Phoneme the longest rule that matches, and whose context fits, wins.
+        Of rules for the same Phonemes, the one with the more specific context wins, then the earlier one.
         A Phoneme no rule matches is a gap, and spelling carries on after it.
         With syllable or vowel mark rules, the Form is split into syllables first. See syllable_spelling.py.
         """
@@ -299,15 +349,14 @@ class Orthography:
         phonemes = form.phonemes
         # Broken rules are skipped, so their Phonemes show up as gaps until the rule is fixed.
         live = [(rule, tuple(g for g in self.graphemes_of(rule) if g is not None)) for rule in self._rules if not self.is_broken(rule)]
-        # Longest first. sorted() is stable, so rules of the same length keep their order.
-        live.sort(key=lambda pair: len(pair[0].phonemes), reverse=True)
+        # Longest first, then the most specific context. sort() is stable, so rules that tie keep their order.
+        live.sort(key=lambda pair: rule_order_key(pair[0]), reverse=True)
         if syllable_spelling.uses_syllables(self._rules):
             return Spelling(form, syllable_spelling.spell(phonemes, self._syllabify(form) if self._syllabify is not None else None, live))
         pieces = []
         position = 0
         while position < len(phonemes):
-            match = next(((rule, graphemes) for rule, graphemes in live
-                          if phonemes[position:position + len(rule.phonemes)] == rule.phonemes), None)
+            match = next(((rule, graphemes) for rule, graphemes in live if rule_fits(rule, phonemes, position)), None)
             if match is None:
                 pieces.append(SpelledPiece(position, phonemes[position:position + 1], None, ()))
                 position += 1
@@ -316,6 +365,18 @@ class Orthography:
             pieces.append(SpelledPiece(position, rule.phonemes, rule, graphemes))
             position += len(rule.phonemes)
         return Spelling(form, tuple(pieces))
+
+    def read(self, text: str, lexicon: Iterable[Entry] = (), check: Callable[[Form], Sequence[object]] | None = None) -> "TextReading":
+        """Read text written in this Orthography back into the Forms it spells, word by word.
+
+        Each word gets every Form that spells it, best first, with Forms that Entries in `lexicon` have listed first.
+        `check` checks a Form against the Phonotactics, so Forms that pass go before ones that don't.
+        Where the text can be read more than one way, each word says why, and where it can't be read, it says where.
+        See spelling_reader.SpellingReader.
+        """
+        # It's imported here, since the reader builds on this module.
+        from spelling_reader import SpellingReader
+        return SpellingReader(self, lexicon, check).read(text)
 
     def gaps(self, entries: Iterable[Entry]) -> list[SpellingGap]:
         """Every Entry whose Form this Orthography can't fully spell, with where it fails, in the order given.
@@ -343,6 +404,14 @@ class Orthography:
             raise ValueError("A Spelling Rule needs the Phonemes it spells")
         return phonemes
 
+    def _check_context(self, context: Context | None) -> Context:
+        # Contexts name the Language's Phonemes and Classes. Without a Language, only the word edge can be checked.
+        if self._inventory is None or self._classes is None:
+            if context is not None and not all(side is None or side is WORD_BOUNDARY for side in (context.before, context.after)):
+                raise ValueError("Only an Orthography in a Language can have a context with Phonemes or Classes")
+            return context or ANYWHERE
+        return check_context(context, self._inventory, self._classes)
+
     def _check_graphemes(self, graphemes: Iterable[Grapheme | int]) -> tuple[int, ...]:
         ids = []
         for grapheme in graphemes:
@@ -369,12 +438,17 @@ class Orthography:
 class Orthographies:
     """A Language's Orthographies, in order, with one marked as primary while there are any."""
 
-    def __init__(self, new_id: Callable[[], int], syllabify: "Callable[[Form], list[Syllable] | None] | None" = None):
+    def __init__(self, new_id: Callable[[], int], inventory: PhonemeInventory | None = None, classes: PhonemeClasses | None = None,
+                 syllabify: "Callable[[Form], list[Syllable] | None] | None" = None):
         """
         :param new_id: Callable[[], int]: Gives out a new record ID each time it's called, so IDs are unique in the Project.
+        :param inventory: The Language's Phonemes, which Spelling Rule contexts can name.
+        :param classes: The Language's Phoneme Classes, which Spelling Rule contexts can name too.
         :param syllabify: Splits a Form into syllables, for syllable and vowel mark rules. It's the Language's Phonotactics.syllabify.
         """
         self._new_id = new_id
+        self._inventory = inventory
+        self._classes = classes
         self._syllabify = syllabify
         self._orthographies: list[Orthography] = []
         self._primary: Orthography | None = None
@@ -459,6 +533,7 @@ class Orthographies:
 
     def _restore(self, orthography: Orthography):
         # Put back an Orthography, keeping its ID. The first one is primary until another is picked.
+        orthography._inventory, orthography._classes = self._inventory, self._classes
         if orthography._syllabify is None:
             orthography._syllabify = self._syllabify
         self._orthographies.append(orthography)
