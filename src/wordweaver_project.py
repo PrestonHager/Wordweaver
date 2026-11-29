@@ -26,7 +26,7 @@ from tags import Tag, Tags
 from glyphs import DEFAULT_ADVANCE_WIDTH, Glyph, Glyphs, Outline, check_advance_width, check_fitted_count, outline_from_deltas, outline_to_deltas
 from guide_lines import DEFAULT_GUIDE_LINES, GuideLines
 from freehand import FreehandDrawing, drawing_from_deltas, drawing_to_deltas, strokes_to_deltas
-from writing import Grapheme, Script, Scripts, WritingDirection, check_code_point
+from writing import Grapheme, Script, Scripts, WritingDirection, check_code_point, is_private_use
 from wwformat import ChunkType, CorruptFileError, FileContents, NewerVersionError, ProjectFileError, StringTable, UnknownChunkError, pb
 
 DEFAULT_GLOSS_LANGUAGE = "en"
@@ -466,6 +466,7 @@ class Project:
         info.name = strings.index(self.name)
         info.next_id = self._next_id
         info.gloss_language = strings.index(self.gloss_language)
+        info.last_private_use_code_point = self._scripts.last_private_use or 0
         for tag in self.tags:
             contents.add_record(ChunkType.TAGS, pb.Tag(id=tag.id, name=strings.index(tag.name)))
         for script in self._scripts:
@@ -476,7 +477,6 @@ class Project:
                 # The default guide lines are left out, so a Script that never changed them saves the same as before.
                 **({} if guides == DEFAULT_GUIDE_LINES else dict(
                     x_height=guides.x_height, cap_height=guides.cap_height, ascender=guides.ascender, descender=guides.descender))))
-            # The code point is left out when there isn't one, so it loads back as None.
             for position, grapheme in enumerate(script.graphemes):
                 contents.add_record(ChunkType.GRAPHEMES, pb.Grapheme(
                     id=grapheme.id, script_id=script.id, name=strings.index(grapheme.name),
@@ -1027,6 +1027,15 @@ def _load_scripts(project: "Project", contents: FileContents):
         if not name:
             raise CorruptFileError(f"Grapheme {record.id} doesn't have a name")
         script._restore(Grapheme(record.id, script.id, name, code_point))
+    # Then carry on handing out automatic code points after the last one, which gives the Graphemes
+    # from older files that don't have a code point theirs.
+    last = contents.get(ChunkType.PROJECT).last_private_use_code_point or None
+    if last is not None and not is_private_use(last):
+        raise CorruptFileError("The last automatic code point isn't in a Private Use Area")
+    try:
+        project.scripts._restore_private_use(last)
+    except ValueError as e:
+        raise CorruptFileError("There aren't enough Private Use Area code points for the Graphemes without one") from e
     _load_glyphs(project, contents)
 
 def _load_glyphs(project: "Project", contents: FileContents):
