@@ -10,6 +10,8 @@ from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QHBoxLayout, QHeaderV
 
 from conventions import Capitalization, WordBreak
 from orthography import Orthography
+from glyphs import Glyphs
+from script_text import ScriptWriter, WrittenLabel, WrittenTextDelegate, set_written
 from scripts_page import script_font
 from texts_page import text_font
 from theme import theme
@@ -28,6 +30,8 @@ class ConventionsCard(Card):
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
+        # The Project's Glyphs, which the page sets, so spellings are drawn with them.
+        self.glyphs: Glyphs | None = None
         self.language: Language | None = None
         self.orthography: Orthography | None = None
 
@@ -81,6 +85,8 @@ class ConventionsCard(Card):
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.table.setMinimumHeight(110)
+        # The written marks are drawn with the Script's Glyphs.
+        self.table.setItemDelegate(WrittenTextDelegate(self.table))
         self.table.setMaximumHeight(200)
         vertical = self.table.verticalHeader()
         if vertical is not None:
@@ -112,7 +118,7 @@ class ConventionsCard(Card):
         self.content.addWidget(hint)
 
         # And how the first Sentence of the Language's Texts comes out, so the conventions can be checked.
-        self.preview = label("", None, self)
+        self.preview = WrittenLabel("", None, self)
         self.preview.setWordWrap(True)
         self.content.addWidget(self.preview)
         self.error = label("", "error", self)
@@ -159,6 +165,7 @@ class ConventionsCard(Card):
         conventions = orthography.conventions
         picked = self.picked()
         font = script_font(orthography.script)
+        writer = ScriptWriter(self.glyphs)
         muted = QBrush(QColor(theme.color("muted")))
         danger = QBrush(QColor(theme.color("danger")))
         marks = conventions.marks
@@ -169,8 +176,9 @@ class ConventionsCard(Card):
             mark_item = QTableWidgetItem(mark)
             mark_item.setData(Qt.ItemDataRole.UserRole, mark)
             self.table.setItem(row, 0, mark_item)
-            written = QTableWidgetItem(conventions.write_mark(mark) if graphemes else "(left out)")
+            written = QTableWidgetItem("(left out)")
             if graphemes:
+                set_written(written, (writer.write(conventions.write_mark(mark), orthography.script),))
                 written.setFont(font)
             else:
                 written.setForeground(muted)
@@ -197,7 +205,7 @@ class ConventionsCard(Card):
         if sentence is None or self.language is None:
             self.preview.hide()
             return
-        self.preview.setText(self.language.texts.spell(sentence, orthography).text())
+        self.preview.set_written((ScriptWriter(self.glyphs).write(self.language.texts.spell(sentence, orthography).text(), orthography.script),))
         font = text_font(self, orthography)
         if font is not None:
             self.preview.setFont(font)

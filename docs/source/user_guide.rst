@@ -170,6 +170,22 @@ Saving an empty drawing in the Glyph editor does the same.
 
 Components that overlap are each filled on their own in the composed Glyph editor, but elsewhere overlaps are cut out as holes, like overlapping shapes in one Glyph.
 
+Seeing your Glyphs
+^^^^^^^^^^^^^^^^^^
+
+Once a Grapheme has a Glyph, Wordweaver draws it from the Glyph everywhere it writes with the Script, so you don't have to install a font to see your script:
+
+- the spellings next to each Entry in the **Lexicon**, and in the Paradigm table, which spells each cell in the primary Orthography,
+- the **Spelling** column of an Orthography's rules and Entry Rules, its written punctuation marks and the preview under them, the Gaps list, and the words you read back,
+- the Sentences on the **Texts** page, the **Word** column, and the first line of the Interlinear Gloss.
+
+Graphemes without a Glyph are shown from their code point in the Script's font, as before, and a composed Grapheme shows once every Component has a Glyph.
+Glyphs are as tall as the text around them, spaced by their widths, and follow the light and dark themes.
+A right to left Script reads right to left, and a top to bottom Script is written across, since a line in a list or table only goes one way.
+When you change a Glyph, every page shows the new one straight away.
+
+The boxes you type in, like a Sentence's words, and tooltips still show the Graphemes' code points in the Script's font, since they can only show text.
+
 Orthographies
 -------------
 
@@ -183,7 +199,7 @@ Making an Orthography
 
 Type a name, pick the Script it writes with, and click **Add**. Add a Script on the **Scripts** page first if there isn't one yet.
 The first Orthography is the primary one. Pick another and click **Make Primary** to change that.
-The primary Orthography's spelling is shown first everywhere.
+The primary Orthography's spelling is shown first everywhere, and it's the one the Paradigm table spells each cell in.
 
 Each Orthography has a **Writing System Type**: alphabet, abjad, abugida, syllabary, logography, or featural.
 It's only a label that says how the Orthography uses its Script, and it doesn't change how anything is spelled.
