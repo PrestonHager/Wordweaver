@@ -21,6 +21,7 @@ from pages import OverviewPage, WelcomePage
 from phonology_page import PhonologyPage
 from phonotactics_page import PhonotacticsPage
 from project_settings import ProjectSettings
+from recalculation_report_dialog import RecalculationReportDialog, report_summary
 from sound_changes_dialog import SoundChangesDialog
 from theme import theme
 from widgets import Button, label
@@ -82,6 +83,8 @@ class App(QMainWindow):
         self.overview_page.parent_requested.connect(self.add_parent)
         self.overview_page.recalculate_requested.connect(self.recalculate)
         self.overview_page.changes_requested.connect(self.edit_sound_changes)
+        # The last Recalculation's report, while it's open.
+        self.report_dialog: RecalculationReportDialog | None = None
         self.phonology_page = PhonologyPage(self.pages)
         self.phonology_page.changed.connect(self._on_inventory_changed)
         self.phonotactics_page = PhonotacticsPage(self.pages)
@@ -263,6 +266,9 @@ class App(QMainWindow):
         if language is not None and language is not self.language:
             self.language = language
             self._update_project_view()
+        # The Overview shows which daughters are out of date, which edits on the other pages can change.
+        elif key == "overview" and self.project is not None:
+            self.overview_page.refresh(self.project, self.language)
         self.pages.setCurrentWidget(self.page_widgets[key])
         self.nav_buttons[key].setChecked(True)
 
@@ -335,12 +341,13 @@ class App(QMainWindow):
             return
         report = self.project.recalculate(daughter)
         self._update_project_view()
-        if report.is_empty:
-            message = f"{daughter.name} was already up to date."
-        else:
-            message = f"Recalculated {daughter.name}: {len(report.added)} added, {len(report.changed)} changed, {len(report.removed)} removed."
+        message = report_summary(daughter, report)
         self.status_bar.showMessage(message, 8000)
         self.logger.info(message)
+        # Show what changed, without waiting on it, so you can look at the Lexicon next to it.
+        if not report.is_empty:
+            self.report_dialog = RecalculationReportDialog(daughter, report, self)
+            self.report_dialog.open()
 
     def edit_sound_changes(self, daughter: Language | None = None):
         daughter = daughter or self.language

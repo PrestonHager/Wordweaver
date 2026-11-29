@@ -1,0 +1,78 @@
+# recalculation_report_dialog.py
+#
+# What one Recalculation did to a daughter: the Entries it added, changed, and removed, with their old and new Forms.
+
+from PyQt6.QtCore import QSize
+from PyQt6.QtWidgets import QDialog, QDialogButtonBox, QHeaderView, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget
+
+from descent import RecalculationReport
+from lexicon import Entry, Form
+from widgets import DialogBody, fit_to_screen, label
+from wordweaver_project import Language
+
+def report_summary(daughter: Language, report: RecalculationReport) -> str:
+    """One line for the status bar and the top of the report, like "Recalculated Test: 1 added, 2 changed, 0 removed."."""
+    if report.is_empty:
+        return f"{daughter.name} was already up to date."
+    return f"Recalculated {daughter.name}: {len(report.added)} added, {len(report.changed)} changed, {len(report.removed)} removed."
+
+def report_rows(report: RecalculationReport) -> list[tuple[str, list[tuple[str, str, str]]]]:
+    """The report as groups of rows, like ("Changed", [("wolf", "/lupu/", "/lubi/")]). Groups with no Entries are left out.
+
+    Each row is an Entry's Glosses, its old Form, and its new Form. An added Entry has no old Form, and a removed one has no new Form.
+    """
+    groups = (("Added", report.added), ("Changed", report.changed), ("Removed", report.removed))
+    return [(name, [_row(report, entry) for entry in entries]) for name, entries in groups if entries]
+
+def _row(report: RecalculationReport, entry: Entry) -> tuple[str, str, str]:
+    return "; ".join(entry.glosses) or "(no Gloss)", _form_text(report.old_form(entry)), _form_text(report.new_form(entry))
+
+def _form_text(form: Form | None) -> str:
+    if form is None:
+        return ""
+    return f"/{form}/" if form.phonemes else "(no Form)"
+
+class RecalculationReportDialog(QDialog):
+    """Shows what Recalculating a daughter changed in its Lexicon. It only reads the report, so closing it undoes nothing."""
+
+    def __init__(self, daughter: Language, report: RecalculationReport, parent: QWidget | None=None, available: QSize | None=None):
+        super().__init__(parent)
+        self.setWindowTitle(f"Recalculated {daughter.name}")
+        body = QWidget(self)
+        layout = QVBoxLayout(body)
+        layout.setContentsMargins(0, 0, 0, 0)
+        self.summary = label(report_summary(daughter, report), "cardTitle", self)
+        self.summary.setWordWrap(True)
+        layout.addWidget(self.summary)
+        help = label("Each Entry's Glosses, then its Form before and after Recalculating.", "muted", self)
+        help.setWordWrap(True)
+        layout.addWidget(help)
+
+        # One group for each of added, changed, and removed, open so you can read it all at once.
+        self.tree = QTreeWidget(self)
+        self.tree.setColumnCount(3)
+        self.tree.setHeaderLabels(["Entry", "Before", "After"])
+        self.tree.setRootIsDecorated(False)
+        self.tree.setMinimumHeight(220)
+        header = self.tree.header()
+        if header is not None:
+            header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        for name, rows in report_rows(report):
+            group = QTreeWidgetItem(self.tree, [f"{name} ({len(rows)})"])
+            group.setFirstColumnSpanned(True)
+            for row in rows:
+                QTreeWidgetItem(group, list(row))
+            group.setExpanded(True)
+        self.tree.setVisible(not report.is_empty)
+        layout.addWidget(self.tree)
+
+        outer = QVBoxLayout(self)
+        self.body = DialogBody(body, self)
+        outer.addWidget(self.body)
+        close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, self)
+        close.rejected.connect(self.reject)
+        outer.addWidget(close)
+        self.setMinimumWidth(460)
+        fit_to_screen(self, self.body, available=available)
+
+__all__ = ["RecalculationReportDialog", "report_rows", "report_summary"]

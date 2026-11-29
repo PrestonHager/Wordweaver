@@ -49,7 +49,8 @@ class WelcomePage(QWidget):
 class LanguageCard(Card):
     """One Language on the Overview, with its kind, a preview of its sounds, and actions."""
 
-    def __init__(self, language: Language, current: bool, page: "OverviewPage", parents: list[Language] | None=None):
+    def __init__(self, language: Language, current: bool, page: "OverviewPage", parents: list[Language] | None=None,
+                 out_of_date: list[Language] | None=None):
         super().__init__(page, padding=16, spacing=10)
         self.language = language
         self.setFixedWidth(300)
@@ -58,6 +59,14 @@ class LanguageCard(Card):
         top.addWidget(label(language.name, "cardTitle"), 1)
         if current:
             top.addWidget(label("Editing", "badge"))
+        # A daughter whose parents or Changes moved on since it was last Recalculated says so, naming those parents.
+        out_of_date = out_of_date or []
+        self.out_of_date_badge = None
+        if out_of_date:
+            self.out_of_date_badge = label("Out of date", "badge")
+            self.out_of_date_badge.setProperty("tone", "warning")
+            self.out_of_date_badge.setToolTip("Changed since it was last Recalculated: " + ", ".join(parent.name for parent in out_of_date))
+            top.addWidget(self.out_of_date_badge)
         self.content.addLayout(top)
         # Then the Language Kind picker.
         kind = QComboBox(self)
@@ -75,7 +84,9 @@ class LanguageCard(Card):
             self.descent_label = label("Descends from " + ", ".join(parent.name for parent in parents), "muted")
             self.descent_label.setWordWrap(True)
             descent.addWidget(self.descent_label, 1)
-            self.recalculate_button = Button("Recalculate", "refresh-cw", parent=self, tooltip="Rebuild its inherited Entries from its parents")
+            # It stands out when there's something to catch up on.
+            self.recalculate_button = Button("Recalculate", "refresh-cw", "primary" if out_of_date else None, parent=self,
+                                             tooltip="Rebuild its inherited Entries from its parents")
             self.recalculate_button.clicked.connect(lambda: page.recalculate_requested.emit(language))
             descent.addWidget(self.recalculate_button)
             self.content.addLayout(descent)
@@ -168,7 +179,9 @@ class OverviewPage(QWidget):
         self.header.subtitle.setText(f"{count} Language" + ("" if count == 1 else "s") + " in this Project.")
         self.cards.clear()
         for language in project.languages:
-            self.cards.addWidget(LanguageCard(language, language is current, self, project.descents.parents(language)))
+            descents = project.descents
+            out_of_date = [descents.parent_of(descent) for descent in descents.out_of_date_links(language)]
+            self.cards.addWidget(LanguageCard(language, language is current, self, descents.parents(language), out_of_date))
         # The last card is a big dashed button for adding another Language.
         add = Button("Add a Language", "plus", "dashed", parent=self.cards_box)
         add.setFixedSize(300, 200)
