@@ -5,6 +5,7 @@
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QComboBox, QFrame, QHBoxLayout, QScrollArea, QVBoxLayout, QWidget
 
+from family_graph import FamilyGraph
 from widgets import Button, Card, FlowLayout, PageHeader, label
 from wordweaver_project import Language, LanguageKind, Project
 
@@ -140,6 +141,8 @@ class OverviewPage(QWidget):
     recalculate_requested = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
     changes_requested = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
     stages_requested = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
+    # Sent when a Language is clicked in the family graph, to edit it.
+    language_picked = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)  # pyright: ignore[reportArgumentType]  PyQt6 stub bug, see pyproject.
@@ -169,6 +172,22 @@ class OverviewPage(QWidget):
         self.cards_box = QWidget(body)
         self.cards = FlowLayout(self.cards_box, spacing=16)
         layout.addWidget(self.cards_box)
+
+        # Then the family graph, only once some Language descends from another.
+        self.family_section = QWidget(body)
+        family = QVBoxLayout(self.family_section)
+        family.setContentsMargins(0, 0, 0, 0)
+        family.setSpacing(8)
+        family.addWidget(label("FAMILY", "section"))
+        family.addWidget(label("How the Languages descend from each other. Click a Language to edit it.", "muted"))
+        card = Card(self.family_section, padding=20)
+        self.family_graph = FamilyGraph(card)
+        self.family_graph.language_picked.connect(self.language_picked)
+        card.content.addWidget(self.family_graph, 0, Qt.AlignmentFlag.AlignHCenter)
+        family.addWidget(card)
+        layout.addWidget(self.family_section)
+        # The boxes show each Language Kind, which the cards change in place.
+        self.kind_changed.connect(lambda *_: self.family_graph.update())
         layout.addStretch()
 
     def refresh(self, project: Project, current: Language | None):
@@ -183,5 +202,7 @@ class OverviewPage(QWidget):
         add.setFixedSize(300, 200)
         add.clicked.connect(self.add_requested)
         self.cards.addWidget(add)
+        self.family_graph.set_project(project, current)
+        self.family_section.setVisible(len(project.descents) > 0)
 
 __all__ = ["WelcomePage", "OverviewPage"]
