@@ -293,6 +293,7 @@ Each one is shown with its technical name and a plain description, has a Scope, 
 _Avoid_: Evolution, mutation
 
 Changes on a Descent link run in order, and that order (the relative chronology) matters.
+A Change that's turned off keeps its place in the order, and Recalculation skips it.
 
 **Sound Change**:
 A Language Change that alters Phonemes in Forms, like "/p/ becomes /f/ between vowels".
