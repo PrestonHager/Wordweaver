@@ -3,16 +3,19 @@
 # A daughter's Grammar is inherited from its first parent and Recalculated like its Entries (ADR 0005), so the page marks inherited records
 # and keeps hand edits to them as Grammar Exceptions (see GrammarPage.keep_edits).
 
-from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtCore import QSize, Qt, pyqtSignal
 from PyQt6.QtWidgets import QComboBox, QFrame, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QScrollArea, QVBoxLayout, QWidget
 
 from grammar_exception import GrammarContent
+from icons import icon
 from context_picker import ContextSidePicker
 from entry_editor import morpheme_notation
 from grammar import DerivationRule, GrammaticalCategory, InflectionAction, InflectionClass, InflectionRule, MorphologicalType, PartOfSpeech, Value, WordOrder, root_change_notation
 from leipzig import leipzig_abbreviation
+from morphological_type import TypeReading, mismatch_text, type_mismatch, type_name
 from lexicon import AffixType, Entry, MorphemeRole
 from sound_context import Context, check_context
+from theme import theme
 from widgets import Button, Card, PageHeader, label
 from wordweaver_project import Language, Project
 
@@ -1450,6 +1453,11 @@ class WordOrderCard(Card):
         row.addStretch()
         self.content.addLayout(row)
 
+        # Under it, a hint when the Grammar no longer looks like the type picked (#126). Only "Use" changes the type, never the app.
+        self.type_hint = MorphologicalTypeHint(self)
+        self.type_hint.use_button.clicked.connect(self._use_hinted_type)
+        self.content.addWidget(self.type_hint)
+
     def set_language(self, language: Language | None):
         self.language = language
         # Set the boxes without their signals, so showing a Language doesn't count as editing it.
@@ -1461,6 +1469,18 @@ class WordOrderCard(Card):
         for box in (self.word_order, self.morphological_type):
             box.blockSignals(False)
             box.setEnabled(language is not None)
+        self.refresh_hint()
+
+    def refresh_hint(self):
+        """Show the hint when the Grammar looks like another Morphological Type than the one picked, and hide it otherwise."""
+        reading = type_mismatch(self.language.grammar, self.language.lexicon) if self.language is not None else None
+        self.type_hint.show_reading(self.language, reading)
+
+    def _use_hinted_type(self):
+        # Picking it in the box counts as the user's edit, so a daughter keeps it as a Grammar Exception.
+        reading = self.type_hint.reading
+        if reading is not None:
+            self.morphological_type.setCurrentIndex(self.morphological_type.findData(reading.type))
 
     def _on_word_order(self, _index: int):
         if self.language is not None:
@@ -1471,6 +1491,49 @@ class WordOrderCard(Card):
         if self.language is not None:
             self.language.grammar.morphological_type = self.morphological_type.currentData()
             self.changed.emit()
+            self.refresh_hint()
+
+class MorphologicalTypeHint(QFrame):
+    """A note that the Grammar looks like another Morphological Type than its label, with why and a button to use that type.
+
+    It's a hint, not an error: the label is the user's, so only the button changes it.
+    """
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setProperty("hint", True)
+        self.reading: TypeReading | None = None
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(12, 10, 12, 10)
+        layout.setSpacing(10)
+        self.icon = label("", parent=self)
+        self.icon.setFixedSize(QSize(16, 16))
+        self.icon.setAlignment(Qt.AlignmentFlag.AlignTop)
+        layout.addWidget(self.icon, 0, Qt.AlignmentFlag.AlignTop)
+        self.text = label("", parent=self)
+        self.text.setWordWrap(True)
+        layout.addWidget(self.text, 1)
+        self.use_button = Button("", parent=self)
+        layout.addWidget(self.use_button, 0, Qt.AlignmentFlag.AlignVCenter)
+        self._draw_icon()
+        theme.changed.connect(self._draw_icon)
+        self.hide()
+
+    def _draw_icon(self):
+        try:
+            self.icon.setPixmap(icon("info", "accent", size=16).pixmap(QSize(16, 16)))
+        except RuntimeError:
+            # The widget was deleted, so stop updating it.
+            theme.changed.disconnect(self._draw_icon)
+
+    def show_reading(self, language: Language | None, reading: TypeReading | None):
+        self.reading = reading
+        self.setVisible(language is not None and reading is not None)
+        if language is None or reading is None:
+            return
+        self.text.setText(mismatch_text(language.grammar, reading) + " It's your label, so the app won't change it.")
+        self.use_button.setText(f"Use {type_name(reading.type).capitalize()}")
+        self.use_button.setToolTip(f"Set {language.name}'s Morphological Type to {type_name(reading.type)}")
 
 class InheritedGrammarCard(Card):
     """Says where a daughter's Grammar comes from, and how many hand edits to it are kept, with a button to undo them. Hidden for a Language with no parents."""
@@ -1593,6 +1656,9 @@ class GrammarPage(QWidget):
             card.changed.connect(self.keep_edits)
         self.word_order_card.changed.connect(self.changed)
         self.inherited_card.changed.connect(self.changed)
+        # Any edit can change which Morphological Type the Grammar looks like.
+        for card in (self.parts_of_speech_card, self.categories_card, self.classes_card, self.rules_card, self.derivation_card, self.inherited_card):
+            card.changed.connect(self.word_order_card.refresh_hint)
 
     def keep_edits(self):
         """Keep what was just hand-edited in a daughter's inherited Grammar as Grammar Exceptions, so Recalculating doesn't undo it.
@@ -1632,6 +1698,8 @@ class GrammarPage(QWidget):
         # A Recalculation may have changed the Grammar since, which isn't a hand edit.
         self._remember()
         self.inherited_card.refresh()
+        # So can the Lexicon and Recalculation.
+        self.word_order_card.refresh_hint()
 
 def _count(count: int, noun: str) -> str:
     # Say how many, like "1 Irregular Form" or "2 Irregular Forms", or nothing for none.
@@ -1639,5 +1707,5 @@ def _count(count: int, noun: str) -> str:
         return ""
     return f"{count} {noun}{'' if count == 1 else 's'}"
 
-__all__ = ["CategoriesCard", "DerivationRulesCard", "GrammarPage", "InflectionClassesCard", "InflectionRulesCard", "InheritedGrammarCard", "PartsOfSpeechCard",
-           "WordOrderCard"]
+__all__ = ["CategoriesCard", "DerivationRulesCard", "GrammarPage", "InflectionClassesCard", "InflectionRulesCard", "InheritedGrammarCard", "MorphologicalTypeHint",
+           "PartsOfSpeechCard", "WordOrderCard"]

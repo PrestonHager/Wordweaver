@@ -163,6 +163,7 @@ classDiagram
     Derivation ..> Entry : makes new
     Language "1" --> "1" WordOrder
     Language "1" --> "1" MorphologicalType
+    MorphologicalTypeHint ..> MorphologicalType : says the Grammar no longer fits
 ```
 
 ## Writing and texts

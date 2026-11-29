@@ -67,6 +67,8 @@ QLabel[role="position"] {{ background: {accent_soft}; color: {accent}; border: 1
 QLabel[role="position"][optional="true"] {{ background: transparent; color: {muted}; border: 1px dashed {muted}; }}
 
 QFrame[card="true"] {{ background: {surface}; border: 1px solid {border}; border-radius: 12px; }}
+QFrame[hint="true"] {{ background: {accent_soft}; border: none; border-radius: 8px; }}
+QFrame[hint="true"] QLabel {{ background: transparent; }}
 QFrame#ChartCell {{ border: none; border-right: 1px solid {border}; border-bottom: 1px solid {border}; background: transparent; }}
 
 QPushButton {{ background: {surface}; border: 1px solid {border}; border-radius: 8px; padding: 6px 12px; }}
