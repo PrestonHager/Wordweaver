@@ -10,6 +10,8 @@ sys.path.append(path.abspath(path.join(path.dirname(__file__), '../src')))
 
 from lexicon import Form
 from sound_change import NotationError, SoundChange
+from phonotactics import StressRule
+from suprasegmentals import Suprasegmentals
 from sound_change_catalog import CatalogEntry, catalog, read_catalog
 from wordweaver_project import LanguageKind, Project
 
@@ -24,6 +26,10 @@ class CatalogTestCase(unittest.TestCase):
         self.project = Project("Family")
         self.proto = self.project.add_language("Proto-Test", LanguageKind.PROTO_LANGUAGE)
         self.proto.inventory.set_symbols(["p", "t", "k", "s", "m", "n", "a", "e", "i", "u"])
+        # Syncope, compensatory lengthening, and tonogenesis need syllables and Stress.
+        self.proto.phonotactics.add_syllable_structure("(C)V(C)")
+        self.proto.suprasegmentals = Suprasegmentals(stress=True, length=True)
+        self.proto.phonotactics.stress_rule = StressRule.INITIAL
         self.daughter = self.project.add_daughter(self.proto, "Test")
         self.descents = self.project.descents
         self.link = self.descents.links_into(self.daughter)[0]
