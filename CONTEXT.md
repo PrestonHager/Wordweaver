@@ -207,6 +207,7 @@ _Avoid_: Conjugation table
 **Irregular Form**:
 A cell in an Entry's Paradigm that doesn't follow its Inflection rules, so it's stored on the Entry.
 It either comes out of Recalculation, when Changes reshape an inflected form, or is filled in by hand.
+Recalculation replaces the ones it made each time, and leaves the hand-made ones and Suppletion alone.
 _Avoid_: Exception (that's a hand edit on a Descent link), override
 
 **Suppletion**:
@@ -329,6 +330,9 @@ A Language Change that alters sentence structure, like a shift in Word Order.
 Rebuilding a daughter Language's inherited Entries from its parents by running the Language Changes again.
 It only happens when the user asks for it.
 Each parent Entry gives one inherited Entry, which keeps its record ID from one Recalculation to the next, and one whose parent Entry is gone is removed.
+The inherited Entry takes its parent Entry's Morpheme role, and the daughter's own Part of Speech and Inflection Class with the same names.
+The Changes also run on every cell of the parent Entry's Paradigm, and a cell that comes out different from what the daughter's own Inflection rules make is kept as an Irregular Form.
+Cells are matched across the two Grammars by their Categories' and Values' names.
 _Avoid_: Refresh, sync, regenerate
 
 **Exception**:

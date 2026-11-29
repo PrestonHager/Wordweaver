@@ -77,6 +77,7 @@ class IrregularOrigin(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
     IRREGULAR_ORIGIN_HAND_MADE: _ClassVar[IrregularOrigin]
     IRREGULAR_ORIGIN_SUPPLETION: _ClassVar[IrregularOrigin]
+    IRREGULAR_ORIGIN_RECALCULATION: _ClassVar[IrregularOrigin]
 
 class EtymonKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
@@ -135,6 +136,7 @@ INFLECTION_ACTION_AFFIX: InflectionAction
 INFLECTION_ACTION_ROOT_CHANGE: InflectionAction
 IRREGULAR_ORIGIN_HAND_MADE: IrregularOrigin
 IRREGULAR_ORIGIN_SUPPLETION: IrregularOrigin
+IRREGULAR_ORIGIN_RECALCULATION: IrregularOrigin
 ETYMON_KIND_UNKNOWN: EtymonKind
 ETYMON_KIND_INHERITED: EtymonKind
 ETYMON_KIND_LOANWORD: EtymonKind

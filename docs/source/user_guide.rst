@@ -13,7 +13,10 @@ Languages in a Project can be linked by Descent, so a daughter Language evolves 
 A Language can have any number of parents and daughters, like a creole with two parents.
 
 - On the Overview, each Language card has a **Daughter** button, which adds a new Language that descends from it.
-  The new Language starts with a copy of its parent's Phoneme Inventory and an empty Lexicon.
+  The new Language starts with a copy of its parent's Phoneme Inventory, and an empty Lexicon.
+  It also gets a copy of its parent's Parts of Speech, Inflection Classes, Grammatical Categories and Values, but not its Inflection rules,
+  since those attach Affixes the daughter only gets when you Recalculate.
+  After that, the two Grammars are separate, so you can change either one.
 - The **Parent** button links a Language to another parent.
   Only Languages that wouldn't make a loop, like a Language descending from its own daughter, are offered.
 - A daughter's card says which Languages it descends from, and has a **Recalculate** button and a **Changes** button.
@@ -24,6 +27,9 @@ It only happens when you press Recalculate, so editing a parent never changes a 
 Recalculating again updates the inherited Entries from their parents, adds new ones, and removes the ones whose parent Entry is gone.
 Words you add to the daughter yourself are left alone.
 For now, hand edits to an inherited Entry are overwritten the next time you Recalculate.
+
+An inherited Entry is a Root, an Affix, or a word, like the parent Entry.
+It gets the Part of Speech and Inflection Class with the same names in the daughter's Grammar, or none if the daughter doesn't have one by that name.
 
 Each inherited Entry lists its Etymon, the parent Entry it came from, under the Lexicon list and in the Entry editor, like *Inherited from Proto-Test: /kata/ 'dog'*.
 
@@ -60,3 +66,26 @@ For example, with ``a > e`` and then ``k > s / _e``, /ka/ becomes /se/. In the o
 Each Change changes every place it matches at once, so it can't feed itself.
 
 Editing the Changes doesn't change the daughter until you Recalculate it.
+
+Irregular Forms from history
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Recalculating runs the Changes on every cell of each parent Entry's Paradigm, not just its Form.
+Each evolved cell is compared with what the daughter's own Inflection rules make,
+and the cells that differ are kept as Irregular Forms, so irregular words come out of history the way they do in real languages.
+
+For example, say Proto-Test marks the plural with *-i*, so *fot* "foot" has the plural *foti*.
+The daughter has i-umlaut, ``o > ø`` before a sound that came from *t* before *i*, and then loses final *i*.
+The singular stays *fot*, but the plural becomes *føt*.
+The daughter's own plural rule attaches its inherited plural suffix, which is now empty, so it makes *fot*.
+The two don't match, so *føt* is kept as an Irregular Form, like English *foot* and *feet*.
+A word like *kat*, *kati* has no *o* to change, so its plural comes out *kat*, just what the rules make, and nothing is stored.
+
+- Cells are matched by the names of their Categories and Values, so renaming one in the daughter's Grammar loses the match.
+- The status bar says how many Irregular Forms were added, changed, and removed.
+- In the Paradigm table, hover over an irregular cell to see whether it's *from Recalculating* or *made by hand*, and what it replaces.
+- Recalculating again replaces the Irregular Forms it made before. Ones you made yourself, and Suppletion, are never touched.
+  Editing one that came from Recalculating makes it yours, so it's kept from then on.
+- Until you give the daughter its own Inflection rules, it has nothing to inflect with, so every inflected cell is kept as an Irregular Form.
+  Add the rules, using the inherited Affixes, then Recalculate, and only the real irregulars are left.
+- A cell that evolves into nothing is left regular.

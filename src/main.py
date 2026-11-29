@@ -339,6 +339,9 @@ class App(QMainWindow):
             message = f"{daughter.name} was already up to date."
         else:
             message = f"Recalculated {daughter.name}: {len(report.added)} added, {len(report.changed)} changed, {len(report.removed)} removed."
+            irregular = (len(report.irregular_added), len(report.irregular_changed), len(report.irregular_removed))
+            if any(irregular):
+                message += " Irregular Forms: {} new, {} changed, {} removed.".format(*irregular)
         self.status_bar.showMessage(message, 8000)
         self.logger.info(message)
 
