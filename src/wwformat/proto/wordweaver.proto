@@ -144,6 +144,15 @@ enum AffixType {
   AFFIX_TYPE_CIRCUMFIX = 4;
 }
 
+// Which side of which matching sound in the Root an infix goes on.
+enum InfixEdge {
+  INFIX_EDGE_NONE = 0;
+  INFIX_EDGE_AFTER_FIRST = 1;
+  INFIX_EDGE_BEFORE_FIRST = 2;
+  INFIX_EDGE_AFTER_LAST = 3;
+  INFIX_EDGE_BEFORE_LAST = 4;
+}
+
 message Entry {
   uint64 id = 1;
   uint64 language_id = 2;
@@ -165,6 +174,11 @@ message Entry {
   uint64 derived_from_id = 10;
   // The Derivation rule this Entry was made with. 0 means it wasn't, or the rule was removed.
   uint64 derivation_rule_id = 11;
+  // Where an infix goes into the Root, like after the first sound in a Phoneme Class. Only set on infixes.
+  // NONE means it doesn't have a position yet, and so do files from before infix positions.
+  InfixEdge infix_edge = 12;
+  // The ID of the Phoneme Class the infix goes by, in the same Language.
+  uint64 infix_class_id = 13;
 }
 
 // Chunk ENTRIES.

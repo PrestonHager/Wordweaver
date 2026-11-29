@@ -9,7 +9,7 @@ from pathlib import Path
 
 from allophones import AllophoneRule, AllophoneRules
 from grammar import DerivationRule, Grammar, GrammaticalCategory, InflectionAction, InflectionClass, InflectionRule, IrregularForm, IrregularOrigin, MorphemeAction, MorphologicalType, Paradigm, PartOfSpeech, Value, WordOrder
-from lexicon import AffixType, ConceptReference, ConceptSource, Definition, Entry, Form, Lexicon, MorphemeRole
+from lexicon import AffixType, ConceptReference, ConceptSource, Definition, Entry, Form, InfixEdge, InfixPosition, Lexicon, MorphemeRole
 from lexicon_csv import export_csv
 from phoneme_classes import DEFAULT_CLASS_ID_BLOCK, PhonemeClass, PhonemeClasses
 from phonology import Phoneme, PhonemeInventory
@@ -413,13 +413,18 @@ class Project:
             for entry in language.lexicon:
                 derivation_rule_id = entry.derivation_rule_id if entry.derivation_rule_id in saved_derivation_rules else 0
                 form = [strings.index(symbol) for symbol in entry.form.phonemes]
+                # An infix whose Phoneme Class was removed has nowhere to go, so it's saved without a position.
+                infix_class = language.grammar.infix_class_of(entry)
+                infix_edge = int(entry.infix_position.edge) if entry.infix_position is not None and infix_class is not None else 0
                 contents.add_record(ChunkType.ENTRIES, pb.Entry(
                     id=entry.id, language_id=language.id, form=form, tag_ids=entry.tag_ids,
                     part_of_speech_id=entry.part_of_speech_id or 0,
                     morpheme_role=int(entry.morpheme_role),  # pyright: ignore[reportArgumentType]  MorphemeRole has the proto enum's values.
                     affix_type=int(entry.affix_type or 0),  # pyright: ignore[reportArgumentType]  AffixType has the proto enum's values.
                     morpheme_ids=entry.morpheme_ids, inflection_class_id=entry.inflection_class_id or 0,
-                    derived_from_id=entry.derived_from_id or 0, derivation_rule_id=derivation_rule_id))
+                    derived_from_id=entry.derived_from_id or 0, derivation_rule_id=derivation_rule_id,
+                    infix_edge=infix_edge,  # pyright: ignore[reportArgumentType]  InfixEdge has the proto enum's values.
+                    infix_class_id=infix_class.id if infix_edge and infix_class is not None else 0))
                 for position, definition in enumerate(entry.definitions):
                     record = pb.Definition(
                         id=definition.id,
@@ -602,7 +607,8 @@ class Project:
             entry = Entry(record.id, form, definitions[record.id], record.tag_ids, part_of_speech_id,
                           morpheme_role=role, affix_type=affix_type, morpheme_ids=record.morpheme_ids,
                           inflection_class_id=_load_inflection_class_id(record, language.grammar, part_of_speech_id),
-                          derived_from_id=record.derived_from_id or None, derivation_rule_id=record.derivation_rule_id or None)
+                          derived_from_id=record.derived_from_id or None, derivation_rule_id=record.derivation_rule_id or None,
+                          infix_position=_load_infix_position(record, language, affix_type))
             language.lexicon._restore(entry)
             entry_ids.add(record.id)
         if not definitions.keys() <= entry_ids:
@@ -782,6 +788,14 @@ def _side_from_record(record: pb.ContextSide, phonemes: dict[int, Phoneme], clas
         return classes[record.id]
     # Anything else, including a kind from a newer version, means nothing in particular.
     return None
+
+def _load_infix_position(record, language: Language, affix_type: AffixType | None) -> InfixPosition | None:
+    # Only infixes have a position. Files from before infix positions leave it out, and so does an edge from a newer version.
+    if affix_type is not AffixType.INFIX or record.infix_edge not in InfixEdge._value2member_map_:
+        return None
+    if not any(c.id == record.infix_class_id for c in language.classes):
+        raise CorruptFileError(f"Entry {record.id} is an infix that goes by a Phoneme Class that isn't in its Language")
+    return InfixPosition(InfixEdge(record.infix_edge), record.infix_class_id)
 
 def _load_inflection_class_id(record, grammar: Grammar, part_of_speech_id: int | None) -> int | None:
     # 0 means the Entry uses the default, and so do files from before Entries could pick a Class.

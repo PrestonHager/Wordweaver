@@ -28,7 +28,7 @@ def action_text(grammar: Grammar, rule: InflectionRule | DerivationRule, gloss: 
 def action_is_usable(grammar: Grammar, rule: InflectionRule | DerivationRule) -> bool:
     """Check a rule's Morpheme action can run, so its Phonemes and Classes are still there, and its Affix can still be attached.
 
-    The Affix can be made a Root or an infix after the rule was made, and then the rule can't be used.
+    The Affix can be made a Root or a circumfix after the rule was made, and then the rule can't be used.
     """
     return grammar.rule_is_live(rule) and (rule.is_root_change or grammar.can_attach(grammar.affix_of(rule)))
 
@@ -57,7 +57,7 @@ class MorphemeActionFields(QWidget):
         layout.addWidget(self.attaches_label)
         self.affix_picker = QComboBox(self)
         layout.addWidget(self.affix_picker)
-        self.no_affixes = label("Make a prefix or suffix Affix Entry in the Lexicon first.", "muted", self)
+        self.no_affixes = label("Make a prefix, suffix, or infix Affix Entry in the Lexicon first.", "muted", self)
         self.no_affixes.setWordWrap(True)
         layout.addWidget(self.no_affixes)
 
@@ -88,7 +88,8 @@ class MorphemeActionFields(QWidget):
         self.after_picker = ContextSidePicker("What comes after the Affix", self)
         row.addWidget(self.after_picker, 1)
         layout.addLayout(row)
-        hint = label("The _ is where the Affix goes, or the sound that changes. Leave both on anything to always use it.", "muted", self)
+        hint = label("The _ is where the Affix goes, or the sound that changes. For an infix it's the spot in the Root it goes into. "
+                     "Leave both on anything to always use it.", "muted", self)
         hint.setWordWrap(True)
         layout.addWidget(hint)
 
@@ -127,7 +128,7 @@ class MorphemeActionFields(QWidget):
     def problem(self) -> str | None:
         """Say what's missing from the picked action, so a card can stop before it changes anything. None means it's fine."""
         if not self.is_root_change():
-            return "Pick a prefix or suffix Affix to attach." if self.picked_affix() is None else None
+            return "Pick a prefix, suffix, or infix Affix to attach." if self.picked_affix() is None else None
         change_from, change_to = self.picked_change()
         if change_from is None:
             return "Pick the sound to change."
@@ -170,7 +171,9 @@ class MorphemeActionFields(QWidget):
             for affix in self.language.lexicon.with_role(MorphemeRole.AFFIX):
                 if self.language.grammar.can_attach(affix):
                     gloss = f"  ‘{affix.glosses[0]}’" if affix.glosses else ""
-                    self.affix_picker.addItem(f"{morpheme_notation(affix)}{gloss}", affix.id)
+                    # An infix says where it goes too, since the same <um> could go in two places.
+                    where = self.language.grammar.infix_position_text(affix)
+                    self.affix_picker.addItem(f"{morpheme_notation(affix)}{gloss}{f'  {where}' if where else ''}", affix.id)
         self.affix_picker.setCurrentIndex(max(self.affix_picker.findData(picked), 0))
 
     def _refresh_change(self, rule: InflectionRule | DerivationRule | None):

@@ -95,6 +95,8 @@ classDiagram
     Entry ..> Morpheme : is or is built from
     Root --|> Morpheme
     Affix --|> Morpheme
+    Affix "1" --> "0..1" InfixPosition : an infix has one
+    InfixPosition ..> PhonemeClass : goes next to the first or last of
     Entry "*" --> "0..1" PartOfSpeech
     Entry "*" --> "0..1" InflectionClass
     Entry "*" --> "*" Tag

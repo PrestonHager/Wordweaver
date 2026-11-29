@@ -53,6 +53,14 @@ class AffixType(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     AFFIX_TYPE_INFIX: _ClassVar[AffixType]
     AFFIX_TYPE_CIRCUMFIX: _ClassVar[AffixType]
 
+class InfixEdge(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    INFIX_EDGE_NONE: _ClassVar[InfixEdge]
+    INFIX_EDGE_AFTER_FIRST: _ClassVar[InfixEdge]
+    INFIX_EDGE_BEFORE_FIRST: _ClassVar[InfixEdge]
+    INFIX_EDGE_AFTER_LAST: _ClassVar[InfixEdge]
+    INFIX_EDGE_BEFORE_LAST: _ClassVar[InfixEdge]
+
 class ConceptSource(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
     CONCEPT_SOURCE_NONE: _ClassVar[ConceptSource]
@@ -104,6 +112,11 @@ AFFIX_TYPE_PREFIX: AffixType
 AFFIX_TYPE_SUFFIX: AffixType
 AFFIX_TYPE_INFIX: AffixType
 AFFIX_TYPE_CIRCUMFIX: AffixType
+INFIX_EDGE_NONE: InfixEdge
+INFIX_EDGE_AFTER_FIRST: InfixEdge
+INFIX_EDGE_BEFORE_FIRST: InfixEdge
+INFIX_EDGE_AFTER_LAST: InfixEdge
+INFIX_EDGE_BEFORE_LAST: InfixEdge
 CONCEPT_SOURCE_NONE: ConceptSource
 CONCEPT_SOURCE_OPEN_ENGLISH_WORDNET: ConceptSource
 CONCEPT_SOURCE_OPEN_MULTILINGUAL_WORDNET: ConceptSource
@@ -206,7 +219,7 @@ class PhonemeClassTable(_message.Message):
     def __init__(self, records: _Optional[_Iterable[_Union[PhonemeClass, _Mapping]]] = ...) -> None: ...
 
 class Entry(_message.Message):
-    __slots__ = ("id", "language_id", "form", "tag_ids", "part_of_speech_id", "morpheme_role", "affix_type", "morpheme_ids", "inflection_class_id", "derived_from_id", "derivation_rule_id")
+    __slots__ = ("id", "language_id", "form", "tag_ids", "part_of_speech_id", "morpheme_role", "affix_type", "morpheme_ids", "inflection_class_id", "derived_from_id", "derivation_rule_id", "infix_edge", "infix_class_id")
     ID_FIELD_NUMBER: _ClassVar[int]
     LANGUAGE_ID_FIELD_NUMBER: _ClassVar[int]
     FORM_FIELD_NUMBER: _ClassVar[int]
@@ -218,6 +231,8 @@ class Entry(_message.Message):
     INFLECTION_CLASS_ID_FIELD_NUMBER: _ClassVar[int]
     DERIVED_FROM_ID_FIELD_NUMBER: _ClassVar[int]
     DERIVATION_RULE_ID_FIELD_NUMBER: _ClassVar[int]
+    INFIX_EDGE_FIELD_NUMBER: _ClassVar[int]
+    INFIX_CLASS_ID_FIELD_NUMBER: _ClassVar[int]
     id: int
     language_id: int
     form: _containers.RepeatedScalarFieldContainer[int]
@@ -229,7 +244,9 @@ class Entry(_message.Message):
     inflection_class_id: int
     derived_from_id: int
     derivation_rule_id: int
-    def __init__(self, id: _Optional[int] = ..., language_id: _Optional[int] = ..., form: _Optional[_Iterable[int]] = ..., tag_ids: _Optional[_Iterable[int]] = ..., part_of_speech_id: _Optional[int] = ..., morpheme_role: _Optional[_Union[MorphemeRole, str]] = ..., affix_type: _Optional[_Union[AffixType, str]] = ..., morpheme_ids: _Optional[_Iterable[int]] = ..., inflection_class_id: _Optional[int] = ..., derived_from_id: _Optional[int] = ..., derivation_rule_id: _Optional[int] = ...) -> None: ...
+    infix_edge: InfixEdge
+    infix_class_id: int
+    def __init__(self, id: _Optional[int] = ..., language_id: _Optional[int] = ..., form: _Optional[_Iterable[int]] = ..., tag_ids: _Optional[_Iterable[int]] = ..., part_of_speech_id: _Optional[int] = ..., morpheme_role: _Optional[_Union[MorphemeRole, str]] = ..., affix_type: _Optional[_Union[AffixType, str]] = ..., morpheme_ids: _Optional[_Iterable[int]] = ..., inflection_class_id: _Optional[int] = ..., derived_from_id: _Optional[int] = ..., derivation_rule_id: _Optional[int] = ..., infix_edge: _Optional[_Union[InfixEdge, str]] = ..., infix_class_id: _Optional[int] = ...) -> None: ...
 
 class EntryTable(_message.Message):
     __slots__ = ("records",)

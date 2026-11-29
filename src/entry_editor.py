@@ -7,7 +7,8 @@ from PyQt6.QtWidgets import (QBoxLayout, QComboBox, QDialog, QDialogButtonBox, Q
                              QListWidget, QMessageBox, QPlainTextEdit, QPushButton, QSizePolicy, QSpacerItem, QVBoxLayout, QWidget)
 
 from concepticon import concepticon_lookup
-from lexicon import AffixType, ConceptReference, Definition, Entry, Form, FormCheck, MorphemeRole, check_form
+from lexicon import AffixType, ConceptReference, Definition, Entry, Form, FormCheck, InfixEdge, MorphemeRole, check_form
+from phoneme_classes import PhonemeClass
 from sense_picker import SensePicker
 from senses import Sense, SenseLookup, lookup_for
 from tag_widgets import TagPicker
@@ -100,11 +101,23 @@ def morpheme_notation(entry: Entry) -> str:
     return form
 
 def breakdown_text(morphemes: list[Entry]) -> str:
-    """A word's Morphemes as two lines: their Forms, then their first Glosses, like "un- + sun + -s" over "not-sun-PL"."""
+    """A word's Morphemes as two lines: their Forms, then their first Glosses, like "un- + sun + -s" over "not-sun-PL".
+
+    An infix's Gloss goes in angle brackets with no hyphen, the Leipzig way, like "sulat + <um>" over "write<AV>".
+    """
     if not morphemes:
         return ""
     forms = " + ".join(morpheme_notation(m) for m in morphemes)
-    glosses = "-".join(m.glosses[0] if m.glosses else "?" for m in morphemes)
+    glosses = ""
+    # The hyphens only go between the Morphemes that aren't infixes.
+    joined = False
+    for morpheme in morphemes:
+        gloss = morpheme.glosses[0] if morpheme.glosses else "?"
+        if morpheme.affix_type is AffixType.INFIX:
+            glosses += f"<{gloss}>"
+        else:
+            glosses += f"-{gloss}" if joined else gloss
+            joined = True
     return f"{forms}\n{glosses}"
 
 def _morpheme_item_text(entry: Entry) -> str:
@@ -176,6 +189,24 @@ class MorphemeFields(QWidget):
         role_row.addStretch()
         layout.addLayout(role_row)
 
+        # An infix also says where it goes into the Root, like after the first Consonant, so this part only shows for one.
+        self.infix_row = QWidget(self)
+        infix_layout = QHBoxLayout(self.infix_row)
+        infix_layout.setContentsMargins(0, 0, 0, 0)
+        infix_layout.addWidget(label("Goes", "muted", self.infix_row))
+        self.infix_edge_picker = QComboBox(self.infix_row)
+        self.infix_edge_picker.setToolTip("Which side of which matching sound in the Root the infix goes on")
+        for edge in InfixEdge:
+            self.infix_edge_picker.addItem(str(edge), edge)
+        infix_layout.addWidget(self.infix_edge_picker)
+        self.infix_class_picker = QComboBox(self.infix_row)
+        self.infix_class_picker.setToolTip("The Phoneme Class of the sound the infix goes next to")
+        for phoneme_class in language.classes:
+            self.infix_class_picker.addItem(phoneme_class.name, phoneme_class.id)
+        infix_layout.addWidget(self.infix_class_picker)
+        infix_layout.addStretch()
+        layout.addWidget(self.infix_row)
+
         # Only a word is built from Morphemes, so this part hides for Roots and Affixes.
         self.built_from = QWidget(self)
         built_layout = QVBoxLayout(self.built_from)
@@ -203,7 +234,13 @@ class MorphemeFields(QWidget):
                 self.affix_type_picker.setCurrentIndex(self.affix_type_picker.findData(entry.affix_type))
         else:
             self.affix_type_picker.setCurrentIndex(self.affix_type_picker.findData(AffixType.SUFFIX))
+        # A new infix starts after the first Consonant, the first default Class, which covers things like Tagalog <um>.
+        position = entry.infix_position if entry is not None else None
+        if position is not None:
+            self.infix_edge_picker.setCurrentIndex(self.infix_edge_picker.findData(position.edge))
+            self.infix_class_picker.setCurrentIndex(max(self.infix_class_picker.findData(position.phoneme_class_id), 0))
         self.role_picker.currentIndexChanged.connect(self._update_visibility)
+        self.affix_type_picker.currentIndexChanged.connect(self._update_visibility)
         self._update_visibility()
         self._refresh_list(0)
 
@@ -212,6 +249,13 @@ class MorphemeFields(QWidget):
 
     def affix_type(self) -> AffixType | None:
         return self.affix_type_picker.currentData() if self.role() is MorphemeRole.AFFIX else None
+
+    def infix_position(self) -> tuple[InfixEdge, PhonemeClass] | None:
+        """The picked infix position, or None if the Entry isn't going to be an infix."""
+        if self.affix_type() is not AffixType.INFIX:
+            return None
+        phoneme_class = next((c for c in self.language.classes if c.id == self.infix_class_picker.currentData()), None)
+        return (self.infix_edge_picker.currentData(), phoneme_class) if phoneme_class is not None else None
 
     def morphemes(self) -> list[Entry]:
         """The picked Morphemes, or none if the Entry isn't going to be a word."""
@@ -246,6 +290,7 @@ class MorphemeFields(QWidget):
     def _update_visibility(self):
         role = self.role()
         self.affix_type_picker.setVisible(role is MorphemeRole.AFFIX)
+        self.infix_row.setVisible(self.affix_type() is AffixType.INFIX)
         self.built_from.setVisible(role is MorphemeRole.WORD)
 
     def _refresh_list(self, row: int):
@@ -586,9 +631,13 @@ class EntryEditor(QDialog):
             if self.entry.is_word:
                 lexicon.set_morphemes(self.entry, [])
             lexicon.set_morpheme_role(self.entry, role, self.morpheme_fields.affix_type())
+        grammar = self.language.grammar
+        # An infix also gets its position. Anything else already dropped it with its role.
+        infix_position = self.morpheme_fields.infix_position()
+        if infix_position is not None:
+            grammar.set_infix_position(self.entry, *infix_position)
         # Then set the Part of Speech, and finally put on just the checked Tags.
         part_of_speech_id = self.part_of_speech_picker.currentData()
-        grammar = self.language.grammar
         grammar.set_part_of_speech(self.entry, grammar.get_part_of_speech(part_of_speech_id) if part_of_speech_id is not None else None)
         # The Class goes after the Part of Speech, since a new Part of Speech puts it back on the default.
         inflection_class_id = self.inflection_class_picker.currentData()

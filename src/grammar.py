@@ -12,7 +12,7 @@ from enum import IntEnum
 from typing import Protocol
 
 from leipzig import leipzig_abbreviation
-from lexicon import AffixType, Entry, Form, Lexicon, MorphemeRole
+from lexicon import AffixType, Entry, Form, InfixEdge, InfixPosition, Lexicon, MorphemeRole
 from phoneme_classes import PhonemeClass, PhonemeClasses
 from phonology import Phoneme, PhonemeInventory
 from phonotactics import Violation
@@ -22,8 +22,8 @@ from sound_context import ANYWHERE, Context, check_context, check_phoneme, conte
 DEFAULT_CLASS_NAME = "Default"
 
 # The Affix types a Morpheme action can attach for now, in Inflection and Derivation rules alike.
-# TODO: infixes and circumfixes need a split point in the Form, which Affixes don't have yet.
-_ATTACHABLE = (AffixType.PREFIX, AffixType.SUFFIX)
+# TODO: circumfixes need a split point in their Form, which they don't have yet. See Grammar._place_affix.
+_ATTACHABLE = (AffixType.PREFIX, AffixType.SUFFIX, AffixType.INFIX)
 
 class PartOfSpeech:
     """The grammatical role of an Entry, like noun or verb. Each Language has its own."""
@@ -118,7 +118,7 @@ class GrammaticalCategory:
 
 class InflectionAction(IntEnum):
     """What a Morpheme action does to a Form. Inflection and Derivation rules both use it, and the values match the file format's."""
-    # Attach a prefix or suffix Affix Entry, like -ta.
+    # Attach a prefix, suffix, or infix Affix Entry, like -ta or <um>.
     AFFIX = 0
     # Change a sound in the Root, like i → a for sing and sang.
     ROOT_CHANGE = 1
@@ -858,7 +858,7 @@ class Grammar:
 
         :raises KeyError: If the Class or a Value isn't in this Grammar, or the Affix isn't in the Lexicon.
         :raises ValueError: If there are no Values, two from the same Category, or one whose Category doesn't apply to the Class's Part of Speech,
-            if `affix` isn't a prefix or suffix Affix, or if the condition names a Phoneme or Class that isn't in this Language.
+            if `affix` isn't a prefix, suffix, or infix Affix, or if the condition names a Phoneme or Class that isn't in this Language.
         """
         self._check_inflection_class(inflection_class)
         value_ids = self._check_rule_values(inflection_class, values)
@@ -997,7 +997,10 @@ class Grammar:
     # How an Affix attaches and how a Root change applies only live here, so new kinds of Affix only change this part.
 
     def can_attach(self, affix: Entry | None) -> bool:
-        """Check a Morpheme action can attach an Entry right now. For now that's prefix and suffix Affixes."""
+        """Check a Morpheme action can attach an Entry right now. For now that's prefix, suffix, and infix Affixes.
+
+        An infix can be attached even without an infix position, but then it never fits a Form. See _place_affix.
+        """
         return affix is not None and affix.is_affix and affix.affix_type in _ATTACHABLE
 
     def affix_of(self, rule: InflectionRule | DerivationRule) -> Entry | None:
@@ -1010,7 +1013,7 @@ class Grammar:
         """Make a rule attach `affix`, keeping its condition. A Root change turns into an Affix rule.
 
         :raises KeyError: If the rule isn't in this Grammar, or the Affix isn't in the Lexicon.
-        :raises ValueError: If `affix` isn't a prefix or suffix Affix. The rule isn't changed then.
+        :raises ValueError: If `affix` isn't a prefix, suffix, or infix Affix. The rule isn't changed then.
         """
         kind = self._check_morpheme_rule(rule)
         self._check_affix(affix, kind)
@@ -1079,7 +1082,7 @@ class Grammar:
     def _apply_action(self, action: MorphemeAction, stem: "_Stem") -> "_Stem | None":
         """Run a Morpheme action on the Form built so far. Gives the new stem, or None if the action doesn't apply to it.
 
-        An Affix doesn't apply when it isn't an Affix we can attach anymore, or its condition doesn't match.
+        An Affix doesn't apply when it isn't an Affix we can attach anymore, or it doesn't fit the Form. See _place_affix.
         A Root change doesn't apply when it matches nowhere in the Root. See _change_root.
         Either one doesn't apply if it names a Phoneme or Class that's gone.
         """
@@ -1087,21 +1090,92 @@ class Grammar:
             return None
         if action.is_root_change:
             return self._change_root(action, stem)
-        # NOTE: the Affix can be made a Root or an infix in the Entry editor after the rule was made, so we skip it then.
+        # NOTE: the Affix can be made a Root or a circumfix in the Entry editor after the rule was made, so we skip it then.
         affix = self._lexicon.get(action.affix_id)
         if affix is None or not self.can_attach(affix):
             return None
-        # The _ is where the Affix goes: the front of the Form for a prefix, and the end for a suffix.
-        # We check the Form built so far, since that's what the Affix ends up next to.
+        return self._place_affix(affix, action.condition, stem)
+
+    def _place_affix(self, affix: Entry, condition: Context, stem: "_Stem") -> "_Stem | None":
+        """Put an Affix into the Form built so far. Gives the new stem, or None if it has nowhere to go or its condition doesn't match there.
+
+        Affix types only differ in where they go, so each one is a case here, and the rest is shared.
+        """
         sounds = stem.form.phonemes
-        if not action.condition.matches(sounds, 0 if affix.affix_type is AffixType.PREFIX else len(sounds)):
+        # First, find the spot the Affix goes, which is the _ of its condition.
+        # A prefix goes on the front, a suffix on the end, and an infix inside the Root, by its infix position.
+        match affix.affix_type:
+            case AffixType.PREFIX:
+                spot = 0
+            case AffixType.SUFFIX:
+                spot = len(sounds)
+            case AffixType.INFIX:
+                spot = self._infix_spot(affix, stem)
+            case _:
+                spot = None
+        # Now check the condition there. We check the Form built so far, since that's what the Affix ends up next to.
+        if spot is None or not condition.matches(sounds, spot):
             return None
-        form = _attach(stem.form, affix)
-        # A prefix pushes the Root along, so later Root changes still know which sounds are its own.
-        if affix.affix_type is AffixType.PREFIX:
-            shift = len(affix.form.phonemes)
-            return _Stem(form, stem.root_start + shift, stem.root_end + shift)
+        # Then put it in, and keep track of where the Root is, so later Root changes still know which sounds are its own.
+        # Anything put in front of the Root pushes it along, and an infix inside it makes it longer.
+        # TODO: that counts an infix's sounds as the Root's, so a later Root change can change them. A _Stem would need gaps to fix that.
+        added = len(affix.form.phonemes)
+        form = Form(sounds[:spot] + affix.form.phonemes + sounds[spot:])
+        if spot <= stem.root_start:
+            return _Stem(form, stem.root_start + added, stem.root_end + added)
+        if spot < stem.root_end:
+            return _Stem(form, stem.root_start, stem.root_end + added)
         return _Stem(form, stem.root_start, stem.root_end)
+
+    def _infix_spot(self, affix: Entry, stem: "_Stem") -> int | None:
+        # Find where an infix goes in the Root, like after its first Consonant. It's None with no position or no sound to go by.
+        position = affix.infix_position
+        phoneme_class = self.infix_class_of(affix)
+        if position is None or phoneme_class is None:
+            return None
+        sounds = stem.form.phonemes
+        matches = [i for i in range(stem.root_start, stem.root_end) if sounds[i] in phoneme_class]
+        if not matches:
+            return None
+        index = matches[0] if position.edge in (InfixEdge.AFTER_FIRST, InfixEdge.BEFORE_FIRST) else matches[-1]
+        return index + 1 if position.edge in (InfixEdge.AFTER_FIRST, InfixEdge.AFTER_LAST) else index
+
+    # Infix positions, which say where an infix Affix Entry goes into the Root.
+
+    def set_infix_position(self, entry: Entry, edge: InfixEdge | None, phoneme_class: PhonemeClass | None=None):
+        """Say where an infix goes into the Root, like InfixEdge.AFTER_FIRST and the Consonant Class. An edge of None takes it off.
+
+        A Form with no sound in the Class has nowhere to put the infix, so a rule attaching it doesn't apply there.
+
+        :raises KeyError: If the Entry isn't in the Lexicon.
+        :raises ValueError: If the Entry isn't an infix Affix, the Class is missing, or it isn't in this Language.
+        """
+        self._lexicon._check(entry)
+        if edge is None:
+            self._lexicon._set_infix_position(entry, None)
+            return
+        if entry.affix_type is not AffixType.INFIX:
+            raise ValueError(f"/{entry.form}/ isn't an infix, so it can't have an infix position")
+        if phoneme_class is None:
+            raise ValueError("An infix position needs a Phoneme Class to go by, like Consonant")
+        if not any(c is phoneme_class for c in self._classes):
+            raise ValueError(f"The Phoneme Class {phoneme_class.name} isn't in this Language")
+        self._lexicon._set_infix_position(entry, InfixPosition(InfixEdge(edge), phoneme_class.id))
+
+    def infix_class_of(self, entry: Entry) -> PhonemeClass | None:
+        """Get the Phoneme Class an infix's position goes by, or None if it has no position or the Class was removed."""
+        position = entry.infix_position
+        if position is None:
+            return None
+        return next((c for c in self._classes if c.id == position.phoneme_class_id), None)
+
+    def infix_position_text(self, entry: Entry) -> str:
+        """Write where an infix goes, like "after the first Consonant". It's empty if the Entry has no infix position."""
+        position = entry.infix_position
+        if position is None:
+            return ""
+        phoneme_class = self.infix_class_of(entry)
+        return f"{position.edge} {phoneme_class.name if phoneme_class is not None else '(removed Class)'}"
 
     def _check_root_change(self, change_from: Phoneme | str, change_to: Phoneme | str | None) -> tuple[Phoneme, Phoneme | None]:
         # TODO: let X and Y be Phoneme Classes that map onto each other, like front vowels to back ones.
@@ -1165,9 +1239,9 @@ class Grammar:
         self._lexicon._check(affix)
         if not affix.is_affix:
             raise ValueError(f"/{affix.form}/ isn't an Affix, so a {kind} rule can't attach it")
-        # Infixes and circumfixes are refused, since we don't know where in the Form they'd go yet.
+        # Circumfixes are refused, since we don't know where their Form splits yet.
         if not self.can_attach(affix):
-            raise ValueError(f"{kind} rules can only attach prefixes and suffixes for now, and /{affix.form}/ is a {str(affix.affix_type).lower()}")
+            raise ValueError(f"{kind} rules can only attach prefixes, suffixes, and infixes for now, and /{affix.form}/ is a {str(affix.affix_type).lower()}")
 
     def _remove_rules_marking(self, value: Value):
         for inflection_class in self._inflection_classes.values():
@@ -1202,7 +1276,7 @@ class Grammar:
         With a `condition`, the rule only fits Entries whose Form has those sounds next to where the Affix goes, like Vowel _.
 
         :raises KeyError: If a Part of Speech isn't in this Grammar, or the Affix isn't in the Lexicon.
-        :raises ValueError: If `affix` isn't a prefix or suffix Affix, or the condition names a Phoneme or Class that isn't in this Language.
+        :raises ValueError: If `affix` isn't a prefix, suffix, or infix Affix, or the condition names a Phoneme or Class that isn't in this Language.
         """
         self._check(source)
         self._check(target)
@@ -1303,6 +1377,7 @@ class Grammar:
         # A Root change doesn't add a Morpheme, so the new Entry is built from the same ones as its source.
         if not stem or affix is None:
             return stem
+        # An infix goes after the Morphemes it's put into, which is how a Morpheme breakdown lists it, like sulat + <um>.
         return [affix, *stem] if affix.affix_type is AffixType.PREFIX else [*stem, affix]
 
     def derive(self, entry: Entry, rule: DerivationRule, glosses: Iterable[str] | None=None) -> Entry:
@@ -1321,7 +1396,7 @@ class Grammar:
 
         :raises KeyError: If the Entry or the rule isn't there.
         :raises ValueError: If the Entry doesn't have the rule's source Part of Speech, has no Form yet,
-            or the Affix isn't a prefix or suffix anymore, if the rule's condition doesn't fit the Entry's Form, or a Root change
+            or the Affix isn't a prefix, suffix, or infix anymore, if the rule's condition doesn't fit the Entry's Form, or a Root change
             finds nothing to change, if the rule names a Phoneme or Class that's gone, or if `glosses` is given but has no Gloss in it.
         """
         # First, work out the Form and Morphemes, which checks everything before anything is added.
@@ -1372,7 +1447,7 @@ class Grammar:
             raise ValueError("This rule names a Phoneme or Phoneme Class that isn't in the Language anymore, so it can't be used")
         affix = self.affix_of(rule)
         if not rule.is_root_change:
-            # The Affix can't be missing, since removing it removes the rule, but it can have been made a Root or infix since.
+            # The Affix can't be missing, since removing it removes the rule, but it can have been made a Root or circumfix since.
             assert affix is not None
             self._check_affix(affix, "Derivation")
         # Now run the action. Unlike Inflection there's no later rule to fall back on, since the user picked this one,
@@ -1384,6 +1459,11 @@ class Grammar:
             assert rule.change_from is not None
             where = "" if rule.condition.is_empty else f" in {rule.condition}"
             raise ValueError(f"/{entry.form}/ has no /{rule.change_from.symbol}/{where}, so this rule has nothing to change")
+        assert affix is not None
+        if affix.affix_type is AffixType.INFIX and self._infix_spot(affix, _Stem.of(entry.form)) is None:
+            where = self.infix_position_text(affix)
+            why = f"which goes {where}" if where else "since it has no infix position yet"
+            raise ValueError(f"/{entry.form}/ has nowhere to put the infix <{affix.form}>, {why}")
         raise ValueError(f"/{entry.form}/ doesn't fit this rule's condition, {rule.condition}, so it can't derive from it")
 
     def _remove_derivation_rules_for(self, part_of_speech: PartOfSpeech):
@@ -1546,12 +1626,6 @@ class _Stem:
     def of(cls, form: Form) -> "_Stem":
         # Before anything's attached, the whole Form is the Root.
         return cls(form, 0, len(form.phonemes))
-
-def _attach(form: Form, affix: Entry) -> Form:
-    # A prefix goes on the front and a suffix on the back.
-    if affix.affix_type is AffixType.PREFIX:
-        return Form(affix.form.phonemes + form.phonemes)
-    return Form(form.phonemes + affix.form.phonemes)
 
 class _Named(Protocol):
     @property

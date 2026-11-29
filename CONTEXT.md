@@ -172,6 +172,11 @@ _Avoid_: Stem (a Root plus some Affixes), base
 A Morpheme that attaches to a Root, like a prefix or suffix.
 _Avoid_: Ending, marker
 
+**Infix Position**:
+Where an infix Affix goes into the Root, said as before or after the first or last sound in a Phoneme Class, like "after the first Consonant" for Tagalog *-um-*.
+A Form with no sound in that Class has nowhere to put the infix, so a rule attaching it doesn't apply.
+_Avoid_: Insertion point, slot
+
 **Part of Speech**:
 The grammatical role of an Entry, like noun or verb.
 _Avoid_: Word class, word type

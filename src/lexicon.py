@@ -263,6 +263,26 @@ class AffixType(IntEnum):
     def __str__(self) -> str:
         return self.name.capitalize()
 
+class InfixEdge(IntEnum):
+    """Which side of which matching sound an infix goes on, like after the first one. The values match the InfixEdge enum in the .proto."""
+    AFTER_FIRST = 1
+    BEFORE_FIRST = 2
+    AFTER_LAST = 3
+    BEFORE_LAST = 4
+
+    def __str__(self) -> str:
+        # Like "after the first".
+        return self.name.lower().replace("_", " the ")
+
+@dataclass(frozen=True)
+class InfixPosition:
+    """Where an infix Affix goes into the Root, like after the first Consonant or before the last Vowel.
+
+    The Phoneme Class belongs to the Language, so this only keeps its ID. Grammar.infix_class_of gives the Class.
+    """
+    edge: InfixEdge
+    phoneme_class_id: int
+
 class Entry:
     """One item in a Lexicon, with one Form and one or more Definitions in order.
 
@@ -272,7 +292,8 @@ class Entry:
 
     def __init__(self, id: int, form: Form, definitions: Iterable[Definition], tag_ids: Iterable[int]=(), part_of_speech_id: int | None=None,
                  morpheme_role: MorphemeRole=MorphemeRole.WORD, affix_type: AffixType | None=None, morpheme_ids: Iterable[int]=(),
-                 inflection_class_id: int | None=None, derived_from_id: int | None=None, derivation_rule_id: int | None=None):
+                 inflection_class_id: int | None=None, derived_from_id: int | None=None, derivation_rule_id: int | None=None,
+                 infix_position: InfixPosition | None=None):
         # Entries are made and changed by the Lexicon, which hands out the ID.
         self._id = id
         self._form = form
@@ -290,6 +311,8 @@ class Entry:
         # The Entry and Derivation rule this one was derived from, if any. Only the Grammar sets these.
         self._derived_from_id = derived_from_id
         self._derivation_rule_id = derivation_rule_id
+        # Only an infix has a position. Only the Grammar sets it, since it's the one that knows the Phoneme Classes.
+        self._infix_position = infix_position
 
     @property
     def id(self) -> int:
@@ -331,6 +354,11 @@ class Entry:
     def affix_type(self) -> AffixType | None:
         """How the Affix attaches, or None if the Entry isn't an Affix."""
         return self._affix_type
+
+    @property
+    def infix_position(self) -> InfixPosition | None:
+        """Where an infix goes into the Root, or None if the Entry isn't an infix or doesn't have one yet."""
+        return self._infix_position
 
     @property
     def morpheme_ids(self) -> tuple[int, ...]:
@@ -510,6 +538,9 @@ class Lexicon:
                 raise MorphemeInUseError(entry, words)
         entry._morpheme_role = role
         entry._affix_type = affix_type
+        # Only an infix has a position, so anything else drops it.
+        if affix_type is not AffixType.INFIX:
+            entry._infix_position = None
 
     def set_morphemes(self, entry: Entry, morphemes: Iterable[Entry]):
         """Set the Roots and Affixes a word is built from, in order, replacing what it had.
@@ -663,6 +694,11 @@ class Lexicon:
         self._check(entry)
         entry._derived_from_id = derived_from_id
         entry._derivation_rule_id = derivation_rule_id
+
+    def _set_infix_position(self, entry: Entry, position: InfixPosition | None):
+        # The Grammar calls this, after checking the Entry is an infix and the Phoneme Class is in the Language.
+        self._check(entry)
+        entry._infix_position = position
 
     def with_inflection_class(self, inflection_class: "InflectionClass") -> list[Entry]:
         """Find every Entry that inflects by an Inflection Class, in Lexicon order.
@@ -837,4 +873,4 @@ def _clean_terms(terms: Iterable[str]) -> tuple[str, ...]:
     # Technical terms are optional, so blank ones are just dropped.
     return tuple(t.strip() for t in terms if t.strip())
 
-__all__ = ["AffixType", "ConceptReference", "ConceptSource", "Definition", "Entry", "Form", "FormCheck", "LENGTH_MARK", "Lexicon", "MorphemeInUseError", "MorphemeRole", "SearchField", "SeedConcept", "SortOrder", "check_form"]
+__all__ = ["AffixType", "ConceptReference", "ConceptSource", "Definition", "Entry", "Form", "FormCheck", "InfixEdge", "InfixPosition", "LENGTH_MARK", "Lexicon", "MorphemeInUseError", "MorphemeRole", "SearchField", "SeedConcept", "SortOrder", "check_form"]
