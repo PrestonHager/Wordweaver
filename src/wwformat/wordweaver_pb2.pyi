@@ -105,6 +105,13 @@ class GlyphPointKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     GLYPH_POINT_KIND_QUADRATIC: _ClassVar[GlyphPointKind]
     GLYPH_POINT_KIND_CUBIC: _ClassVar[GlyphPointKind]
 
+class KeyboardLayer(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    KEYBOARD_LAYER_BASE: _ClassVar[KeyboardLayer]
+    KEYBOARD_LAYER_SHIFT: _ClassVar[KeyboardLayer]
+    KEYBOARD_LAYER_ALTGR: _ClassVar[KeyboardLayer]
+    KEYBOARD_LAYER_SHIFT_ALTGR: _ClassVar[KeyboardLayer]
+
 class WritingSystemType(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
     WRITING_SYSTEM_TYPE_ALPHABET: _ClassVar[WritingSystemType]
@@ -186,6 +193,10 @@ COMPONENT_PLACEMENT_OVER: ComponentPlacement
 GLYPH_POINT_KIND_ON_CURVE: GlyphPointKind
 GLYPH_POINT_KIND_QUADRATIC: GlyphPointKind
 GLYPH_POINT_KIND_CUBIC: GlyphPointKind
+KEYBOARD_LAYER_BASE: KeyboardLayer
+KEYBOARD_LAYER_SHIFT: KeyboardLayer
+KEYBOARD_LAYER_ALTGR: KeyboardLayer
+KEYBOARD_LAYER_SHIFT_ALTGR: KeyboardLayer
 WRITING_SYSTEM_TYPE_ALPHABET: WritingSystemType
 WRITING_SYSTEM_TYPE_ABJAD: WritingSystemType
 WRITING_SYSTEM_TYPE_ABUGIDA: WritingSystemType
@@ -726,6 +737,46 @@ class FreehandDrawingTable(_message.Message):
     RECORDS_FIELD_NUMBER: _ClassVar[int]
     records: _containers.RepeatedCompositeFieldContainer[FreehandDrawing]
     def __init__(self, records: _Optional[_Iterable[_Union[FreehandDrawing, _Mapping]]] = ...) -> None: ...
+
+class KeyMapping(_message.Message):
+    __slots__ = ("key", "layer", "grapheme_id", "dead", "dead_key_results")
+    KEY_FIELD_NUMBER: _ClassVar[int]
+    LAYER_FIELD_NUMBER: _ClassVar[int]
+    GRAPHEME_ID_FIELD_NUMBER: _ClassVar[int]
+    DEAD_FIELD_NUMBER: _ClassVar[int]
+    DEAD_KEY_RESULTS_FIELD_NUMBER: _ClassVar[int]
+    key: int
+    layer: KeyboardLayer
+    grapheme_id: int
+    dead: bool
+    dead_key_results: _containers.RepeatedCompositeFieldContainer[DeadKeyResult]
+    def __init__(self, key: _Optional[int] = ..., layer: _Optional[_Union[KeyboardLayer, str]] = ..., grapheme_id: _Optional[int] = ..., dead: _Optional[bool] = ..., dead_key_results: _Optional[_Iterable[_Union[DeadKeyResult, _Mapping]]] = ...) -> None: ...
+
+class DeadKeyResult(_message.Message):
+    __slots__ = ("key", "layer", "grapheme_id")
+    KEY_FIELD_NUMBER: _ClassVar[int]
+    LAYER_FIELD_NUMBER: _ClassVar[int]
+    GRAPHEME_ID_FIELD_NUMBER: _ClassVar[int]
+    key: int
+    layer: KeyboardLayer
+    grapheme_id: int
+    def __init__(self, key: _Optional[int] = ..., layer: _Optional[_Union[KeyboardLayer, str]] = ..., grapheme_id: _Optional[int] = ...) -> None: ...
+
+class KeyboardLayout(_message.Message):
+    __slots__ = ("id", "name", "keys")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    KEYS_FIELD_NUMBER: _ClassVar[int]
+    id: int
+    name: int
+    keys: _containers.RepeatedCompositeFieldContainer[KeyMapping]
+    def __init__(self, id: _Optional[int] = ..., name: _Optional[int] = ..., keys: _Optional[_Iterable[_Union[KeyMapping, _Mapping]]] = ...) -> None: ...
+
+class KeyboardLayoutTable(_message.Message):
+    __slots__ = ("records",)
+    RECORDS_FIELD_NUMBER: _ClassVar[int]
+    records: _containers.RepeatedCompositeFieldContainer[KeyboardLayout]
+    def __init__(self, records: _Optional[_Iterable[_Union[KeyboardLayout, _Mapping]]] = ...) -> None: ...
 
 class PunctuationMark(_message.Message):
     __slots__ = ("mark", "grapheme_ids")

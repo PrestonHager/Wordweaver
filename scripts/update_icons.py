@@ -30,6 +30,7 @@ ICONS = [
     "file-plus",
     "folder-open",
     "info",
+    "keyboard",
     "lasso",
     "layout-dashboard",
     "log-out",
@@ -50,6 +51,7 @@ ICONS = [
     "spline-pointer",
     "sun",
     "trash-2",
+    "wand-sparkles",
     "x",
 ]
 

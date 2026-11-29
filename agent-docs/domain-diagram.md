@@ -154,12 +154,16 @@ classDiagram
     EntrySpellingRule ..> Entry : spells as a whole
     EntrySpellingRule ..> Grapheme : writes
     Orthography ..> Form : spells
+    Script "1" *-- "1" KeyboardLayout
+    KeyboardLayout ..> Grapheme : maps keys to
+    KeyboardLayout "1" *-- "*" DeadKey
+    DeadKey ..> Grapheme : maps following keys to
+    KeyboardLayout ..> Orthography : suggested from
     Orthography ..> SpellingGap : reports
     SpellingGap ..> Form : can't fully spell
     Orthography ..> Reading : reads text into
     Reading ..> Form : gives candidate
     Reading ..> Entry : lists first
-    KeyboardLayout ..> Script : types
     Language "1" *-- "*" Text
     Text "1" *-- "*" Sentence
     Sentence "1" o-- "*" Morpheme

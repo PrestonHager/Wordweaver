@@ -44,6 +44,8 @@ class ChunkType(IntEnum):
     GLYPHS = 83
     # The raw drawings of Freehand Glyphs are ancillary: without them a Glyph still has its outline, it just can't be refitted.
     FREEHAND_DRAWINGS = 88
+    # 93-97 of those are for Keyboard Layouts.
+    KEYBOARD_LAYOUTS = 93
     # Patches sit at the top of the one-byte range so record tables can keep counting up from the bottom.
     # The container needs to know it too, to drop a cut-off patch.
     PATCH = PATCH_TYPE_ID
@@ -86,6 +88,7 @@ RECORD_TABLES = {
     ChunkType.SENTENCES: pb.SentenceTable,
     ChunkType.GLYPHS: pb.GlyphTable,
     ChunkType.FREEHAND_DRAWINGS: pb.FreehandDrawingTable,  # pyright: ignore[reportAttributeAccessIssue]  Generated protobuf module.
+    ChunkType.KEYBOARD_LAYOUTS: pb.KeyboardLayoutTable,
 }
 
 def record_class(table: ChunkType) -> type[Message]:

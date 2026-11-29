@@ -328,6 +328,19 @@ _Avoid_: Script type
 
 **Keyboard Layout**:
 A mapping from physical keys to Graphemes, so the user can type a Script outside the app.
+Each Script has one, and it maps a key position on one of four modifier layers (base, Shift, AltGr, and Shift+AltGr) to a Grapheme.
+Key positions come from one physical model, the ISO/ANSI scan positions, which every export format shares.
+Unmapped keys keep typing what they do on a US keyboard.
+A key on a layer can also be a Dead Key.
+A layout can start from a suggestion based on an Orthography, which puts each Grapheme on the key it looks or sounds like, with the most common Graphemes on the base layer, and keeps keys the user already mapped.
+_Avoid_: Keymap, keyboard (on its own)
+
+**Dead Key**:
+A key on one layer of a Keyboard Layout that types nothing when it's pressed, and changes what the next key types.
+Each following key and layer can have a result, the Grapheme it types instead after the Dead Key.
+A following key without a result types the Dead Key's own text and then its own, and space types just the Dead Key's own text, which is whatever the key types on that layer.
+Used for marks like abugida vowel signs, typed before the base Grapheme.
+_Avoid_: Accent key, combining key, compose key (that's Linux's own way to do it)
 
 ## Texts
 
