@@ -75,6 +75,7 @@ The fitted shapes change as you turn it, so you can pick the amount that looks r
 Wordweaver keeps your original drawing with the Glyph, so you can open it later and turn the dial again without redrawing.
 To fix one spot, use **Select** and the segment buttons on the fitted shapes, like any other Glyph.
 Turning the dial again fits the drawing from scratch, which replaces fixes like these, but it leaves shapes drawn with the Pen alone.
+
 Guide lines and spacing
 ^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -95,3 +96,23 @@ The two solid lines on the canvas are where the Glyph starts and where the next 
 so the gaps between them are the side bearings. A side can be less than 0, so a shape can reach into the Glyph next to it.
 The preview under them shows the Script's Glyphs next to each other with your changes, and the Script's preview on the Scripts page shows them the same way.
 Guide lines and spacing are only kept when you click **Save**.
+
+Building Graphemes from Components
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+A Grapheme can be built from other Graphemes in the same Script, called its Components.
+That's how a Chinese character is built from radicals, a Hangul block from jamo, or an abugida syllable from a consonant and a vowel mark.
+
+Pick a Grapheme in the table, and its Components show in the **Components** card below.
+To add one, pick the Grapheme to use, its role, and its placement, and click **Add**.
+
+- The **role** says what the Component hints at. A **Semantic Component** hints at meaning, a **Phonetic Component** hints at sound, and **Shape** is just part of how the Grapheme looks.
+- The **placement** says where it sits: left, right, above, below, inside, around, or over the other Components.
+
+Components are kept in order. Pick one to change its role and placement with **Update**, move it with the arrows, or take it off with **Remove**.
+The same Component can be used more than once, like 木 twice in 林.
+A Grapheme can't be built from itself, even through other Components, so those aren't offered.
+
+The card also lists every Grapheme the picked one is a Component of, so you can see its family.
+The **Built from** column in the Grapheme table shows each Grapheme's Components.
+If you remove a Grapheme that's a Component of others, Wordweaver lists them and asks first, then takes it off them.

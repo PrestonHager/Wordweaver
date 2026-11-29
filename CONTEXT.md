@@ -257,8 +257,9 @@ How much small wobble in a Freehand Glyph gets ignored when it's fitted to curve
 _Avoid_: Tolerance, precision
 
 **Component**:
-A Grapheme used as part of a bigger Grapheme, like a jamo in a Hangul block or a radical in a Chinese character.
-A **Semantic Component** hints at meaning, and a **Phonetic Component** hints at sound.
+A Grapheme used as part of a bigger Grapheme in the same Script, like a jamo in a Hangul block or a radical in a Chinese character.
+A **Semantic Component** hints at meaning, a **Phonetic Component** hints at sound, and any other Component is just shape.
+Each one has a placement, like left, above, or inside, and a Grapheme can't contain itself, even through other Components.
 _Avoid_: Particle (that's a Part of Speech), radical, stroke
 
 **Orthography**:

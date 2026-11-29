@@ -448,9 +448,36 @@ message ScriptTable {
   repeated Script records = 1;
 }
 
+// What a Component tells you about its Grapheme. The values match ComponentRole in writing.py.
+// SHAPE is 0, so a Component saved without a role is just shape.
+enum ComponentRole {
+  COMPONENT_ROLE_SHAPE = 0;
+  COMPONENT_ROLE_SEMANTIC = 1;
+  COMPONENT_ROLE_PHONETIC = 2;
+}
+
+// Where a Component sits within its Grapheme. The values match ComponentPlacement in writing.py.
+enum ComponentPlacement {
+  COMPONENT_PLACEMENT_LEFT = 0;
+  COMPONENT_PLACEMENT_RIGHT = 1;
+  COMPONENT_PLACEMENT_ABOVE = 2;
+  COMPONENT_PLACEMENT_BELOW = 3;
+  COMPONENT_PLACEMENT_INSIDE = 4;
+  COMPONENT_PLACEMENT_AROUND = 5;
+  COMPONENT_PLACEMENT_OVER = 6;
+}
+
+// One Grapheme used as part of a bigger one. It's kept inside the Grapheme it's part of.
+message Component {
+  // Another Grapheme in the same Script.
+  uint64 grapheme_id = 1;
+  ComponentRole role = 2;
+  ComponentPlacement placement = 3;
+}
+
 // One written symbol in a Script.
 // A Script's Graphemes are kept in `position` order, then ID order for any ties.
-// Fields 6-9 are held for the Glyph (spec #24), and 10-19 for Components (spec #22).
+// Fields 6-9 are held for the Glyph (spec #24). 11-19 are held for more about Components (spec #22).
 message Grapheme {
   uint64 id = 1;
   uint64 script_id = 2;
@@ -459,6 +486,8 @@ message Grapheme {
   optional uint32 code_point = 4;
   // Where the Grapheme goes among its Script's Graphemes, starting at 0.
   uint32 position = 5;
+  // The Graphemes it's built from, in order. Empty for a plain Grapheme.
+  repeated Component components = 10;
 }
 
 // Chunk GRAPHEMES.
