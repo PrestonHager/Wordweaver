@@ -33,6 +33,7 @@ ipapy = { git = "https://github.com/PrestonHager/ipapy", rev = "v0.0.10.0" }
 [dependency-groups]
 dev = [
     "grpcio-tools>=1.85.1",
+    "lxml>=6.2.1",
 ]
 
 # Pyright is what Pylance runs, so `uvx pyright` shows the same errors as VS Code.

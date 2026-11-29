@@ -15,6 +15,7 @@ import pyperclip
 from about import About
 from concepticon import concept_lists
 from detach_dialog import DetachDialog
+from exports import export_lift
 from shared_ancestor_dialog import SharedAncestorDialog
 from grammar_page import GrammarPage
 from icons import bind_icon, icon as make_icon
@@ -216,6 +217,7 @@ class App(QMainWindow):
             ("save_as", "S&ave Project As", "save-all", "Ctrl+Shift+S", self.save_as),
             ("compact", "Co&mpact Project File", None, "", self.compact),
             ("export_csv", "&Export Lexicon to CSV…", None, "", self.export_lexicon_csv),
+            ("export_lift", "Export Lexicon to &LIFT…", None, "", self.export_lexicon_lift),
             ("seed", "Seed from &Concept List…", None, "", self.seed_from_concept_list),
             ("settings", "Project Se&ttings…", None, "", self.edit_project_settings),
             None,
@@ -253,7 +255,7 @@ class App(QMainWindow):
     def _update_main_view(self):
         # First, turn the menu actions on or off for whether a Project is open.
         has_project = self.project is not None
-        for key in ("close", "save", "save_as", "compact", "export_csv", "seed", "settings", "copy", "overview", "phonology", "phonotactics", "lexicon", "grammar", "scripts", "orthographies", "texts"):
+        for key in ("close", "save", "save_as", "compact", "export_csv", "export_lift", "seed", "settings", "copy", "overview", "phonology", "phonotactics", "lexicon", "grammar", "scripts", "orthographies", "texts"):
             self.menu_actions[key].setEnabled(has_project)
         self.menu_actions["paste"].setEnabled(has_project and pyperclip.paste() != '')
         # Then show the welcome page or the workspace.
@@ -606,19 +608,25 @@ class App(QMainWindow):
             self.status_bar.showMessage(f"Saved to {self.project.file}", 4000)
             self.logger.info(f"Saved project \"{self.project.name}\" to {self.project.file} and updated project file location.")
 
+    def _ask_export_file(self, file_name: str, suffix: str, name_filter: str) -> str | None:
+        # Ask where to save an export, starting from `file_name`. None means the user cancelled.
+        dialog = QFileDialog(self)
+        dialog.selectFile(file_name)
+        dialog.setFileMode(QFileDialog.FileMode.AnyFile)
+        dialog.setAcceptMode(QFileDialog.AcceptMode.AcceptSave)
+        dialog.setDefaultSuffix(suffix)
+        dialog.setNameFilters((name_filter, "All Files (*)"))
+        if dialog.exec() != QFileDialog.DialogCode.Accepted:
+            return None
+        return dialog.selectedFiles()[0]
+
     def export_lexicon_csv(self):
         if self.project is None or self.language is None:
             return
         # Ask where to save the current Language's Lexicon.
-        dialog = QFileDialog(self)
-        dialog.selectFile(f"{self.language.name} Lexicon.csv")
-        dialog.setFileMode(QFileDialog.FileMode.AnyFile)
-        dialog.setAcceptMode(QFileDialog.AcceptMode.AcceptSave)
-        dialog.setDefaultSuffix("csv")
-        dialog.setNameFilters(("CSV File (*.csv)", "All Files (*)"))
-        if dialog.exec() != QFileDialog.DialogCode.Accepted:
+        file = self._ask_export_file(f"{self.language.name} Lexicon.csv", "csv", "CSV File (*.csv)")
+        if file is None:
             return
-        file = dialog.selectedFiles()[0]
         # The text already starts with a byte order mark, so plain UTF-8 keeps it, and newline="" keeps the CSV's line endings.
         try:
             with open(file, "w", encoding="utf-8", newline="") as f:
@@ -628,6 +636,21 @@ class App(QMainWindow):
             return
         self.status_bar.showMessage(f"Exported the Lexicon to {file}", 4000)
         self.logger.info(f"Exported the Lexicon of \"{self.language.name}\" to {file}")
+
+    def export_lexicon_lift(self):
+        if self.project is None or self.language is None:
+            return
+        # Ask where to save the current Language's Lexicon, for SIL FieldWorks and other LIFT tools.
+        file = self._ask_export_file(f"{self.language.name}.lift", "lift", "LIFT Lexicon (*.lift)")
+        if file is None:
+            return
+        try:
+            export_lift(self.project, self.language, file)
+        except OSError as e:
+            QMessageBox.warning(self, "Couldn't Export Lexicon", str(e))
+            return
+        self.status_bar.showMessage(f"Exported the Lexicon to {file}", 4000)
+        self.logger.info(f"Exported the Lexicon of \"{self.language.name}\" to {file} as LIFT")
 
     def seed_from_concept_list(self):
         if self.project is None or self.language is None:
@@ -734,7 +757,7 @@ def main():
     basedir = Path(__file__).parent
     # Set the application ID for Windows
     try:
-        from ctypes import windll
+        from ctypes import windll  # pyright: ignore[reportAttributeAccessIssue]  ctypes only has windll on Windows.
         logger.debug("Setting application ID for Windows")
         myappid = 'xyz.prestonhager.wordweaver'
         windll.shell32.SetCurrentProcessExplicitAppUserModelID(myappid)

@@ -16,6 +16,7 @@ from wordweaver_project import Project, CorruptFileError, NewerVersionError, Pro
 MAGIC = (0x87AFFA87).to_bytes(4, "big")
 STRING_TABLE = 1
 PROJECT = 3
+LANGUAGES = 5
 
 def varint(value: int) -> bytes:
     out = bytearray()
@@ -93,6 +94,32 @@ class TestFileRules(unittest.TestCase):
         with open(self.file, "rb") as f_in:
             self.assertIn(extra, f_in.read())
         self.assertEqual(Project.load(self.file).languages[0].inventory.symbols, ["p", "t", "a"])
+
+    def language_file(self, record: bytes) -> bytes:
+        # The string "Old" (index 0 is always the empty string), Project info with the next ID, and one Language record named "Old".
+        strings = b"\x0a\x03Old"
+        info = b"\x10\x0a"
+        languages = b"\x0a" + varint(len(record)) + record
+        return MAGIC + varint(1) + varint(0) + chunk(STRING_TABLE, strings) + chunk(PROJECT, info) + chunk(LANGUAGES, languages)
+
+    def test_language_without_uuid_gets_one(self):
+        # A file from before Language UUIDs: just the ID and the name.
+        project = self.load(self.language_file(b"\x08\x02\x10\x01"))
+        [language] = project.languages
+        self.assertEqual(language.name, "Old")
+        self.assertEqual(language.uuid.version, 4)
+        project.save()
+        self.assertEqual(Project.load(self.file).languages[0].uuid, language.uuid)
+
+    def test_language_uuid_loads(self):
+        # Field 55 is the UUID's 16 bytes.
+        uuid_bytes = bytes(range(16))
+        project = self.load(self.language_file(b"\x08\x02\x10\x01" + varint((55 << 3) | 2) + varint(16) + uuid_bytes))
+        self.assertEqual(project.languages[0].uuid.bytes, uuid_bytes)
+
+    def test_language_uuid_of_the_wrong_length_is_corrupt(self):
+        with self.assertRaises(CorruptFileError):
+            self.load(self.language_file(b"\x08\x02\x10\x01" + varint((55 << 3) | 2) + varint(3) + b"abc"))
 
     def test_compressed_chunk_loads(self):
         # A string table with the name "Squashed" at index 1, and Project info pointing at it.
