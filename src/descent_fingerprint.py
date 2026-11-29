@@ -12,6 +12,7 @@ from category_change import CategoryChange
 from competing_forms import ancestor_ids
 from grammar import Grammar, ParadigmCell
 from grammar_draft import GrammarDraft
+from grammaticalization import GrammaticalizationChange
 from language_change import Scope
 from lexicon import Entry, EtymonKind
 from phoneme_classes import PhonemeClass
@@ -92,6 +93,9 @@ def change_inputs(change: "LanguageChange", parent: "Language") -> Iterator[obje
     if isinstance(change, CategoryChange):
         # It follows its Category or Value by key, which the notation's names don't show.
         yield ("category-change", *change.fingerprint_inputs())
+    if isinstance(change, GrammaticalizationChange):
+        # It follows its word, Values, and Classes by ID and key, and its shape and Glosses come from the word too (#119).
+        yield ("grammaticalization", *change.fingerprint_inputs(), int(change.edit.affix_type), change.edit.source.glosses)
 
 def entry_inputs(entry: Entry) -> Iterator[object]:
     """What one parent Entry adds to its link's fingerprint: what Recalculation copies or evolves from it."""

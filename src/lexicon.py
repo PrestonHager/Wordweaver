@@ -325,6 +325,9 @@ class Entry:
         self._derivation_rule_id = derivation_rule_id
         # Where the Entry came from, in order. Only the Descent module sets these.
         self._etymons = list(etymons)
+        # For an Entry a Language Change made, like the Affix a Grammaticalization makes of a word (#119): the Change's ID and which of its Entries.
+        # Recalculation makes and rebuilds it, so it's None for every other Entry. Only the Descent module sets it.
+        self._made_by: tuple[int, int] | None = None
 
     @property
     def id(self) -> int:
@@ -357,6 +360,11 @@ class Entry:
     def inflection_class_id(self) -> int | None:
         """The ID of the Inflection Class this Entry picked, or None if it uses its Part of Speech's default. Grammar.inflection_class_of gives the Class."""
         return self._inflection_class_id
+
+    @property
+    def made_by(self) -> tuple[int, int] | None:
+        """The Language Change that made the Entry and which of its Entries it is, like (Change ID, 0), or None if no Change made it."""
+        return self._made_by
 
     @property
     def morpheme_role(self) -> MorphemeRole:

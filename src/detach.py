@@ -95,6 +95,11 @@ def detach_link(descents: "Descents", descent: "Descent") -> DetachReport:
         if any(etymon.descent_id == descent.id for etymon in entry.etymons):
             lexicon._set_etymons(entry, [_detached(etymon) if etymon.descent_id == descent.id else etymon for etymon in entry.etymons])
     forget_origins(daughter.grammar, descent.id)
+    # Entries the link's Changes made, like Grammaticalization's Affixes (#119), become the daughter's own too.
+    changes = {change.id for change in descent._changes}
+    for entry in lexicon:
+        if entry.made_by is not None and entry.made_by[0] in changes:
+            entry._made_by = None
     # The daughter's copies of the parent's carried Texts become its own, so they keep their Sentences.
     release_link(descents, descent)
     del descents._links[descent.id]

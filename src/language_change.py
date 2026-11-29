@@ -12,7 +12,7 @@ from enum import IntEnum
 from typing import TYPE_CHECKING
 
 from grammar_draft import GrammarDraft
-from lexicon import Entry, Form
+from lexicon import AffixType, Entry, Form
 
 # The Project module imports this one through the Descent module, so we only import the Language back for type checking.
 if TYPE_CHECKING:
@@ -27,6 +27,8 @@ class ChangeKind(IntEnum):
     # Grammatical Changes that add or remove a Grammatical Category, or one of its Values (category_change.py).
     CATEGORY = 10
     VALUE = 11
+    # A Grammatical Change that turns a word into an Affix (grammaticalization.py).
+    GRAMMATICALIZATION = 17
 
 class ScopeKind(IntEnum):
     """How a Scope picks Entries. The values match the file format's, and 0 is never used."""
@@ -165,6 +167,23 @@ class Draft:
         return replace(self, problems=(*self.problems, ChangeProblem(self.earlier, change, message)))
 
 @dataclass(frozen=True)
+class MadeDraft:
+    """An Entry a Change makes partway along a link, like the Affix a Grammaticalization makes of a word (#119).
+
+    `key` is the Change's ID and which of its Entries it is, so the daughter keeps the same Entry for it (see lexicon.Entry.made_by).
+    `draft` is its Form so far. Its `earlier` is the parent Entry it was made from, which later Changes' Scopes check, so it shares that Entry's history.
+    The Entry is an Affix of `affix_type`, glossed with `glosses` and described by `description`.
+    """
+    key: tuple[int, int]
+    draft: Draft
+    affix_type: AffixType
+    glosses: tuple[str, ...] = ()
+    description: str = ""
+
+    def with_draft(self, draft: Draft) -> "MadeDraft":
+        return replace(self, draft=draft)
+
+@dataclass(frozen=True)
 class LanguageDraft:
     """A whole Language partway along a Descent link: a Draft for each of the parent's Entries, in Lexicon order, and the Grammar's draft.
 
@@ -174,6 +193,8 @@ class LanguageDraft:
     """
     entries: tuple[Draft, ...]
     grammar: GrammarDraft
+    # Entries Changes made along the link, in the order they were made. Later Changes run on them too.
+    made: tuple[MadeDraft, ...] = ()
 
     @classmethod
     def of(cls, parent: "Language") -> "LanguageDraft":
@@ -185,6 +206,10 @@ class LanguageDraft:
         id = earlier if isinstance(earlier, int) else earlier.id
         return next((draft for draft in self.entries if draft.earlier.id == id), None)
 
+    def affix(self, id: int) -> Draft | None:
+        """The Draft a rule's `affix_id` names: a parent Entry's, or the Entry a Change made, by the Change's ID. None if neither is there."""
+        return self.entry(id) or next((m.draft for m in self.made if m.key == (id, 0)), None)
+
     def with_entries(self, entries: Iterable[Draft]) -> "LanguageDraft":
         return replace(self, entries=tuple(entries))
 
@@ -194,7 +219,7 @@ class LanguageDraft:
     @property
     def problems(self) -> tuple[ChangeProblem, ...]:
         """What the Changes so far couldn't do, Entry by Entry."""
-        return tuple(problem for draft in self.entries for problem in draft.problems)
+        return tuple(problem for draft in (*self.entries, *(m.draft for m in self.made)) for problem in draft.problems)
 
 class LanguageChange(ABC):
     """One Change on a Descent link that turns a parent Language's features into a daughter's.
@@ -273,9 +298,10 @@ class LanguageChange(ABC):
 
         It runs `run` on every Entry's Draft, then `_apply_grammar` on the Grammar's draft. A kind that has to see the Entries and the Grammar
         together, like Grammaticalization turning a word into an Affix, overrides this instead.
-        Being turned off is up to the caller, so this runs it anyway.
+        Being turned off is up to the caller, so this runs it anyway. Entries earlier Changes made get a turn too.
         """
-        return LanguageDraft(tuple(self.run(entry) for entry in draft.entries), self._apply_grammar(draft.grammar))
+        return replace(draft, entries=tuple(self.run(entry) for entry in draft.entries), grammar=self._apply_grammar(draft.grammar),
+                       made=tuple(made.with_draft(self.run(made.draft)) for made in draft.made))
 
     @abstractmethod
     def _apply(self, draft: Draft) -> Draft:
@@ -296,4 +322,4 @@ class LanguageChange(ABC):
     def __repr__(self) -> str:
         return f"<{type(self).__name__} {self.id} {self.notation}>"
 
-__all__ = ["REGULAR", "ChangeKind", "ChangeProblem", "Draft", "LanguageChange", "LanguageDraft", "Scope", "ScopeKind"]
+__all__ = ["REGULAR", "ChangeKind", "ChangeProblem", "Draft", "LanguageChange", "LanguageDraft", "MadeDraft", "Scope", "ScopeKind"]

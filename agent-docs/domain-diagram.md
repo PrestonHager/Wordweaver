@@ -30,6 +30,11 @@ classDiagram
     CategoryChange ..> GrammaticalCategory : adds or removes
     CategoryChange ..> Value : adds or removes
     SoundChangeCatalog ..> CategoryChange : templates for
+    Grammaticalization --|> GrammaticalChange
+    Grammaticalization ..> Entry : turns a parent word into a new Affix Entry
+    Grammaticalization ..> Inflection : adds a rule attaching the Affix
+    Grammaticalization ..> Value : marks, or adds
+    SoundChangeCatalog ..> Grammaticalization : templates for
     Preview ..> LanguageChange : without and with
     Preview ..> Entry : lists changed
     Trace ..> Entry : follows one

@@ -9,6 +9,8 @@ from category_change import CategoryChange, is_category_notation
 from category_change_dialog import CategoryChangeBuilder, preview_category_change
 from change_preview_dialog import PreviewDialog, TraceDialog
 from descent import Descent
+from grammaticalization import GrammaticalizationChange, is_grammaticalization_notation
+from grammaticalization_dialog import GrammaticalizationBuilder, preview_grammaticalization
 from language_change import REGULAR, LanguageChange, Scope
 from scope_dialog import ScopeDialog, scope_text
 from sound_change import NotationError, SoundChange
@@ -110,6 +112,10 @@ class SoundChangesDialog(QDialog):
                                       parent=self)
         self.category_button.clicked.connect(self.open_category_builder)
         notation_row.addWidget(self.category_button)
+        # So is Grammaticalization (#119), by picking the word that becomes an Affix and what the Affix marks.
+        self.affix_button = Button("Affix", "paperclip", tooltip="Turn a word into an Affix (Grammaticalization), no notation needed", parent=self)
+        self.affix_button.clicked.connect(self.open_grammaticalization_builder)
+        notation_row.addWidget(self.affix_button)
         layout.addLayout(notation_row)
         names = QHBoxLayout()
         self.name_input = QLineEdit(self)
@@ -191,7 +197,10 @@ class SoundChangesDialog(QDialog):
         if link is None:
             return
         try:
-            if is_category_notation(self.notation_input.text()):
+            if is_grammaticalization_notation(self.notation_input.text()):
+                change = self.project.descents.add_grammaticalization(link, self.notation_input.text(), self.name_input.text(),
+                                                                      self.description_input.text())
+            elif is_category_notation(self.notation_input.text()):
                 change = self.project.descents.add_category_change(link, self.notation_input.text(), self.name_input.text(),
                                                                    self.description_input.text())
             else:
@@ -231,15 +240,18 @@ class SoundChangesDialog(QDialog):
     def save_change(self):
         """Save the form into the picked Change, or add a new one if none is picked."""
         change = self.selected
-        if not isinstance(change, (SoundChange, CategoryChange)):
+        if not isinstance(change, (SoundChange, CategoryChange, GrammaticalizationChange)):
             self.add_change()
             return
         text = self.notation_input.text()
         try:
             # A Change keeps its kind, so a Sound Change can't be rewritten as a Category Change, or the other way around.
-            if isinstance(change, CategoryChange) != is_category_notation(text):
+            if (isinstance(change, CategoryChange) != is_category_notation(text)
+                    or isinstance(change, GrammaticalizationChange) != is_grammaticalization_notation(text)):
                 raise NotationError("A Change keeps its kind. Remove it and add the new one instead")
-            if isinstance(change, CategoryChange):
+            if isinstance(change, GrammaticalizationChange):
+                self.project.descents.set_grammaticalization_notation(change, text)
+            elif isinstance(change, CategoryChange):
                 self.project.descents.set_category_notation(change, text)
             else:
                 self.project.descents.set_notation(change, text)
@@ -291,10 +303,25 @@ class SoundChangesDialog(QDialog):
                 self.add_change()
         builder.deleteLater()
 
+    def open_grammaticalization_builder(self):
+        """Build a Grammaticalization by picking the word and what its Affix marks, starting from the picked one or the notation box, and save it."""
+        link = self.link
+        if link is None:
+            return
+        builder = GrammaticalizationBuilder(self.project, link, self._place(), self.notation_input.text(), self)
+        if builder.exec() == QDialog.DialogCode.Accepted:
+            self.notation_input.setText(builder.notation())
+            if isinstance(self.selected, GrammaticalizationChange):
+                self.save_change()
+            else:
+                self.add_change()
+        builder.deleteLater()
+
     def _place(self) -> int | None:
-        # Where Category notation is read: at the picked Category Change, or the end for a new one.
+        # Where Category and Grammaticalization notation is read: at the picked Change of that kind, or the end for a new one.
         changes = self.changes()
-        return changes.index(self.selected) if isinstance(self.selected, CategoryChange) and self.selected in changes else None
+        grammatical = isinstance(self.selected, (CategoryChange, GrammaticalizationChange))
+        return changes.index(self.selected) if grammatical and self.selected in changes else None
 
     def remove_change(self):
         if self.selected is None:
@@ -344,6 +371,13 @@ class SoundChangesDialog(QDialog):
         if not text.strip():
             self._show_error("Write a Change to preview, like p > b / V_V")
             return
+        if is_grammaticalization_notation(text):
+            # A Grammaticalization makes an Affix and a rule, so its preview is the Grammar before and after it too.
+            try:
+                preview_grammaticalization(self.project, link, text, self._place(), self).exec()
+            except NotationError as e:
+                self._show_error(str(e))
+            return
         if is_category_notation(text):
             # A Category Change only changes the Grammar, so its preview is the Grammar before and after it.
             try:
@@ -374,7 +408,8 @@ class SoundChangesDialog(QDialog):
             self.help.setText(f"Write each one like p > b / V_V. Classes like V and C are {parent.name}'s, # is the edge of a word, "
                               "and ∅ (or 0) is nothing. Braces name syllable positions and Suprasegmentals, like k > x / {Coda}, "
                               "V > ə / {unstressed}, or V > {tone ˩} / _b. Category Changes add or remove a Grammatical Category or Value, "
-                              "like +Value Number: dual (DU) or -Category Case. They run from top to bottom, each on what the ones before it made. "
+                              "like +Value Number: dual (DU) or -Category Case. A Grammaticalization turns a word into an Affix, "
+                              "like Grammaticalize ɡoɪŋ > suffix = Tense: +future (FUT). They run from top to bottom, each on what the ones before it made. "
                               "Drag a Change to run it earlier or later, and untick it to turn it off without removing it. "
                               f"Preview or Trace to see what they would do, and Recalculate {self.daughter.name} to make it so.")
         self._refresh(None)
@@ -428,16 +463,21 @@ class SoundChangesDialog(QDialog):
         self.notation_input.blockSignals(False)
         self.name_input.setText(change.name if change is not None else "")
         self.description_input.setText(change.description if change is not None else "")
-        self.save_button.setEnabled(isinstance(change, (SoundChange, CategoryChange)))
+        self.save_button.setEnabled(isinstance(change, (SoundChange, CategoryChange, GrammaticalizationChange)))
         self.remove_button.setEnabled(change is not None)
         changes = self.changes()
         index = changes.index(change) if change in changes else -1
         self.up_button.setEnabled(index > 0)
         self.down_button.setEnabled(0 <= index < len(changes) - 1)
         # A Category Change only changes the Grammar, so it has no Entries to pick.
-        self.scope_button.setEnabled(change is not None and not isinstance(change, CategoryChange))
+        self.scope_button.setEnabled(change is not None and not isinstance(change, (CategoryChange, GrammaticalizationChange)))
         link = self.link
-        if isinstance(change, CategoryChange):
+        if isinstance(change, GrammaticalizationChange):
+            carries = link is not None and self.project.descents.grammar_link(self.daughter) is link
+            self.scope_label.setText("Scope: the word it turns into an Affix." if carries else
+                                     f"Scope: the word it turns into an Affix. Only {self.daughter.name}'s first link carries its Grammar, "
+                                     "so no rule attaches the Affix here.")
+        elif isinstance(change, CategoryChange):
             carries = link is not None and self.project.descents.grammar_link(self.daughter) is link
             self.scope_label.setText("Scope: the whole Grammar." if carries else
                                      f"Only {self.daughter.name}'s first link carries its Grammar, so this Change does nothing here.")
@@ -454,7 +494,9 @@ class SoundChangesDialog(QDialog):
             self._show_error("")
             return
         try:
-            if is_category_notation(text):
+            if is_grammaticalization_notation(text):
+                self.project.descents.read_grammaticalization_notation(link, text, self._place())
+            elif is_category_notation(text):
                 self.project.descents.read_category_notation(link, text, self._place())
             else:
                 self.project.descents.read_notation(link, text)

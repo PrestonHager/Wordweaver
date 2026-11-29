@@ -167,6 +167,10 @@ message Entry {
   uint64 derived_from_id = 10;
   // The Derivation rule this Entry was made with. 0 means it wasn't, or the rule was removed.
   uint64 derivation_rule_id = 11;
+  // For an Entry a Language Change made, like the Affix a Grammaticalization makes of a word: the Change's ID, and which of its Entries it is.
+  // Recalculation rebuilds it, and removes it once the Change doesn't make it. 0 means no Change made it.
+  uint64 made_by_change_id = 46;
+  uint32 made_part = 47;
 }
 
 // Chunk ENTRIES.
@@ -563,6 +567,8 @@ enum ChangeKind {
   // A Grammatical Change that adds or removes a Grammatical Category, or a Value (category_change.py).
   CHANGE_KIND_CATEGORY = 10;
   CHANGE_KIND_VALUE = 11;
+  // A Grammatical Change that turns a word into an Affix (grammaticalization.py).
+  CHANGE_KIND_GRAMMATICALIZATION = 17;
 }
 
 // How a Change's Scope picks Entries. The values match ScopeKind in language_change.py.
@@ -618,6 +624,23 @@ message LanguageChange {
   // What a new Category or Value is: its name, and a Value's abbreviation or a Category's Parts of Speech and Values.
   GrammarAddition grammar_addition = 57;
   // 58 and 59 are held for Category Changes.
+
+  // A Grammaticalization (CHANGE_KIND_GRAMMATICALIZATION): the parent's Entry that becomes an Affix, and how the Affix attaches.
+  uint64 grammaticalization_source_id = 85;
+  AffixType affix_type = 86;
+  // The Affix's shape when it's made, one sound per string index. Empty means the word's own Form at that point.
+  repeated uint32 affix_shape = 87;
+  // The Values the Affix marks, in order.
+  repeated GrammaticalizationMark grammaticalization_marks = 88;
+  // The Inflection Classes its rule goes in, in order, by draft key. One that's gone by then is skipped.
+  repeated GrammarTarget grammaticalization_classes = 89;
+}
+
+// A Value a Grammaticalization's Affix marks: one the Grammar has by then (target is the Value),
+// or one it adds (target is its Category, and new_value is set).
+message GrammaticalizationMark {
+  GrammarTarget target = 1;
+  GrammarAdditionValue new_value = 2;
 }
 
 // A Category or Value a Category Change points at, as it is just before the Change: its draft key (see grammar_draft.py).

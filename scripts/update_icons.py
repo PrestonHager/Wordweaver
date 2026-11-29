@@ -42,6 +42,7 @@ ICONS = [
     "log-out",
     "milestone",
     "moon",
+    "paperclip",
     "parentheses",
     "pen-tool",
     "pencil",

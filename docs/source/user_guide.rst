@@ -284,6 +284,8 @@ so they need the parent to have Syllable Structures, and syncope also needs it t
 
 The catalog also has the Category Changes (see `Gaining or losing a Category or Value`_): *Category innovation*, *Category loss*, *Value innovation*, and *Value loss*.
 Their templates name a Category like *Number* or *Case*. If the parent has no Category by that name, nothing is added, and the template goes in the form so you can fix the names.
+It also has *Grammaticalization* (see `Turning a word into an Affix`_). Its template names a word, *ɡoɪŋ*, which your parent most likely doesn't have,
+so it usually goes in the form for you to write one of the parent's own words.
 
 Previewing and tracing
 ^^^^^^^^^^^^^^^^^^^^^^
@@ -343,6 +345,38 @@ Category Changes don't change any Entry's Form, so they have no Scope and don't 
 **Preview** shows the parent's Grammar just before the Change next to the Grammar just after it, and says what it adds and removes, like
 *Removes the Value plural from Number. Drops 1 Inflection rule that marked it.*
 To see it in context, put an Intermediate Stage before and after it: the Stages dialog's **Grammar** tab shows the Grammar with and without the Value.
+
+Turning a word into an Affix
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Over time, full words wear down into grammar markers, like English *going to* becoming the future *gonna*.
+This is **Grammaticalization**, another Grammatical Change in the same list. Type one in the notation box:
+
+- ``Grammaticalize ɡoɪŋ > suffix = Tense: future`` makes a suffix out of the parent's word *ɡoɪŋ*, marking the Value *future* the Grammar already has.
+- ``Grammaticalize ɡoɪŋ ‘go’ > suffix /nə/ = Tense: +future (FUT)`` adds the gloss to pick between two words that sound the same,
+  gives the Affix its own shape *nə*, and adds a new Value *future*, abbreviated *FUT*, to *Tense*. Plain ``'go'`` quotes work too.
+- ``Grammaticalize ba > prefix = Tense: past, Aspect: perfective`` makes a prefix that marks two Values together, one from each Category.
+
+Or press **Affix** next to the notation box, pick the word, how it attaches, an optional shape, and the Value it marks (or **New Value…**), and it writes the notation for you.
+With a Grammaticalization picked, **Affix** opens with its parts. Values after the first one are kept as they are.
+
+When you Recalculate:
+
+- The word stays in the daughter, the way *going* lives on next to *gonna*.
+- The daughter also gets a new Affix Entry, glossed with the Value it marks, like *future*. Its Form is the word's, as the Changes above this one left it, or the shape you gave.
+  The Changes below it run on the Affix too, so a later Sound Change can wear it down. That's why its place matters: a Sound Change above it shapes the word it came from,
+  and one below shapes the Affix.
+- Each Inflection Class whose Part of Speech has the Categories it marks gets a rule that attaches the Affix for those Values, so the daughter's Paradigms use it.
+  If a Class already has a rule for exactly those Values, the new one goes just before it and takes its place, like a new future replacing an old one.
+  The parent's cells for those Values aren't kept as Irregular Forms, since the new rule makes them now.
+- The Affix, a new Value, and the rules keep their IDs from one Recalculation to the next. Rename the Value or edit or remove the rule on the Grammar page
+  and it's kept as a Grammar Exception. The Affix Entry itself is rebuilt each time, so change its shape in the Change instead of in the Lexicon.
+- Turning the Change off, removing it, or removing the word from the parent takes the Affix, its rule, and any new Value away again.
+
+Only a daughter's first link carries its Grammar, so on another link a Grammaticalization makes the Affix but no rule, and the dialog says so.
+It has no Scope. **Preview** shows the Grammar before and after it with a line like *Makes the suffix /nə/ ‘future’ from the word ɡoɪŋ ‘go’, which stays too.*
+The Stages dialog's **Grammar** tab shows the rule with the Affix's Form at each Stage.
+If you Detach the daughter, the Affix becomes its own Entry.
 
 Which words a Change hits
 ^^^^^^^^^^^^^^^^^^^^^^^^^

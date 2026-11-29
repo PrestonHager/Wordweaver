@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 
 CATALOG_PATH = Path(__file__).parent / "sound_change_catalog.json"
 # The kinds of Change a catalog entry's template can be.
-KINDS = ("sound", "category")
+KINDS = ("sound", "category", "grammaticalization")
 
 @dataclass(frozen=True)
 class CatalogEntry:
@@ -29,6 +29,7 @@ class CatalogEntry:
     `example` is a Form before and after the template, and `note` says anything the template can't do yet.
     `kind` says which kind of Language Change the template is: "sound" for Sound Changes, or "category" for Category Changes,
     written like +Value Number: dual (DU) (see category_change.py). Their names are the parent's Categories, Values, and Parts of Speech.
+    "grammaticalization" templates are Grammaticalizations (see grammaticalization.py), which name one of the parent's words, so most need editing first.
     """
     name: str
     description: str
@@ -59,6 +60,10 @@ class CatalogEntry:
             # A Category Change's template has no Sound Rules. Only the first is checked, since later ones can name what it makes.
             descents.read_category_notation(descent, self.changes[0], index)
             return []
+        if self.kind == "grammaticalization":
+            for notation in self.changes:
+                descents.read_grammaticalization_notation(descent, notation, index)
+            return []
         return [descents.read_notation(descent, notation) for notation in self.changes]
 
     def add_to(self, descents: "Descents", descent: "Descent", index: int | None=None) -> list[LanguageChange]:
@@ -71,7 +76,7 @@ class CatalogEntry:
         :raises ValueError: If the link isn't in that Project.
         """
         if self.kind != "category":
-            self.read(descents, descent)
+            self.read(descents, descent, index)
         added: list[LanguageChange] = []
         for i, notation in enumerate(self.changes):
             at = None if index is None else index + i
@@ -83,6 +88,8 @@ class CatalogEntry:
                     for change in added:
                         descents.remove_change(change)
                     raise
+            elif self.kind == "grammaticalization":
+                added.append(descents.add_grammaticalization(descent, notation, self.name, self.description, at))
             else:
                 added.append(descents.add_sound_change(descent, notation, self.name, self.description, at))
         return added

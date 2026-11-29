@@ -142,6 +142,13 @@
       "description": "a Category loses one of its Values, like the dual",
       "changes": ["-Value Number: dual"],
       "note": "Its Paradigm cells go, with every Inflection rule that marks it, even one that marks it with other Values."
+    },
+    {
+      "kind": "grammaticalization",
+      "name": "Grammaticalization",
+      "description": "a full word wears down into a grammar marker, like going to becoming the future gonna",
+      "changes": ["Grammaticalize ɡoɪŋ > suffix = Tense: +future (FUT)"],
+      "note": "Write one of the parent's own words in place of ɡoɪŋ, with its Gloss if two words sound the same, and its own Category and Value. The word stays, and the daughter also gets the Affix and a rule that attaches it. Sound Changes after this one wear the Affix down."
     }
   ]
 }

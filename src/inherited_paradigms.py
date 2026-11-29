@@ -5,7 +5,7 @@
 # the parent's Parts of Speech, Classes, and Values are matched to the daughter's by where they came from. Down any other link, or without
 # that, they're matched by name, ignoring case.
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 
 from grammar import Grammar, InflectionClass, IrregularForm, IrregularOrigin, ParadigmCell, PartOfSpeech, Value
@@ -50,7 +50,8 @@ class IrregularFormChanges:
     removed: tuple[IrregularForm, ...] = ()
 
 def recalculate_irregular_forms(parent: Grammar, daughter: Grammar, earlier: Entry, entry: Entry,
-                                evolve: Callable[[Form], Form], values: Mapping[int, Value] | None=None) -> IrregularFormChanges:
+                                evolve: Callable[[Form], Form], values: Mapping[int, Value] | None=None,
+                                renewed: Iterable[frozenset[int]]=()) -> IrregularFormChanges:
     """Evolve every cell of the parent Entry's Paradigm, and keep the ones the daughter's own rules don't make as Irregular Forms.
 
     `evolve` runs the link's Changes on one cell's Form. `values` gives the daughter's Value for each of the parent's, by the parent's ID,
@@ -62,7 +63,10 @@ def recalculate_irregular_forms(parent: Grammar, daughter: Grammar, earlier: Ent
     Hand-made Irregular Forms and Suppletion are the user's, so a cell with one is left alone.
     A cell that evolves into nothing is left regular, since an Irregular Form needs a Form.
     The one cell of a Paradigm with no Categories is the Entry's own Form, so it's never irregular.
+    `renewed` has sets of the parent's Value IDs whose cells a Change gave a new rule, like a Grammaticalization (#119),
+    so the parent's cells with all of one of them aren't the daughter's history any more and are left regular.
     """
+    renewed = list(renewed)
     # Cells are keyed by the daughter's Value IDs, or by names without `values`.
     earlier_cells: dict[frozenset[int] | frozenset[tuple[str, str]], ParadigmCell]
     if values is not None:
@@ -79,7 +83,7 @@ def recalculate_irregular_forms(parent: Grammar, daughter: Grammar, earlier: Ent
             continue
         match: frozenset[int] | frozenset[tuple[str, str]] = key if values is not None else _names(daughter, cell)
         earlier_cell = earlier_cells.get(match)
-        if earlier_cell is None:
+        if earlier_cell is None or any(ids <= {v.id for v in earlier_cell.values} for ids in renewed):
             continue
         regular = cell.regular_form if cell.irregular is not None and cell.regular_form is not None else cell.form
         form = evolve(earlier_cell.form)

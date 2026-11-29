@@ -400,7 +400,7 @@ _Avoid_: Sound rule, transformation
 **Sound Change Catalog**:
 The list of common kinds of Sound Change that ships with the app, like Lenition or Metathesis.
 Each kind has its technical name, a plain description, and template Changes, and picking one adds those Changes to a link for the user to adjust.
-The added Changes keep the kind's name and description, but nothing else ties them to the catalog. It has Category Changes too, like Value loss.
+The added Changes keep the kind's name and description, but nothing else ties them to the catalog. It has Category Changes too, like Value loss, and Grammaticalization.
 _Avoid_: Preset, library, rule list
 
 **Preview**:
@@ -468,6 +468,16 @@ Its Category or Value is the parent's, or one an earlier Change on the same link
 Adding a Value gives the daughter's Paradigms cells for it. Removing one drops its cells, every Inflection rule that marks it (fused ones too), and the Irregular Forms in its cells.
 It changes only the Grammar, so it has no Scope, and it's previewed as the Grammar before and after it.
 _Avoid_: Grammar edit, feature change
+
+**Grammaticalization**:
+A Grammatical Change that turns one of the parent's words into an Affix in the daughter, like English "going to" becoming the future "gonna".
+The daughter gets a new Affix Entry made from the word (the word itself stays too), and, on the link that carries the Grammar, an Inflection rule in each Inflection Class
+whose Part of Speech has the marked Categories, attaching the Affix for the Values it marks. It can mark Values the Grammar has by then, or add a new one.
+The Affix starts with the word's Form as the Changes before it left it, or a shape the Change gives, and the Changes after it shape it, so its place in the order matters.
+The new rule goes just before any rule for the same Values, so it takes their place, and the parent's Paradigm cells for those Values start afresh from it instead of becoming Irregular Forms.
+The Affix Entry is made by the Change (it remembers which, instead of having an Etymon), keeps its ID across Recalculations, and is rebuilt each time, so hand edits to it don't stick;
+the new Value and rule keep hand edits as Grammar Exceptions. After a Detach, the Affix becomes the daughter's own.
+_Avoid_: Affixation, word-to-affix
 
 **Syntactic Change**:
 A Language Change that alters sentence structure, like a shift in Word Order.

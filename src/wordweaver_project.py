@@ -9,6 +9,7 @@ from pathlib import Path
 
 from allophones import AllophoneRule, AllophoneRules
 from category_change import CategoryChange, CategoryEdit, GrammarTarget, NewValue
+from grammaticalization import GrammaticalizationChange, GrammaticalizationEdit, Mark
 from descent import Descent, Descents, RecalculationReport
 from descent_exception import DefinitionContent, EntryException
 from intermediate_stage import IntermediateStage
@@ -605,7 +606,8 @@ class Project:
                     morpheme_role=int(entry.morpheme_role),  # pyright: ignore[reportArgumentType]  MorphemeRole has the proto enum's values.
                     affix_type=int(entry.affix_type or 0),  # pyright: ignore[reportArgumentType]  AffixType has the proto enum's values.
                     morpheme_ids=entry.morpheme_ids, inflection_class_id=entry.inflection_class_id or 0,
-                    derived_from_id=entry.derived_from_id or 0, derivation_rule_id=entry.derivation_rule_id or 0))
+                    derived_from_id=entry.derived_from_id or 0, derivation_rule_id=entry.derivation_rule_id or 0,
+                    made_by_change_id=entry.made_by[0] if entry.made_by is not None else 0, made_part=entry.made_by[1] if entry.made_by is not None else 0))
                 for position, definition in enumerate(entry.definitions):
                     record = pb.Definition(
                         id=definition.id,
@@ -810,6 +812,9 @@ class Project:
                           morpheme_role=role, affix_type=affix_type, morpheme_ids=record.morpheme_ids,
                           inflection_class_id=_load_inflection_class_id(record, language.grammar, part_of_speech_id),
                           derived_from_id=record.derived_from_id or None, derivation_rule_id=record.derivation_rule_id or None)
+            if record.made_by_change_id:
+                # Made by a Change, like a Grammaticalization's Affix (#119). One whose Change is gone goes at the next Recalculation.
+                entry._made_by = (record.made_by_change_id, record.made_part)
             language.lexicon._restore(entry)
             entry_ids.add(record.id)
         if not definitions.keys() <= entry_ids:
@@ -1034,7 +1039,27 @@ def _change_to_record(change: LanguageChange, descent: Descent, descents: Descen
                                                                   tone=strings.index(edit.tone), toneless=edit.toneless))
     if isinstance(change, CategoryChange):
         _category_change_to_record(change, record, parent, strings)
+    if isinstance(change, GrammaticalizationChange):
+        _grammaticalization_to_record(change, record, strings)
     return record
+
+def _grammar_target_to_record(target: GrammarTarget, strings: StringTable) -> pb.GrammarTarget:
+    return pb.GrammarTarget(source_id=target.key[0], part=target.key[1], from_parent=target.from_parent, name=strings.index(target.name),
+                            category_name=strings.index(target.category_name))
+
+def _grammaticalization_to_record(change: GrammaticalizationChange, record: pb.LanguageChange, strings: StringTable):
+    # A Grammaticalization (#119). Only live Changes are saved, so its word and the parent's Values it points at are there.
+    edit = change.edit
+    record.grammaticalization_source_id = edit.source.id
+    record.affix_type = int(edit.affix_type)  # pyright: ignore[reportAttributeAccessIssue]  AffixType has the proto enum's values.
+    if edit.shape is not None:
+        record.affix_shape.extend(strings.index(sound) for sound in edit.shape.phonemes)
+    for mark in edit.marks:
+        mark_record = pb.GrammaticalizationMark(target=_grammar_target_to_record(mark.target, strings))
+        if mark.new is not None:
+            mark_record.new_value.CopyFrom(pb.GrammarAdditionValue(name=strings.index(mark.new.name), abbreviation=strings.index(mark.new.abbreviation)))
+        record.grammaticalization_marks.append(mark_record)
+    record.grammaticalization_classes.extend(_grammar_target_to_record(target, strings) for target in edit.classes)
 
 def _category_change_to_record(change: CategoryChange, record: pb.LanguageChange, parent: "Language", strings: StringTable):
     # A Category Change (#118). Only the parent's Parts of Speech that are still there are saved.
@@ -1088,6 +1113,11 @@ def _load_changes(project: "Project", contents: FileContents):
         if record.kind not in ChangeKind._value2member_map_:
             continue
         scope = _load_scope(record, project._descents.parent_of(descent), project)
+        if record.kind == ChangeKind.GRAMMATICALIZATION:
+            change = GrammaticalizationChange(record.id, _load_grammaticalization(record, project._descents.parent_of(descent), strings),
+                                              strings[record.name], strings[record.description], not record.disabled, scope)
+            project._descents._restore_change(descent, change)
+            continue
         if record.kind in (ChangeKind.CATEGORY, ChangeKind.VALUE):
             change = CategoryChange(record.id, _load_category_edit(record, project._descents.parent_of(descent), strings),
                                     strings[record.name], strings[record.description], not record.disabled, scope)
@@ -1116,6 +1146,33 @@ def _load_changes(project: "Project", contents: FileContents):
                          project._descents.parent_of(descent).phonotactics)
         change = SoundChange(record.id, rule, strings[record.name], strings[record.description], not record.disabled, scope)
         project._descents._restore_change(descent, change)
+
+def _load_grammaticalization(record: pb.LanguageChange, parent: "Language", strings: StringTable) -> GrammaticalizationEdit:
+    # A Grammaticalization (#119). Its word and the parent's Values and Categories it points at have to be in the parent, since only live Changes are saved.
+    # Its Classes are only keys, and one that's gone is skipped when it runs.
+    owner = f"Grammaticalization {record.id}"
+    source = parent.lexicon.get(record.grammaticalization_source_id)
+    if source is None:
+        raise CorruptFileError(f"{owner} turns a word into an Affix that isn't in its parent Language")
+    def target(t: pb.GrammarTarget) -> GrammarTarget:
+        return GrammarTarget((t.source_id, t.part), strings[t.name], t.from_parent, strings[t.category_name])
+    marks = []
+    for m in record.grammaticalization_marks:
+        new = NewValue(strings[m.new_value.name], strings[m.new_value.abbreviation]) if m.HasField("new_value") else None
+        mark = Mark(target(m.target), new)
+        found = parent.grammar.get_category(m.target.source_id) if new is not None else parent.grammar.get_value(m.target.source_id)
+        if mark.target.from_parent and (m.target.part != 0 or found is None):
+            raise CorruptFileError(f"{owner} marks a {'Category' if new is not None else 'Value'} that isn't in its parent Language")
+        if new is not None and not new.name.strip():
+            raise CorruptFileError(f"{owner} adds a Value with no name")
+        marks.append(mark)
+    # An attachment type from a newer version that we don't know about falls back to a suffix, like an Entry's.
+    affix_type = AffixType(record.affix_type) if record.affix_type in (AffixType.PREFIX, AffixType.SUFFIX) else AffixType.SUFFIX
+    shape = Form(strings[sound] for sound in record.affix_shape) if record.affix_shape else None
+    try:
+        return GrammaticalizationEdit(source, affix_type, tuple(marks), tuple(target(t) for t in record.grammaticalization_classes), shape)
+    except ValueError as e:
+        raise CorruptFileError(f"{owner} is broken: {e}") from e
 
 def _load_category_edit(record: pb.LanguageChange, parent: "Language", strings: StringTable) -> CategoryEdit:
     # A Category Change (#118). A target that's the parent's has to be in it, since only live Changes are saved.
