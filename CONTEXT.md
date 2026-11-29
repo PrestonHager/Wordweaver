@@ -365,13 +365,15 @@ _Avoid_: Reference grammar (that's a much bigger book), summary
 **Language Change**:
 Any change on a Descent link that turns a parent Language's features into a daughter's.
 There are four kinds: Sound Change, Semantic Change, Grammatical Change, and Syntactic Change.
-Each one is shown with its technical name and a plain description.
+Each one is shown with its technical name and a plain description, has a Scope, and can be turned off without removing it.
 _Avoid_: Evolution, mutation
 
 Changes on a Descent link run in order, and that order (the relative chronology) matters.
 
 **Sound Change**:
 A Language Change that alters Phonemes in Forms, like "/p/ becomes /f/ between vowels".
+It's written in the usual notation, `p > f / V_V`: the sounds that change, what they become, and a context.
+Its Phoneme Classes are the parent Language's, and it changes every match in a Form at once.
 _Avoid_: Sound rule, transformation
 
 **Intermediate Stage**:
