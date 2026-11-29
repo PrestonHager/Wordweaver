@@ -2,6 +2,8 @@
   --bad: var(--vscode-errorForeground, #f14c4c);
   --bad-bg: rgba(241, 76, 76, 0.45);
   --line: var(--vscode-panel-border, rgba(128, 128, 128, 0.35));
+  --zip-stripe: rgba(128, 128, 128, 0.35);
+  --unzip-rule: var(--vscode-textLink-foreground, #3794ff);
 }
 
 html, body {
@@ -93,6 +95,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 
 .hexcells { display: flex; }
 .hexcells .b {
+  box-sizing: border-box;
   width: 2.6ch;
   text-align: center;
   cursor: default;
@@ -115,6 +118,21 @@ button:disabled { opacity: 0.5; cursor: default; }
 .b.sel { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; font-weight: bold; }
 .b.caret { background-color: var(--vscode-editorCursor-foreground) !important; color: var(--vscode-editor-background); }
 .b.empty { background: none; }
+
+/* Compressed bytes, still as they are in the file, get stripes over their color. */
+.b.zipped {
+  background-image: repeating-linear-gradient(135deg, var(--zip-stripe) 0 2px, transparent 2px 6px);
+}
+/* Decompressed bytes aren't in the file, so they're italic like virtual fields in the tree, with a rule on top. */
+.b.unzipped {
+  font-style: italic;
+  background-image: linear-gradient(var(--unzip-rule), var(--unzip-rule));
+  background-size: 100% 2px;
+  background-repeat: no-repeat;
+}
+.hexcells .b.unzipped.zstart { border-left: 2px solid var(--unzip-rule); }
+.hexcells .b.unzipped.zend { border-right: 2px solid var(--unzip-rule); }
+.off.inflated { font-style: italic; color: var(--unzip-rule); opacity: 1; }
 
 #side {
   flex: 1;
@@ -142,8 +160,23 @@ button:disabled { opacity: 0.5; cursor: default; }
   color: var(--vscode-list-activeSelectionForeground);
 }
 .node.problem .name { color: var(--bad); }
-/* Fields from decompressed bytes, which have no place in the hex grid. */
+/* Fields from decompressed bytes. They're dimmer while their payload is shown compressed, since they aren't in the grid then. */
 .node.virtual .name { font-style: italic; }
+.node.virtual.hidden .name { opacity: 0.65; }
+.badge {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 5px;
+  line-height: 15px;
+  border-radius: 3px;
+  border: 1px solid var(--line);
+  font-size: 0.85em;
+  cursor: pointer;
+}
+.badge:hover { border-color: var(--vscode-focusBorder); }
+.badge.zipped { background-image: repeating-linear-gradient(135deg, var(--zip-stripe) 0 2px, transparent 2px 6px); }
+.badge.unzipped { font-style: italic; border-color: var(--unzip-rule); color: var(--unzip-rule); }
+.note { opacity: 0.75; font-style: italic; }
 .twisty {
   display: inline-block;
   width: 1.4ch;

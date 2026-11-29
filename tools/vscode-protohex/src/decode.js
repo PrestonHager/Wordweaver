@@ -221,7 +221,7 @@ class Decoder {
   }
 
   // Decompress a payload and decode the result. The decoded fields aren't in the file's bytes,
-  // so they're marked virtual and only show up in the tree.
+  // so they're marked virtual, with offsets into the decompressed bytes.
   inflatedMessage(f, name, key, method, start, end, scope) {
     const msgName = this.layoutMessageName(f, scope);
     const msg = msgName ? this.findMessage(msgName) : undefined;
@@ -237,6 +237,9 @@ class Decoder {
       node.children.push({ name: "compressed", kind: "value", start, end, value: hex(this.bytes, start, end) });
       return node;
     }
+    // The view can splice these bytes in place of the compressed ones, so the fields below line up with them.
+    node.compression = method;
+    node.inflated = Buffer.from(inflated).toString("base64");
     node.children.push({ name: "compressed", kind: "value", start, end, value: `${end - start} bytes → ${inflated.length} bytes` });
     const inner = new Decoder(new Uint8Array(inflated), this.schema, this.spec);
     const children = inner.decodeMessage(0, inflated.length, msg);

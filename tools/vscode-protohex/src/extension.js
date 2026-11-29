@@ -92,6 +92,7 @@ class HexView {
   <button id="spec" title="Choose a different spec for this file"></button>
   <span id="status"></span>
   <span class="spacer"></span>
+  <button id="inflate" title="Show compressed payloads decompressed, in place">Decompress all</button>
   <button id="nextProblem" title="Jump to the next problem">Next problem</button>
   <button id="reload" title="Decode the file again">Reload</button>
 </div>
