@@ -9,12 +9,14 @@ from pathlib import Path
 
 from allophones import AllophoneRule, AllophoneRules
 from descent import Descent, Descents, RecalculationReport
+from language_change import REGULAR, ChangeKind, LanguageChange, Scope, ScopeKind
 from grammar import DerivationRule, Grammar, GrammaticalCategory, InflectionAction, InflectionClass, InflectionRule, IrregularForm, IrregularOrigin, MorphemeAction, MorphologicalType, Paradigm, PartOfSpeech, Value, WordOrder
 from lexicon import AffixType, ConceptReference, ConceptSource, Definition, Entry, Etymon, EtymonKind, Form, InfixEdge, InfixPosition, Lexicon, MorphemeRole
 from lexicon_csv import export_csv
 from phoneme_classes import DEFAULT_CLASS_ID_BLOCK, PhonemeClass, PhonemeClasses
 from phonology import Phoneme, PhonemeInventory
-from sound_context import WORD_BOUNDARY, Context, ContextSide
+from sound_change import NotationError, SoundChange, SoundRule
+from sound_context import WORD_BOUNDARY, Context, ContextSide, Sound
 from phonotactics import ConstraintAtom, ConstraintMode, IPAFeature, Phonotactics, StressRule, Syllable, SyllablePart, SyllablePosition, SyllableStructure, Violation, parse_notation
 from suprasegmentals import Suprasegmentals
 from tags import Tag, Tags
@@ -539,6 +541,9 @@ class Project:
                 ))
         for descent in self._descents:
             contents.add_record(ChunkType.DESCENTS, pb.Descent(id=descent.id, parent_language_id=descent.parent_id, daughter_language_id=descent.daughter_id))
+            # Only the Changes that still count are saved, like Allophone Rules.
+            for position, change in enumerate(self._descents.changes(descent)):
+                contents.add_record(ChunkType.LANGUAGE_CHANGES, _change_to_record(change, descent, position, strings))
         contents.unknown_chunks = list(self._unknown_chunks)
         return contents
 
@@ -685,6 +690,7 @@ class Project:
         if not definitions.keys() <= entry_ids:
             raise CorruptFileError("A Definition belongs to an Entry that isn't in the file")
         _load_etymons(project, contents)
+        _load_changes(project, contents)
         # Now every Entry is back, check each word's Morphemes are Roots or Affixes in its own Lexicon.
         for language in project._languages:
             for entry in language.lexicon:
@@ -832,6 +838,65 @@ def _load_etymons(project: "Project", contents: FileContents):
         assert entry is not None
         lexicon._set_etymons(entry, entry_etymons)
 
+def _change_to_record(change: LanguageChange, descent: Descent, position: int, strings: StringTable) -> pb.LanguageChange:
+    record = pb.LanguageChange(id=change.id, descent_id=descent.id, position=position, kind=int(change.kind), disabled=not change.enabled,  # pyright: ignore[reportArgumentType]  ChangeKind has the proto enum's values.
+                               name=strings.index(change.name), description=strings.index(change.description), scope=int(change.scope.kind))  # pyright: ignore[reportArgumentType]  Same for ScopeKind.
+    if isinstance(change, SoundChange):
+        rule = change.rule
+        record.target.extend(_change_side_to_record(part, strings) for part in rule.target)
+        record.replacement.extend(strings.index(sound) for sound in rule.replacement)
+        record.before.CopyFrom(_change_side_to_record(rule.context.before, strings))
+        record.after.CopyFrom(_change_side_to_record(rule.context.after, strings))
+    return record
+
+def _change_side_to_record(side: ContextSide, strings: StringTable) -> pb.ContextSide:
+    # Sound Changes can use free Sounds as well as everything an Allophone Rule can.
+    if isinstance(side, Sound):
+        return pb.ContextSide(kind=pb.CONTEXT_SOUND, symbol=strings.index(side.symbol))
+    return _side_to_record(side)
+
+def _load_changes(project: "Project", contents: FileContents):
+    # Put back each link's Language Changes in order, once the parents' Phoneme Classes are loaded.
+    strings = contents.strings
+    for record in sorted(contents.records(ChunkType.LANGUAGE_CHANGES), key=lambda record: (record.descent_id, record.position)):
+        descent = project._descents.get(record.descent_id)
+        if descent is None:
+            raise CorruptFileError(f"Language Change {record.id} is on a Descent link that isn't in the file")
+        # NOTE: a kind from a newer version that we don't know about is dropped, like an unknown Etymon kind.
+        if record.kind not in ChangeKind._value2member_map_:
+            continue
+        # A Scope from a newer version falls back to Regular.
+        scope = Scope(ScopeKind(record.scope)) if record.scope in ScopeKind._value2member_map_ else REGULAR
+        classes = {c.id: c for c in project._descents.parent_of(descent).classes}
+        owner = f"Sound Change {record.id}"
+        target = tuple(_load_change_side(side, strings, classes, owner, target=True) for side in record.target)
+        replacement = tuple(strings[sound] for sound in record.replacement)
+        if not all(replacement) or not (target or replacement):
+            raise CorruptFileError(f"{owner} has a sound that's blank, or doesn't change anything")
+        context = Context(_load_change_side(record.before, strings, classes, owner), _load_change_side(record.after, strings, classes, owner))
+        rule = SoundRule(target, replacement, context)  # pyright: ignore[reportArgumentType]  The target sides are checked to be Sounds or Classes.
+        change = SoundChange(record.id, rule, strings[record.name], strings[record.description], not record.disabled, scope)
+        project._descents._restore_change(descent, change)
+
+def _load_change_side(record: pb.ContextSide, strings: StringTable, classes: dict[int, PhonemeClass], owner: str, target: bool=False) -> ContextSide:
+    # A target sound has to be a Sound or a Class. A context side can also be the word edge or nothing.
+    if record.kind == pb.CONTEXT_SOUND:
+        if not strings[record.symbol]:
+            raise CorruptFileError(f"{owner} has a blank sound")
+        return Sound(strings[record.symbol])
+    if record.kind == pb.CONTEXT_PHONEME_CLASS:
+        if record.id not in classes:
+            raise CorruptFileError(f"{owner} has a Class that isn't in its parent Language")
+        return classes[record.id]
+    if target:
+        raise CorruptFileError(f"{owner} looks for something that isn't a sound or a Phoneme Class")
+    if record.kind == pb.CONTEXT_WORD_BOUNDARY:
+        return WORD_BOUNDARY
+    if record.kind == pb.CONTEXT_PHONEME:
+        raise CorruptFileError(f"{owner} has a context Phoneme, which only Allophone Rules use")
+    # Anything else, including a kind from a newer version, means nothing in particular.
+    return None
+
 def _load_scripts(project: "Project", contents: FileContents):
     # Put back the Scripts, then each Grapheme into its Script in its saved order.
     # Files from before Scripts have neither chunk, so they load with none.
@@ -965,4 +1030,4 @@ def _load_inflection_class_id(record, grammar: Grammar, part_of_speech_id: int |
     # The default is kept as None in memory, so the Entry follows it.
     return None if inflection_class.is_default else inflection_class.id
 
-__all__ = ["DEFAULT_GLOSS_LANGUAGE", "Descent", "Descents", "Etymon", "EtymonKind", "Language", "RecalculationReport", "LanguageKind", "Project", "ProjectFileError", "CorruptFileError", "NewerVersionError", "UnknownChunkError", "Tag", "normalize_language_code", "WORD_BOUNDARY", "AllophoneRule", "Context", "SyllableStructure", "Grammar", "GrammaticalCategory", "PartOfSpeech", "Value", "Grapheme", "Script", "Scripts", "WritingDirection"]
+__all__ = ["DEFAULT_GLOSS_LANGUAGE", "ChangeKind", "Descent", "Descents", "Etymon", "EtymonKind", "LanguageChange", "NotationError", "Scope", "ScopeKind", "SoundChange", "Language", "RecalculationReport", "LanguageKind", "Project", "ProjectFileError", "CorruptFileError", "NewerVersionError", "UnknownChunkError", "Tag", "normalize_language_code", "WORD_BOUNDARY", "AllophoneRule", "Context", "SyllableStructure", "Grammar", "GrammaticalCategory", "PartOfSpeech", "Value", "Grapheme", "Script", "Scripts", "WritingDirection"]
