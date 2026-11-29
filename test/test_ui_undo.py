@@ -193,7 +193,8 @@ class EditorTest(unittest.TestCase):
 
     def key(self, widget: QWidget, key: Qt.Key, modifiers: Qt.KeyboardModifier = Qt.KeyboardModifier.ControlModifier):
         widget.setFocus()
-        QTest.keyClick(widget, key, modifiers)
+        # The stubs only list QTest.keyClick for a QWindow, but it takes a QWidget too.
+        QTest.keyClick(widget, key, modifiers)  # pyright: ignore[reportArgumentType, reportCallIssue]  PyQt6 stub bug.
         app.processEvents()
 
     def save(self, editor):

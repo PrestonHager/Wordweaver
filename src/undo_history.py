@@ -89,7 +89,7 @@ class UndoControls(QObject):
         """:param capture: Gives the editor's state now. States are compared with ==, so they should be frozen values.
         :param restore: Puts the editor back in a state capture gave, and shows it.
         """
-        super().__init__(parent)
+        super().__init__(parent)  # pyright: ignore[reportArgumentType]  PyQt6 stub bug, see pyproject.
         self._capture = capture
         self._restore = restore
         self.history: UndoHistory[object] | None = None
@@ -111,7 +111,7 @@ class UndoControls(QObject):
         """Have the keys undo the editor even while one of the widget's number boxes has the focus.
         Otherwise a number box takes Ctrl+Z for itself and only undoes its own typing."""
         for box in widget.findChildren(QAbstractSpinBox):
-            box.installEventFilter(self)
+            box.installEventFilter(self)  # pyright: ignore[reportArgumentType]  PyQt6 stub bug, see pyproject.
 
     def eventFilter(self, a0: QObject | None, a1: QEvent | None) -> bool:
         # Eating the override, without accepting it, lets the shortcut have the key.
@@ -119,7 +119,7 @@ class UndoControls(QObject):
             pressed = QKeySequence(a1.keyCombination())
             if any(pressed.matches(key) == QKeySequence.SequenceMatch.ExactMatch for key in UNDO_KEYS + REDO_KEYS):
                 return True
-        return super().eventFilter(a0, a1)
+        return super().eventFilter(a0, a1)  # pyright: ignore[reportArgumentType]  PyQt6 stub bug, see pyproject.
 
     def record(self):
         """Record the editor's state after a change."""
