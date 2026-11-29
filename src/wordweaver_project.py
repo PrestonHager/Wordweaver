@@ -17,7 +17,7 @@ from grammar_exception import SETTINGS, GrammarException, GrammarRecordKind, Rul
 from lexicon import AffixType, ConceptReference, ConceptSource, Definition, Entry, Etymon, EtymonKind, Form, Lexicon, MorphemeRole
 from lexicon_csv import export_csv
 from conventions import Capitalization, Conventions, WordBreak
-from orthography import EntrySpellingRule, Orthographies, Orthography, SpellingGap, SpellingRule, SpellingUnit, WritingSystemType
+from orthography import CompositionRule, EntrySpellingRule, Orthographies, Orthography, SpellingGap, SpellingRule, SpellingUnit, WritingSystemType
 from phoneme_classes import DEFAULT_CLASS_ID_BLOCK, PhonemeClass, PhonemeClasses
 from phonology import Phoneme, PhonemeInventory
 import promote
@@ -515,6 +515,10 @@ class Project:
                     contents.add_record(ChunkType.ENTRY_SPELLING_RULES, pb.EntrySpellingRule(
                         id=rule.id, orthography_id=orthography.id, entry_id=rule.entry_id,
                         grapheme_ids=rule.grapheme_ids, position=rule_position))
+                for rule_position, rule in enumerate(orthography.composition_rules):
+                    contents.add_record(ChunkType.COMPOSITION_RULES, pb.CompositionRule(
+                        id=rule.id, orthography_id=orthography.id, position=rule_position,
+                        placements=[int(p) for p in rule.placements]))  # pyright: ignore[reportArgumentType]  ComponentPlacement has the proto enum's values.
             for position, text in enumerate(language.texts):
                 contents.add_record(ChunkType.TEXTS, pb.Text(id=text.id, language_id=language.id, name=strings.index(text.name), position=position,
                                                              carried=text.carried, carried_from=text.carried_from or 0))
@@ -1394,6 +1398,22 @@ def _load_orthographies(project: "Project", contents: FileContents, languages: d
             raise CorruptFileError(f"Spelling Rule {record.id} has a unit this version doesn't know")
         orthography._restore_rule(SpellingRule(record.id, phonemes, tuple(record.grapheme_ids), context, SpellingUnit(record.unit)))
     _load_entry_spelling_rules(project, contents, orthographies)
+    _load_composition_rules(contents, orthographies)
+
+def _load_composition_rules(contents: FileContents, orthographies: dict[int, Orthography]):
+    # Put back each Orthography's Composition Rules. Files from before them don't have the chunk, so nothing is composed.
+    for record in sorted(contents.records(ChunkType.COMPOSITION_RULES), key=lambda record: record.position):
+        orthography = orthographies.get(record.orthography_id)
+        if orthography is None:
+            raise CorruptFileError(f"Composition Rule {record.id} belongs to an Orthography that isn't in the file")
+        # An unknown placement can't fall back like a Component's can, since it changes which blocks are found.
+        if not all(placement in set(ComponentPlacement) for placement in record.placements):
+            raise CorruptFileError(f"Composition Rule {record.id} has a placement this version doesn't know")
+        try:
+            layout = orthography._check_layout(record.placements)
+        except ValueError as e:
+            raise CorruptFileError(f"Composition Rule {record.id} isn't a layout of its own: {e}") from e
+        orthography._restore_composition_rule(CompositionRule(record.id, layout))
 
 def _load_entry_spelling_rules(project: "Project", contents: FileContents, orthographies: dict[int, Orthography]):
     # Put back each Orthography's Entry-level Spelling Rules, once its Language's Entries are loaded.

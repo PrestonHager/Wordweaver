@@ -21,6 +21,7 @@ ICONS = [
     "check",
     "chevron-down",
     "clipboard-paste",
+    "combine",
     "copy",
     "eraser",
     "external-link",

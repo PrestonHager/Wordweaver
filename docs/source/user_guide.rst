@@ -596,6 +596,28 @@ Otherwise it's spelled by its sound.
 An Entry without an Entry Rule falls back to the Spelling Rules. In a logography with no Spelling Rules at all, it's listed under **Gaps**, so you can see which words still need a logogram.
 Removing an Entry from the Lexicon also removes its Entry Rules. If you remove a Grapheme an Entry Rule writes, the rule is shown in red and the Entry is spelled by its sound until you fix it.
 
+Blocks and featural scripts
+^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+A featural script like Hangul writes each sound with its own letter, then packs a syllable's letters into one block, so ㄱ + ㅏ + ㄴ is written 간.
+To do that, first build the blocks on the **Scripts** page: add each block as a Grapheme with its code point, and give it the letters as Components,
+in order, with their placements, like ㄱ on the left, ㅏ on the right, and ㄴ below.
+Then add Spelling Rules for the letters in the Orthography, like ``k`` → ㄱ, as for an alphabet.
+
+Under **Blocks**, each **Composition Rule** is one layout a block can have, like Left + Right + Below.
+Pick a placement for each of the syllable's Graphemes (two to four of them) and click **Add**, or click **Use the Script's Layouts** to add a rule for every layout the Script's blocks are built in.
+The table shows how many of the Script's blocks each layout has.
+
+Once an Orthography has a Composition Rule, each syllable is spelled on its own with the Spelling Rules, then written as one block:
+the block whose Components are the syllable's Graphemes, in order, with a rule's placements.
+The roles of the Components don't matter, but the placements do, so for Hangul you'd add both Left + Right (가) and Above + Below (고).
+If two rules both find a block for the same letters, the higher one in the table wins.
+
+- A syllable with no matching block, or whose block has no code point, is a gap, and **Gaps** says "no block for /sa/ (ㅅ + ㅏ)". Build the block, or add a rule for its layout, to fill it.
+- A syllable written with one Grapheme isn't composed, so a Syllable rule can still write a whole block itself, like a syllable with no Onset written ``a`` → ㅇ + ㅏ, which then becomes 아.
+- A Form that doesn't fit the Syllable Structures is composed as one block.
+- Entry Rules still win, and their Graphemes aren't composed.
+
 Conventions
 ~~~~~~~~~~~
 
@@ -633,6 +655,7 @@ Reading Text Back
 **Read Back** turns text written in the Orthography back into the Forms it spells.
 Type or paste the text and click **Read**. Each word is read on its own, and words are split at spaces and at punctuation the Script doesn't have.
 The Orthography's **Conventions** are undone too: its separator and the Graphemes it writes punctuation with split words, and with capitals on, a capital at the start of a word is read as its small letter. A Grapheme a Spelling Rule writes is always read as itself.
+A block written by a **Blocks** rule is split into its Components and read as one syllable. A block whose layout has no rule is only read if a Spelling Rule writes it.
 Type Graphemes as the characters themselves, or as code points like ``U+E000``.
 
 Reading back isn't always one-to-one, so each word lists every Form that spells it:

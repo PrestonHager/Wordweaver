@@ -187,6 +187,8 @@ classDiagram
     Orthography "1" *-- "*" EntrySpellingRule : one per Entry
     EntrySpellingRule ..> Entry : spells as a whole
     EntrySpellingRule ..> Grapheme : writes
+    Orthography "1" *-- "*" CompositionRule : ordered
+    CompositionRule ..> Grapheme : writes each syllable as a composed
     Orthography ..> Form : spells
     Orthography ..> SpellingGap : reports
     SpellingGap ..> Form : can't fully spell

@@ -44,6 +44,7 @@ class ChunkType(IntEnum):
     ORTHOGRAPHIES = 67
     SPELLING_RULES = 69
     ENTRY_SPELLING_RULES = 71
+    COMPOSITION_RULES = 73
     TEXTS = 75
     SENTENCES = 77
     # 103 to 109 are held for the computed daughter Grammar (ADR 0005).
@@ -91,6 +92,7 @@ RECORD_TABLES = {
     ChunkType.ORTHOGRAPHIES: pb.OrthographyTable,
     ChunkType.SPELLING_RULES: pb.SpellingRuleTable,
     ChunkType.ENTRY_SPELLING_RULES: pb.EntrySpellingRuleTable,
+    ChunkType.COMPOSITION_RULES: pb.CompositionRuleTable,
     ChunkType.TEXTS: pb.TextTable,
     ChunkType.SENTENCES: pb.SentenceTable,
     ChunkType.GRAMMAR_EXCEPTIONS: pb.GrammarExceptionTable,  # pyright: ignore[reportAttributeAccessIssue]  Generated protobuf module.

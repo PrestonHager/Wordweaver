@@ -305,9 +305,17 @@ A Grapheme an abugida puts on a consonant for the vowel after it in the same syl
 The **Inherent Vowel** is the one a consonant letter carries without a mark, written as a Vowel Mark rule with no Graphemes.
 _Avoid_: Matra (that's Devanagari's own word), diacritic
 
+**Composition Rule**:
+One layout of a **Block**, like Left + Right + Below, as one Component placement per Grapheme.
+Once an Orthography has one, it writes each syllable as one Block: a Grapheme of the Script whose Components are the syllable's Graphemes, in order, with a rule's placements, like ㄱ + ㅏ + ㄴ → 간 in Hangul.
+The first rule whose Block is in the Script wins. Roles don't matter, and the Block needs a code point.
+A syllable written with one Grapheme isn't composed.
+_Avoid_: Ligature (that's two letters joined in an alphabet), conjunct, syllable block (fine in casual talk)
+
 **Spelling Gap**:
 A Form an Orthography can't fully spell, because some of its Phonemes, or syllables, have no Spelling Rule.
 In a logography, it's an Entry with no Entry-level rule.
+In an Orthography with Composition Rules, it's also a syllable with no matching Block.
 _Avoid_: Missing spelling, error
 
 **Reading**:

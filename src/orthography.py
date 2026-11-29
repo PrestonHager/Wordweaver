@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from enum import IntEnum
 from typing import TYPE_CHECKING
 
+from block_composition import CompositionRule, check_layout, layouts_in
 from conventions import Conventions
 from entry_spelling import EntrySpellingRule, entry_rules_spelling
 from lexicon import Entry, Form
@@ -17,7 +18,7 @@ from phoneme_classes import PhonemeClasses
 from phonology import PhonemeInventory
 from sound_context import ANYWHERE, WORD_BOUNDARY, Context, check_context, context_exists
 from spelling_context import rule_fits, rule_order_key
-from writing import Grapheme, Script, parse_code_point
+from writing import ComponentPlacement, Grapheme, Script, parse_code_point
 
 if TYPE_CHECKING:
     from phonotactics import Syllable
@@ -110,11 +111,14 @@ class SpelledPiece:
     `rule` is None for a gap: a Phoneme no Spelling Rule could spell, which then has no Graphemes.
     In an Orthography with syllable rules, a syllable that couldn't be spelled is one gap with all its Phonemes.
     It's an EntrySpellingRule when the whole Entry was spelled by Entry-level rules.
+    It's a CompositionRule for a syllable written as one block, and then `parts` holds the pieces the block was composed from.
+    A syllable whose block isn't in the Script is a gap that keeps its `parts` too.
     """
     start: int
     phonemes: tuple[str, ...]
-    rule: SpellingRule | EntrySpellingRule | None
+    rule: SpellingRule | EntrySpellingRule | CompositionRule | None
     graphemes: tuple[Grapheme, ...]
+    parts: tuple["SpelledPiece", ...] = ()
 
     @property
     def is_gap(self) -> bool:
@@ -124,6 +128,16 @@ class SpelledPiece:
     def is_entry_level(self) -> bool:
         """Whether an Entry-level rule spelled this piece, rather than a sound-level one."""
         return isinstance(self.rule, EntrySpellingRule)
+
+    @property
+    def is_composed(self) -> bool:
+        """Whether this piece is a syllable written as one block by a Composition Rule."""
+        return isinstance(self.rule, CompositionRule)
+
+    @property
+    def is_missing_block(self) -> bool:
+        """Whether this is a syllable the Spelling Rules spelled, but that no block in the Script matches."""
+        return self.rule is None and bool(self.parts)
 
 @dataclass(frozen=True)
 class Spelling:
@@ -145,6 +159,11 @@ class Spelling:
     def missing(self) -> tuple[str, ...]:
         """The Phonemes, or syllables, that had no rule, each once, in the order they first show up. A syllable is written like ka."""
         return tuple(dict.fromkeys("".join(piece.phonemes) for piece in self.gaps))
+
+    @property
+    def missing_blocks(self) -> tuple[str, ...]:
+        """The syllables that were spelled but had no block, each once, like kan. They're in `missing` too."""
+        return tuple(dict.fromkeys("".join(piece.phonemes) for piece in self.gaps if piece.is_missing_block))
 
     @property
     def is_complete(self) -> bool:
@@ -189,6 +208,7 @@ class Orthography:
     A rule with a context only applies where it fits, and of two rules for the same Phonemes that both fit,
     the one with the more specific context wins, then the earlier one.
     Syllable and vowel mark rules need the Form split into syllables, which `syllabify` does (the Language's Phonotactics).
+    With Composition Rules, each syllable is written as one block, like Hangul. See block_composition.py.
     """
 
     def __init__(self, id: int, name: str, script: Script, new_id: Callable[[], int],
@@ -208,6 +228,8 @@ class Orthography:
         # Entry-level rules, by Entry ID, in the order they were added. An Entry has at most one.
         self._entry_rules: dict[int, EntrySpellingRule] = {}
         self._conventions = Conventions(script)
+        # Composition Rules, in order. With any, each syllable is written as one block.
+        self._composition_rules: list[CompositionRule] = []
 
     @property
     def id(self) -> int:
@@ -373,8 +395,13 @@ class Orthography:
         live = [(rule, tuple(g for g in self.graphemes_of(rule) if g is not None)) for rule in self._rules if not self.is_broken(rule)]
         # Longest first, then the most specific context. sort() is stable, so rules that tie keep their order.
         live.sort(key=lambda pair: rule_order_key(pair[0]), reverse=True)
-        if syllable_spelling.uses_syllables(self._rules):
-            return Spelling(form, syllable_spelling.spell(phonemes, self._syllabify(form) if self._syllabify is not None else None, live))
+        if syllable_spelling.uses_syllables(self._rules) or self._composition_rules:
+            syllables = self._syllabify(form) if self._syllabify is not None else None
+            # Blocks need each syllable spelled on its own, then they're composed. See block_composition.py.
+            pieces = syllable_spelling.spell(phonemes, syllables, live, each_syllable=bool(self._composition_rules))
+            if self._composition_rules:
+                pieces = block_composition.compose(phonemes, syllables, pieces, self._composition_rules, self._script)
+            return Spelling(form, pieces)
         pieces = []
         position = 0
         while position < len(phonemes):
@@ -469,6 +496,83 @@ class Orthography:
         # It's imported here, since the reader builds on this module.
         from spelling_reader import SpellingReader
         return SpellingReader(self, lexicon, check).read(text)
+
+    @property
+    def composition_rules(self) -> list[CompositionRule]:
+        """The Composition Rules, in order. With any, each syllable is written as one block."""
+        return list(self._composition_rules)
+
+    @property
+    def composes(self) -> bool:
+        """Whether the Orthography writes each syllable as one block, which it does once it has a Composition Rule."""
+        return bool(self._composition_rules)
+
+    def add_composition_rule(self, placements: Iterable[ComponentPlacement | int]) -> CompositionRule:
+        """Add a Composition Rule to the end: the layout of a block, as one placement per Grapheme, like Left + Right + Below.
+
+        Once an Orthography has one, it spells each syllable on its own, then writes it as the block whose Components are
+        the syllable's Graphemes, in order, with a rule's placements. The first rule whose block is in the Script wins.
+        A syllable no block matches is a gap.
+
+        :raises ValueError: If there are fewer than two placements, or another rule already has this layout.
+        """
+        rule = CompositionRule(self._new_id(), self._check_layout(placements))
+        self._composition_rules.append(rule)
+        return rule
+
+    def add_script_layouts(self) -> list[CompositionRule]:
+        """Add a Composition Rule for each layout the Script's composed Graphemes use that doesn't have one yet.
+
+        Gives back the rules it added, in the Script's order.
+        """
+        have = {rule.placements for rule in self._composition_rules}
+        return [self.add_composition_rule(layout) for layout in layouts_in(self._script) if layout not in have]
+
+    def set_composition_rule(self, rule: CompositionRule, placements: Iterable[ComponentPlacement | int]):
+        """Give a Composition Rule a new layout.
+
+        :raises KeyError: If the rule isn't in this Orthography.
+        :raises ValueError: Like add_composition_rule. Nothing is changed then.
+        """
+        self._check_composition_rule(rule)
+        rule._placements = self._check_layout(placements, rule)
+
+    def move_composition_rule(self, rule: CompositionRule, index: int):
+        """Move a Composition Rule to a new place in the order.
+
+        Order only matters when two rules with as many placements both find a block for the same Graphemes.
+
+        :raises KeyError: If the rule isn't in this Orthography.
+        """
+        self._check_composition_rule(rule)
+        self._composition_rules.remove(rule)
+        self._composition_rules.insert(max(0, min(index, len(self._composition_rules))), rule)
+
+    def remove_composition_rule(self, rule: CompositionRule):
+        """Remove a Composition Rule. Its ID is never handed out again. Without any left, syllables aren't composed.
+
+        :raises KeyError: If the rule isn't in this Orthography.
+        """
+        self._check_composition_rule(rule)
+        self._composition_rules.remove(rule)
+
+    def get_composition_rule(self, id: int) -> CompositionRule | None:
+        return next((r for r in self._composition_rules if r.id == id), None)
+
+    def _check_composition_rule(self, rule: CompositionRule):
+        if self.get_composition_rule(rule.id) is not rule:
+            raise KeyError(f"Composition Rule {rule.id} isn't in {self.name}")
+
+    def _check_layout(self, placements: Iterable[ComponentPlacement | int], rule: CompositionRule | None = None) -> tuple[ComponentPlacement, ...]:
+        layout = check_layout(placements)
+        other = next((r for r in self._composition_rules if r.placements == layout), None)
+        if other is not None and other is not rule:
+            raise ValueError(f"There's already a Composition Rule for {other.notation}")
+        return layout
+
+    def _restore_composition_rule(self, rule: CompositionRule):
+        # Put back a rule loaded from a file, keeping its ID. They come back in their saved order.
+        self._composition_rules.append(rule)
 
     def gaps(self, entries: Iterable[Entry]) -> list[SpellingGap]:
         """Every Entry whose Form this Orthography can't fully spell, with where it fails, in the order given.
@@ -651,8 +755,9 @@ class Orthographies:
     def __contains__(self, orthography: Orthography) -> bool:
         return self.get(orthography.id) is orthography
 
-__all__ = ["EntrySpellingRule", "GAP_MARK", "Orthographies", "Orthography", "SpelledPiece", "Spelling", "SpellingGap", "SpellingRule", "SpellingUnit",
+__all__ = ["CompositionRule", "EntrySpellingRule", "GAP_MARK", "Orthographies", "Orthography", "SpelledPiece", "Spelling", "SpellingGap", "SpellingRule", "SpellingUnit",
            "WritingSystemType"]
 
 # At the end, since it uses SpelledPiece and SpellingUnit from here.
+import block_composition  # noqa: E402
 import syllable_spelling  # noqa: E402
