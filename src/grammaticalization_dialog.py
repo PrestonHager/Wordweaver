@@ -10,6 +10,7 @@ from category_change_dialog import GrammarPreviewDialog, grammar_difference
 from descent import Descent
 from grammar_draft import GrammarDraft
 from grammaticalization import SIDES, GrammaticalizationChange, is_grammaticalization_notation
+from ipa_input import IpaLineEdit
 from language_change import LanguageDraft
 from lexicon import AffixType, Entry
 from sound_change import NotationError
@@ -63,7 +64,7 @@ class GrammaticalizationBuilder(QDialog):
         self.side.setCurrentIndex(SIDES.index(AffixType.SUFFIX))
         self.side.currentIndexChanged.connect(self._update)
         form.addRow("Attaches as a", self.side)
-        self.shape_input = QLineEdit(self)
+        self.shape_input = IpaLineEdit(self)
         self.shape_input.setObjectName("IpaInput")
         self.shape_input.setPlaceholderText("Blank keeps the word's Form, or a shape like nə")
         self.shape_input.textChanged.connect(self._update)

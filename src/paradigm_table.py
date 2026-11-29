@@ -12,6 +12,7 @@ from entry_editor import morpheme_notation
 from grammar import Grammar, IrregularOrigin, Paradigm, ParadigmCell, root_change_notation
 from glyphs import Glyphs
 from icons import icon, pixmap
+from ipa_input import IpaLineEdit
 from lexicon import Entry, Form
 from orthography import Orthography
 from phonotactics import Phonotactics
@@ -252,7 +253,7 @@ class IrregularFormDialog(QDialog):
 
         # First, the Form, and whether it's Suppletion from another Root.
         form_layout = QFormLayout()
-        self.form_input = QLineEdit(self)
+        self.form_input = IpaLineEdit(self)
         self.form_input.setObjectName("IpaInput")
         self.form_input.setPlaceholderText("IPA, like wɛnt")
         if cell.is_irregular:

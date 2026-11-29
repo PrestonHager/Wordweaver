@@ -5,6 +5,7 @@ from collections.abc import Callable
 from PyQt6.QtCore import QSize, Qt, pyqtSignal
 from PyQt6.QtWidgets import QCheckBox, QComboBox, QDialog, QDialogButtonBox, QLineEdit, QListWidget, QListWidgetItem, QVBoxLayout, QWidget
 
+from ipa_input import IpaLineEdit
 from lexicon import Entry, Form, SearchField, check_form
 from loanwords import Adaptation, adapt
 from widgets import DialogBody, fit_to_screen, label
@@ -122,7 +123,7 @@ class BorrowDialog(QDialog):
 
         # Then the adapted Form, which can be changed, and what the adaptation did to it.
         layout.addWidget(label("Form", "muted", self))
-        self.form_input = QLineEdit(self)
+        self.form_input = IpaLineEdit(self)
         self.form_input.setPlaceholderText("Pick a word to borrow")
         layout.addWidget(self.form_input)
         self.steps = label("", "muted", self)

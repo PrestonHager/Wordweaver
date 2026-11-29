@@ -1,11 +1,12 @@
 # calque_dialog.py
 
 from PyQt6.QtCore import QSize
-from PyQt6.QtWidgets import QDialog, QDialogButtonBox, QHBoxLayout, QLineEdit, QListWidget, QPushButton, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QDialog, QDialogButtonBox, QHBoxLayout, QListWidget, QPushButton, QVBoxLayout, QWidget
 
 from borrow_dialog import SourceEntryPicker, form_problems
 from descent import calque_form
 from entry_editor import MorphemePicker, breakdown_text, morpheme_item_text
+from ipa_input import IpaLineEdit
 from lexicon import Entry, Form
 from widgets import DialogBody, fit_to_screen, label
 from wordweaver_project import Language, Project
@@ -60,7 +61,7 @@ class CalqueDialog(QDialog):
 
         # Then the Form, which follows the Morphemes until it's changed by hand, and what it breaks.
         layout.addWidget(label("Form", "muted", self))
-        self.form_input = QLineEdit(self)
+        self.form_input = IpaLineEdit(self)
         self.form_input.setPlaceholderText("Add the Morphemes it's built from")
         layout.addWidget(self.form_input)
         self.problems = label("", "error", self)

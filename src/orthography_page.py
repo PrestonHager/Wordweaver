@@ -12,6 +12,7 @@ from composition_card import CompositionCard
 from context_picker import ContextSidePicker
 from conventions_card import ConventionsCard
 from entry_rules_card import EntryRulesCard
+from ipa_input import IpaLineEdit
 from lexicon import Form
 from orthography import Orthography, SpelledPiece, SpellingRule, SpellingUnit, WritingSystemType
 from glyphs import Glyphs
@@ -307,7 +308,7 @@ class OrthographyCard(Card):
             self.unit_picker.setItemData(self.unit_picker.count() - 1, UNIT_TIPS[unit], Qt.ItemDataRole.ToolTipRole)
         self.unit_picker.setToolTip("What the rule matches: Phonemes anywhere, a syllable, or a vowel mark")
         row.addWidget(self.unit_picker)
-        self.phonemes_input = QLineEdit(self)
+        self.phonemes_input = IpaLineEdit(self)
         self.phonemes_input.setPlaceholderText("Phonemes, like ʃ or ts")
         self.phonemes_input.returnPressed.connect(self.add_rule)
         row.addWidget(self.phonemes_input, 1)

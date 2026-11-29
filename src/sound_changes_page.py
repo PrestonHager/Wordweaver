@@ -17,6 +17,7 @@ from category_change_dialog import CategoryChangeBuilder, GrammarPreviewDialog, 
 from change_preview_dialog import PreviewDialog, TraceDialog
 from descent import Descent
 from grammar import InflectionClass
+from ipa_input import IpaLineEdit
 from language_change import REGULAR, ChangeKind, LanguageChange, Scope
 from fusion import FusionChange
 from fusion_dialog import FUSION_DESCRIPTION, FUSION_NAME, FusionDialog
@@ -177,7 +178,7 @@ class SoundChangesPage(QWidget):
         layout.addLayout(list_row)
 
         # Now the form: the notation, then the technical name and plain description.
-        self.notation_input = QLineEdit(self)
+        self.notation_input = IpaLineEdit(self)
         self.notation_input.setObjectName("IpaInput")
         self.notation_input.setPlaceholderText("Like p > b / V_V")
         self.notation_input.textChanged.connect(self._check_notation)

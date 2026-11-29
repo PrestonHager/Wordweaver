@@ -4,6 +4,7 @@ from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import QAbstractItemView, QCheckBox, QComboBox, QFrame, QHBoxLayout, QLayout, QLineEdit, QListWidget, QListWidgetItem, QScrollArea, QSpinBox, QVBoxLayout, QWidget
 
+from ipa_input import IpaLineEdit
 from lexicon import Form
 from phonotactics import LENGTH_MARK, ConstraintAtom, ConstraintMode, IPAFeature, PhonotacticConstraint, Position, StressRule, SyllablePart, SyllablePosition, SyllableStructure, parse_notation, write_notation, write_syllables
 from theme import theme
@@ -340,7 +341,7 @@ class FormCheckCard(Card):
         self.language: Language | None = None
         self.content.addWidget(label("CHECK A FORM", "section"))
         row = QHBoxLayout()
-        self.form_input = QLineEdit(self)
+        self.form_input = IpaLineEdit(self)
         self.form_input.setObjectName("IpaInput")
         self.form_input.setPlaceholderText("Type a Form in IPA, like stata")
         self.form_input.textChanged.connect(self.check)
