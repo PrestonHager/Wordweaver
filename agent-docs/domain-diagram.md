@@ -146,5 +146,7 @@ classDiagram
     Sentence "1" *-- "*" UnknownWord : flagged until coined
     UnknownWord ..> Entry : coined as
     InterlinearGloss ..> Sentence : lays out
+    InterlinearGloss ..> Orthography : first line spelled in
+    InterlinearGloss ..> Value : glosses by abbreviation
     GrammarSketch ..> Language : describes
 ```

@@ -9,6 +9,8 @@ from PyQt6.QtGui import QBrush, QColor, QFont
 from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QFrame, QHBoxLayout, QHeaderView, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
                              QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
+from interlinear import interlinear_gloss
+from interlinear_view import InterlinearView
 from lexicon import Form
 from orthography import Orthography
 from texts import ResolvedToken, Sentence, SpelledSentence, Text, UnknownWordToken, WordToken, join_tokens
@@ -273,6 +275,10 @@ class TextCard(Card):
         self.error.hide()
         self.content.addWidget(self.error)
 
+        # Then the picked Sentence as an Interlinear Gloss, spelled in the Orthography picked above.
+        self.interlinear = InterlinearView(self)
+        self.content.addWidget(self.interlinear)
+
         # Finally, the picked Sentence's words.
         words_title = QHBoxLayout()
         words_title.addWidget(label("WORDS", "section", self))
@@ -408,8 +414,16 @@ class TextCard(Card):
         self.count.setText(str(len(self.text)))
         self._update_buttons()
 
+    def _fill_interlinear(self, sentence: Sentence | None):
+        if sentence is None or self.language is None:
+            self.interlinear.show_gloss(None)
+            return
+        orthography = self.orthography()
+        self.interlinear.show_gloss(interlinear_gloss(self.language, sentence, orthography), text_font(self.interlinear, orthography))
+
     def _fill_words(self):
         sentence = self.picked()
+        self._fill_interlinear(sentence)
         tokens = self.spelled(sentence).tokens if sentence is not None else ()
         words = [t for t in tokens if not t.resolved.is_punctuation]
         danger = QBrush(QColor(theme.color("danger")))
