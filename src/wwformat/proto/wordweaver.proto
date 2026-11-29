@@ -445,6 +445,12 @@ message Script {
   optional sint32 cap_height = 21;
   optional sint32 ascender = 22;
   optional sint32 descender = 23;
+  // Fields 35-39 are for the exported font (#135).
+  // The exported font's family name. 0 means it's named after the Script.
+  uint32 export_font_name = 35;
+  // The exported font's version, like 1.002 is major 1 and minor 2. Left out means 1.000.
+  optional uint32 export_font_version_major = 36;
+  optional uint32 export_font_version_minor = 37;
 }
 
 // Chunk SCRIPTS.

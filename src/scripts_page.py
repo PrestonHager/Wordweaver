@@ -9,6 +9,7 @@ from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QFrame, QHBo
                              QMessageBox, QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from composed_glyph_editor import ComposedGlyphEditor
+from font_export_dialog import ExportFontDialog
 from freehand_editor import FreehandGlyphEditor
 from glyph_editor import glyph_pixmap
 from glyph_run import GlyphRunView, drawn_glyphs
@@ -232,7 +233,7 @@ class ScriptListCard(Card):
         self.changed.emit()
 
 class ScriptCard(Card):
-    """One Script's writing direction, font, and Graphemes."""
+    """One Script's writing direction, font, and Graphemes, and a button to export it as a font."""
 
     changed = pyqtSignal()  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
     # Sent with the picked Grapheme, or None.
@@ -261,6 +262,10 @@ class ScriptCard(Card):
         self.font_picker.setToolTip("The font the Graphemes are shown in. Pick one with your Private Use Area characters in it.")
         self.font_picker.currentIndexChanged.connect(self._on_font_picked)
         settings.addWidget(self.font_picker, 1)
+        settings.addSpacing(16)
+        self.export_button = Button("Export Font", "download", parent=self)
+        self.export_button.clicked.connect(self.export_font)
+        settings.addWidget(self.export_button)
         self.content.addLayout(settings)
 
         # Then every Grapheme strung together, laid out in the Script's direction.
@@ -367,6 +372,10 @@ class ScriptCard(Card):
         self.glyph_preview.setVisible(bool(glyphs))
         # With only drawn Graphemes, the drawn preview is all there is to show.
         self.preview.setVisible(bool(text) or not glyphs)
+        # A font needs something drawn to be worth exporting.
+        self.export_button.setEnabled(bool(glyphs))
+        self.export_button.setToolTip("Export the Script's Glyphs as an OpenType font you can install and use in other apps" if glyphs
+                                      else "Draw a Glyph first, then you can export the Script as a font")
         self._fill_table(script, font)
 
     def _fill_fonts(self, script: Script):
@@ -539,6 +548,15 @@ class ScriptCard(Card):
             return
         self.refresh()
         self.changed.emit()
+
+    def export_font(self):
+        """Open the Export Font dialog, which keeps the font's name and version on the Script."""
+        if self.script is None or self.project is None:
+            return
+        dialog = ExportFontDialog(self.project, self.script, self)
+        dialog.exec()
+        if dialog.exported is not None:
+            self.changed.emit()
 
     def remove_grapheme(self):
         picked = self.picked()

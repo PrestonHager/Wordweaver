@@ -270,6 +270,11 @@ It follows them, so changing a Component's Glyph changes every Grapheme built fr
 A Glyph drawn by hand for a composed Grapheme is used instead, and stops it following its Components until it's cleared.
 _Avoid_: Composite (fine for fonts), ligature (that joins separate Graphemes)
 
+**Script Font**:
+A Script exported as an OpenType font, with each Grapheme that has a Glyph on its code point, so the Script can be used in other apps.
+It has the name and version set on the Script, which default to the Script's name and 1.000.
+_Avoid_: Font (on its own, that's the font a Script is shown in), typeface
+
 **Orthography**:
 A Language's conventions for writing its Forms in a Script, including spelling, punctuation, capitalization, and word breaks.
 A Language can have several, with one marked as primary.
