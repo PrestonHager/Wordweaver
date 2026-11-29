@@ -35,6 +35,7 @@ class ChunkType(IntEnum):
     # 43 to 61 are held for the Descent spec, so its tables don't collide with other specs' ones.
     DESCENTS = 43
     ETYMONS = 45
+    LANGUAGE_CHANGES = 49
     # Patches sit at the top of the one-byte range so record tables can keep counting up from the bottom.
     # The container needs to know it too, to drop a cut-off patch.
     PATCH = PATCH_TYPE_ID
@@ -70,6 +71,7 @@ RECORD_TABLES = {
     ChunkType.DERIVATION_RULES: pb.DerivationRuleTable,
     ChunkType.DESCENTS: pb.DescentTable,
     ChunkType.ETYMONS: pb.EtymonTable,
+    ChunkType.LANGUAGE_CHANGES: pb.LanguageChangeTable,
 }
 
 def record_class(table: ChunkType) -> type[Message]:
