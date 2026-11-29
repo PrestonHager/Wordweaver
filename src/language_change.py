@@ -192,12 +192,11 @@ class Draft:
     # The word's Morpheme breakdown, once a Change has redrawn it. None keeps the parent Entry's.
     morphemes: tuple[MorphemeKey, ...] | None = None
     # A Draft of an Entry a Change made, like a Morpheme a Reanalysis split off, is keyed by the Change's ID and which one it is.
-    # Its `earlier` is a stand-in that's in no Lexicon, with ID 0, holding the Definitions and Morpheme role the Change gave it.
+    # Its `earlier` is a stand-in that's in no Lexicon, with ID 0, holding the Definitions and Morpheme role the Change gave it,
+    # except for a Semantic split's (polysemy.py), whose `earlier` is the parent Entry it splits, so Scopes see the same Entry.
     made_by: tuple[int, int] | None = None
     # What each of its Definitions says now, in order. The daughter's Entry keeps its own Definition IDs, matched up by position.
     definitions: tuple[DefinitionContent, ...] = None  # pyright: ignore[reportAssignmentType]  Filled in from `earlier` when it's left out.
-    # A Draft of an Entry a Change made, like one a split gives a Polysemous Entry's Definitions, is keyed by the Change's ID and which one it is.
-    made_by: tuple[int, int] | None = None
 
     def __post_init__(self):
         if self.definitions is None:

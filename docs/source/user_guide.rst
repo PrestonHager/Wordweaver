@@ -556,7 +556,7 @@ Splitting and merging meanings
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 A word with several meanings can come apart: English *flour* and *flower* were once one word.
-Two more kinds at the bottom of the **Semantic** menu, and the catalog, work on a Polysemous Entry's Definitions:
+Two more kinds, at the bottom of **Add** → **Semantic Change** and in the catalog, work on a Polysemous Entry's Definitions:
 
 - **Semantic split**: a word with several meanings becomes separate words.
   Pick the Entry, then, for each of its Definitions, whether it **Stays** or goes to **New Entry 1**, **New Entry 2**, and so on.

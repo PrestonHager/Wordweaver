@@ -10,8 +10,9 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from language_change import REGULAR, ChangeKind, Draft, LanguageChange, LanguageDraft, MorphemeKey, Scope
+from polysemy import is_split_draft, is_split_entry
 from lexicon import AffixType, Definition, Entry, Form, Lexicon, MorphemeRole
-from polysemy import is_split_entry
+from polysemy import is_split_draft, is_split_entry
 
 if TYPE_CHECKING:
     from descent import Descent, Descents
@@ -287,7 +288,7 @@ def recalculate_made_morphemes(daughter: "Language", states: "Mapping[int, Langu
         for draft in state.made:
             key = draft.made_by
             assert key is not None
-            if key in by_key or key in skip:
+            if key in by_key or key in skip or is_split_draft(draft):
                 continue
             source = draft.earlier
             entry = existing.pop(key, None)

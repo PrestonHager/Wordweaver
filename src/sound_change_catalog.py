@@ -4,8 +4,8 @@
 # and template Changes you pick and then adjust. The catalog itself is data, in sound_change_catalog.json,
 # so adding a kind of change means adding an entry there, not code.
 # It also has the other kinds of Language Change, keyed by their ChangeKind: the six named kinds of Semantic Change (semantic_change.py),
-# whose template is a new Definition in your own words, Category Changes, Leveling, Analogy, Inflection Class Merge, Reanalysis, Fusion,
-# and Grammaticalization.
+# whose template is a new Definition in your own words, the Semantic split and merger (polysemy.py), Category Changes, Leveling, Analogy,
+# Inflection Class Merge, Reanalysis, Fusion, and Grammaticalization.
 
 import json
 from collections.abc import Sequence
