@@ -16,6 +16,7 @@ _Avoid_: Conlang (fine in casual talk, but not as a model name), project
 **Descent**:
 The link from a parent Language to a daughter Language that evolved from it.
 A Language can have any number of parents and daughters.
+A Project's Descent links make a family tree, or a graph when a Language has more than one parent.
 _Avoid_: Inheritance (as a Language-level link), child, fork
 
 **Language Kind**:
@@ -135,7 +136,8 @@ _Avoid_: Duplicate
 
 **Etymon**:
 An earlier Entry that an Entry came from.
-Each Etymon is marked inherited (from a parent Language) or borrowed (from any other Language), and an Entry can have several.
+Each Etymon is marked inherited (from a parent Language, down one Descent link) or borrowed (from any other Language), and an Entry can have several.
+An Entry with an inherited Etymon is an **inherited Entry**: Recalculation made it, and rebuilds it from that Etymon each time.
 _Avoid_: Source, origin, ancestor
 
 **Coinage**:
@@ -143,11 +145,13 @@ An Entry with no Etymon, made up from scratch by the user or the Word Generator.
 _Avoid_: New word, original
 
 **Borrowing**:
-An Entry one Language takes from another Language it doesn't descend from.
+An Entry one Language takes from another Language, usually one it doesn't descend from.
+Recalculation never rebuilds it, even when it was taken from a parent.
 _Avoid_: Import, copy
 
 **Loanword**:
-A Borrowing that takes the source Entry's Form, adapted to the borrower's sounds.
+A Borrowing that takes the source Entry's Form and Definitions, with the Form adapted to the borrower's sounds.
+Adapting swaps each Phoneme the borrower doesn't have for the closest one it does, then drops or adds sounds until the Form passes the borrower's Phonotactics.
 _Avoid_: Loan, foreign word
 
 **Calque**:
@@ -390,6 +394,7 @@ A Language Change that alters sentence structure, like a shift in Word Order.
 **Recalculation**:
 Rebuilding a daughter Language's inherited Entries from its parents by running the Language Changes again.
 It only happens when the user asks for it.
+Each parent Entry gives one inherited Entry, which keeps its record ID from one Recalculation to the next, and one whose parent Entry is gone is removed.
 _Avoid_: Refresh, sync, regenerate
 
 **Exception**:
