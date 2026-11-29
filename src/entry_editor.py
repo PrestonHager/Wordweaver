@@ -9,6 +9,7 @@ from PyQt6.QtWidgets import (QBoxLayout, QComboBox, QDialog, QDialogButtonBox, Q
 from concepticon import concepticon_lookup
 from descent import Descents
 from descent_exception import EntryContent, EntryException
+from etymon_dialog import AddEtymonDialog, borrowing_text
 from lexicon import AffixType, ConceptReference, Definition, Entry, Etymon, EtymonKind, Form, FormCheck, InfixEdge, MorphemeRole, check_form
 from phoneme_classes import PhonemeClass
 from sense_picker import SensePicker
@@ -142,9 +143,7 @@ def etymon_text(etymon: Etymon, descents: Descents | None) -> str:
     if found is None:
         # The earlier Entry was removed, and the next Recalculation will catch up.
         return f"{how} an Entry that's been removed"
-    language, earlier = found
-    glosses = "; ".join(earlier.glosses)
-    return f"{how} {language.name}: /{earlier.form}/ '{glosses}'"
+    return borrowing_text(etymon.kind, *found)
 
 def exception_text(exception: EntryException, descents: Descents) -> str:
     """What an Exception keeps, like "keeps the Form /gada/ (the Changes make /kada/) and the Definitions"."""
@@ -157,7 +156,111 @@ def exception_text(exception: EntryException, descents: Descents) -> str:
         kept.append("the Definitions")
     return f"keeps {' and '.join(kept)}"
 
-def _morpheme_item_text(entry: Entry) -> str:
+@dataclass
+class _EtymonDraft:
+    # An Etymon as it's being edited: one the Entry already has, or one added in this editor that's saved on OK.
+    text: str
+    etymon: Etymon | None = None
+    kind: EtymonKind | None = None
+    earlier: Entry | None = None
+
+    @property
+    def earlier_id(self) -> int | None:
+        if self.etymon is not None:
+            return self.etymon.earlier_entry_id
+        return self.earlier.id if self.earlier is not None else None
+
+class EtymonFields(QWidget):
+    """The Entry editor's list of Etymons, with their kinds, and buttons to add and remove Borrowings.
+
+    An Entry can have several, like a compound with one for each word it came from.
+    Inherited Etymons come from Recalculation, so they can't be removed here.
+    Like the rest of the editor, nothing changes until EntryEditor.accept calls `apply`.
+    Without the Project's Descent links, the Etymons are only shown.
+    """
+
+    def __init__(self, language: Language, entry: Entry | None, descents: Descents | None, parent: QWidget | None=None):
+        super().__init__(parent)  # pyright: ignore[reportArgumentType]  PyQt6 stub bug, see pyproject.
+        self.language = language
+        self.descents = descents
+        self._drafts = [_EtymonDraft(etymon_text(e, descents), e) for e in entry.etymons] if entry is not None else []
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        self.etymon_list = QListWidget(self)
+        self.etymon_list.setMaximumHeight(90)
+        self.etymon_list.currentRowChanged.connect(self._update_buttons)
+        layout.addWidget(self.etymon_list)
+        self.empty_label = label("None, so it's a Coinage.", "muted", self)
+        layout.addWidget(self.empty_label)
+        buttons = QHBoxLayout()
+        self.add_button = QPushButton("Add Etymon…", self)
+        self.add_button.setToolTip("Say this Entry also came from a word in another Language, like each half of a compound")
+        self.add_button.clicked.connect(self.add_etymon)
+        buttons.addWidget(self.add_button)
+        self.remove_button = QPushButton("Remove", self)
+        self.remove_button.clicked.connect(self.remove_etymon)
+        buttons.addWidget(self.remove_button)
+        buttons.addStretch()
+        layout.addLayout(buttons)
+        self.add_button.setVisible(descents is not None)
+        self.remove_button.setVisible(descents is not None)
+        self._refresh_list(0)
+
+    def texts(self) -> list[str]:
+        """Each Etymon as it's listed, in order."""
+        return [draft.text for draft in self._drafts]
+
+    def add_etymon(self):
+        if self.descents is None:
+            return
+        # An Entry can only come from the same word once.
+        exclude = {draft.earlier_id for draft in self._drafts if draft.earlier_id is not None}
+        dialog = AddEtymonDialog(self.descents.lenders(self.language), exclude, self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self._add(dialog.kind, dialog.earlier, dialog.language)
+
+    def _add(self, kind: EtymonKind | None, earlier: Entry | None, language: Language | None):
+        if kind is None or earlier is None or language is None:
+            return
+        self._drafts.append(_EtymonDraft(borrowing_text(kind, language, earlier), kind=kind, earlier=earlier))
+        self._refresh_list(len(self._drafts) - 1)
+
+    def remove_etymon(self):
+        row = self.etymon_list.currentRow()
+        if 0 <= row < len(self._drafts) and self._can_remove(self._drafts[row]):
+            del self._drafts[row]
+            self._refresh_list(min(row, len(self._drafts) - 1))
+
+    def apply(self, entry: Entry):
+        """Make the Entry's Etymons match the list: remove the ones taken off, then add the new ones after the rest."""
+        if self.descents is None:
+            return
+        kept = [draft.etymon for draft in self._drafts if draft.etymon is not None]
+        for etymon in entry.etymons:
+            if etymon not in kept:
+                self.descents.remove_etymon(entry, etymon)
+        for draft in self._drafts:
+            if draft.etymon is None and draft.kind is not None and draft.earlier is not None:
+                draft.etymon = self.descents.add_etymon(entry, draft.earlier, draft.kind)
+
+    def _can_remove(self, draft: _EtymonDraft) -> bool:
+        return draft.etymon is None or draft.etymon.kind is not EtymonKind.INHERITED
+
+    def _update_buttons(self, row: int):
+        draft = self._drafts[row] if 0 <= row < len(self._drafts) else None
+        self.remove_button.setEnabled(draft is not None and self._can_remove(draft))
+        self.remove_button.setToolTip("Inherited Etymons come from Recalculating, so they stay" if draft is not None and not self._can_remove(draft) else "")
+
+    def _refresh_list(self, row: int):
+        self.etymon_list.clear()
+        for draft in self._drafts:
+            self.etymon_list.addItem(draft.text)
+        self.etymon_list.setVisible(bool(self._drafts))
+        self.empty_label.setVisible(not self._drafts)
+        self.etymon_list.setCurrentRow(row)
+        self._update_buttons(self.etymon_list.currentRow())
+
+def morpheme_item_text(entry: Entry) -> str:
     kind = str(entry.affix_type) if entry.affix_type is not None else str(entry.morpheme_role)
     return f"{morpheme_notation(entry)}  {'; '.join(entry.glosses)}  ({kind})"
 
@@ -187,9 +290,9 @@ class MorphemePicker(QDialog):
     def _update_list(self):
         text = self.filter_input.text().strip().casefold()
         self.choice_list.clear()
-        self._shown = [e for e in self.choices if not text or text in _morpheme_item_text(e).casefold()]
+        self._shown = [e for e in self.choices if not text or text in morpheme_item_text(e).casefold()]
         for entry in self._shown:
-            self.choice_list.addItem(_morpheme_item_text(entry))
+            self.choice_list.addItem(morpheme_item_text(entry))
         self.choice_list.setCurrentRow(0)
 
     def accept(self):
@@ -390,7 +493,7 @@ class MorphemeFields(QWidget):
     def _refresh_list(self, row: int):
         self.morpheme_list.clear()
         for morpheme in self._morphemes:
-            self.morpheme_list.addItem(_morpheme_item_text(morpheme))
+            self.morpheme_list.addItem(morpheme_item_text(morpheme))
         self.morpheme_list.setCurrentRow(row)
         self.breakdown_label.setText(breakdown_text(self._morphemes))
         self.breakdown_label.setVisible(bool(self._morphemes))
@@ -417,6 +520,7 @@ class EntryEditor(QDialog):
         self.gloss_language = gloss_language
         self._senses = senses
         self._concepts = concepts
+        self.descents = descents
         self.setWindowTitle("Edit Entry" if entry is not None else "Add Entry")
         if entry is None:
             self._drafts = [_DefinitionDraft()]
@@ -467,14 +571,14 @@ class EntryEditor(QDialog):
         self.morpheme_fields = MorphemeFields(language, entry, self)
         self.form_input.textChanged.connect(self.morpheme_fields.update_form)
         form_layout.addRow("Morpheme:", self.morpheme_fields)
-        # Where the Entry came from. Recalculation sets these, so they're only shown, not edited here.
-        self.etymons_label = None
-        if entry is not None and entry.etymons:
-            self.etymons_label = label("\n".join(etymon_text(e, descents) for e in entry.etymons), "muted", self)
-            self.etymons_label.setWordWrap(True)
-            form_layout.addRow("Etymons:", self.etymons_label)
+        # Where the Entry came from. Borrowings can be added and removed, but Recalculation sets the inherited ones.
+        # Without the Descent links there's nothing to add from, so a Coinage doesn't get the row at all then.
+        self.etymon_fields = EtymonFields(language, entry, descents, self)
+        if descents is not None or (entry is not None and entry.etymons):
+            form_layout.addRow("Etymons:", self.etymon_fields)
+        else:
+            self.etymon_fields.hide()
         # An inherited Entry's hand edits are kept as an Exception, so say so, and what it keeps already.
-        self.descents = descents
         self.exception_label = None
         if entry is not None and descents is not None and entry.is_inherited:
             exception = descents.exception_of(entry)
@@ -763,6 +867,7 @@ class EntryEditor(QDialog):
             grammar.set_inflection_class(self.entry, inflection_class)
         if self.tag_picker is not None:
             self.tag_picker.apply(lexicon, self.entry)
+        self.etymon_fields.apply(self.entry)
         if before is not None and self.descents is not None:
             self.descents.keep_edits(self.entry, before)
         super().accept()
@@ -779,7 +884,8 @@ class EntryEditor(QDialog):
             return True
         # Open the picked match in its own editor, then come back here so you can decide again.
         if warning.opened is not None:
-            editor = EntryEditor(self.language, warning.opened, parent=self, gloss_language=self.gloss_language, senses=self._senses, concepts=self._concepts)
+            editor = EntryEditor(self.language, warning.opened, parent=self, gloss_language=self.gloss_language, senses=self._senses, concepts=self._concepts,
+                                 descents=self.descents)
             editor.form_warnings.phoneme_added.connect(self.added_phonemes.append)
             editor.exec()
             # The other editor may have added Phonemes, so check this Form again.
@@ -817,4 +923,4 @@ class HomophoneWarning(QDialog):
         self.opened = self.matches[max(self.match_list.currentRow(), 0)]
         self.reject()
 
-__all__ = ["exception_text", "EntryEditor", "FormWarnings", "HomophoneWarning", "MorphemeFields", "MorphemePicker", "breakdown_text", "circumfix_notation", "morpheme_notation"]
+__all__ = ["EntryEditor", "exception_text", "EtymonFields", "FormWarnings", "HomophoneWarning", "MorphemeFields", "MorphemePicker", "breakdown_text", "circumfix_notation", "etymon_text", "morpheme_item_text", "morpheme_notation"]
