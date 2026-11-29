@@ -102,6 +102,26 @@ class TestStageExceptions(StageExceptionTestCase):
         self.project.recalculate(self.daughter)
         self.assertEqual((str(dog.form), dog.glosses), ("kede", ("hound",)))
 
+    def test_recalculated_gives_the_entry_with_its_exception(self):
+        dog = self.inherited(self.dog)
+        content = self.descents.recalculated(dog)
+        assert content is not None
+        self.assertEqual(str(content.form), "kede")
+        self.at_stage(self.dog, "kita")
+        # It's worked out without Recalculating, and matches what Recalculating then gives.
+        content = self.descents.recalculated(dog)
+        assert content is not None
+        self.assertEqual(str(content.form), "kida")
+        self.project.recalculate(self.daughter)
+        self.assertEqual(content, EntryContent.of(dog))
+        # Folding with apply on the Recalculated Entry gives the same.
+        exception = self.descents.exception_of(dog)
+        assert exception is not None
+        self.assertEqual(exception.apply(EntryContent.of(dog)), content)
+        self.descents.attach_exception(exception, None)
+        self.assertEqual(str(self.descents.recalculated(dog).form), "kita")  # pyright: ignore[reportOptionalMemberAccess]
+        self.assertIsNone(self.descents.recalculated(self.dog))
+
 class TestAttachingExceptions(StageExceptionTestCase):
     def test_add_exception_keeps_its_place_unless_told(self):
         dog = self.inherited(self.dog)

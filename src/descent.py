@@ -826,6 +826,23 @@ class Descents:
         until = stage.position if stage is not None and any(s is stage for s in descent._stages) else None
         return EntryContent(self.evolve(descent, earlier, until=until).form, tuple(DefinitionContent.of(d) for d in earlier.definitions))
 
+    def recalculated(self, entry: Entry) -> EntryContent | None:
+        """What Recalculation would give an inherited Entry now, with its Exception, from its parent Entry as it is now.
+
+        A Form kept at a Stage has the Changes after the Stage run on it, so this is the way to fold any Exception into its Entry,
+        like when its link goes. None if the Entry isn't inherited, or its parent Entry is gone. Nothing in the daughter changes.
+        """
+        found = self._inherited_from(entry)
+        if found is None or entry not in self.daughter_of(found[0]).lexicon:
+            return None
+        descent, earlier_id = found
+        earlier = self.parent_of(descent).lexicon.get(earlier_id)
+        if earlier is None:
+            return None
+        content = EntryContent(self._evolve_inherited(descent, earlier, entry).form, tuple(DefinitionContent.of(d) for d in earlier.definitions))
+        exception = descent._exceptions.get(entry.id)
+        return exception.apply(content) if exception is not None else content
+
     def earlier_entry(self, etymon: Etymon) -> "tuple[Language, Entry] | None":
         """Find an Etymon's earlier Entry and the Language it's in, or None if it was removed."""
         for language in self._languages():
