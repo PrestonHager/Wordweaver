@@ -8,6 +8,7 @@ import hashlib
 from collections.abc import Iterator
 from typing import TYPE_CHECKING
 
+from competing_forms import ancestor_ids
 from grammar import Grammar, ParadigmCell
 from language_change import Scope
 from lexicon import Entry, EtymonKind
@@ -36,7 +37,8 @@ def link_inputs(descents: "Descents", descent: "Descent") -> Iterator[object]:
     """Everything a link's Recalculation reads, as plain values, in a fixed order.
 
     That's the link's Language Changes, as Descents.changes gives them, then every Entry in the parent's Lexicon with its Grammar and
-    Paradigm cells, then the link's Exceptions, then the Paradigm cells of the daughter's Entries inherited down the link.
+    Paradigm cells (and, when the daughter has more than one parent, the oldest Entries it was inherited from), then the link's Exceptions,
+    then the Paradigm cells of the daughter's Entries inherited down the link.
     Each part is a tuple that starts with what it is, so two kinds of part never look the same.
     Intermediate Stages aren't here, since Recalculation runs the whole link and doesn't read them.
     """
@@ -46,9 +48,13 @@ def link_inputs(descents: "Descents", descent: "Descent") -> Iterator[object]:
         yield from change_inputs(change, parent)
     # A parent Entry's Tags only matter when a Change's Scope filters by Tags.
     tagged = any(change.scope.tags for change in changes)
+    # With two parents or more, a parent Entry joins the daughter's Entry it shares an ancestor with (see competing_forms.py).
+    joins = len(descents.links_into(descents.daughter_of(descent))) > 1
     for entry in parent.lexicon:
         yield from entry_inputs(entry)
         yield from paradigm_inputs(parent.grammar, entry, tagged)
+        if joins:
+            yield ("ancestors", entry.id, tuple(sorted(ancestor_ids(descents, entry))))
     for exception in descents.exceptions(descent):
         yield from exception_inputs(exception)
     yield from daughter_inputs(descents, descent)

@@ -140,6 +140,7 @@ Each Etymon is marked inherited (from a parent Language, down one Descent link) 
 A compound or a blend has one for each word it came from, in order.
 Borrowed Etymons can be added and removed by hand, but only Recalculation adds or removes inherited ones.
 An Entry with an inherited Etymon is an **inherited Entry**: Recalculation made it, and rebuilds it from that Etymon each time.
+An inherited Entry has two or more inherited Etymons when its Language's parents both inherited the same word (see Competing Forms).
 _Avoid_: Source, origin, ancestor
 
 **Coinage**:
@@ -362,6 +363,7 @@ A Language Change that alters sentence structure, like a shift in Word Order.
 Rebuilding a daughter Language's inherited Entries from its parents by running the Language Changes again.
 It only happens when the user asks for it.
 Each parent Entry gives one inherited Entry, which keeps its record ID from one Recalculation to the next, and one whose parent Entry is gone is removed.
+With two parents, a parent Entry that shares an ancestor Entry with one the daughter already got down another link joins it instead, as another inherited Etymon (see Competing Forms).
 The inherited Entry takes its parent Entry's Morpheme role, and the daughter's own Part of Speech and Inflection Class with the same names.
 The Changes also run on every cell of the parent Entry's Paradigm, and a cell that comes out different from what the daughter's own Inflection rules make is kept as an Irregular Form.
 Cells are matched across the two Grammars by their Categories' and Values' names.
@@ -377,7 +379,18 @@ Changes after that point still apply to it.
 It keeps the Form, the Definitions, or both, and the parts it doesn't keep still come from the parent.
 Removing it brings back what the Changes make the next time the daughter is Recalculated.
 An Exception that keeps the Form also stops Recalculation from making Irregular Forms for the Entry, since its Form no longer comes from the parent's, so it inflects by the daughter's own rules. Hand-made Irregular Forms stay.
+A pick of one of the parents' Competing Forms is different: it takes that parent's Paradigm instead.
 _Avoid_: Override, irregular (that's a grammar term)
+
+**Competing Forms**:
+The different Forms that two parents give one inherited Entry.
+A daughter's Entry gets an inherited Etymon from each parent whose Entry shares an ancestor Entry with it, like a Proto-Language word that came down two lines of descent. Entries that only mean the same thing aren't joined.
+They're joined when the second one is first inherited, and Entries made separately stay separate.
+Recalculation never guesses: until you pick, the Entry has its first parent's Form, Definitions, Grammar, and Paradigm, and it's flagged.
+The **pick** is kept as an Exception that keeps the Form, so it survives Recalculation; a hand-edited Form counts as a pick too.
+A pick that is one of the parents' Forms takes that parent's Paradigm, so its Irregular Forms come from there. Any other Form inherits none, like any Exception that keeps a Form.
+Removing the Exception unpicks it, and losing the first parent's Entry makes the Entry take everything from the next one.
+_Avoid_: Conflict, clash, merge
 
 ## Translation
 
