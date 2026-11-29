@@ -1725,6 +1725,16 @@ Then **Writing**:
   Words written with an Entry-level rule, like Logograms, are listed under it, up to 20 of them.
   Then come its capitalization and word breaks, and any punctuation it writes with its own Graphemes.
 
+Then the **History**:
+
+- **Descent**: the Language's parents, and any older ancestors further back.
+  For each parent there's a numbered list of the Changes on the link from it, in the order they run, each with its notation,
+  its kind (Sound, Semantic, Grammatical, or Syntactic), and the name and description you gave it on the Sound Changes page.
+  Intermediate Stages show where they fall between the Changes. Changes you've turned off are left out, since Recalculation skips them.
+  A Language with no parents says it has no recorded history.
+- **Borrowings**: every Loanword and Calque in the Lexicon, with the Language and the word it came from,
+  and whether it follows its source.
+
 A section with nothing in it yet says so, like "Testish has no Allophone Rules yet.", so readers know it isn't missing.
 Like the dictionary, the PDF is set in Charis SIL, with the font saved inside it.
 Spellings in a Script with drawn Glyphs are set in that Script's own font, which is saved in the PDF too.

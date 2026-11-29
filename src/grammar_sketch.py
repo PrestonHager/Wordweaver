@@ -16,6 +16,7 @@ The sound-system sections are:
 
 The Grammar's sections, in grammar_sketch_grammar.py, are the Grammatical Categories, the Word Order and Morphological Type,
 and sample Paradigms. The Writing part, in grammar_sketch_orthographies.py, has each Orthography with its spelling table.
+The History part, with the Language's Descent and its Borrowings, is in sketch_history.py.
 
 Adding a section
 ----------------
@@ -376,6 +377,7 @@ _register((
 # The other parts' sections are in their own modules, which register them when they're imported.
 import grammar_sketch_grammar  # noqa: E402, F401
 import grammar_sketch_orthographies  # noqa: E402, F401
+import sketch_history  # noqa: E402, F401
 
 __all__ = ["EXAMPLE_WORDS", "SECTIONS", "SOUND_SYSTEM", "GrammarSketchSettings", "SketchContext", "SketchSection", "allophone_rules",
            "build_grammar_sketch", "notes_paragraphs", "phoneme_classes", "phoneme_inventory", "phonotactics", "register_section", "section",
