@@ -133,6 +133,9 @@ class RecalculationReport:
     # The carried Sentences a Word Order Shift couldn't reorder, since it couldn't find their subject, verb, and object,
     # so they kept the parent's order. Like `competing`, they're listed every time, even when nothing changed.
     sentences_unordered: "tuple[Sentence, ...]" = ()
+    # The carried Sentences with a word a Grammatical Change left flagged, since the app couldn't map it, like a Grammaticalization's
+    # source word next to a word that already marks its Category (see carried_texts.follow_grammaticalizations). Listed every time too.
+    sentences_unmapped: "tuple[Sentence, ...]" = ()
     # The words whose Morpheme breakdown changed, like one a Reanalysis redrew, with each one's Morpheme IDs from before, by Entry ID.
     # Added Entries aren't in it. See old_breakdown.
     breakdowns: tuple[Entry, ...] = ()
@@ -1228,6 +1231,8 @@ class Descents:
         Last, each parent Text marked carried is rebuilt in the daughter, its words pointing at the inherited Entries,
         and listed in the report's `texts` (see carried_texts.carry_texts). A Word Order Shift on the link puts each one's words
         in the new order first, and the Sentences it can't reorder are listed in `sentences_unordered` (see word_order_shift.py).
+        A Grammaticalization joins its source word to the word it marks, and the Sentences with a word it can't map are listed
+        in `sentences_unmapped`. Reanalyses and Fusions are followed through each word's Entry and Paradigm cell.
 
         It goes in steps, each a method of its own: evolve each link's parent Language (evolve_language), rebuild the Entries
         (_recalculate_entries), drop what came from parent Entries that are gone (_drop_orphans), make the Entries Changes make
@@ -1301,6 +1306,7 @@ class Descents:
                                    grammar_added=grammar.added, grammar_changed=grammar.changed, grammar_removed=grammar.removed,
                                    grammar_settings_changed=grammar.settings_changed, definitions_changed=meanings, texts=carried_texts.changed,
                                    texts_reordered=carried_texts.reordered, sentences_unordered=carried_texts.unordered,
+                                   sentences_unmapped=carried_texts.unmapped,
                                    old_definitions={entry.id: old_definitions[entry.id] for entry in meanings},
                                    breakdowns=breakdowns, old_breakdowns={entry.id: old_breakdowns[entry.id] for entry in breakdowns})
 

@@ -4,14 +4,18 @@
 # A parent's Text marked carried gets a copy in each daughter. Each word of the copy points at the daughter Entry inherited
 # from the word's Entry, with the same Paradigm cell, so the Sentence reads in the daughter's own Forms and Orthographies.
 # Syntactic Changes on the link, like a Word Order Shift, reorder each Sentence first (see word_order_shift.py).
+# Grammatical Changes are followed too (#125). A Reanalysis or a Fusion changes what a word is built from, not which word or cell
+# it is, so the carried word follows it through its Entry's breakdown and its Paradigm cell's rules. A Grammaticalization makes
+# two words into one: a word next to the source word takes the new Affix instead (see follow_grammaticalizations).
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from grammar import Grammar, Value
+from grammar import Grammar, InflectionRule, Value
+from grammaticalization import RULE_PART, GrammaticalizationChange
 from inherited_grammar import CarriedGrammar
-from lexicon import Entry, EtymonKind
+from lexicon import AffixType, Entry, EtymonKind
 from grammar_draft import GrammarDraft
 from texts import NO_FORM, PunctuationToken, Sentence, Text, Texts, Token, UnknownWordToken, WordToken
 from word_order_shift import SyntacticChange, follow_syntax, syntactic_steps
@@ -28,10 +32,30 @@ class CarriedTexts:
     `changed` has the copies that were made, rebuilt with changes, or made the daughter's own, in that order.
     `reordered` has the ones of those with a Sentence that a Syntactic Change, like a Word Order Shift, put in a different order from the parent's.
     `unordered` has the carried Sentences, in any copy, that a Syntactic Change couldn't follow, so they kept the parent's order (see word_order_shift.reorder).
+    `unmapped` has the carried Sentences with a word a Grammatical Change left flagged, since the app couldn't map it (see follow_grammaticalizations).
     """
     changed: tuple[Text, ...] = ()
     reordered: tuple[Text, ...] = ()
     unordered: tuple[Sentence, ...] = ()
+    unmapped: tuple[Sentence, ...] = ()
+
+@dataclass(frozen=True)
+class GrammaticalizedWord:
+    """A Grammaticalization a carried Sentence follows: the parent's word that became an Affix, and the daughter's rules that attach it.
+
+    `rules` has the daughter's rule the Change made in each Inflection Class, by the Class's ID.
+    """
+    change: GrammaticalizationChange
+    rules: Mapping[int, InflectionRule]
+
+    @property
+    def source_id(self) -> int:
+        """The ID of the parent's Entry that became the Affix."""
+        return self.change.source.id
+
+    @property
+    def affix_type(self) -> AffixType:
+        return self.change.edit.affix_type
 
 def carry_texts(descents: "Descents", daughter: "Language") -> CarriedTexts:
     """Rebuild a daughter's copy of each carried Text of each of its parents, and say which copies changed.
@@ -43,6 +67,8 @@ def carry_texts(descents: "Descents", daughter: "Language") -> CarriedTexts:
       and its free translation copied. The copy's Sentences keep their IDs from one Recalculation to the next.
     - The link's Syntactic Changes run on each of those Sentences first, so a Word Order Shift puts its words in the daughter's order.
       One a Change can't follow, like a Sentence with no verb it knows, keeps the parent's order and is listed in `unordered`.
+    - Then the link's Grammaticalizations join each source word to the word it marks, which takes the new Affix (see follow_grammaticalizations).
+      One the app can't map is flagged as an unknown word, and its Sentence is listed in `unmapped`.
     - A Sentence you edited by hand in the copy is kept as it is, like an Exception (see Text.rebuild_sentence),
       unless the parent's Sentence it came from is gone, and then it goes too.
     - Sentences you added to the copy yourself stay, after the carried Sentence they came after.
@@ -61,24 +87,27 @@ def carry_texts(descents: "Descents", daughter: "Language") -> CarriedTexts:
     changed: list[Text] = []
     reordered: list[Text] = []
     unordered: list[Sentence] = []
+    unmapped: list[Sentence] = []
     for text in texts:
         if text.carried_from is not None and text.carried_from not in carried:
             release(text)
             changed.append(text)
     steps = {descent.id: syntactic_steps(descents, descent) for descent, _ in carried.values()}
+    words = {descent.id: grammaticalized_words(descents, descent) for descent, _ in carried.values()}
     for source_id, (descent, source) in carried.items():
         copy = texts.copy_of(source_id)
         if copy is None:
             copy = texts._make(texts._new_id(), _free_name(texts, source, descents.parent_of(descent)), carried=True, carried_from=source_id)
             texts._restore(copy)
             changed.append(copy)
-        rebuilt, moved, left = _rebuild(descents, descent, source, copy, steps[descent.id])
+        rebuilt, moved, left, flagged = _rebuild(descents, descent, source, copy, steps[descent.id], words[descent.id])
         if rebuilt and copy not in changed:
             changed.append(copy)
         if moved and copy in changed:
             reordered.append(copy)
         unordered += left
-    return CarriedTexts(tuple(changed), tuple(reordered), tuple(unordered))
+        unmapped += flagged
+    return CarriedTexts(tuple(changed), tuple(reordered), tuple(unordered), tuple(unmapped))
 
 def release(text: Text):
     """Make a carried copy a Text of its Language's own, keeping its Sentences, so Recalculation leaves it alone."""
@@ -171,13 +200,114 @@ def inherited_entries(descents: "Descents", descent: "Descent") -> dict[int, Ent
                 inherited.setdefault(etymon.earlier_entry_id, entry)
     return inherited
 
+def grammaticalized_words(descents: "Descents", descent: "Descent") -> list[GrammaticalizedWord]:
+    """The link's enabled Grammaticalizations, in order, that gave the daughter a rule attaching their Affix, for carried Texts to follow.
+
+    Only the link the daughter's Grammar comes down makes the rules (see Descents.grammar_link), so on any other link there are none.
+    """
+    daughter = descents.daughter_of(descent)
+    rules = CarriedGrammar.of(daughter.grammar, descent.id).rules
+    words: list[GrammaticalizedWord] = []
+    for change in descents.changes(descent):
+        if not isinstance(change, GrammaticalizationChange) or not change.enabled:
+            continue
+        made = {rule.inflection_class_id: rule for (source, part), rule in rules.items() if source == change.id and part >= RULE_PART}
+        if made:
+            words.append(GrammaticalizedWord(change, made))
+    return words
+
+def follow_grammaticalizations(daughter: "Language", words: Sequence[GrammaticalizedWord], sources: Sequence[int | None],
+                               tokens: Sequence[Token]) -> tuple[tuple[Token, ...], bool]:
+    """Follow a link's Grammaticalizations (see grammaticalized_words) in one carried Sentence, in order, so it uses the new Affixes.
+
+    `tokens` are the daughter's tokens, and `sources` gives the parent Entry ID each came from (None for punctuation and unknown words).
+    Gives the new tokens, and whether any word was flagged.
+
+    Where a Grammaticalization's source word stands next to a word it can mark, the two become one word: that word, in its Paradigm cell
+    with the Affix's Values in place of any it had from their Categories, like ed kot 'eat go' becoming ed-kot 'eat-FUT'.
+    A suffix looks for its word before it first, and a prefix after it, then the other side, so a noun subject next to it is passed over.
+    A word it can mark is one whose Inflection Class has the Change's rule. Punctuation in between keeps them apart.
+    - With no such word next to it, the source word stays as it is, since the word itself lives on in the daughter, like "going" next to "gonna".
+    - When the word next to it already marks one of those Categories with a rule of its own, like a past ed-ta, or its Paradigm has no cell
+      with the Affix's Values, the app can't tell what the source word meant there. It's flagged as an unknown word, spelled the way
+      the daughter says it, the same as a word with no inherited Entry, and the other word is left as it is.
+    """
+    grammar, lexicon = daughter.grammar, daughter.lexicon
+    pairs = list(zip(sources, tokens))
+    flagged = False
+    for word in words:
+        i = 0
+        while i < len(pairs):
+            source, token = pairs[i]
+            if source != word.source_id or not isinstance(token, WordToken):
+                i += 1
+                continue
+            sides = (-1, 1) if word.affix_type is AffixType.SUFFIX else (1, -1)
+            host = None
+            for side in sides:
+                j = i + side
+                if not 0 <= j < len(pairs) or pairs[j][0] == word.source_id:
+                    continue
+                other = pairs[j][1]
+                entry = lexicon.get(other.entry_id) if isinstance(other, WordToken) else None
+                inflection_class = grammar.inflection_class_of(entry) if entry is not None else None
+                if entry is not None and inflection_class is not None and inflection_class.id in word.rules:
+                    host = (j, entry, word.rules[inflection_class.id])
+                    break
+            if host is None:
+                i += 1
+                continue
+            j, entry, rule = host
+            other = pairs[j][1]
+            assert isinstance(other, WordToken)
+            value_ids = _marked_cell(grammar, entry, other.value_ids, rule)
+            if value_ids is None:
+                pairs[i] = (None, _unknown(grammar, lexicon.get(token.entry_id), token.value_ids))
+                flagged = True
+                i += 1
+                continue
+            pairs[j] = (pairs[j][0], WordToken(entry.id, value_ids))
+            del pairs[i]
+    return tuple(token for _, token in pairs), flagged
+
+def _marked_cell(grammar: Grammar, entry: Entry, value_ids: tuple[int, ...], rule: InflectionRule) -> tuple[int, ...] | None:
+    # The Values of the word's cell with the rule's Values in place of its own from their Categories, or None when it can't take them:
+    # its Values don't pick a cell, a rule of its own already marks one of those Categories, or there's no cell with the rule's Values.
+    marked = grammar.values_of_rule(rule)
+    categories = {grammar.category_of(value).id for value in marked}
+    paradigm = grammar.paradigm(entry)
+    try:
+        cell = paradigm.cell(value_ids)
+    except KeyError:
+        return None
+    if any(grammar.category_of(value).id in categories for own in cell.rules for value in grammar.values_of_rule(own)):
+        return None
+    kept = [value for value in cell.values if grammar.category_of(value).id not in categories]
+    try:
+        return paradigm.cell([*kept, *marked]).value_ids
+    except KeyError:
+        return None
+
+def _unknown(grammar: Grammar, entry: Entry | None, value_ids: tuple[int, ...]) -> UnknownWordToken:
+    # A daughter word as an unknown word, spelled with the Form of its cell, so it's flagged.
+    if entry is None:
+        return UnknownWordToken(NO_FORM)
+    try:
+        form = grammar.paradigm(entry).cell(value_ids).form
+    except KeyError:
+        form = entry.form
+    return UnknownWordToken("".join(str(form).split()) or NO_FORM)
+
 def _rebuild(descents: "Descents", descent: "Descent", source: Text, copy: Text,
-             steps: "Sequence[tuple[SyntacticChange, GrammarDraft]]"=()) -> tuple[bool, bool, list[Sentence]]:
+             steps: "Sequence[tuple[SyntacticChange, GrammarDraft]]"=(), words: Sequence[GrammaticalizedWord]=()
+             ) -> tuple[bool, bool, list[Sentence], list[Sentence]]:
     # Rebuild the copy's Sentences from the parent Text's. Gives whether anything changed, whether a Syntactic Change reordered a Sentence,
-    # and the Sentences one couldn't follow.
+    # the Sentences one couldn't follow, and the Sentences with a word a Grammaticalization left flagged.
     lexicon = descents.parent_of(descent).lexicon
+    daughter = descents.daughter_of(descent)
     moved = False
     left: list[Sentence] = []
+    flagged: list[Sentence] = []
     before = [(s.id, s._tokens, s._translation) for s in copy._sentences]
     inherited = inherited_entries(descents, descent)
     origins = value_origins(descents, descent)
@@ -203,12 +333,18 @@ def _rebuild(descents: "Descents", descent: "Descent", source: Text, copy: Text,
                 tokens = earlier._tokens
                 left.append(sentence)
             moved = moved or tokens != earlier._tokens
-            sentence._tokens = tuple(carry_token(descents, descent, token, inherited, origins) for token in tokens)
+            carried = tuple(carry_token(descents, descent, token, inherited, origins) for token in tokens)
+            if words:
+                sources = [token.entry_id if isinstance(token, WordToken) else None for token in tokens]
+                carried, unmapped = follow_grammaticalizations(daughter, words, sources, carried)
+                if unmapped:
+                    flagged.append(sentence)
+            sentence._tokens = carried
             sentence._translation = earlier._translation
         sentences.append(sentence)
         sentences.extend(after.get(earlier.id, []))
     copy._sentences = sentences
-    return before != [(s.id, s._tokens, s._translation) for s in copy._sentences], moved, left
+    return before != [(s.id, s._tokens, s._translation) for s in copy._sentences], moved, left, flagged
 
 def _free_name(texts: Texts, source: Text, parent: "Language") -> str:
     # The parent Text's name, unless the daughter already has a Text by that name.
@@ -217,4 +353,5 @@ def _free_name(texts: Texts, source: Text, parent: "Language") -> str:
             return name
     return f"{source.name} ({source.id})"
 
-__all__ = ["CarriedTexts", "carry_texts", "carry_token", "carry_values", "inherited_entries", "release", "release_link", "value_origins"]
+__all__ = ["CarriedTexts", "GrammaticalizedWord", "carry_texts", "carry_token", "carry_values", "follow_grammaticalizations",
+           "grammaticalized_words", "inherited_entries", "release", "release_link", "value_origins"]

@@ -286,6 +286,7 @@ classDiagram
     Text ..> Text : carried copy rebuilt from the parent's
     Recalculation ..> Text : rebuilds carried copies
     WordOrderShift ..> Sentence : reorders carried copies
+    Grammaticalization ..> Sentence : joins its source word to the word it marks in carried copies
     UnknownWord ..> Entry : coined as
     InterlinearGloss ..> Sentence : lays out
     InterlinearGloss ..> Orthography : first line spelled in
