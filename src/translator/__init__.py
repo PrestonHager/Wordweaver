@@ -1,0 +1,43 @@
+# translator/__init__.py
+
+"""The Translator: native-language text into Sentences in a Language, and Sentences back (spec #27, ADR 0007).
+
+It's a sub-project: it depends on the core domain, and the core never imports it.
+It only reaches into the core through Sentences, Entries and their Definitions and Concept References, the Grammar,
+and the Lexical Gaps it reports, and changes the Language only through the core's own interfaces.
+The one exception is the app shell, `main.py`, which may import it to put the Translator page in the sidebar.
+test_translator.py checks that no other module outside this package does.
+
+Layout:
+
+- `analyzer.py`: the Analyzer seam, the only place an NLP library comes in. An Analyzer reads text into AnalyzedSentences,
+  whose tokens have a lemma, a Universal Dependencies Part of Speech and features, a Role (subject, verb, object, or other)
+  with the token it depends on, and candidate WordNet Senses, most likely first. A SensePicker then picks one sense per token.
+  FixedAnalyzer hands back fixed sentences, for tests.
+- `matching.py`: a ConceptIndex finds the Definitions whose Concept Reference is a sense.
+- `ordering.py`: puts words in the Language's Word Order by their Roles.
+- `forward.py`: the forward pipeline, from AnalyzedSentences to ForwardSentences, whose tokens go into a Text as real Sentences.
+- `translator.py`: the Translator, the public interface the UI uses: translate forward, translate back, and fill a Lexical Gap.
+
+Where the rest of #27 goes:
+
+- #275 inflection: a feature-to-Value mapping module, used in forward.py's `_cell_values`, which picks each word's Paradigm cell.
+  Losses it reports go on ForwardSentence.
+- #276 Lexical Gaps: `Translator.fill_gap`, taking a forward.LexicalGap, in a `gaps.py`. Gaps are already reported, and stand in
+  the Sentence as Unknown Words.
+- #277 the real Analyzer: an `nlp_analyzer.py` with a class that has `analyze`, loading its models lazily.
+- #278 the Translator page: `page.py` in this package, added to the sidebar's Language section by `main.py` (ADR 0006).
+  It changes a picked sense with `Translator.translate_analyzed`, so it doesn't analyze the text again.
+- #279 back-translation: `Translator.translate_back`, in a `backward.py` built on interlinear.py.
+- #280 the LLM sense picker: a second SensePicker, passed to the Translator. Its explanations go in SensePick.explanation.
+- #281 other Gloss Languages: an Analyzer for that language, whose senses are Open Multilingual Wordnet ones.
+"""
+
+from translator.analyzer import (PUNCTUATION_POS, AnalyzedSentence, AnalyzedToken, Analyzer, FixedAnalyzer, Role, SensePick, SensePicker,
+                                 TopSensePicker)
+from translator.forward import ForwardSentence, ForwardTranslation, LexicalGap, TranslatedWord
+from translator.matching import ConceptIndex, Match
+from translator.translator import Translator
+
+__all__ = ["PUNCTUATION_POS", "AnalyzedSentence", "AnalyzedToken", "Analyzer", "ConceptIndex", "FixedAnalyzer", "ForwardSentence",
+           "ForwardTranslation", "LexicalGap", "Match", "Role", "SensePick", "SensePicker", "TopSensePicker", "TranslatedWord", "Translator"]

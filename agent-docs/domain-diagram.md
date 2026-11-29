@@ -126,10 +126,12 @@ classDiagram
 classDiagram
     direction LR
     Translator ..> Sentence : produces and reads
+    Translator ..> Analyzer : reads native text with
     Translator ..> ConceptReference : matches senses by
     ConceptReference ..> Definition : points from
     Translator ..> LexicalGap : reports
     LexicalGap ..> WordGenerator : can be filled by
+    LexicalGap ..> UnknownWord : stands in the Sentence as
 ```
 
 ## Sounds

@@ -1,0 +1,255 @@
+# test/test_translator.py
+
+import re
+import tempfile
+import unittest
+from dataclasses import replace
+from pathlib import Path
+
+# Add the parent directory to the path so we can import the module we want to test
+import sys
+from os import path
+SRC = path.abspath(path.join(path.dirname(__file__), '../src'))
+sys.path.append(SRC)
+
+from grammar import WordOrder
+from lexicon import AffixType, ConceptSource, MorphemeRole
+from senses import Sense
+from texts import PunctuationToken, UnknownWordToken, WordToken
+from translator import AnalyzedSentence, AnalyzedToken, FixedAnalyzer, Role, SensePick, Translator
+from wordweaver_project import Project
+
+def oewn(id: str, lemma: str, pos: str, gloss: str) -> Sense:
+    return Sense(ConceptSource.OPEN_ENGLISH_WORDNET, id, (lemma,), pos, gloss)
+
+# Real Open English WordNet 2025 senses, as in test_senses.py's fixture.
+RIVER_BANK = oewn("oewn-09236472-n", "bank", "n", "sloping land (especially the slope beside a body of water)")
+MONEY_BANK = oewn("oewn-08437235-n", "bank", "n", "a financial institution that accepts deposits")
+RIVER = oewn("oewn-09434308-n", "river", "n", "a large natural stream of water")
+# Made-up senses for the other words. Only their IDs matter here.
+DOG = oewn("test-00000001-n", "dog", "n", "a domestic canine")
+SEE = oewn("test-00000002-v", "see", "v", "perceive by sight")
+BIG = oewn("test-00000003-a", "big", "a", "above average in size")
+SWIM = oewn("test-00000004-v", "swim", "v", "travel through water")
+
+def word(text: str, pos: str, *senses: Sense, role: Role = Role.OTHER, head: int | None = None, lemma: str | None = None) -> AnalyzedToken:
+    return AnalyzedToken(text, lemma if lemma is not None else text.lower(), pos, role=role, head=head, senses=senses)
+
+def the(head: int) -> AnalyzedToken:
+    return word("the", "DET", head=head)
+
+def full_stop() -> AnalyzedToken:
+    return word(".", "PUNCT", head=2)
+
+def dog_sees_bank(*bank: Sense) -> AnalyzedSentence:
+    # "The dog sees the bank.", with the bank's candidate senses in the given order.
+    return AnalyzedSentence("The dog sees the bank.", (
+        the(1), word("dog", "NOUN", DOG, role=Role.SUBJECT, head=2), word("sees", "VERB", SEE, role=Role.VERB, lemma="see"),
+        the(4), word("bank", "NOUN", *bank, role=Role.OBJECT, head=2), full_stop()))
+
+class TestTranslator(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.file = path.join(self.temp_dir.name, "test.wwproj")
+        self.project = Project("Test Project")
+        self.language = self.project.add_language("Testish")
+        self.lexicon = self.language.lexicon
+        self.grammar = self.language.grammar
+        self.grammar.word_order = WordOrder.SOV
+        self.noun = self.grammar.add_part_of_speech("noun")
+        self.verb = self.grammar.add_part_of_speech("verb")
+        self.dog = self.entry("kani", "dog", DOG, self.noun)
+        self.sees = self.entry("mira", "see", SEE, self.verb)
+        # A different Entry for each sense of "bank".
+        self.shore = self.entry("riva", "bank", RIVER_BANK, self.noun)
+        self.treasury = self.entry("banko", "bank", MONEY_BANK, self.noun)
+        self.big = self.entry("gran", "big", BIG)
+        self.analyzer = FixedAnalyzer()
+        self.translator = Translator(self.language, self.analyzer)
+
+    def tearDown(self):
+        self.temp_dir.cleanup()
+
+    def entry(self, form, gloss, sense, part_of_speech=None):
+        entry = self.lexicon.add(form, [gloss])
+        self.lexicon.set_concept_reference(entry, entry.definitions[0], sense.reference)
+        if part_of_speech is not None:
+            self.grammar.set_part_of_speech(entry, part_of_speech)
+        return entry
+
+    def translate(self, *sentences: AnalyzedSentence, text: str = "text"):
+        self.analyzer.add(text, *sentences)
+        return self.translator.translate_forward(text)
+
+    def words(self, *entries) -> tuple:
+        return tuple(WordToken(e.id) for e in entries) + (PunctuationToken("."),)
+
+    # Senses and Concept References.
+
+    def test_two_senses_of_bank_find_different_entries(self):
+        river = self.translate(dog_sees_bank(RIVER_BANK, MONEY_BANK)).sentences[0]
+        money = self.translate(dog_sees_bank(MONEY_BANK, RIVER_BANK)).sentences[0]
+        self.assertEqual(river.tokens, self.words(self.dog, self.shore, self.sees))
+        self.assertEqual(money.tokens, self.words(self.dog, self.treasury, self.sees))
+        self.assertEqual([w.entry for w in river.words], [self.dog, self.sees, self.shore])
+        self.assertEqual(river.words[2].definition, self.shore.definitions[0])
+        self.assertEqual(river.words[2].sense, RIVER_BANK)
+
+    def test_a_different_picker_picks_a_different_entry(self):
+        class SecondSense:
+            def pick(self, sentence):
+                return [SensePick(t.senses[-1], "the last one") if t.senses else None for t in sentence.tokens]
+        translator = Translator(self.language, self.analyzer, SecondSense())
+        self.analyzer.add("text", dog_sees_bank(RIVER_BANK, MONEY_BANK))
+        sentence = translator.translate_forward("text").sentences[0]
+        self.assertEqual(sentence.tokens, self.words(self.dog, self.treasury, self.sees))
+        self.assertEqual(sentence.words[2].pick.explanation, "the last one")
+
+    def test_translating_analyzed_sentences_again_uses_the_new_ranking(self):
+        # Like picking another sense on the Translator page, without analyzing the text again.
+        analyzed = dog_sees_bank(RIVER_BANK, MONEY_BANK)
+        tokens = list(analyzed.tokens)
+        tokens[4] = replace(tokens[4], senses=(MONEY_BANK, RIVER_BANK))
+        sentence = self.translator.translate_analyzed([replace(analyzed, tokens=tuple(tokens))]).sentences[0]
+        self.assertEqual(sentence.tokens, self.words(self.dog, self.treasury, self.sees))
+
+    def test_synonyms_use_the_first_entry_and_list_the_others(self):
+        hound = self.entry("hunda", "dog", DOG, self.noun)
+        sentence = self.translate(dog_sees_bank(RIVER_BANK)).sentences[0]
+        self.assertEqual(sentence.words[0].entry, self.dog)
+        self.assertEqual([m.entry for m in sentence.words[0].others], [hound])
+
+    def test_function_words_with_no_sense_are_dropped(self):
+        sentence = self.translate(dog_sees_bank(RIVER_BANK)).sentences[0]
+        self.assertEqual([t.text for t in sentence.dropped], ["the", "the"])
+        self.assertEqual(len(sentence.words), 3)
+
+    def test_a_sense_with_no_definition_is_a_lexical_gap(self):
+        sentence = self.translate(AnalyzedSentence("The dog sees the river.", (
+            the(1), word("dog", "NOUN", DOG, role=Role.SUBJECT, head=2), word("sees", "VERB", SEE, role=Role.VERB, lemma="see"),
+            the(4), word("river", "NOUN", RIVER, role=Role.OBJECT, head=2), full_stop()))).sentences[0]
+        self.assertEqual([(g.text, g.lemma, g.sense) for g in sentence.gaps], [("river", "river", RIVER)])
+        self.assertIsNone(sentence.words[2].entry)
+        # The gap keeps its place in the Sentence as an Unknown Word, so the Sentence can still be saved.
+        self.assertEqual(sentence.tokens, (WordToken(self.dog.id), UnknownWordToken("river"), WordToken(self.sees.id), PunctuationToken(".")))
+
+    def test_an_affix_is_never_a_word(self):
+        suffix = self.entry("ba", "bank", RIVER_BANK)
+        self.lexicon.set_morpheme_role(suffix, MorphemeRole.AFFIX, AffixType.SUFFIX)
+        sentence = self.translate(dog_sees_bank(RIVER_BANK)).sentences[0]
+        self.assertEqual(sentence.words[2].entry, self.shore)
+        self.assertEqual(sentence.words[2].others, ())
+
+    # Word Order.
+
+    def test_sov(self):
+        sentence = self.translate(dog_sees_bank(RIVER_BANK)).sentences[0]
+        self.assertEqual(sentence.tokens, self.words(self.dog, self.shore, self.sees))
+
+    def test_svo(self):
+        self.grammar.word_order = WordOrder.SVO
+        sentence = self.translate(dog_sees_bank(RIVER_BANK)).sentences[0]
+        self.assertEqual(sentence.tokens, self.words(self.dog, self.sees, self.shore))
+
+    def test_every_other_word_order(self):
+        letters = {"S": self.dog, "V": self.sees, "O": self.shore}
+        for order in (WordOrder.VSO, WordOrder.VOS, WordOrder.OVS, WordOrder.OSV):
+            with self.subTest(order=order):
+                self.grammar.word_order = order
+                sentence = self.translate(dog_sees_bank(RIVER_BANK)).sentences[0]
+                self.assertEqual(sentence.tokens, self.words(*(letters[c] for c in order.name)))
+
+    def test_free_word_order_keeps_the_native_order(self):
+        self.grammar.word_order = WordOrder.FREE
+        sentence = self.translate(dog_sees_bank(RIVER_BANK)).sentences[0]
+        self.assertEqual(sentence.tokens, self.words(self.dog, self.sees, self.shore))
+
+    def test_modifiers_go_with_the_word_they_depend_on(self):
+        # "The big dog sees the bank." in VOS: the big dog stays together, in its native order.
+        self.grammar.word_order = WordOrder.VOS
+        sentence = self.translate(AnalyzedSentence("The big dog sees the bank.", (
+            the(2), word("big", "ADJ", BIG, head=2), word("dog", "NOUN", DOG, role=Role.SUBJECT, head=3),
+            word("sees", "VERB", SEE, role=Role.VERB, lemma="see"), the(5), word("bank", "NOUN", RIVER_BANK, role=Role.OBJECT, head=3),
+            word(".", "PUNCT", head=3)))).sentences[0]
+        self.assertEqual(sentence.tokens, self.words(self.sees, self.shore, self.big, self.dog))
+
+    def test_a_sentence_without_an_object(self):
+        swims = self.entry("nata", "swim", SWIM, self.verb)
+        self.grammar.word_order = WordOrder.VSO
+        sentence = self.translate(AnalyzedSentence("The dog swims.", (
+            the(1), word("dog", "NOUN", DOG, role=Role.SUBJECT, head=2), word("swims", "VERB", SWIM, role=Role.VERB, lemma="swim"),
+            full_stop()))).sentences[0]
+        self.assertEqual(sentence.tokens, self.words(swims, self.dog))
+
+    def test_punctuation_at_either_end_stays_and_inside_is_dropped(self):
+        self.grammar.word_order = WordOrder.SVO
+        sentence = self.translate(AnalyzedSentence("¿Dog, sees bank?", (
+            word("¿", "PUNCT", head=3), word("Dog", "NOUN", DOG, role=Role.SUBJECT, head=3), word(",", "PUNCT", head=1),
+            word("sees", "VERB", SEE, role=Role.VERB), word("bank", "NOUN", RIVER_BANK, role=Role.OBJECT, head=3),
+            word("?", "PUNCT", head=3)))).sentences[0]
+        self.assertEqual(sentence.tokens, (PunctuationToken("¿"), WordToken(self.dog.id), WordToken(self.sees.id), WordToken(self.shore.id),
+                                           PunctuationToken("?")))
+        self.assertEqual([t.text for t in sentence.dropped], [","])
+
+    # Sentences in Texts.
+
+    def test_the_result_saves_in_a_text_as_a_real_sentence(self):
+        translation = self.translate(dog_sees_bank(RIVER_BANK), dog_sees_bank(MONEY_BANK), text="The dog sees the bank. The dog sees the bank.")
+        story = self.language.texts.add("Story")
+        added = translation.add_to(story)
+        self.assertEqual(story.sentences, added)
+        self.assertEqual(self.language.texts.spell(added[0]).text(), "kani riva mira.")
+        self.project.save(self.file)
+        loaded = Project.load(self.file).languages[0].texts.get(story.id)
+        self.assertEqual([(s.tokens, s.translation) for s in loaded.sentences],
+                         [(self.words(self.dog, self.shore, self.sees), "The dog sees the bank."),
+                          (self.words(self.dog, self.treasury, self.sees), "The dog sees the bank.")])
+
+    def test_a_sentence_can_go_in_at_an_index(self):
+        story = self.language.texts.add("Story")
+        first = story.add_sentence([], "First.")
+        translation = self.translate(dog_sees_bank(RIVER_BANK), dog_sees_bank(MONEY_BANK))
+        translation.add_to(story, 0)
+        self.assertEqual([s.translation for s in story.sentences], ["The dog sees the bank.", "The dog sees the bank.", "First."])
+        self.assertIs(story.sentences[2], first)
+
+    def test_a_sentence_with_a_gap_still_saves(self):
+        sentence = self.translate(AnalyzedSentence("Dogs see rivers.", (
+            word("Dogs", "NOUN", DOG, role=Role.SUBJECT, head=1, lemma="dog"), word("see", "VERB", SEE, role=Role.VERB),
+            word("rivers", "NOUN", RIVER, role=Role.OBJECT, head=1, lemma="river"), full_stop()))).sentences[0]
+        story = self.language.texts.add("Story")
+        sentence.add_to(story)
+        self.project.save(self.file)
+        loaded = Project.load(self.file).languages[0].texts.get(story.id)
+        self.assertEqual(loaded.sentences[0].tokens, (WordToken(self.dog.id), UnknownWordToken("river"), WordToken(self.sees.id),
+                                                      PunctuationToken(".")))
+
+    def test_an_inflecting_word_uses_its_first_cell_until_features_are_mapped(self):
+        number = self.grammar.add_category("number", [self.noun])
+        singular = self.grammar.add_value(number, "singular", "SG")
+        self.grammar.add_value(number, "plural", "PL")
+        sentence = self.translate(dog_sees_bank(RIVER_BANK)).sentences[0]
+        self.assertEqual(sentence.tokens[0], WordToken(self.dog.id, (singular.id,)))
+        sentence.add_to(self.language.texts.add("Story"))
+
+    def test_a_paragraph_gives_a_sentence_each_and_blank_text_none(self):
+        self.assertEqual(len(self.translate(dog_sees_bank(RIVER_BANK), dog_sees_bank(MONEY_BANK)).sentences), 2)
+        self.assertEqual(self.translator.translate_forward("   ").sentences, ())
+
+    def test_it_sees_lexicon_edits_made_after_it_was_made(self):
+        self.lexicon.clear_concept_reference(self.shore, self.shore.definitions[0])
+        sentence = self.translate(dog_sees_bank(RIVER_BANK)).sentences[0]
+        self.assertEqual([g.sense for g in sentence.gaps], [RIVER_BANK])
+
+class TestSubProjectBoundary(unittest.TestCase):
+    def test_the_core_never_imports_the_translator(self):
+        # Only the app shell may, to put the Translator page in the sidebar (ADR 0007).
+        importing = re.compile(r"^\s*(from|import)\s+translator\b", re.MULTILINE)
+        src = Path(SRC)
+        offenders = [str(file.relative_to(src)) for file in src.rglob("*.py")
+                     if file.parts[len(src.parts)] != "translator" and file.name != "main.py"
+                     and importing.search(file.read_text(encoding="utf-8"))]
+        self.assertEqual(offenders, [])
+
+if __name__ == "__main__":
+    unittest.main()

@@ -790,8 +790,14 @@ A separate tool that turns native-language text into Sentences in a Language, an
 It works by matching word senses to Definitions through their Concept References.
 _Avoid_: Translation service, AI
 
+**Analyzer**:
+The part of the Translator that reads native-language text: it splits it into sentences and words, and gives each word a lemma, its Universal Dependencies Part of Speech and features, its role in the clause (subject, verb, object, or other), and its candidate WordNet senses, most likely first.
+It's the only place an NLP library comes in (ADR 0007).
+_Avoid_: Parser, NLP
+
 **Lexical Gap**:
 A native-language sense that has no matching Definition in a Language.
+Until it's filled, it stands in its Sentence as an Unknown Word.
 _Avoid_: Missing word, unknown word
 
 ## Reserved
