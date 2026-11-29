@@ -276,6 +276,24 @@ class TestFreehandGlyphEditor(unittest.TestCase):
         self.assertEqual(loaded.glyphs.get(grapheme).advance_width, 1120)  # pyright: ignore[reportOptionalMemberAccess]  None would fail the test anyway.
         self.assertEqual(loaded.glyphs.refit(grapheme, 50).outline, before.moved(120, 0))
 
+    def test_left_side_bearing_moves_strokes_too(self):
+        drawing = FreehandDrawing((tuple(circle()),), 50).with_stroke([(100, 100), (300, 500), (600, 100)], 60)
+        self.project.glyphs.fit_drawing(self.grapheme, drawing)
+        editor = self.editor()
+        count = editor.freehand_drawing.fitted_count
+        before = editor.drawing.outline()
+        editor.metrics.left_input.setValue(editor.metrics.left_input.value() - 30)
+        self.assertEqual(editor.freehand_drawing.freehand, drawing.moved(-30, 0))
+        self.assertEqual(editor.freehand_drawing.fitted_count, count)
+        # Turning the Width dial refits the strokes where the contours are now.
+        editor.freehand_drawing.set_stroke_width(60)
+        self.assertEqual(editor.drawing.outline(), before.moved(-30, 0))
+        editor.buttons.button(editor.buttons.StandardButton.Save).click()  # pyright: ignore[reportOptionalMemberAccess]  It's there.
+        glyph = self.project.glyphs.get(self.grapheme)
+        assert glyph is not None
+        self.assertEqual(glyph.drawing, drawing.moved(-30, 0))
+        self.assertEqual(glyph.fitted_count, count)
+
     def test_smoothness_dial_updates_live(self):
         editor = self.editor()
         editor.set_tool(Tool.FREEHAND)
