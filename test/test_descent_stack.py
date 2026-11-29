@@ -13,6 +13,7 @@ sys.path.append(path.abspath(path.join(path.dirname(__file__), '../src')))
 from descent_exception import DefinitionContent
 from descent_fingerprint import scope_inputs
 from grammar import IrregularOrigin
+from grammar_exception import GrammarContent
 from language_change import Scope
 from lexicon import Form
 from test.test_inherited_paradigms import InheritedParadigmTestCase  # pyright: ignore[reportMissingImports]  Run from the repo root, like unittest discover.
@@ -47,8 +48,11 @@ class TestFingerprintInputs(InheritedParadigmTestCase):
         self.give_the_daughter_its_plural_rule()
         self.up_to_date()
         # The daughter's rules are what the evolved cells are compared with, so a new plural suffix of its own makes cat's plural irregular too.
+        # Taking off the inherited rule is kept as a Grammar Exception, or Recalculating would put it back (ADR 0005).
         grammar = self.daughter.grammar
+        before = GrammarContent.of(grammar)
         grammar.remove_inflection_rule(grammar.inflection_rules[0])
+        self.descents.keep_grammar_edits(self.daughter, before)
         noun = grammar.find_part_of_speech("Noun")
         assert noun is not None
         grammar.add_inflection_rule(grammar.default_inflection_class(noun), [self.daughter_value("plural")], self.affix(self.daughter, "a", "PL"))

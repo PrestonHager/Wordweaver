@@ -39,7 +39,8 @@ class TestInheritedParadigmsUI(unittest.TestCase):
         grammar.set_part_of_speech(self.foot, noun)
         self.daughter = self.project.add_daughter(self.proto, "Test")
         link = self.project.descents.links_into(self.daughter)[0]
-        self.project.descents.add_sound_change(link, "o > ø / _t")
+        # t only changes before the plural -i, so the daughter's inherited rule makes /foti/, but the cell evolves into /fosi/.
+        self.project.descents.add_sound_change(link, "t > s / _i")
         self.window = App(self.project)
 
     def tearDown(self):
@@ -50,12 +51,13 @@ class TestInheritedParadigmsUI(unittest.TestCase):
         self.window._update_project_view()
         self.window.recalculate(self.daughter)
         self.assertIn("Irregular Forms: 1 new, 0 changed, 0 removed.", self.window.status_bar.currentMessage())
-        foot = next(e for e in self.daughter.lexicon if str(e.form) == "føt")
+        self.assertIn("Grammar: 1 new, ", self.window.status_bar.currentMessage())
+        foot = next(e for e in self.daughter.lexicon if str(e.form) == "fot")
         grammar = self.daughter.grammar
-        # The daughter has no plural rule yet, so its plural is the bare stem, and the evolved føti is kept.
+        # The daughter inherits the plural rule, but the evolved fosi isn't what it makes, so it's kept.
         cell = next(cell for cell in grammar.paradigm(foot) if cell.is_irregular)
-        self.assertEqual(str(cell.form), "føti")
-        self.assertEqual(irregular_description(cell, grammar), "Irregular Form, from Recalculating, instead of /føt/")
+        self.assertEqual(str(cell.form), "fosi")
+        self.assertEqual(irregular_description(cell, grammar), "Irregular Form, from Recalculating, instead of /foti/")
         # A Recalculation that changes nothing still says so.
         self.window.recalculate(self.daughter)
         self.assertIn("already up to date", self.window.status_bar.currentMessage())

@@ -262,7 +262,7 @@ class App(QMainWindow):
         self.phonology_page.set_language(self.language)
         self.phonotactics_page.set_language(self.language)
         self.lexicon_page.refresh(self.project, self.language)
-        self.grammar_page.set_language(self.language)
+        self.grammar_page.set_language(self.language, self.project)
 
     def _open_page(self, key: str, language: Language | None = None):
         # Switch Language first if a card asked for a different one.

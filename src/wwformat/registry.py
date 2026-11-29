@@ -38,6 +38,8 @@ class ChunkType(IntEnum):
     LANGUAGE_CHANGES = 49
     EXCEPTIONS = 51
     INTERMEDIATE_STAGES = 53
+    # 103 to 109 are held for the computed daughter Grammar (ADR 0005).
+    GRAMMAR_EXCEPTIONS = 103
     # Patches sit at the top of the one-byte range so record tables can keep counting up from the bottom.
     # The container needs to know it too, to drop a cut-off patch.
     PATCH = PATCH_TYPE_ID
@@ -76,6 +78,7 @@ RECORD_TABLES = {
     ChunkType.LANGUAGE_CHANGES: pb.LanguageChangeTable,
     ChunkType.EXCEPTIONS: pb.DescentExceptionTable,
     ChunkType.INTERMEDIATE_STAGES: pb.IntermediateStageTable,
+    ChunkType.GRAMMAR_EXCEPTIONS: pb.GrammarExceptionTable,  # pyright: ignore[reportAttributeAccessIssue]  Generated protobuf module.
 }
 
 def record_class(table: ChunkType) -> type[Message]:

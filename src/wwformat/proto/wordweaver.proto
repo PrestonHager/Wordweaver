@@ -337,6 +337,12 @@ message PartOfSpeech {
   uint64 id = 1;
   uint64 language_id = 2;
   uint32 name = 3;
+  // Where an inherited record came from (see GrammarOrigin in grammar.py): the Descent link that carries it into this daughter,
+  // and the parent's record it's computed from, or the Language Change that made it, with which of its records it is.
+  // A descent of 0 means it's the Language's own. Files from before computed Grammar leave these out.
+  uint64 inherited_descent_id = 20;
+  uint64 inherited_source_id = 21;
+  uint32 inherited_part = 22;
 }
 
 // Chunk PARTS_OF_SPEECH.
@@ -354,6 +360,12 @@ message GrammaticalCategory {
   repeated uint64 part_of_speech_ids = 4;
   // Where the Category goes among its Language's Categories, starting at 0.
   uint32 position = 5;
+  // Where an inherited record came from (see GrammarOrigin in grammar.py): the Descent link that carries it into this daughter,
+  // and the parent's record it's computed from, or the Language Change that made it, with which of its records it is.
+  // A descent of 0 means it's the Language's own. Files from before computed Grammar leave these out.
+  uint64 inherited_descent_id = 20;
+  uint64 inherited_source_id = 21;
+  uint32 inherited_part = 22;
 }
 
 // Chunk GRAMMATICAL_CATEGORIES.
@@ -371,6 +383,12 @@ message CategoryValue {
   uint32 abbreviation = 4;
   // Where the Value goes among its Category's Values, starting at 0.
   uint32 position = 5;
+  // Where an inherited record came from (see GrammarOrigin in grammar.py): the Descent link that carries it into this daughter,
+  // and the parent's record it's computed from, or the Language Change that made it, with which of its records it is.
+  // A descent of 0 means it's the Language's own. Files from before computed Grammar leave these out.
+  uint64 inherited_descent_id = 20;
+  uint64 inherited_source_id = 21;
+  uint32 inherited_part = 22;
 }
 
 // Chunk CATEGORY_VALUES.
@@ -384,6 +402,12 @@ message InflectionClass {
   uint64 part_of_speech_id = 2;
   uint32 name = 3;
   bool is_default = 4;
+  // Where an inherited record came from (see GrammarOrigin in grammar.py): the Descent link that carries it into this daughter,
+  // and the parent's record it's computed from, or the Language Change that made it, with which of its records it is.
+  // A descent of 0 means it's the Language's own. Files from before computed Grammar leave these out.
+  uint64 inherited_descent_id = 20;
+  uint64 inherited_source_id = 21;
+  uint32 inherited_part = 22;
 }
 
 // Chunk INFLECTION_CLASSES.
@@ -412,6 +436,12 @@ message InflectionRule {
   // For a Root change, X → Y as Phoneme IDs. A change_to of 0 deletes X. The condition above is the A_B.
   uint64 change_from = 31;
   uint64 change_to = 32;
+  // Where an inherited record came from (see GrammarOrigin in grammar.py): the Descent link that carries it into this daughter,
+  // and the parent's record it's computed from, or the Language Change that made it, with which of its records it is.
+  // 20 and 21 are the condition, so these start at 22. A descent of 0 means it's the Language's own. Files from before computed Grammar leave these out.
+  uint64 inherited_descent_id = 22;
+  uint64 inherited_source_id = 23;
+  uint32 inherited_part = 24;
 }
 
 enum InflectionAction {
@@ -478,6 +508,9 @@ message Descent {
   // Empty means it's never been Recalculated, or the file is from before fingerprints, so the daughter shows as out of date.
   bytes fingerprint = 10;
   // 11 to 14 are held for out-of-date tracking.
+  // Whether the link has carried the parent's Grammar into the daughter at a Recalculation yet.
+  // Files from before computed Grammar leave it out, so their first Recalculation fits the Grammar in around the daughter's own (ADR 0005).
+  bool grammar_carried = 25;
 }
 
 // Chunk DESCENTS.
@@ -600,6 +633,56 @@ message DescentException {
 // Chunk EXCEPTIONS.
 message DescentExceptionTable {
   repeated DescentException records = 1;
+}
+
+// Which part of a Grammar a Grammar Exception is for. The values match GrammarRecordKind in grammar_exception.py.
+// 0 is never written, so a kind of 0 or one from a newer version makes the Exception be skipped.
+enum GrammarRecordKind {
+  GRAMMAR_RECORD_KIND_UNKNOWN = 0;
+  GRAMMAR_RECORD_KIND_PART_OF_SPEECH = 1;
+  GRAMMAR_RECORD_KIND_CATEGORY = 2;
+  GRAMMAR_RECORD_KIND_VALUE = 3;
+  GRAMMAR_RECORD_KIND_INFLECTION_CLASS = 4;
+  GRAMMAR_RECORD_KIND_INFLECTION_RULE = 5;
+  GRAMMAR_RECORD_KIND_WORD_ORDER = 6;
+  GRAMMAR_RECORD_KIND_MORPHOLOGICAL_TYPE = 7;
+}
+
+// A Grammar Exception: a hand edit to a daughter's inherited Grammar, kept on the Descent link that carries it so it survives Recalculation.
+// It's for the computed record with this kind, source, and part (see GrammarOrigin), which doesn't have to be in the daughter,
+// since a removed one says the daughter leaves that record out. Word Order and Morphological Type have a source of 0.
+// Each part it keeps has a keeps_ flag, since a kept abbreviation can be blank. One that keeps nothing and isn't removed is skipped.
+message GrammarException {
+  uint64 id = 1;
+  uint64 descent_id = 2;
+  GrammarRecordKind kind = 3;
+  uint64 source_id = 4;
+  uint32 part = 5;
+  bool removed = 6;
+  bool keeps_name = 7;
+  uint32 name = 8;
+  bool keeps_abbreviation = 9;
+  uint32 abbreviation = 10;
+  // A Category's Parts of Speech, in the daughter.
+  bool keeps_parts_of_speech = 11;
+  repeated uint64 part_of_speech_ids = 12;
+  // An Inflection rule, in the daughter's terms, written like an InflectionRule record.
+  bool keeps_rule = 13;
+  repeated uint64 rule_value_ids = 14;
+  uint64 rule_affix_id = 15;
+  ContextSide rule_condition_before = 16;
+  ContextSide rule_condition_after = 17;
+  InflectionAction rule_action = 18;
+  uint64 rule_change_from = 19;
+  uint64 rule_change_to = 20;
+  // The Word Order or Morphological Type, as the WordOrder or MorphologicalType enum's value.
+  bool keeps_setting = 21;
+  uint32 setting = 22;
+}
+
+// Chunk GRAMMAR_EXCEPTIONS.
+message GrammarExceptionTable {
+  repeated GrammarException records = 1;
 }
 
 // A named Intermediate Stage partway along a Descent link, like "Middle Proto-X".

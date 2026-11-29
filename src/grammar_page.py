@@ -1,8 +1,12 @@
 # grammar_page.py
+#
+# A daughter's Grammar is inherited from its first parent and Recalculated like its Entries (ADR 0005), so the page marks inherited records
+# and keeps hand edits to them as Grammar Exceptions (see GrammarPage.keep_edits).
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QComboBox, QFrame, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QScrollArea, QVBoxLayout, QWidget
 
+from grammar_exception import GrammarContent
 from context_picker import ContextSidePicker
 from entry_editor import morpheme_notation
 from grammar import DerivationRule, GrammaticalCategory, InflectionAction, InflectionClass, InflectionRule, MorphologicalType, PartOfSpeech, Value, WordOrder, root_change_notation
@@ -10,7 +14,13 @@ from leipzig import leipzig_abbreviation
 from lexicon import AffixType, Entry, MorphemeRole
 from sound_context import Context, check_context
 from widgets import Button, Card, PageHeader, label
-from wordweaver_project import Language
+from wordweaver_project import Language, Project
+
+# Put after an inherited record's name in the lists, so you can tell it from the Language's own.
+INHERITED = "    inherited"
+
+def _inherited(record) -> str:
+    return INHERITED if record.is_inherited else ""
 
 class PartsOfSpeechCard(Card):
     """Lists a Language's Parts of Speech, with a box to add, rename, and remove them."""
@@ -77,7 +87,7 @@ class PartsOfSpeechCard(Card):
         for part_of_speech in parts:
             assert self.language is not None
             count = len(self.language.lexicon.with_part_of_speech(part_of_speech))
-            item = QListWidgetItem(f"{part_of_speech.name}    {count} Entr{'y' if count == 1 else 'ies'}", self.list)
+            item = QListWidgetItem(f"{part_of_speech.name}    {count} Entr{'y' if count == 1 else 'ies'}{_inherited(part_of_speech)}", self.list)
             item.setData(Qt.ItemDataRole.UserRole, part_of_speech.id)
             if part_of_speech is picked:
                 self.list.setCurrentItem(item)
@@ -289,7 +299,7 @@ class CategoriesCard(Card):
         self.list.blockSignals(True)
         self.list.clear()
         for category in categories:
-            item = QListWidgetItem(f"{category.name}    {len(category.values)} Value{'' if len(category.values) == 1 else 's'}", self.list)
+            item = QListWidgetItem(f"{category.name}    {len(category.values)} Value{'' if len(category.values) == 1 else 's'}{_inherited(category)}", self.list)
             item.setData(Qt.ItemDataRole.UserRole, category.id)
             if category is picked:
                 self.list.setCurrentItem(item)
@@ -320,7 +330,8 @@ class CategoriesCard(Card):
         self.values_list.blockSignals(True)
         self.values_list.clear()
         for value in category.values if category is not None else ():
-            item = QListWidgetItem(f"{value.name}    {value.abbreviation}" if value.abbreviation else value.name, self.values_list)
+            text = f"{value.name}    {value.abbreviation}" if value.abbreviation else value.name
+            item = QListWidgetItem(text + _inherited(value), self.values_list)
             item.setData(Qt.ItemDataRole.UserRole, value.id)
             if value is picked_value:
                 self.values_list.setCurrentItem(item)
@@ -795,7 +806,7 @@ class InflectionRulesCard(Card):
         self.list.clear()
         # Number the rules, since their order decides which one wins.
         for number, rule in enumerate(rules, 1):
-            item = QListWidgetItem(f"{number}. {self._describe(rule)}", self.list)
+            item = QListWidgetItem(f"{number}. {self._describe(rule)}{_inherited(rule)}", self.list)
             item.setData(Qt.ItemDataRole.UserRole, rule.id)
             if rule is picked:
                 self.list.setCurrentItem(item)
@@ -1096,7 +1107,7 @@ class InflectionClassesCard(Card):
             assert self.language is not None
             count = len(self.language.lexicon.with_inflection_class(inflection_class))
             default = "  (default)" if inflection_class.is_default else ""
-            item = QListWidgetItem(f"{inflection_class.name}{default}    {count} Entr{'y' if count == 1 else 'ies'}", self.list)
+            item = QListWidgetItem(f"{inflection_class.name}{default}    {count} Entr{'y' if count == 1 else 'ies'}{_inherited(inflection_class)}", self.list)
             item.setData(Qt.ItemDataRole.UserRole, inflection_class.id)
             if inflection_class is picked:
                 self.list.setCurrentItem(item)
@@ -1399,6 +1410,9 @@ class DerivationRulesCard(Card):
 class WordOrderCard(Card):
     """Picks the Language's Word Order and Morphological Type."""
 
+    # Sent whenever either one is picked.
+    changed = pyqtSignal()  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
+
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self.language: Language | None = None
@@ -1451,10 +1465,68 @@ class WordOrderCard(Card):
     def _on_word_order(self, _index: int):
         if self.language is not None:
             self.language.grammar.word_order = self.word_order.currentData()
+            self.changed.emit()
 
     def _on_morphological_type(self, _index: int):
         if self.language is not None:
             self.language.grammar.morphological_type = self.morphological_type.currentData()
+            self.changed.emit()
+
+class InheritedGrammarCard(Card):
+    """Says where a daughter's Grammar comes from, and how many hand edits to it are kept, with a button to undo them. Hidden for a Language with no parents."""
+
+    # Sent when the kept edits are undone.
+    changed = pyqtSignal()  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.language: Language | None = None
+        self.project: Project | None = None
+        self.content.addWidget(label("INHERITED GRAMMAR", "section"))
+        self.text = label("", "muted", self)
+        self.text.setWordWrap(True)
+        self.content.addWidget(self.text)
+        row = QHBoxLayout()
+        self.undo_button = Button("Undo Kept Edits", "history", tooltip="Drop the Grammar Exceptions, so the next Recalculation brings back the parent's Grammar", parent=self)
+        self.undo_button.clicked.connect(self.undo_kept_edits)
+        row.addWidget(self.undo_button)
+        row.addStretch()
+        self.content.addLayout(row)
+        self.hide()
+
+    def set_language(self, language: Language | None, project: Project | None):
+        self.language = language
+        self.project = project
+        self.refresh()
+
+    def refresh(self):
+        descent = self.project.descents.grammar_link(self.language) if self.project is not None and self.language is not None else None
+        self.setVisible(descent is not None)
+        if descent is None or self.project is None or self.language is None:
+            return
+        parent = self.project.descents.parent_of(descent)
+        kept = len(self.project.descents.grammar_exceptions(descent))
+        text = (f"{self.language.name}'s Grammar comes from {parent.name}, through its Language Changes, and Recalculating brings "
+                f"{parent.name}'s edits down. The parts marked inherited come from there. Your edits to them, and to the Word Order "
+                "and Morphological Type, are kept as Grammar Exceptions, so Recalculating doesn't undo them. ")
+        text += f"{kept} {'is' if kept == 1 else 'are'} kept now." if kept else "None are kept yet."
+        self.text.setText(text)
+        self.undo_button.setEnabled(bool(kept))
+
+    def undo_kept_edits(self):
+        if self.project is None or self.language is None:
+            return
+        exceptions = self.project.descents.grammar_exceptions_into(self.language)
+        if not exceptions:
+            return
+        question = (f"Drop the {len(exceptions)} kept edit{'' if len(exceptions) == 1 else 's'} to {self.language.name}'s inherited Grammar?\n\n"
+                    f"The next time you Recalculate {self.language.name}, its inherited Grammar goes back to what its parent's makes.")
+        if QMessageBox.question(self, "Undo Kept Edits", question) != QMessageBox.StandardButton.Yes:
+            return
+        for exception in exceptions:
+            self.project.descents.remove_grammar_exception(exception)
+        self.refresh()
+        self.changed.emit()
 
 class GrammarPage(QWidget):
     """Edit one Language's Grammar."""
@@ -1466,6 +1538,9 @@ class GrammarPage(QWidget):
         super().__init__(parent)  # pyright: ignore[reportArgumentType]  PyQt6 stub bug, see pyproject.
         self.setObjectName("Page")
         self.language: Language | None = None
+        self.project: Project | None = None
+        # What the Grammar held before the edit being made, so a daughter's hand edits can be kept (see keep_edits).
+        self._before: GrammarContent | None = None
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -1482,6 +1557,8 @@ class GrammarPage(QWidget):
 
         self.header = PageHeader("Grammar", "", body)
         layout.addWidget(self.header)
+        self.inherited_card = InheritedGrammarCard(body)
+        layout.addWidget(self.inherited_card)
         self.parts_of_speech_card = PartsOfSpeechCard(body)
         self.parts_of_speech_card.changed.connect(self.changed)
         layout.addWidget(self.parts_of_speech_card)
@@ -1511,9 +1588,32 @@ class GrammarPage(QWidget):
         self.word_order_card = WordOrderCard(body)
         layout.addWidget(self.word_order_card)
         layout.addStretch()
+        # Every edit on the page goes through a card's changed signal, so that's where hand edits to a daughter's Grammar are kept.
+        for card in (self.parts_of_speech_card, self.categories_card, self.classes_card, self.rules_card, self.derivation_card, self.word_order_card):
+            card.changed.connect(self.keep_edits)
+        self.word_order_card.changed.connect(self.changed)
+        self.inherited_card.changed.connect(self.changed)
 
-    def set_language(self, language: Language | None):
+    def keep_edits(self):
+        """Keep what was just hand-edited in a daughter's inherited Grammar as Grammar Exceptions, so Recalculating doesn't undo it.
+
+        It compares the Grammar with what it held before the edit. Nothing happens for a Language with no parents.
+        """
+        if self.project is not None and self.language is not None and self._before is not None:
+            self.project.descents.keep_grammar_edits(self.language, self._before)
+        self._remember()
+        self.inherited_card.refresh()
+
+    def _remember(self):
+        # Take what the Grammar holds now, to compare the next edit with.
+        self._before = GrammarContent.of(self.language.grammar) if self.language is not None else None
+
+    def set_language(self, language: Language | None, project: Project | None = None):
         self.language = language
+        if project is not None:
+            self.project = project
+        self._remember()
+        self.inherited_card.set_language(language, self.project)
         self.header.subtitle.setText(f"How the words of {language.name} work." if language is not None else "")
         self.parts_of_speech_card.set_language(language)
         self.categories_card.set_language(language)
@@ -1529,6 +1629,9 @@ class GrammarPage(QWidget):
         self.classes_card.refresh()
         self.rules_card.refresh()
         self.derivation_card.refresh()
+        # A Recalculation may have changed the Grammar since, which isn't a hand edit.
+        self._remember()
+        self.inherited_card.refresh()
 
 def _count(count: int, noun: str) -> str:
     # Say how many, like "1 Irregular Form" or "2 Irregular Forms", or nothing for none.
@@ -1536,4 +1639,5 @@ def _count(count: int, noun: str) -> str:
         return ""
     return f"{count} {noun}{'' if count == 1 else 's'}"
 
-__all__ = ["CategoriesCard", "DerivationRulesCard", "GrammarPage", "InflectionClassesCard", "InflectionRulesCard", "PartsOfSpeechCard", "WordOrderCard"]
+__all__ = ["CategoriesCard", "DerivationRulesCard", "GrammarPage", "InflectionClassesCard", "InflectionRulesCard", "InheritedGrammarCard", "PartsOfSpeechCard",
+           "WordOrderCard"]
