@@ -1,12 +1,14 @@
 # sound_changes_dialog.py
 
-from PyQt6.QtCore import QSize, Qt
-from PyQt6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QVBoxLayout,
-                             QWidget)
+from PyQt6.QtCore import QSize, Qt, pyqtSignal
+from PyQt6.QtGui import QColor, QDropEvent
+from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QLineEdit, QListWidget,
+                             QListWidgetItem, QVBoxLayout, QWidget)
 
 from descent import Descent
 from language_change import LanguageChange
 from sound_change import NotationError, SoundChange
+from theme import theme
 from widgets import Button, DialogBody, fit_to_screen, label
 from wordweaver_project import Language, Project
 
@@ -20,8 +22,27 @@ def change_text(change: LanguageChange) -> str:
         text += "   (off)"
     return text
 
+class ChangeList(QListWidget):
+    """A list of Changes you can drag into a new order. It says when a drag has moved one, so the dialog can save the new order."""
+
+    dropped = pyqtSignal()  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
+
+    def __init__(self, parent: QWidget | None=None):
+        super().__init__(parent)
+        self.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
+        self.setDefaultDropAction(Qt.DropAction.MoveAction)
+
+    def dropEvent(self, event: QDropEvent | None):
+        super().dropEvent(event)
+        self.dropped.emit()
+
+    def ids(self) -> list[int]:
+        """The IDs of the Changes, in the order the list shows them."""
+        items = (self.item(row) for row in range(self.count()))
+        return [item.data(Qt.ItemDataRole.UserRole) for item in items if item is not None]
+
 class SoundChangesDialog(QDialog):
-    """Lists the Sound Changes on the links into a daughter Language and lets you add, edit, and remove them.
+    """Lists the Sound Changes on the links into a daughter Language and lets you add, edit, remove, reorder, and turn them off.
 
     Edits go straight into the Project. The daughter only changes when it's Recalculated.
     """
@@ -50,10 +71,13 @@ class SoundChangesDialog(QDialog):
         self.help.setWordWrap(True)
         layout.addWidget(self.help)
 
-        # Then the Changes, in the order they run.
-        self.list = QListWidget(self)
+        # Then the Changes, in the order they run. Drag one to move it, and untick it to turn it off.
+        self.list = ChangeList(self)
         self.list.setMinimumHeight(140)
         self.list.currentItemChanged.connect(self._on_picked)
+        self.list.itemChanged.connect(self._on_switched)
+        self.list.dropped.connect(self._on_dropped)
+        theme.changed.connect(self._style_items)
         layout.addWidget(self.list)
 
         # Now the form: the notation, then the technical name and plain description.
@@ -84,6 +108,12 @@ class SoundChangesDialog(QDialog):
         self.save_button = Button("Save Changes", "save", parent=self)
         self.save_button.clicked.connect(self.save_change)
         buttons.addWidget(self.save_button)
+        self.up_button = Button(icon="arrow-up", tooltip="Run this Change earlier", parent=self)
+        self.up_button.clicked.connect(lambda: self.move_change(-1))
+        buttons.addWidget(self.up_button)
+        self.down_button = Button(icon="arrow-down", tooltip="Run this Change later", parent=self)
+        self.down_button.clicked.connect(lambda: self.move_change(1))
+        buttons.addWidget(self.down_button)
         self.remove_button = Button("Remove", "trash-2", "danger", parent=self)
         self.remove_button.clicked.connect(self.remove_change)
         buttons.addWidget(self.remove_button)
@@ -144,12 +174,47 @@ class SoundChangesDialog(QDialog):
         self.project.descents.remove_change(self.selected)
         self._refresh(None)
 
+    def move_change(self, step: int):
+        """Move the picked Change `step` places, so -1 runs it one Change earlier."""
+        change = self.selected
+        if change is None:
+            return
+        index = self.changes().index(change) + step
+        if index < 0:
+            return
+        self.project.descents.move_change(change, index)
+        self._refresh(change)
+
+    def _on_switched(self, item: QListWidgetItem):
+        # The box is the switch, so ticking it turns the Change on and unticking turns it off.
+        change = self._change_for(item)
+        if change is None:
+            return
+        enabled = item.checkState() == Qt.CheckState.Checked
+        if enabled == change.enabled:
+            return
+        change.enabled = enabled
+        self.list.blockSignals(True)
+        self._style_item(item, change)
+        self.list.blockSignals(False)
+
+    def _on_dropped(self):
+        # A drag moved a Change in the list, so put the link's Changes in the order the list shows now.
+        changes = {change.id: change for change in self.changes()}
+        for index, id in enumerate(self.list.ids()):
+            change = changes.get(id)
+            if change is not None:
+                self.project.descents.move_change(change, index)
+        # The dragged Change is the list's current one, so it stays picked.
+        self._refresh(self._change_for(self.list.currentItem()) or self.selected)
+
     def _on_link_picked(self):
         link = self.link
         if link is not None:
             parent = self.project.descents.parent_of(link)
             self.help.setText(f"Write each one like p > b / V_V. Classes like V and C are {parent.name}'s, # is the edge of a word, "
                               "and ∅ (or 0) is nothing. They run from top to bottom, each on what the ones before it made. "
+                              "Drag a Change to run it earlier or later, and untick it to turn it off without removing it. "
                               f"Recalculate {self.daughter.name} to see what they do to its Entries.")
         self._refresh(None)
 
@@ -158,17 +223,41 @@ class SoundChangesDialog(QDialog):
         self.list.blockSignals(True)
         self.list.clear()
         for change in self.changes():
-            item = QListWidgetItem(change_text(change))
+            item = QListWidgetItem()
             item.setData(Qt.ItemDataRole.UserRole, change.id)
+            # Items can be dragged, but not dropped onto, so a drop always lands between two Changes.
+            item.setFlags((item.flags() | Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsDragEnabled) & ~Qt.ItemFlag.ItemIsDropEnabled)
+            self._style_item(item, change)
             self.list.addItem(item)
             if change is picked:
                 self.list.setCurrentItem(item)
         self.list.blockSignals(False)
         self._pick(picked)
 
-    def _on_picked(self, item: QListWidgetItem | None):
+    def _style_item(self, item: QListWidgetItem, change: LanguageChange):
+        # Changes that are off are greyed out and say so, so you can spot them at a glance.
+        item.setText(change_text(change))
+        item.setCheckState(Qt.CheckState.Checked if change.enabled else Qt.CheckState.Unchecked)
+        item.setForeground(QColor(theme.color("text" if change.enabled else "muted")))
+        item.setToolTip("On. Untick to turn it off. Drag it to run it earlier or later." if change.enabled else
+                        "Off, so Recalculation skips it. Tick to turn it back on.")
+
+    def _style_items(self):
+        # The theme changed, so recolor the items to match.
+        self.list.blockSignals(True)
+        for row in range(self.list.count()):
+            item = self.list.item(row)
+            change = self._change_for(item) if item is not None else None
+            if item is not None and change is not None:
+                self._style_item(item, change)
+        self.list.blockSignals(False)
+
+    def _change_for(self, item: QListWidgetItem | None) -> LanguageChange | None:
         id = item.data(Qt.ItemDataRole.UserRole) if item is not None else None
-        self._pick(next((c for c in self.changes() if c.id == id), None))
+        return next((c for c in self.changes() if c.id == id), None)
+
+    def _on_picked(self, item: QListWidgetItem | None):
+        self._pick(self._change_for(item))
 
     def _pick(self, change: LanguageChange | None):
         self.selected = change
@@ -179,6 +268,10 @@ class SoundChangesDialog(QDialog):
         self.description_input.setText(change.description if change is not None else "")
         self.save_button.setEnabled(isinstance(change, SoundChange))
         self.remove_button.setEnabled(change is not None)
+        changes = self.changes()
+        index = changes.index(change) if change in changes else -1
+        self.up_button.setEnabled(index > 0)
+        self.down_button.setEnabled(0 <= index < len(changes) - 1)
         self._show_error("")
 
     def _check_notation(self, text: str):
@@ -198,4 +291,4 @@ class SoundChangesDialog(QDialog):
         self.error.setText(message)
         self.error.setVisible(bool(message))
 
-__all__ = ["SoundChangesDialog", "change_text"]
+__all__ = ["ChangeList", "SoundChangesDialog", "change_text"]
