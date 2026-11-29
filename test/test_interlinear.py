@@ -7,6 +7,7 @@ import sys
 from os import path
 sys.path.append(path.abspath(path.join(path.dirname(__file__), '../src')))
 
+from conventions import Capitalization, WordBreak
 from interlinear import PRIMARY, display_width, interlinear_gloss
 from lexicon import AffixType, Form, MorphemeRole
 from texts import PunctuationToken, UnknownWordToken, WordToken
@@ -74,6 +75,32 @@ class TestInterlinearGloss(unittest.TestCase):
         self.assertEqual([(w.text, w.morphemes, w.gloss) for w in gloss.words],
                          [("shati", "ʃat-i", "cat-PL"), ("miranu.", "mira-nu", "see-PST.PL")])
         self.assertTrue(gloss.is_complete)
+
+    def test_word_columns_follow_the_orthographys_conventions(self):
+        # #105's capitals and punctuation Graphemes show in the word columns too, so they agree with the first line.
+        romanization = self.romanization()
+        conventions = romanization.conventions
+        conventions.capitalization = Capitalization.SENTENCE_START
+        conventions.set_punctuation(".", [romanization.script.add_grapheme(0x0589)])
+        conventions.set_punctuation("¿", [romanization.script.add_grapheme(0x00A1)])
+        sentence = self.cats_saw()
+        gloss = interlinear_gloss(self.language, sentence)
+        self.assertEqual(gloss.lines()[0], "Shati miranu։")
+        self.assertEqual([w.text for w in gloss.words], ["Shati", "miranu։"])
+        self.assertEqual(" ".join(w.text for w in gloss.words), gloss.text)
+        # An opening mark still goes against its word, even written with another Grapheme.
+        question = self.text.add_sentence([PunctuationToken("¿"), WordToken(self.cat.id, (self.plural.id,)), PunctuationToken(".")])
+        self.assertEqual([w.text for w in interlinear_gloss(self.language, question).words], ["¡Shati։"])
+        # A mark the conventions leave out isn't in its column either.
+        conventions.set_punctuation(".", [])
+        self.assertEqual([w.text for w in interlinear_gloss(self.language, sentence).words], ["Shati", "miranu"])
+        # The word break only goes between columns in the first line.
+        conventions.set_word_break(WordBreak.SEPARATOR, romanization.script.add_grapheme(0x00B7))
+        gloss = interlinear_gloss(self.language, sentence)
+        self.assertEqual(gloss.lines()[0], "Shati·miranu")
+        self.assertEqual([w.text for w in gloss.words], ["Shati", "miranu"])
+        # IPA has no conventions.
+        self.assertEqual([w.text for w in interlinear_gloss(self.language, sentence, None).words], ["ʃati", "miranu."])
 
     def test_first_line_uses_the_primary_orthography_or_the_one_picked(self):
         sentence = self.cats_saw()

@@ -254,7 +254,8 @@ Each word gets a column with three lines, and the free translation goes undernea
     cat-PL  see-PST.PL
     ‘The cats saw.’
 
-- The first line is the Sentence spelled in the Orthography picked in **Show in**, or in IPA.
+- The first line is the Sentence spelled in the Orthography picked in **Show in**, or in IPA, with that Orthography's **Conventions**:
+  its capitals and punctuation show in the word columns too, and its word break goes between them in the first line.
 - The second line splits each word into its Morphemes, in IPA, with a hyphen between them.
 - The third line glosses each Morpheme. A Root uses its first Definition's first Gloss, and an inflectional Affix uses the
   abbreviations of the Values it marks, like ``PL``. When one Affix marks several Values, they're joined with a period, like ``PST.PL``.

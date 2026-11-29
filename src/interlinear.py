@@ -28,7 +28,7 @@ from typing import TYPE_CHECKING
 from grammar import Grammar, Value
 from lexicon import AffixType, Entry, Lexicon
 from orthography import Orthography
-from texts import NO_FORM, OPENING_PUNCTUATION, ResolvedToken, Sentence, SpelledToken, UnknownWordToken, join_tokens
+from texts import NO_FORM, OPENING_PUNCTUATION, ResolvedToken, Sentence, SpelledToken, UnknownWordToken
 
 if TYPE_CHECKING:
     from wordweaver_project import Language
@@ -147,12 +147,15 @@ def interlinear_gloss(language: "Language", sentence: Sentence, orthography: Ort
         orthography = language.orthographies.primary
     assert not isinstance(orthography, OrthographyChoice)
     spelled = language.texts.spell(sentence, orthography)
+    # The column texts follow the Orthography's conventions (#105), so they agree with the first line:
+    # capitals, and punctuation written with its Graphemes, or left out.
+    written = {id(token): text for token, text in zip(spelled.tokens, spelled.written())}
     columns = _columns(spelled.tokens)
     words = []
     for tokens in columns:
         word = next((t for t in tokens if not t.resolved.is_punctuation), None)
         morphemes, gloss = word_breakdown(language.lexicon, language.grammar, word.resolved) if word is not None else ("", "")
-        words.append(InterlinearWord(join_tokens((t.text, t.resolved.is_punctuation) for t in tokens), morphemes, gloss, tokens))
+        words.append(InterlinearWord(_join_written(tokens, written), morphemes, gloss, tokens))
     return InterlinearGloss(sentence, orthography, tuple(words), spelled.text())
 
 def word_breakdown(lexicon: Lexicon, grammar: Grammar, resolved: ResolvedToken) -> tuple[str, str]:
@@ -245,6 +248,21 @@ def _pad(text: str, width: int) -> str:
 
 def _morphs(sounds: Iterable[str]) -> str:
     return "".join(sounds) or NO_FORM
+
+def _join_written(tokens: Iterable[SpelledToken], written: dict[int, str]) -> str:
+    # Like join_tokens, but with each token as it's written. Whether a mark opens or closes goes by the mark as typed,
+    # as in Conventions.write, since its Graphemes might not be punctuation at all.
+    line = ""
+    glue_next = True
+    for token in tokens:
+        opening = token.resolved.is_punctuation and token.text[:1] in OPENING_PUNCTUATION
+        closing = token.resolved.is_punctuation and not opening
+        text = written[id(token)]
+        if line and not glue_next and not closing and text:
+            line += " "
+        line += text
+        glue_next = opening
+    return line
 
 def _columns(tokens: Iterable[SpelledToken]) -> list[tuple[SpelledToken, ...]]:
     # Each word starts a column. Opening punctuation like ¿ goes with the word after it, and the rest with the word before it.
