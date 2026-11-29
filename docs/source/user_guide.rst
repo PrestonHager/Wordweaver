@@ -57,6 +57,18 @@ A sound an earlier Change made still counts as a vowel or a stop for the default
 A Change whose Phoneme Class you remove from the parent stops counting and is dropped.
 
 If the notation can't be read, the dialog says what's wrong as you type.
+
+You don't have to know the notation. The **Build** button opens a builder that asks four plain questions:
+
+- **What changes?** Pick sounds or Phoneme Classes from the list and press **Add**. Leave it empty to add a new sound.
+- **What does it become?** Pick the sounds it becomes. Leave it empty to drop it.
+- **What comes before?** and **What comes after?** Pick *anything*, *# edge of a word*, a Phoneme Class, or a sound.
+
+You can also type an IPA sound into a list, like ``ɛ``, even if the parent doesn't have it, and press **Add**.
+Remove a piece with its **×**.
+As you go, the builder shows the notation it's writing, like ``p > b / V_V``, and says what it does in words, like *"/p/ becomes /b/ after a Vowel and before a Vowel"*, so you can learn the notation from it.
+Press **OK** to save it.
+If a Change is picked, the builder opens with its parts and saving updates it. Otherwise it adds a new Change.
 Each Change can also have a technical name, like *Lenition*, and a plain description, like *a sound softens between vowels*.
 
 Changes run from top to bottom, each one on what the ones before it made, so their order matters.
