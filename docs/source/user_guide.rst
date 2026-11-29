@@ -282,7 +282,7 @@ Fixing a stroke's outline with **Select** works too, but turning a dial or drawi
 Removing every point of a stroke's outline removes the strokes that made it.
 
 Guide lines and spacing
-^^^^^^^^^^^^^^^^^^^^^^^
+~~~~~~~~~~~~~~~~~~~~~~~
 
 Guide lines help your Glyphs line up with each other.
 There are five: the **ascender** (the top of the tallest Glyphs), the **cap height**, the **x-height**,
@@ -303,7 +303,7 @@ The preview under them shows the Script's Glyphs next to each other with your ch
 Guide lines and spacing are only kept when you click **Save**.
 
 Building Graphemes from Components
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 A Grapheme can be built from other Graphemes in the same Script, called its Components.
 That's how a Chinese character is built from radicals, a Hangul block from jamo, or an abugida syllable from a consonant and a vowel mark.
@@ -323,7 +323,7 @@ The **Built from** column in the Grapheme table shows each Grapheme's Components
 If you remove a Grapheme that's a Component of others, Wordweaver lists them and asks first, then takes it off them.
 
 Composed Glyphs
-"""""""""""""""
+^^^^^^^^^^^^^^^
 
 A Grapheme built from Components gets its Glyph from theirs, so you draw each radical or jamo once and every Grapheme that uses it is drawn for you.
 Once every Component has a Glyph, the table shows the composed Grapheme drawn from them. Until then, it shows from its code point,
@@ -351,7 +351,7 @@ Saving an empty drawing in the Glyph editor does the same.
 Components that overlap are each filled on their own in the composed Glyph editor and in an exported font, but elsewhere in the app overlaps are cut out as holes, like overlapping shapes in one Glyph.
 
 Exporting a font
-^^^^^^^^^^^^^^^^
+~~~~~~~~~~~~~~~~
 
 Once you've drawn some Glyphs, you can export the Script as a font, so you can install it and write with your script in other apps.
 Pick the Script and click **Export Font**. The button is ready as soon as one Grapheme has a Glyph.
@@ -384,7 +384,7 @@ For a right-to-left Script, set the text direction to right to left in the app y
 A top-to-bottom Script's font has vertical spacing for apps with vertical text layout.
 
 Seeing your Glyphs
-^^^^^^^^^^^^^^^^^^
+~~~~~~~~~~~~~~~~~~
 
 Once a Grapheme has a Glyph, Wordweaver draws it from the Glyph everywhere it writes with the Script, so you don't have to install a font to see your script:
 
@@ -402,7 +402,7 @@ can only show text, so Wordweaver loads your Glyphs as a font while it runs (the
 It's made again whenever your Glyphs change. Tooltips still show the Graphemes' code points in the Script's font.
 
 Keyboard Layouts
-^^^^^^^^^^^^^^^^
+~~~~~~~~~~~~~~~~
 
 A Keyboard Layout lets you type a Script in any app on your computer, not just in Wordweaver.
 Each Script has one, on the **Scripts** page under its Graphemes.
@@ -420,7 +420,7 @@ Removing a Grapheme takes it off every key it was on.
 The **Name** is what the layout is called once it's installed. Leave it empty to use the Script's name.
 
 Suggested layouts
-"""""""""""""""""
+^^^^^^^^^^^^^^^^^
 
 You don't have to start from an empty keyboard. Pick an Orthography under **Suggest from** and click **Suggest Layout**.
 Wordweaver spells your Lexicon in that Orthography to see which Graphemes are most common, then puts each Grapheme on the key it looks or sounds most like:
@@ -441,7 +441,7 @@ If the layout already has keys, Wordweaver asks first. **Keep My Keys** leaves e
 The suggestion is a normal layout, so you can change any key afterwards.
 
 Dead keys
-"""""""""
+^^^^^^^^^
 
 A dead key types nothing when you press it. Instead it changes what the next key types, so you can type a mark, like an abugida vowel sign, before the Grapheme it goes with.
 
@@ -465,7 +465,7 @@ Each system handles dead keys a little differently:
 When an export has to leave something out, Wordweaver says what after you save it.
 
 Exporting for macOS
-"""""""""""""""""""
+^^^^^^^^^^^^^^^^^^^
 
 Click **Export for macOS (.keylayout)** and pick where to save the file. Wordweaver then shows how to install it:
 
@@ -480,7 +480,7 @@ While you hold Command or Control, keys type the usual US letters, so shortcuts 
 Apple's own ISO keyboards send each other's codes for the key left of 1 and the ISO key, so on those keyboards what you put on those two keys comes out swapped.
 
 Exporting for Windows (.klc)
-""""""""""""""""""""""""""""
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Click **Export for Windows (.klc)** and pick where to save the file.
 It's a source file for Microsoft Keyboard Layout Creator (MSKLC), a free tool from Microsoft that turns it into an installer:
@@ -496,7 +496,7 @@ While you hold Ctrl, keys still work as shortcuts, like Ctrl+C.
 A Script has no Windows language of its own, so the layout is installed as an English (United States) one.
 
 Exporting for Linux (XKB)
-"""""""""""""""""""""""""
+^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Click **Export for Linux (XKB)** and pick where to save the file.
 It's an XKB symbols file, named after the layout in lowercase, like ``tengwar``, with no extension:
@@ -526,7 +526,7 @@ Two Languages can write with the same Script and still spell things their own wa
 Open the **Orthographies** page from the sidebar to edit the picked Language's Orthographies.
 
 Making an Orthography
-^^^^^^^^^^^^^^^^^^^^^
+~~~~~~~~~~~~~~~~~~~~~
 
 Type a name, pick the Script it writes with, and click **Add**. Add a Script on the **Scripts** page first if there isn't one yet.
 The first Orthography is the primary one. Pick another and click **Make Primary** to change that.
@@ -536,7 +536,7 @@ Each Orthography has a **Writing System Type**: alphabet, abjad, abugida, syllab
 It's only a label that says how the Orthography uses its Script, and it doesn't change how anything is spelled.
 
 Spelling Rules
-^^^^^^^^^^^^^^
+~~~~~~~~~~~~~~
 
 A Spelling Rule says how to write a Phoneme, or a sequence of Phonemes, with Graphemes.
 Type the Phonemes in IPA, like ``ʃ`` or ``ts``, and the Graphemes to write them with, like ``sh`` or ``c``, and click **Add**.
@@ -560,7 +560,7 @@ If you remove a Phoneme or Phoneme Class that a rule's context names, the rule i
 Give it a new context before you save, since a rule whose context is gone isn't saved, just like an Allophone Rule.
 
 Abjads
-^^^^^^
+~~~~~~
 
 An abjad writes consonants and leaves most vowels out.
 Set the Writing System Type to abjad, and click **Leave Out Vowels** to add a rule that writes nothing for each vowel that doesn't have a rule yet.
@@ -569,7 +569,7 @@ Phonemes left out like this aren't gaps. They're spelled, just with nothing.
 Add rules with a context for the places where a vowel is written after all, like /a/ → ``ا`` where # _ for a vowel at the start of a word.
 
 Syllabaries and abugidas
-^^^^^^^^^^^^^^^^^^^^^^^^
+~~~~~~~~~~~~~~~~~~~~~~~~
 
 The box before the Phonemes picks what a rule matches. Most rules are **Phonemes** rules, which write their Phonemes wherever they are.
 
@@ -588,7 +588,7 @@ A Form that doesn't fit the Syllable Structures is still spelled: syllable rules
 Contexts (**Where**) work for Syllable and Vowel mark rules too. They look at the whole Form, so ``#`` is the edge of the word, not of the syllable.
 
 Entry Rules and logographies
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 A logography writes whole words, not sounds. Under the Spelling Rules, **Entry Rules** lets you give an Entry its own Graphemes, like a logogram.
 Pick the Entry (type to find it), type its Graphemes, like ``U+E000``, and click **Add**.
@@ -602,7 +602,7 @@ An Entry without an Entry Rule falls back to the Spelling Rules. In a logography
 Removing an Entry from the Lexicon also removes its Entry Rules. If you remove a Grapheme an Entry Rule writes, the rule is shown in red and the Entry is spelled by its sound until you fix it.
 
 Blocks and featural scripts
-^^^^^^^^^^^^^^^^^^^^^^^^^^^
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 A featural script like Hangul writes each sound with its own letter, then packs a syllable's letters into one block, so ㄱ + ㅏ + ㄴ is written 간.
 To do that, first build the blocks on the **Scripts** page: add each block as a Grapheme with its code point, and give it the letters as Components,
@@ -624,7 +624,7 @@ If two rules both find a block for the same letters, the higher one in the table
 - Entry Rules still win, and their Graphemes aren't composed.
 
 Conventions
-^^^^^^^^^^^
+~~~~~~~~~~~
 
 Under the rules, **Conventions** says how Texts are written in the Orthography.
 They don't change how a Form is spelled, only how a Sentence is written out on the **Texts** page.
@@ -645,7 +645,7 @@ You still type Sentences with spaces between words and the marks as you usually 
 If you remove a Grapheme the conventions use, the separator falls back to a space and the mark is written as typed until you fix it.
 
 Gaps
-^^^^
+~~~~
 
 Under the rules, **Gaps** lists every Form in the Lexicon that the Orthography can't fully spell, and the Phonemes, or syllables, that had no rule.
 In a spelling, a ``?`` marks each Phoneme, or syllable, that couldn't be spelled.
@@ -655,7 +655,7 @@ The **Lexicon** shows each Entry's spelling in every Orthography next to its For
 Hover over an Entry to see which Orthography each spelling is from.
 
 Reading Text Back
-^^^^^^^^^^^^^^^^^
+~~~~~~~~~~~~~~~~~
 
 **Read Back** turns text written in the Orthography back into the Forms it spells.
 Type or paste the text and click **Read**. Each word is read on its own, and words are split at spaces and at punctuation the Script doesn't have.
@@ -689,7 +689,7 @@ Open the **Texts** page from the sidebar to write Texts in the picked Language.
 Type a name and click **Add** to start one. You can rename or remove it, and removing a Text with Sentences asks first.
 
 Writing Sentences
-^^^^^^^^^^^^^^^^^
+~~~~~~~~~~~~~~~~~
 
 Type a Sentence's words in the first box, and what it means in the **Free translation** box, then click **Add** or press Enter.
 Type each word in IPA, like ``ʃati``, or spelled in the Orthography you're viewing, like ``shati``.
@@ -705,7 +705,7 @@ Under the boxes, **Words** shows each word of the picked Sentence, with its Form
 If a word could be more than one Entry, like two Homophones, pick it in the table and choose which one it is.
 
 Words that aren't in the Lexicon
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 A word that doesn't match any Entry is marked with ⚠ and "Not in the Lexicon".
 Pick it in the **Words** table, check its Form, type a Gloss, and click **Coin Entry** to add it to the Lexicon.
@@ -715,14 +715,14 @@ If you remove an Entry that a Text uses, the Lexicon warns you first.
 Its words stay in the Text, marked as not in the Lexicon, so you can coin them again.
 
 Reading a Text in an Orthography
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Use **Show in** to read the Text in IPA or in any of the Language's Orthographies. It starts on the primary one.
 Each word is spelled from its inflected Form, and a ``?`` marks each Phoneme with no Spelling Rule.
 Sentences with gaps or unknown words are shown in red, with a ⚠ line saying what's wrong.
 
 Interlinear Gloss
-^^^^^^^^^^^^^^^^^
+~~~~~~~~~~~~~~~~~
 
 Pick a Sentence to see it as an **Interlinear Gloss**, the layout linguists use for examples.
 Each word gets a column with three lines, and the free translation goes underneath in quotes:
