@@ -169,5 +169,59 @@ class TestExceptionsAndIrregularForms(InheritedParadigmTestCase):
         self.assertFalse(loaded.descents.is_out_of_date(daughter))
         self.assertTrue(loaded.recalculate(daughter).is_empty)
 
+class TestLookingAlongTheLink(InheritedParadigmTestCase):
+    """Preview, Trace, and Stages run the same Changes as Recalculation: Scopes apply, and Changes that are off are skipped."""
+
+    def setUp(self):
+        super().setUp()
+        # Fronting only hits cat now, which has no o, and the palatal step is off. So nothing fronts, and the forms stay put.
+        self.descents.set_scope(self.fronting, Scope.sporadic([self.cat]))
+        self.palatal = self.descents.changes(self.link)[0]
+        self.palatal.enabled = False
+        self.stage = self.descents.add_stage(self.link, "Middle Test", 2)
+        self.project.recalculate(self.daughter)
+
+    def daughter_form(self, earlier) -> str:
+        return str(self.inherited(earlier).form)
+
+    def test_trace_matches_recalculation(self):
+        for earlier in (self.foot, self.cat):
+            with self.subTest(entry=earlier.glosses[0]):
+                trace = self.descents.trace(self.link, earlier)
+                # The Change that's off isn't a step. Fronting is, but does nothing outside its Scope.
+                self.assertNotIn(self.palatal, [step.change for step in trace.steps])
+                self.assertFalse(next(step for step in trace.steps if step.change is self.fronting).changed)
+                self.assertEqual(str(trace.end), self.daughter_form(earlier))
+
+    def test_a_stage_matches_tracing_up_to_it(self):
+        drafts = {draft.earlier.id: str(draft.form) for draft in self.descents.stage_lexicon(self.stage)}
+        for earlier in (self.foot, self.cat):
+            trace = self.descents.trace(self.link, earlier)
+            # The Stage is after two Changes, counting the one that's off, so only fronting has run, and it's not in fronting's Scope.
+            steps = [step for step in trace.steps if step.change in self.descents.changes_before(self.stage)]
+            self.assertEqual(drafts[earlier.id], str(steps[-1].after if steps else trace.start))
+
+    def test_a_stage_at_the_end_matches_recalculation(self):
+        self.descents.move_stage(self.stage, len(self.descents.changes(self.link)))
+        for draft in self.descents.stage_lexicon(self.stage):
+            if draft.earlier in (self.foot, self.cat):
+                self.assertEqual(str(draft.form), self.daughter_form(draft.earlier))
+
+    def test_preview_keeps_the_scope(self):
+        # Fronting is Sporadic on cat, which has no o, so even an edit to it changes nothing.
+        self.assertEqual(self.descents.preview_change(self.fronting, "o > ø"), [])
+
+    def test_preview_matches_recalculation_after_a_scope_change(self):
+        i_loss = self.descents.changes(self.link)[3]
+        self.descents.set_scope(i_loss, Scope.sporadic([self.cat]))
+        self.assertEqual(self.descents.preview_change(i_loss), [])
+        self.project.recalculate(self.daughter)
+        self.assertEqual(self.daughter_form(self.plural_suffix), "i")
+        self.descents.set_scope(i_loss, Scope.sporadic([self.plural_suffix]))
+        rows = self.descents.preview_change(i_loss)
+        self.project.recalculate(self.daughter)
+        self.assertEqual([(row.entry, str(row.after)) for row in rows], [(self.plural_suffix, "")])
+        self.assertEqual(self.daughter_form(self.plural_suffix), "")
+
 if __name__ == "__main__":
     unittest.main()
