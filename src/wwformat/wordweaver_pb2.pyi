@@ -91,6 +91,17 @@ class WritingSystemType(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     WRITING_SYSTEM_TYPE_SYLLABARY: _ClassVar[WritingSystemType]
     WRITING_SYSTEM_TYPE_LOGOGRAPHY: _ClassVar[WritingSystemType]
     WRITING_SYSTEM_TYPE_FEATURAL: _ClassVar[WritingSystemType]
+
+class Capitalization(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    CAPITALIZATION_NONE: _ClassVar[Capitalization]
+    CAPITALIZATION_SENTENCE_START: _ClassVar[Capitalization]
+
+class WordBreak(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    WORD_BREAK_SPACE: _ClassVar[WordBreak]
+    WORD_BREAK_SEPARATOR: _ClassVar[WordBreak]
+    WORD_BREAK_NONE: _ClassVar[WordBreak]
 LANGUAGE_KIND_LANGUAGE: LanguageKind
 LANGUAGE_KIND_PROTO_LANGUAGE: LanguageKind
 LANGUAGE_KIND_DIALECT: LanguageKind
@@ -140,6 +151,11 @@ WRITING_SYSTEM_TYPE_ABUGIDA: WritingSystemType
 WRITING_SYSTEM_TYPE_SYLLABARY: WritingSystemType
 WRITING_SYSTEM_TYPE_LOGOGRAPHY: WritingSystemType
 WRITING_SYSTEM_TYPE_FEATURAL: WritingSystemType
+CAPITALIZATION_NONE: Capitalization
+CAPITALIZATION_SENTENCE_START: Capitalization
+WORD_BREAK_SPACE: WordBreak
+WORD_BREAK_SEPARATOR: WordBreak
+WORD_BREAK_NONE: WordBreak
 
 class StringTable(_message.Message):
     __slots__ = ("strings",)
@@ -569,21 +585,37 @@ class GraphemeTable(_message.Message):
     records: _containers.RepeatedCompositeFieldContainer[Grapheme]
     def __init__(self, records: _Optional[_Iterable[_Union[Grapheme, _Mapping]]] = ...) -> None: ...
 
+class PunctuationMark(_message.Message):
+    __slots__ = ("mark", "grapheme_ids")
+    MARK_FIELD_NUMBER: _ClassVar[int]
+    GRAPHEME_IDS_FIELD_NUMBER: _ClassVar[int]
+    mark: int
+    grapheme_ids: _containers.RepeatedScalarFieldContainer[int]
+    def __init__(self, mark: _Optional[int] = ..., grapheme_ids: _Optional[_Iterable[int]] = ...) -> None: ...
+
 class Orthography(_message.Message):
-    __slots__ = ("id", "language_id", "name", "script_id", "writing_system_type", "position")
+    __slots__ = ("id", "language_id", "name", "script_id", "writing_system_type", "position", "capitalization", "word_break", "separator_id", "punctuation")
     ID_FIELD_NUMBER: _ClassVar[int]
     LANGUAGE_ID_FIELD_NUMBER: _ClassVar[int]
     NAME_FIELD_NUMBER: _ClassVar[int]
     SCRIPT_ID_FIELD_NUMBER: _ClassVar[int]
     WRITING_SYSTEM_TYPE_FIELD_NUMBER: _ClassVar[int]
     POSITION_FIELD_NUMBER: _ClassVar[int]
+    CAPITALIZATION_FIELD_NUMBER: _ClassVar[int]
+    WORD_BREAK_FIELD_NUMBER: _ClassVar[int]
+    SEPARATOR_ID_FIELD_NUMBER: _ClassVar[int]
+    PUNCTUATION_FIELD_NUMBER: _ClassVar[int]
     id: int
     language_id: int
     name: int
     script_id: int
     writing_system_type: WritingSystemType
     position: int
-    def __init__(self, id: _Optional[int] = ..., language_id: _Optional[int] = ..., name: _Optional[int] = ..., script_id: _Optional[int] = ..., writing_system_type: _Optional[_Union[WritingSystemType, str]] = ..., position: _Optional[int] = ...) -> None: ...
+    capitalization: Capitalization
+    word_break: WordBreak
+    separator_id: int
+    punctuation: _containers.RepeatedCompositeFieldContainer[PunctuationMark]
+    def __init__(self, id: _Optional[int] = ..., language_id: _Optional[int] = ..., name: _Optional[int] = ..., script_id: _Optional[int] = ..., writing_system_type: _Optional[_Union[WritingSystemType, str]] = ..., position: _Optional[int] = ..., capitalization: _Optional[_Union[Capitalization, str]] = ..., word_break: _Optional[_Union[WordBreak, str]] = ..., separator_id: _Optional[int] = ..., punctuation: _Optional[_Iterable[_Union[PunctuationMark, _Mapping]]] = ...) -> None: ...
 
 class OrthographyTable(_message.Message):
     __slots__ = ("records",)

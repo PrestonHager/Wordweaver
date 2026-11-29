@@ -131,6 +131,11 @@ classDiagram
     Orthography "*" --> "1" Script : writes with
     Orthography "1" --> "1" WritingSystemType
     Orthography "1" *-- "*" SpellingRule : ordered
+    Orthography "1" --> "1" Capitalization
+    Orthography "1" --> "1" WordBreak
+    WordBreak ..> Grapheme : separator
+    Orthography ..> Grapheme : writes punctuation with
+    Capitalization ..> Grapheme : capital pairs in the Script
     SpellingRule ..> Phoneme : reads a sequence of
     SpellingRule ..> Grapheme : writes
     Orthography ..> Form : spells

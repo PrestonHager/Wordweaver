@@ -9,6 +9,7 @@ from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from enum import IntEnum
 
+from conventions import Conventions
 from lexicon import Entry, Form
 from writing import Grapheme, Script, parse_code_point
 
@@ -152,6 +153,7 @@ class Orthography:
         self._new_id = new_id
         self.writing_system_type = writing_system_type
         self._rules: list[SpellingRule] = []
+        self._conventions = Conventions(script)
 
     @property
     def id(self) -> int:
@@ -174,6 +176,11 @@ class Orthography:
     @writing_system_type.setter
     def writing_system_type(self, writing_system_type: WritingSystemType):
         self._writing_system_type = WritingSystemType(writing_system_type)
+
+    @property
+    def conventions(self) -> Conventions:
+        """Its capitalization, punctuation, and word-break conventions, used when a Sentence is written out in it."""
+        return self._conventions
 
     @property
     def rules(self) -> list[SpellingRule]:

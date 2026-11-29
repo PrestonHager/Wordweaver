@@ -263,6 +263,15 @@ _Avoid_: Mapping, transliteration rule
 A Form an Orthography can't fully spell, because some of its Phonemes have no Spelling Rule.
 _Avoid_: Missing spelling, error
 
+**Capitalization**:
+An Orthography's convention for capitals: off, or a capital on the first word of a Sentence.
+It only uses capitals the Script has, so Scripts without case are never capitalized.
+_Avoid_: Case, title case
+
+**Word Break**:
+What an Orthography writes between two words of a Sentence: a space, a separator Grapheme like ·, or nothing.
+_Avoid_: Delimiter, spacing
+
 **Writing System Type**:
 A label on an Orthography saying how it uses its Script: alphabet, abjad, abugida, syllabary, logography, or featural.
 _Avoid_: Script type
