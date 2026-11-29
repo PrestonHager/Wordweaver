@@ -84,6 +84,17 @@ class TestConventions(unittest.TestCase):
         # The Sentence itself didn't change, only how it's written.
         self.assertEqual(sentence.tokens, (WordToken(self.cat.id), WordToken(self.sees.id), PunctuationToken(".")))
 
+    def test_written_gives_each_token_with_the_conventions(self):
+        sentence = self.cat_sees(PunctuationToken("?"))
+        self.romanization.conventions.capitalization = Capitalization.SENTENCE_START
+        self.romanization.conventions.set_punctuation("?", [self.semicolon])
+        self.romanization.conventions.set_word_break(WordBreak.SEPARATOR, self.interpunct)
+        spelled = self.texts.spell(sentence, self.romanization)
+        self.assertEqual(spelled.written(), ("Shat", "mira", ".", ";"))
+        # SpelledToken.text stays as spelled, and IPA has no conventions.
+        self.assertEqual(tuple(t.text for t in spelled.tokens), ("shat", "mira", ".", "?"))
+        self.assertEqual(self.texts.spell(sentence).written(), ("ʃat", "mira", ".", "?"))
+
     def test_capitalization_only_changes_the_first_word(self):
         sentence = self.story.add_sentence([PunctuationToken("¿"), WordToken(self.sees.id), WordToken(self.cat.id), PunctuationToken("?")])
         self.romanization.conventions.capitalization = Capitalization.SENTENCE_START

@@ -122,6 +122,14 @@ class SpelledSentence:
             return join_tokens(pieces)
         return self.orthography.conventions.write(pieces)
 
+    def written(self) -> tuple[str, ...]:
+        """Each token's text as it's written in the line, one per token: with the Orthography's capitalization and
+        punctuation Graphemes applied, unlike SpelledToken.text. In IPA it's the same as each SpelledToken.text."""
+        pieces = [(t.text, t.resolved.is_punctuation) for t in self.tokens]
+        if self.orthography is None:
+            return tuple(text for text, _ in pieces)
+        return tuple(self.orthography.conventions.written(pieces))
+
     def __str__(self) -> str:
         return self.text()
 
