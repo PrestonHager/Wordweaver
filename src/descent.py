@@ -11,13 +11,14 @@ from dataclasses import dataclass, field, replace
 from types import EllipsisType
 from typing import TYPE_CHECKING
 
+from analogy import Analogy, InflectionClassMerge, check_merge
 from carried_texts import carry_texts
 from competing_forms import CompetingForm, SharedAncestors, ancestor_ids, competing_forms, has_competing_forms, is_unpicked
 from descent_exception import DefinitionContent, EntryContent, EntryException
 from descent_fingerprint import fingerprint
 from detach import DetachReport, detach_link, detach_plan
 import follow_source
-from grammar import GrammarOrigin, IrregularForm
+from grammar import GrammarOrigin, InflectionClass, IrregularForm
 from grammar_draft import GrammarDraft
 from grammar_exception import KEPT_PARTS, SETTINGS, GrammarContent, GrammarException, GrammarRecordKind
 from inherited_grammar import (CarriedGrammar, ExceptionKey, GrammarChanges, GrammarRecord, carry_grammar_down, computed_contents, forget_origins,
@@ -364,6 +365,62 @@ class Descents:
         :raises ValueError: If the Change isn't on a link in this Project.
         """
         change._rule = self.read_notation(self.descent_of(change), notation)
+
+    # Analogy and Inflection Class Merge (analogy.py).
+
+    def add_analogy(self, descent: Descent, model: InflectionClass, name: str="", description: str="", index: int | None=None,
+                    scope: Scope | None=None) -> Analogy:
+        """Add an Analogy to a link: the Entries in its Scope move into the parent's `model` Class and inflect by its rules.
+
+        It goes on the end, or at `index` in the order. It starts Regular, so it takes every Entry of the model's Part of Speech,
+        unless `scope` is given (see set_scope). The daughter doesn't change until it's Recalculated.
+
+        :raises ValueError: If the link isn't in this Project, or the Class or Scope isn't the parent's.
+        """
+        self._check_class(descent, model)
+        change = Analogy(self._new_id(), model, name, description)
+        self._insert(descent, change, index)
+        if scope is not None:
+            self.set_scope(change, scope)
+        return change
+
+    def set_analogy_model(self, change: Analogy, model: InflectionClass):
+        """Give an Analogy another model Class. It keeps its ID, place, name, description, Scope, and enabled flag.
+
+        :raises ValueError: If the Change isn't on a link in this Project, or the Class isn't its parent's.
+        """
+        self._check_class(self.descent_of(change), model)
+        change._model = model
+
+    def add_class_merge(self, descent: Descent, merged: InflectionClass, into: InflectionClass, name: str="", description: str="",
+                        index: int | None=None) -> InflectionClassMerge:
+        """Add an Inflection Class Merge to a link: the parent's `merged` Class falls together with `into`, which its Entries move into.
+
+        It goes on the end, or at `index` in the order. The daughter doesn't change until it's Recalculated.
+
+        :raises ValueError: If the link isn't in this Project, a Class isn't the parent's, or they can't merge (see analogy.check_merge).
+        """
+        self._check_class(descent, merged)
+        self._check_class(descent, into)
+        change = InflectionClassMerge(self._new_id(), merged, into, name, description)
+        self._insert(descent, change, index)
+        return change
+
+    def set_class_merge(self, change: InflectionClassMerge, merged: InflectionClass, into: InflectionClass):
+        """Change which Classes a merge merges. It keeps its ID, place, name, description, and enabled flag.
+
+        :raises ValueError: If the Change isn't on a link in this Project, a Class isn't its parent's, or they can't merge.
+        """
+        descent = self.descent_of(change)
+        self._check_class(descent, merged)
+        self._check_class(descent, into)
+        check_merge(merged, into)
+        change._merged, change._into = merged, into
+
+    def _check_class(self, descent: Descent, inflection_class: InflectionClass):
+        parent = self.parent_of(descent)
+        if parent.grammar.get_inflection_class(inflection_class.id) is not inflection_class:
+            raise ValueError(f"A Change can only name {parent.name}'s Inflection Classes")
 
     def set_scope(self, change: LanguageChange, scope: Scope):
         """Change which Entries a Change applies to. See Scope for how Regular and Sporadic Scopes and their filters work.
@@ -720,6 +777,7 @@ class Descents:
         Word Order, and Morphological Type, as the Changes left them, with Grammar Exceptions on top (see inherited_grammar.carry_grammar_down).
         Each inherited Entry gets the parent Entry's Morpheme role, and the daughter's Part of Speech and Inflection Class for the parent Entry's ones
         (see inherited_paradigms.carry_grammar).
+        A Change like Analogy can move an Entry into another of the parent's Classes on the way (analogy.py), and then it gets that one's.
         Then the Changes run on every cell of the parent Entry's Paradigm too, and each cell that comes out different from what
         the daughter's own rules make is kept as an Irregular Form with origin Recalculation, like foot and feet (ADR 0002).
         Those are replaced each time, while hand-made ones are left alone (see inherited_paradigms.recalculate_irregular_forms).
@@ -757,11 +815,17 @@ class Descents:
         for descent in self.links_into(daughter):
             descent._exceptions = {e.entry_id: e for e in self.exceptions(descent)}
         # Then the Grammar, whose rules attach the Entries just made as their Affixes, and the Entries' own Grammar from it.
+        # Note each Entry's Inflection Class first, since carrying the Grammar takes Entries out of a Class that goes, like one a merge took.
+        classes_before = {entry.id: daughter.grammar.inflection_class_of(entry) for _, _, entry in inherited}
         carried, grammar = self._recalculate_grammar(daughter, states, inherited)
-        for entry in self._carry_entry_grammar(daughter, inherited, carried):
+        # The Classes Changes like Analogy moved Entries into.
+        moved = self._moved_classes(states)
+        regrouped = self._carry_entry_grammar(daughter, inherited, carried, moved)
+        regrouped += [entry for _, _, entry in inherited if daughter.grammar.inflection_class_of(entry) is not classes_before[entry.id]]
+        for entry in regrouped:
             if entry not in changed and entry not in added:
                 changed.append(entry)
-        irregular = self._recalculate_paradigms(daughter, inherited, carried, states)
+        irregular = self._recalculate_paradigms(daughter, inherited, carried, states, moved)
         changed += [entry for entry in follow_source.update_followed_borrowings(self, daughter) if entry not in changed]
         # Carried Texts go last, once every word they point at has its Form, Grammar, and Irregular Forms.
         texts = carry_texts(self, daughter)
@@ -847,7 +911,23 @@ class Descents:
         descent._grammar_exceptions = {key: e for key, e in descent._grammar_exceptions.items() if key in live or key[0] in SETTINGS}
         return carried, changes
 
-    def _carry_entry_grammar(self, daughter: "Language", inherited: "list[tuple[Descent, Entry, Entry]]", carried: CarriedGrammar | None) -> list[Entry]:
+    def _moved_classes(self, states: Mapping[int, LanguageDraft]) -> dict[tuple[int, int], InflectionClass]:
+        # The parent's Class each Entry inflects by once a link's Changes moved it into another (analogy.py), by the link and the parent Entry.
+        moved: dict[tuple[int, int], InflectionClass] = {}
+        for descent_id, state in states.items():
+            grammar = self.parent_of(self._links[descent_id]).grammar
+            for draft in state.entries:
+                key = draft.inflection_class_key
+                # Only the parent's own Classes can be moved into for now.
+                if key is None or key[1] != 0:
+                    continue
+                inflection_class = grammar.get_inflection_class(key[0])
+                if inflection_class is not None and inflection_class is not grammar.inflection_class_of(draft.earlier):
+                    moved[(descent_id, draft.earlier.id)] = inflection_class
+        return moved
+
+    def _carry_entry_grammar(self, daughter: "Language", inherited: "list[tuple[Descent, Entry, Entry]]", carried: CarriedGrammar | None,
+                             moved: Mapping[tuple[int, int], InflectionClass] | None=None) -> list[Entry]:
         # Give each inherited Entry its Morpheme role, Part of Speech, and Inflection Class. Gives the ones that changed.
         # Down the Grammar link they're the records carried from the parent Entry's ones, and down any other link the ones with the same names.
         grammar_link = self.grammar_link(daughter)
@@ -862,12 +942,12 @@ class Descents:
             done.add(entry.id)
             by_origin = descent is grammar_link and carried is not None
             if carry_grammar(self.parent_of(descent).grammar, daughter.grammar, earlier, entry,
-                             parts if by_origin else None, classes if by_origin else None):
+                             parts if by_origin else None, classes if by_origin else None, (moved or {}).get((descent.id, earlier.id))):
                 changed.append(entry)
         return changed
 
     def _recalculate_paradigms(self, daughter: "Language", inherited: "list[tuple[Descent, Entry, Entry]]", carried: CarriedGrammar | None=None,
-                               states: "Mapping[int, LanguageDraft] | None"=None
+                               states: "Mapping[int, LanguageDraft] | None"=None, moved: Mapping[tuple[int, int], InflectionClass] | None=None
                                ) -> tuple[tuple[IrregularForm, ...], tuple[IrregularForm, ...], tuple[IrregularForm, ...]]:
         # The daughter's Inflection rules attach its own inherited Affixes, so this waits until every Entry has its new Form.
         # Down the Grammar link, cells are matched up by where their Values came from (`carried`), and down any other by name.
@@ -901,7 +981,8 @@ class Descents:
             if leveled is not None and leveled.hand_made:
                 removed += clear_hand_made(daughter.grammar, entry)
             result = recalculate_irregular_forms(self.parent_of(descent).grammar, daughter.grammar, earlier, entry, evolve,
-                                                 values if descent is grammar_link else None, cell_evolver(self, descent, earlier, leveled))
+                                                 values if descent is grammar_link else None, cell_evolver(self, descent, earlier, leveled),
+                                                 (moved or {}).get((descent.id, earlier.id)))
             added += result.added
             changed += result.changed
             removed += result.removed

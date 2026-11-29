@@ -318,6 +318,40 @@ If you remove a ticked Entry from the parent, it just drops out.
 If you remove every Part of Speech, Inflection Class, or Tag ticked in one of a Change's lists, the Change could no longer hit anything, so it's dropped,
 like a Change whose Phoneme Class you remove.
 
+Moving words between Inflection Classes
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Words don't only change their sounds. They can also start inflecting like other words.
+The **Classes** menu next to **Build** in the Changes dialog adds two kinds of Grammatical Change, each shown with its technical name and a plain description.
+They go in the same list as the Sound Changes and run in the same order.
+
+- **Analogy: words take on the pattern of another Inflection Class.**
+  Pick the parent's *model* Class, then pick the Change in the list and press **Scope** to choose which words move, like a Sporadic Scope with just *dive*.
+  After Recalculating, those words are in the model Class in the daughter and inflect by its rules.
+  So if *drive, drove* is Strong and *dive, dived* is regular, an Analogy into Strong gives *dive, dove*.
+  It works the other way too: an Analogy into the regular Class makes Strong verbs regular.
+  Only words of the model Class's Part of Speech move, whatever the Scope says.
+- **Inflection Class Merge: two Inflection Classes fall together into one.**
+  Pick the Class that goes and the one it merges into, of the same Part of Speech.
+  Every word in the first Class moves into the second, and the first Class and its rules are gone from the daughter.
+  It takes the whole Class, so it has no Scope.
+  A Part of Speech's default Class can't go, but you can merge other Classes into it.
+
+Double-click one in the list to pick other Classes, or edit its name and description in the form and press **Save Changes**.
+Preview only shows Forms, which these don't change, so Recalculate to see what they do.
+
+A word that moved has its Paradigm worked out as if it had always been in its new Class, and the Sound Changes run on that.
+So Irregular Forms that came from Recalculating its old pattern go away, and new ones only come where the Sound Changes make the new pattern irregular.
+Irregular Forms the parent word itself has still come down.
+
+Analogy is not the same as Leveling.
+Leveling keeps each word in its own Class and takes away the Irregular Forms history gave it, so it inflects by its own Class's rules again.
+Analogy changes which Class a word follows, and the pattern it spreads can be irregular, like *dove*.
+
+Order matters here too. An Analogy into a Class that a merge before it already took away does nothing,
+and words moved into a Class that later merges move on into the Class that survives.
+An Analogy or merge whose Class you remove from the parent is dropped, like a Change whose Phoneme Class you remove.
+
 Irregular Forms from history
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

@@ -30,6 +30,10 @@ classDiagram
     Leveling ..> IrregularForm : takes Recalculated ones off, in its Scope
     Leveling ..> Paradigm : makes regular partway along the link
     SoundChangeCatalog ..> Leveling : lists
+    Analogy --|> GrammaticalChange
+    InflectionClassMerge --|> GrammaticalChange
+    Analogy ..> InflectionClass : moves Entries into the model
+    InflectionClassMerge ..> InflectionClass : folds one into another
     Preview ..> LanguageChange : without and with
     Preview ..> Entry : lists changed
     Trace ..> Entry : follows one

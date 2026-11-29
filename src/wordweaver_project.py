@@ -7,6 +7,7 @@ from dataclasses import replace
 from enum import IntEnum
 from pathlib import Path
 
+from analogy import Analogy, InflectionClassMerge
 from allophones import AllophoneRule, AllophoneRules
 from descent import Descent, Descents, RecalculationReport
 from descent_exception import DefinitionContent, EntryException
@@ -1015,6 +1016,12 @@ def _change_to_record(change: LanguageChange, descent: Descent, descents: Descen
     record.scope_part_of_speech_ids.extend(p.id for p in scope.live_parts_of_speech(parent))
     record.scope_inflection_class_ids.extend(c.id for c in scope.live_inflection_classes(parent))
     record.scope_tag_ids.extend(t.id for t in scope.live_tags(parent))
+    # Analogy and Inflection Class Merge name the parent's Inflection Classes (analogy.py).
+    if isinstance(change, Analogy):
+        record.analogy_model_class_id = change.model.id
+    elif isinstance(change, InflectionClassMerge):
+        record.merged_class_id = change.merged.id
+        record.merged_into_class_id = change.into.id
     if isinstance(change, SoundChange):
         rule = change.rule
         record.target.extend(_change_side_to_record(part, strings) for part in rule.target)
@@ -1076,6 +1083,9 @@ def _load_changes(project: "Project", contents: FileContents):
         if record.kind == ChangeKind.LEVELING:
             project._descents._restore_change(descent, Leveling(record.id, strings[record.name], strings[record.description], not record.disabled, scope))
             continue
+        if record.kind in (ChangeKind.ANALOGY, ChangeKind.INFLECTION_CLASS_MERGE):
+            project._descents._restore_change(descent, _load_class_change(record, project._descents.parent_of(descent), scope, strings))
+            continue
         classes = {c.id: c for c in project._descents.parent_of(descent).classes}
         owner = f"Sound Change {record.id}"
         target = tuple(_load_change_side(side, strings, classes, owner, target=True) for side in record.target)
@@ -1099,6 +1109,25 @@ def _load_changes(project: "Project", contents: FileContents):
                          project._descents.parent_of(descent).phonotactics)
         change = SoundChange(record.id, rule, strings[record.name], strings[record.description], not record.disabled, scope)
         project._descents._restore_change(descent, change)
+
+def _load_class_change(record: pb.LanguageChange, parent: "Language", scope: Scope, strings: StringTable) -> LanguageChange:
+    # An Analogy or an Inflection Class Merge. Its Classes have to be the parent's, since only Changes whose Classes are there are saved.
+    owner = f"Language Change {record.id}"
+    grammar = parent.grammar
+    name, description, enabled = strings[record.name], strings[record.description], not record.disabled
+    if record.kind == ChangeKind.ANALOGY:
+        model = grammar.get_inflection_class(record.analogy_model_class_id)
+        if model is None:
+            raise CorruptFileError(f"{owner} takes the pattern of an Inflection Class that isn't in its parent Language")
+        return Analogy(record.id, model, name, description, enabled, scope)
+    merged = grammar.get_inflection_class(record.merged_class_id)
+    into = grammar.get_inflection_class(record.merged_into_class_id)
+    if merged is None or into is None:
+        raise CorruptFileError(f"{owner} merges an Inflection Class that isn't in its parent Language")
+    try:
+        return InflectionClassMerge(record.id, merged, into, name, description, enabled, scope)
+    except ValueError as e:
+        raise CorruptFileError(f"{owner} can't merge those Inflection Classes: {e}") from e
 
 def _load_scope(record: pb.LanguageChange, parent: "Language", project: "Project") -> Scope:
     # A Change's Scope. What it points at has to be in the parent, or the Project for Tags, since only those are saved.
