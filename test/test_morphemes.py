@@ -48,7 +48,7 @@ class TestMorphemes(unittest.TestCase):
         self.assertTrue(self.sun.is_root)
         self.assertTrue(self.plural.is_affix)
         self.assertEqual(self.plural.affix_type, AffixType.SUFFIX)
-        # Making an Affix a Root drops its attachment type.
+        # Making an Affix a Root drops its Affix Type.
         self.lexicon.set_morpheme_role(self.plural, MorphemeRole.ROOT)
         self.assertIsNone(self.plural.affix_type)
 
