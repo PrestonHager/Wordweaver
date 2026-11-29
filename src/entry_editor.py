@@ -127,6 +127,11 @@ def etymon_text(etymon: Etymon, descents: Descents | None, following: bool=True)
         return f"{how} Entry {etymon.earlier_entry_id}"
     # A detached one says so, since Recalculation doesn't follow it any more.
     detached = " (detached)" if etymon.is_detached else ""
+    made = descents.made_by(etymon)
+    if made is not None:
+        # A Change on the link made the Entry, like a Fusion's fused Affix, so there's no earlier Entry to name.
+        parent = descents.parent_of(descents.descent_of(made)).name
+        return f"Made by {made.name or str(made.kind.name).capitalize()} on the link from {parent}: {made.notation}"
     found = descents.earlier_entry(etymon)
     if found is None:
         # The earlier Entry was removed. For an inherited Etymon down a link, the next Recalculation will catch up.

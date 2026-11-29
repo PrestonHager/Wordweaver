@@ -10,6 +10,7 @@ from pathlib import Path
 from allophones import AllophoneRule, AllophoneRules
 from descent import Descent, Descents, RecalculationReport
 from descent_exception import DefinitionContent, EntryException
+from fusion import FusionChange, fusion_problem
 from intermediate_stage import IntermediateStage
 from language_change import REGULAR, ChangeKind, LanguageChange, Scope, ScopeKind
 from grammar import DerivationRule, Grammar, GrammarOrigin, GrammaticalCategory, InflectionAction, InflectionClass, InflectionRule, IrregularForm, IrregularOrigin, MorphologicalType, Paradigm, PartOfSpeech, Value, WordOrder
@@ -906,6 +907,13 @@ def _change_to_record(change: LanguageChange, descent: Descent, descents: Descen
             edit = rule.edit
             record.suprasegmentals.CopyFrom(pb.SuprasegmentalEdit(stress=_requirement(edit.stressed), length=_requirement(edit.long),
                                                                   tone=strings.index(edit.tone), toneless=edit.toneless))
+    if isinstance(change, FusionChange):
+        record.fusion_first_affix_id = change.first.id
+        record.fusion_second_affix_id = change.second.id
+        if change.form is not None:
+            record.fusion_keeps_form = True
+            record.fusion_form.extend(strings.index(symbol) for symbol in change.form.phonemes)
+        record.fusion_gloss = strings.index(change.gloss)
     return record
 
 def _requirement(value: bool | None) -> "pb.Requirement":
@@ -946,6 +954,9 @@ def _load_changes(project: "Project", contents: FileContents):
         if record.kind not in ChangeKind._value2member_map_:
             continue
         scope = _load_scope(record, project._descents.parent_of(descent), project)
+        if record.kind == ChangeKind.FUSION:
+            project._descents._restore_change(descent, _load_fusion(record, scope, project._descents.parent_of(descent), strings))
+            continue
         classes = {c.id: c for c in project._descents.parent_of(descent).classes}
         owner = f"Sound Change {record.id}"
         target = tuple(_load_change_side(side, strings, classes, owner, target=True) for side in record.target)
@@ -969,6 +980,20 @@ def _load_changes(project: "Project", contents: FileContents):
                          project._descents.parent_of(descent).phonotactics)
         change = SoundChange(record.id, rule, strings[record.name], strings[record.description], not record.disabled, scope)
         project._descents._restore_change(descent, change)
+
+def _load_fusion(record: pb.LanguageChange, scope: Scope, parent: "Language", strings: StringTable) -> FusionChange:
+    # A Fusion's two Affixes have to be in the parent, since only live Changes are saved.
+    owner = f"Fusion {record.id}"
+    first, second = parent.lexicon.get(record.fusion_first_affix_id), parent.lexicon.get(record.fusion_second_affix_id)
+    if first is None or second is None:
+        raise CorruptFileError(f"{owner} fuses an Affix that isn't in its parent Language")
+    if (problem := fusion_problem(first, second)) is not None:
+        raise CorruptFileError(f"{owner} can't fuse its Affixes: {problem}")
+    form = Form(strings[symbol] for symbol in record.fusion_form) if record.fusion_keeps_form else None
+    if form is not None and (not form.phonemes or not all(form.phonemes)):
+        raise CorruptFileError(f"{owner} keeps a Form for its Affix that's blank")
+    return FusionChange(record.id, first, second, strings[record.name], strings[record.description], not record.disabled, scope, form,
+                        strings[record.fusion_gloss])
 
 def _load_scope(record: pb.LanguageChange, parent: "Language", project: "Project") -> Scope:
     # A Change's Scope. What it points at has to be in the parent, or the Project for Tags, since only those are saved.

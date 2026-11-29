@@ -16,6 +16,7 @@ from descent_exception import DefinitionContent, EntryContent, EntryException
 from descent_fingerprint import fingerprint
 from detach import DetachReport, detach_link, detach_plan
 import follow_source
+from fusion import FusionChange, fusion_candidates, fusion_problem
 from grammar import GrammarOrigin, IrregularForm
 from grammar_draft import GrammarDraft
 from grammar_exception import KEPT_PARTS, SETTINGS, GrammarContent, GrammarException, GrammarRecordKind
@@ -359,6 +360,65 @@ class Descents:
         if tags is not None and any(t not in tags for t in scope.tags):
             raise ValueError("A Change can only filter by this Project's Tags")
         change._scope = scope
+
+    # Fusion (#123): two Affixes used together merge into one. See fusion.py.
+
+    def add_fusion(self, descent: Descent, first: Entry, second: Entry, name: str="", description: str="", index: int | None=None,
+                   form: Form | str | None=None, gloss: str="") -> FusionChange:
+        """Add a Fusion to a link: the parent's Affixes `first` and `second`, written in that order in a word, merge into one.
+
+        `form` gives the fused Affix's Form, as a Form or IPA text in the parent's Phonemes, instead of joining the two Affixes' Forms,
+        and `gloss` its Gloss instead of its Values' abbreviations. It goes on the end, or at `index`. The daughter doesn't change until it's Recalculated.
+
+        :raises ValueError: If the link isn't in this Project, or the Affixes aren't two different prefixes or suffixes in the parent's Lexicon.
+        """
+        self._check_fusion(descent, first, second)
+        change = FusionChange(self._new_id(), first, second, name, description, form=self._fusion_form(descent, form), gloss=gloss)
+        self._insert(descent, change, index)
+        return change
+
+    def set_fusion(self, change: FusionChange, first: Entry, second: Entry, form: Form | str | None=None, gloss: str=""):
+        """Change which Affixes a Fusion merges, and the fused Affix's Form and Gloss. It keeps its ID, place, name, and Scope.
+
+        :raises ValueError: If the Change isn't on a link in this Project, or the Affixes can't fuse. The Change stays as it was then.
+        """
+        descent = self.descent_of(change)
+        self._check_fusion(descent, first, second)
+        fused = FusionChange(change.id, first, second, form=self._fusion_form(descent, form), gloss=gloss)
+        change._first, change._second, change._form, change._gloss = fused.first, fused.second, fused.form, fused.gloss
+
+    def fusion_candidates(self, descent: Descent) -> list[tuple[Entry, Entry]]:
+        """The pairs of the parent's Affixes that it uses together, which a Fusion can merge, in the order they're written in a word."""
+        return fusion_candidates(self.parent_of(descent))
+
+    def made_by(self, etymon: Etymon) -> LanguageChange | None:
+        """The Change that made an inherited Entry with this Etymon on its link, like a Fusion's fused Affix, or None for one from a parent Entry.
+
+        Such an Entry has no parent Entry, so its Etymon names the Change instead, whose ID is never an Entry's.
+        """
+        descent = self._links.get(etymon.descent_id) if etymon.kind is EtymonKind.INHERITED and etymon.descent_id is not None else None
+        return next((c for c in descent._changes if c.id == etymon.earlier_entry_id), None) if descent is not None else None
+
+    def _check_fusion(self, descent: Descent, first: Entry, second: Entry):
+        parent = self.parent_of(descent)
+        if first not in parent.lexicon or second not in parent.lexicon:
+            raise ValueError(f"A Fusion can only merge Affixes in {parent.name}'s Lexicon")
+        if (problem := fusion_problem(first, second)) is not None:
+            raise ValueError(problem)
+
+    def _fusion_form(self, descent: Descent, form: Form | str | None) -> Form | None:
+        if isinstance(form, str):
+            return Form.parse(form, self.parent_of(descent).inventory.symbols) if form.strip() else None
+        return form
+
+    def _made_content(self, descent: Descent, earlier_id: int, until: int | None=None,
+                      kept: "Mapping[int, tuple[Form, int]] | None"=None) -> EntryContent | None:
+        # What the link makes of an Entry one of its Changes made, like a fused Affix. It has no parent Entry to evolve on its own,
+        # so it comes out of the whole Language's pass. None if no Change on the link has that ID, or it made nothing this time.
+        if not any(c.id == earlier_id for c in descent._changes):
+            return None
+        draft = self.evolve_language(descent, until, kept).entry(earlier_id)
+        return EntryContent(draft.form, tuple(DefinitionContent.of(d) for d in draft.earlier.definitions)) if draft is not None else None
 
     def remove_change(self, change: LanguageChange):
         """Take a Change off its link. Its ID is never handed out again.
@@ -851,6 +911,9 @@ class Descents:
             if entry.id in done:
                 continue
             done.add(entry.id)
+            # An Entry a Change made, like a fused Affix, has no parent Paradigm to evolve.
+            if earlier not in self.parent_of(descent).lexicon:
+                continue
             exception = descent._exceptions.get(entry.id)
             picked = self._picked_link(entry, exception.form) if exception is not None and exception.form is not None else None
             if picked is not None:
@@ -1174,16 +1237,17 @@ class Descents:
         """What Recalculation would make of an inherited Entry without its Exception, from its parent Entry as it is now.
 
         With `stage`, a Stage on the Entry's link, it's the Form at that Stage instead of the end.
-        None if the Entry isn't inherited, or its parent Entry is gone. Nothing in the daughter changes.
+        None if the Entry isn't inherited, or its parent Entry is gone. An Entry a Change on the link made, like a fused Affix,
+        is what the link makes of it (see made_by). Nothing in the daughter changes.
         """
         found = self._inherited_from(entry)
         if found is None:
             return None
         descent, earlier_id = found
         earlier = self.parent_of(descent).lexicon.get(earlier_id)
-        if earlier is None:
-            return None
         until = stage.position if stage is not None and any(s is stage for s in descent._stages) else None
+        if earlier is None:
+            return self._made_content(descent, earlier_id, until)
         return EntryContent(self.evolve(descent, earlier, until=until).form, tuple(DefinitionContent.of(d) for d in earlier.definitions))
 
     def competing_forms(self, entry: Entry) -> list[CompetingForm]:
@@ -1236,10 +1300,11 @@ class Descents:
             return None
         descent, earlier_id = found
         earlier = self.parent_of(descent).lexicon.get(earlier_id)
-        if earlier is None:
-            return None
-        content = EntryContent(self._evolve_inherited(descent, earlier, entry).form, tuple(DefinitionContent.of(d) for d in earlier.definitions))
         exception = descent._exceptions.get(entry.id)
+        if earlier is None:
+            made = self._made_content(descent, earlier_id, kept=self._stage_forms(descent))
+            return exception.apply(made) if exception is not None and made is not None else made
+        content = EntryContent(self._evolve_inherited(descent, earlier, entry).form, tuple(DefinitionContent.of(d) for d in earlier.definitions))
         return exception.apply(content) if exception is not None else content
 
     def earlier_entry(self, etymon: Etymon) -> "tuple[Language, Entry] | None":

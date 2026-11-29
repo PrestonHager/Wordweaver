@@ -23,6 +23,11 @@ classDiagram
     SemanticChange --|> LanguageChange
     GrammaticalChange --|> LanguageChange
     SyntacticChange --|> LanguageChange
+    Fusion --|> GrammaticalChange
+    Fusion ..> Affix : merges two of the parent's into one new
+    Fusion ..> InflectionClass : one rule for both Values in each that uses them together
+    Etymon ..> Fusion : names it for the fused Affix
+    SoundChangeCatalog ..> Fusion : lists
     SoundChange ..> Form : rewrites
     SoundChange ..> PhonemeClass : contexts from the parent
     SoundChangeCatalog ..> SoundChange : templates for

@@ -268,6 +268,7 @@ Pick one to see its template, an example, and anything the template can't do yet
 
 The catalog covers assimilation, dissimilation, lenition, fortition, elision (with apocope, syncope, and aphaeresis), epenthesis,
 metathesis, palatalization, merger, split, chain shift, monophthongization, diphthongization, compensatory lengthening, and tonogenesis.
+It also has Fusion, which merges Affixes (see `Fusion: Affixes that merge`_).
 
 Adding one puts its template Changes on the end of the link, like ``p > b / V_V`` for lenition, with the catalog's name and description,
 and picks the first one so you can adjust it to your Language right away.
@@ -278,6 +279,34 @@ If the parent has no Class with that label, nothing is added. The template goes 
 Dissimilation is simpler than the real thing for now: it only looks at the sound right next to it.
 Syncope, compensatory lengthening, and tonogenesis use syllables and Suprasegmentals (see above),
 so they need the parent to have Syllable Structures, and syncope also needs it to use Stress.
+
+Fusion: Affixes that merge
+^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Not every change is to sounds. A **Fusion** is a Grammatical Change: two Affixes that are used together merge into one,
+which is how an agglutinative language, with one Affix per meaning, becomes fusional.
+Say the parent's verbs take a past suffix *-ta* and then a plural suffix *-pi*, so *kata-ta-pi* is "cut" in the past plural.
+After a Fusion, the daughter has one Affix, *-tapi*, that marks past and plural at once, glossed *PST.PL*, so the word is *kata-tapi*.
+
+To add one, press **From Catalog**, pick **Fusion**, and press **Add**.
+Pick the two Affixes, in the order they're written in a word. **Used together** lists the pairs the parent's Inflection rules already stack,
+so the usual pick is one click. Only two prefixes or two suffixes can fuse.
+Leave **Fused Form** blank to join the two Forms, as the Changes before the Fusion left them, or type the Form the Affix should have.
+Leave **Gloss** blank to use the Values' abbreviations, like *PST.PL*.
+The Fusion shows in the list like ``-ta + -pi > -tapi``. Pick it and press **Edit** (or double-click it) to change its Affixes.
+**Scope** picks which Inflection Classes it fuses in, by Part of Speech or Inflection Class.
+
+When you Recalculate:
+
+- The daughter gets a new Affix Entry, *-tapi*. Its Etymon says which Fusion made it. You can edit it like any inherited Entry, and the edit is kept as an Exception.
+- In each Inflection Class that uses both, the cell with both Values gets one rule that attaches *-tapi*. The two old Affixes still come down,
+  but each one only marks the cells without the other's Value: *-ta* marks past singular and *-pi* present plural.
+  So every Affix in the Paradigm now marks a tense and a number together.
+- Changes after the Fusion run on the fused Affix like on any other Entry.
+- The Morphological Type label isn't changed for you, since it's yours to set.
+
+A Fusion changes the Grammar, not any Entry's Form, so **Preview** has nothing to show for it. Look at the daughter's Grammar page after Recalculating.
+If no Inflection Class uses the two Affixes together, nothing fuses. If you remove one of the Affixes from the parent, or it stops being a prefix or suffix, the Fusion is dropped.
 
 Previewing and tracing
 ^^^^^^^^^^^^^^^^^^^^^^

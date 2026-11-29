@@ -558,6 +558,8 @@ message EtymonTable {
 enum ChangeKind {
   CHANGE_KIND_UNKNOWN = 0;
   CHANGE_KIND_SOUND = 1;
+  // Two Affixes merge into one (fusion.py).
+  CHANGE_KIND_FUSION = 16;
 }
 
 // How a Change's Scope picks Entries. The values match ScopeKind in language_change.py.
@@ -605,6 +607,15 @@ message LanguageChange {
   // What the sounds get, like {long}. With no replacement sounds, the target sounds stay and only get this.
   SuprasegmentalEdit suprasegmentals = 25;
   // 26 to 39 are held for Sound Changes. The other kinds start at 40.
+
+  // A Fusion: the parent's two Affix Entries, in the order they're written in a word.
+  uint64 fusion_first_affix_id = 75;
+  uint64 fusion_second_affix_id = 76;
+  // The fused Affix's Form, as string indexes, when it's given. Without it, the two Affixes' evolved Forms are joined.
+  bool fusion_keeps_form = 77;
+  repeated uint32 fusion_form = 78;
+  // The fused Affix's Gloss, as a string index. 0 means its Values' abbreviations, like PST.PL.
+  uint32 fusion_gloss = 79;
 }
 
 // Chunk LANGUAGE_CHANGES.
