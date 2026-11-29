@@ -467,6 +467,7 @@ It has no Scope. For the Changes after it, the Affix is an Affix with no Part of
 **Preview** shows the Grammar before and after it with a line like *Makes the suffix /nə/ ‘future’ from the word ɡoɪŋ ‘go’, which stays too.*
 The Stages dialog's **Grammar** tab shows the rule with the Affix's Form at each Stage.
 If you Detach the daughter, the Affix becomes its own Entry.
+In carried Texts, the word joins the word next to it, which takes the Affix (see `Carrying a Text into daughters`_).
 
 Which words a Change hits
 ^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -568,6 +569,7 @@ Two more kinds, at the bottom of **Add** → **Semantic Change** and in the cata
   The merged Definition has both of their Glosses. Entries with fewer Definitions are left alone, so press **Scope** to narrow it, or leave it for every word.
 
 If a Change before a split leaves the Entry too few Definitions, the split is skipped, Recalculating says so, and its new Entries are removed.
+
 Word Order Shifts
 ~~~~~~~~~~~~~~~~~
 
@@ -1129,6 +1131,17 @@ The copy says which Text it was carried from. Each time you Recalculate the daug
 - The copy is carried too, so the story goes on into the daughter's own daughters. Untick it in the daughter to stop it there.
 - A Word Order Shift on the link puts each carried Sentence's words in the daughter's order, like *the dog eats the bread* from *the dog the bread eats*
   (see `Word Order Shifts`_). Each link's Texts follow that link's Shifts.
+- Carried words follow Grammatical Changes too:
+
+  - After a Reanalysis, a word shows its new Morpheme breakdown in the Interlinear Gloss, like *am-fo* for a word that was one Root.
+  - After a Fusion, a word whose cell used both Affixes uses the fused one, like *ed-tapi* for *ed-ta-pi*.
+  - After a Grammaticalization, the word that became an Affix joins the word next to it, which takes the Affix:
+    *ed kot* 'eat go' becomes *ed-kot* 'eat-FUT'. A suffix joins the word before it, and a prefix the word after it,
+    or the other side if that word can't take it, like a noun when the Affix marks a Tense.
+    With no word next to it that can take it, the word stays as it is, since it lives on in the daughter.
+    If the word next to it already has an Affix for that Category, like a past *ed-ta*, or has no cell for it, the app can't tell what the word meant there.
+    It's marked with ⚠ as not in the Lexicon, written the way the daughter says it, and the Recalculation report lists its Sentence
+    under *Sentences with a word to fix* each time, until you fix it by hand.
 - If you untick **Carry into daughter Languages** in the parent, remove the parent's Text, or detach the daughter, the copy becomes the daughter's own Text, with the Sentences it has then.
   Recalculating doesn't change it after that. Ticking the box again makes a new copy.
 

@@ -436,6 +436,12 @@ A carried Sentence edited by hand in the copy is kept through Recalculation, lik
 Sentences added to the copy by hand stay, and a copy whose parent Text is gone, unmarked, or detached becomes the daughter's own.
 Orthographies aren't carried, so the copy is read in the daughter's own.
 A Word Order Shift on the link puts each carried Sentence's words in the new order (see Word Order Shift).
+Carried words follow Grammatical Changes too. A Reanalysis or a Fusion changes what a word is built from, not which word or Paradigm cell it is,
+so the carried word shows the new breakdown or the fused Affix through its Entry and cell. A Grammaticalization makes two words one:
+its source word joins the word next to it that it can mark (a suffix looks before it first, a prefix after it), which takes the Affix's Values in its cell,
+like *ed kot* 'eat go' becoming *ed-kot* 'eat-FUT'. With no such word next to it, the source word stays, since it lives on in the daughter.
+When that word already marks the Category with an Affix, or has no cell for the Values, the app can't **map** the source word,
+so it becomes an Unknown Word like one with no inherited Entry, and the Recalculation report lists its Sentence every time.
 _Avoid_: Translated text, evolved text
 
 **Sentence**:
@@ -633,6 +639,7 @@ The Affix starts with the word's Form as the Changes before it left it, or a sha
 The new rule goes just before any rule for the same Values, so it takes their place, and the parent's Paradigm cells for those Values start afresh from it instead of becoming Irregular Forms.
 The Affix is a Made Entry of the Grammaticalization, so it keeps its ID from one Recalculation to the next and is edited on the Change, not by an Exception.
 The new Value and rule keep hand edits as Grammar Exceptions. After a Detach, the Affix becomes the daughter's own.
+In Carried Texts, the word joins the word next to it that it marks (see Carried Text).
 _Avoid_: Affixation, word-to-affix
 
 **Syntactic Change**:

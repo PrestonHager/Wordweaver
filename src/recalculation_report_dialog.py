@@ -48,6 +48,11 @@ def report_summary(daughter: Language, report: RecalculationReport) -> str:
         count = len(report.sentences_unordered)
         message += (f" {count} carried {'Sentence keeps' if count == 1 else 'Sentences keep'} the old Word Order, "
                     "since its subject, verb, and object couldn't be found.")
+    # Words a Grammatical Change couldn't map are flagged, so say how many Sentences have one, even when nothing changed.
+    if report.sentences_unmapped:
+        count = len(report.sentences_unmapped)
+        message += (f" {count} carried {'Sentence has' if count == 1 else 'Sentences have'} a word a Grammatical Change couldn't map, "
+                    "flagged for you to fix.")
     if report.problems:
         message += f" Some Changes skipped {len(report.problems)} {'Form' if len(report.problems) == 1 else 'Forms'}."
     # Entries whose parents disagree wait for you to pick a Form, so say how many, even when nothing changed.
@@ -75,6 +80,10 @@ def grammar_rows(report: RecalculationReport, grammar: Grammar) -> list[tuple[st
 def unordered_rows(report: RecalculationReport, daughter: Language) -> list[str]:
     """The carried Sentences a Word Order Shift couldn't reorder, each as the daughter reads it, so you can find and fix them."""
     return [daughter.texts.spell(sentence).text() for sentence in report.sentences_unordered]
+
+def unmapped_rows(report: RecalculationReport, daughter: Language) -> list[str]:
+    """The carried Sentences with a word a Grammatical Change couldn't map, each as the daughter reads it, so you can find and fix them."""
+    return [daughter.texts.spell(sentence).text() for sentence in report.sentences_unmapped]
 
 def grammar_record_text(record: GrammarRecord, grammar: Grammar) -> str:
     """A Grammar record in a few words, like "Value plural (PL)" or "Inflection rule for plural"."""
@@ -177,7 +186,15 @@ class RecalculationReportDialog(QDialog):
             for text in unordered:
                 QTreeWidgetItem(group, [text]).setFirstColumnSpanned(True)
             group.setExpanded(True)
-        self.tree.setVisible(not report.is_empty or bool(unordered))
+        # And the ones with a word a Grammatical Change couldn't map (see carried_texts.follow_grammaticalizations).
+        unmapped = unmapped_rows(report, daughter)
+        if unmapped:
+            group = QTreeWidgetItem(self.tree, [f"Sentences with a word to fix ({len(unmapped)})"])
+            group.setFirstColumnSpanned(True)
+            for text in unmapped:
+                QTreeWidgetItem(group, [text]).setFirstColumnSpanned(True)
+            group.setExpanded(True)
+        self.tree.setVisible(not report.is_empty or bool(unordered) or bool(unmapped))
         layout.addWidget(self.tree)
 
         outer = QVBoxLayout(self)
@@ -190,4 +207,4 @@ class RecalculationReportDialog(QDialog):
         fit_to_screen(self, self.body, available=available)
 
 __all__ = ["RecalculationReportDialog", "grammar_record_text", "grammar_rows", "meaning_rows", "report_rows", "report_summary", "type_hint_text",
-           "unordered_rows"]
+           "unmapped_rows", "unordered_rows"]
