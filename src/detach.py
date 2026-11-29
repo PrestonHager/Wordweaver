@@ -73,7 +73,7 @@ def detach_link(descents: "Descents", descent: "Descent") -> DetachReport:
         # A Form kept at the end was a pick between the two links' Competing Forms, which there's no need for now, so it goes.
         form = _stage_form(descents, entry, exception)
         if form is not None or exception.definitions is not None:
-            other._exceptions[entry.id] = replace(exception, descent_id=other.id, form=form, stage_id=None)
+            descents._move_exception(exception, other, stage_id=None, form=form)
     # Then the ordinary ones get their Exceptions folded in, and keep their Irregular Forms as hand-made ones.
     for entry in report.ordinary:
         exception = exceptions.get(entry.id)

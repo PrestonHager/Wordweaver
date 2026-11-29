@@ -40,6 +40,8 @@ classDiagram
     Scope ..> InflectionClass : filters by
     Scope ..> Tag : filters by
     Promotion ..> IntermediateStage : turns into Language
+    Promotion ..> Descent : splits in two at the Stage
+    Promotion ..> ChangeException : moves ones at or before the Stage into the new Language
     Recalculation ..> Descent : reruns Changes
     Recalculation ..> Entry : rebuilds inherited
     Recalculation ..> Etymon : follows inherited

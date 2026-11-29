@@ -859,6 +859,8 @@ class Descents:
             elif exception is not None and exception.form is not None:
                 # The Form is a hand edit now, so the parent's Paradigm no longer says how it inflects, and it inflects by the daughter's rules.
                 # Evolving every cell into nothing keeps none, and takes off the ones an earlier Recalculation made. Hand-made ones stay.
+                # A parent Entry with a hand-edited Form is evolved like any other: since #115 its Paradigm comes from Inflection rules
+                # the parent inherited too, so its cells are history the daughter can inherit.
                 evolve = lambda form: Form(())
             else:
                 evolve = lambda form, descent=descent, earlier=earlier: self.evolve(descent, earlier, form).form
@@ -868,6 +870,16 @@ class Descents:
             changed += result.changed
             removed += result.removed
         return tuple(added), tuple(changed), tuple(removed)
+
+    def inflects_by_rules(self, entry: Entry) -> bool:
+        """Whether an inherited Entry's Paradigm comes only from its own Language's Inflection rules, not from its parent's history.
+
+        That's when its Exception keeps a Form that isn't one of its Competing Forms, so Recalculation made no Irregular Forms for it.
+        It doesn't reach up the family: since #115 a Language inherits its parent's Inflection rules, so a parent Entry with a kept Form
+        still has a Paradigm its daughters can inherit.
+        """
+        exception = self.exception_of(entry)
+        return exception is not None and exception.form is not None and self._picked_link(entry, exception.form) is None
 
     def detach(self, descent: Descent) -> DetachReport:
         """Detach a daughter from one of its parents, and say what that did. The daughter keeps every Form it has now.
@@ -1544,6 +1556,23 @@ class Descents:
         if descent is None or descent._exceptions.get(exception.entry_id) is not exception:
             raise ValueError(f"Exception {exception.id} isn't in this Project")
         return descent
+
+    def _move_exception(self, exception: EntryException, descent: Descent, entry_id: int | None=None,
+                        stage_id: "int | None | EllipsisType"=..., form: "Form | None | EllipsisType"=...) -> EntryException:
+        # Move an Exception onto another link, for `entry_id` there (the same Entry by default), keeping its ID and what it keeps,
+        # or `form` in place of its Form when that's given, like Detach folding a Form kept at a Stage. Detach and Promotion both do this.
+        # It goes at `stage_id`, or stays at its Stage when that's left out,
+        # but only if the Stage is on the new link: a Stage from another link would be a broken file, so it goes at the end then.
+        old = self._links.get(exception.descent_id)
+        if old is not None and old._exceptions.get(exception.entry_id) is exception:
+            del old._exceptions[exception.entry_id]
+        stage_id = exception.stage_id if stage_id is ... else stage_id
+        if self._stage_by_id(descent, stage_id) is None:
+            stage_id = None
+        moved = replace(exception, descent_id=descent.id, entry_id=exception.entry_id if entry_id is None else entry_id, stage_id=stage_id,
+                        form=exception.form if form is ... else form)
+        descent._exceptions[moved.entry_id] = moved
+        return moved
 
     def _restore_exception(self, descent: Descent, exception: EntryException):
         # Put back an Exception loaded from a file, keeping its ID.

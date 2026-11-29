@@ -366,6 +366,28 @@ It has no Lexicon, Grammar, or Texts of its own. Its Grammar names the parent's 
 Moving Changes around doesn't move a Stage, so it stays after the same number of Changes.
 Adding or removing a Change above a Stage moves the Stage along with it, so the Changes above it stay the same.
 
+Promoting a Stage
+^^^^^^^^^^^^^^^^^
+
+When a Stage needs to be a Language of its own, with its own Lexicon you can edit and its own daughters, pick it and press **Promote**.
+Wordweaver says what will happen and asks first. Promoting *Middle Test* on the link from Proto-Test to Test:
+
+- Makes a new Language called *Middle Test*, between Proto-Test and Test. Rename it like any other Language.
+  It starts with copies of Proto-Test's sounds (its Phonemes, Phoneme Classes, Syllable Structures, Phonotactic Constraints, and Suprasegmentals)
+  and inherits Proto-Test's Grammar, the same as a new daughter.
+- Splits the link in two at the Stage. The Changes above the Stage go on the link from Proto-Test to Middle Test, and the ones below it
+  on the link from Middle Test to Test, in the same order. Turned-off Changes stay turned off, and Scopes pick the same words.
+- Gives Middle Test the Stage's Lexicon: each of Proto-Test's words as the Changes above the Stage made it.
+- Moves the Exceptions attached at the Stage, or at a Stage above it, into Middle Test, where they're hand edits on its words.
+  The ones at the end of the link, or at a Stage below it, stay with Test.
+- Keeps the other Stages on their side of the split. The Stage you promoted goes, since Middle Test takes its place.
+
+Test's words now come from Middle Test's, so Test shows **Out of date**. Recalculating it gives every word the same Form as before.
+Loanwords that follow their source aren't on the link, so they're left as they are.
+
+Middle Test inherits Proto-Test's Grammar, Inflection rules included, the same as a new daughter, and Test's Grammar now comes from Middle Test's,
+keeping every record, so its Paradigms and Irregular Forms stay the same too.
+
 Loanwords
 ~~~~~~~~~
 
