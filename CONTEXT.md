@@ -136,6 +136,12 @@ A published list of Concepticon concepts in a set order, like the Swadesh 100.
 Seeding a Lexicon from one adds an unfinished Entry for each concept that isn't linked yet, with a Gloss and a Concept Reference.
 _Avoid_: Word list, Swadesh list (that's just one Concept List)
 
+**LIFT Export**:
+A Language's Lexicon exported as LIFT 0.13, the XML format SIL FieldWorks and other linguistics tools read.
+Each Entry is one LIFT entry, with its spelling in the primary Orthography, its Form, and one sense for each Definition, so Polysemy stays on one entry and Homophones stay separate.
+Each entry's guid comes from its record ID and the Language's own UUID, so exporting again updates the same entries in the other tool.
+_Avoid_: LIFT file (fine for the file itself), FieldWorks export
+
 **Polysemy**:
 When one Entry has several related Definitions, like one word meaning both "river" and "road".
 A Semantic split can give some of them Entries of their own in a daughter, and a Semantic merger can make two of them one.

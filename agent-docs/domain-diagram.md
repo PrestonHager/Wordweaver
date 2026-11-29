@@ -182,6 +182,9 @@ classDiagram
     Entry "*" --> "*" Tag
     ConceptList ..> Lexicon : seeds unfinished Entries
     ConceptList ..> ConceptReference : links each seeded Entry
+    LIFTExport ..> Lexicon : exports
+    LIFTExport ..> Orthography : spells with the primary
+    LIFTExport ..> GlossLanguage : glosses in
     Entry ..> Morpheme : is or is built from, in order
     Root --|> Morpheme
     Affix --|> Morpheme

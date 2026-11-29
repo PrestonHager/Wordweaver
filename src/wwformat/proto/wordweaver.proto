@@ -91,6 +91,10 @@ message Language {
   MorphologicalType morphological_type = 10;
   // The primary Orthography's ID. 0 means the first one is primary, or the Language has none.
   uint64 primary_orthography_id = 25;
+  // Fields 55-64 are for exports (spec #25).
+  // A random UUID for the Language, as its 16 bytes, so exports like LIFT can give its records IDs that are unique
+  // across every Project. Empty means the file is from before it, and the Language gets a new one when it's loaded.
+  bytes uuid = 55;
   // A short description of the Language, for the title page of its exports. 0 means it has none.
   uint32 description = 57;
 }
