@@ -558,6 +558,8 @@ message EtymonTable {
 enum ChangeKind {
   CHANGE_KIND_UNKNOWN = 0;
   CHANGE_KIND_SOUND = 1;
+  // A Leveling: Irregular Forms from Recalculation become regular again. It has nothing of its own past the Scope.
+  CHANGE_KIND_LEVELING = 12;
 }
 
 // How a Change's Scope picks Entries. The values match ScopeKind in language_change.py.
@@ -605,6 +607,8 @@ message LanguageChange {
   // What the sounds get, like {long}. With no replacement sounds, the target sounds stay and only get this.
   SuprasegmentalEdit suprasegmentals = 25;
   // 26 to 39 are held for Sound Changes. The other kinds start at 40.
+
+  // 60 to 64 are held for Leveling, which needs none so far.
 }
 
 // Chunk LANGUAGE_CHANGES.

@@ -12,6 +12,7 @@ from competing_forms import ancestor_ids
 from grammar import Grammar, ParadigmCell
 from grammar_draft import GrammarDraft
 from language_change import Scope
+from leveling import Leveling
 from lexicon import Entry, EtymonKind
 from phoneme_classes import PhonemeClass
 from phonology import Phoneme
@@ -74,6 +75,10 @@ def link_inputs(descents: "Descents", descent: "Descent") -> Iterator[object]:
         yield from grammar_inputs(GrammarDraft.of(parent.grammar))
         for grammar_exception in descents.grammar_exceptions(descent):
             yield from grammar_exception_inputs(grammar_exception)
+    elif any(isinstance(change, Leveling) for change in changes):
+        # A Leveling inflects the parent's Entries by the parent's rules partway along the link (#120). The Grammar link has them already.
+        yield ("leveling",)
+        yield from grammar_inputs(GrammarDraft.of(parent.grammar))
     yield from daughter_inputs(descents, descent)
 
 def change_inputs(change: "LanguageChange", parent: "Language") -> Iterator[object]:
