@@ -2,11 +2,13 @@
 #
 # The Scripts page: the Project's Scripts and their Graphemes. Scripts belong to the Project, not one Language.
 
-from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtGui import QBrush, QColor, QFont, QFontDatabase
-from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QFrame, QHBoxLayout, QHeaderView, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
-                             QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+from PyQt6.QtCore import QSize, Qt, pyqtSignal
+from PyQt6.QtGui import QBrush, QColor, QFont, QFontDatabase, QIcon
+from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QFrame, QHBoxLayout, QHeaderView, QLineEdit, QListWidget, QListWidgetItem,
+                             QMessageBox, QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
+from freehand_editor import FreehandGlyphEditor
+from glyph_editor import glyph_pixmap
 from keyboard_editor import KeyboardLayoutCard
 from theme import theme
 from widgets import Button, Card, EmptyState, PageHeader, label
@@ -15,9 +17,12 @@ from writing import PRESETS, Grapheme, Script, WritingDirection
 
 # What a Grapheme without a code point shows instead of itself.
 NOT_DISPLAYABLE = "—"
-NOT_DISPLAYABLE_TIP = "Not displayable yet. This Grapheme has no code point, and Glyphs come later."
+NOT_DISPLAYABLE_TIP = "Not displayable yet. Give this Grapheme a code point, or draw its Glyph."
+GLYPH_TIP = "Drawn from its Glyph. Double-click it, or click Draw Glyph, to change it."
 # How big Graphemes are drawn in the table and the preview.
 GRAPHEME_POINT_SIZE = 18
+# How big a Glyph's em square is drawn in the table, in pixels.
+GLYPH_ICON_SIZE = 32
 
 def script_font(script: Script, point_size: int = GRAPHEME_POINT_SIZE) -> QFont:
     """The font a Script's Graphemes are shown in, which is the app's own if it doesn't pick one."""
@@ -214,6 +219,8 @@ class ScriptCard(Card):
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self.script: Script | None = None
+        # The Project holds the Glyphs, so the card needs it to draw them.
+        self.project: Project | None = None
 
         self.title = label("", "cardTitle", self)
         self.content.addWidget(self.title)
@@ -254,6 +261,8 @@ class ScriptCard(Card):
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.table.setMinimumHeight(220)
+        self.table.setIconSize(QSize(GLYPH_ICON_SIZE, GLYPH_ICON_SIZE))
+        self.table.cellDoubleClicked.connect(lambda row, column: self.edit_glyph())
         vertical = self.table.verticalHeader()
         if vertical is not None:
             vertical.hide()
@@ -280,12 +289,15 @@ class ScriptCard(Card):
         self.update_button = Button("Update", "pencil", tooltip="Give the picked Grapheme this name and code point", parent=self)
         self.update_button.clicked.connect(self.update_grapheme)
         row.addWidget(self.update_button)
+        self.glyph_button = Button("Draw Glyph", "pen-tool", tooltip="Draw the picked Grapheme's shape with Bézier tools", parent=self)
+        self.glyph_button.clicked.connect(self.edit_glyph)
+        row.addWidget(self.glyph_button)
         self.remove_button = Button("Remove", "trash-2", "danger", parent=self)
         self.remove_button.clicked.connect(self.remove_grapheme)
         row.addWidget(self.remove_button)
         self.content.addLayout(row)
-        hint = label("Leave the code point empty for a symbol of your own. It gets the next free Private Use Area code point, "
-                     "which never changes, so text you've typed keeps working.", "muted", self)
+        hint = label("Leave the code point empty for a symbol of your own, and draw its Glyph. It gets the next free Private Use Area "
+                     "code point, which never changes, so text you've typed keeps working.", "muted", self)
         hint.setWordWrap(True)
         self.content.addWidget(hint)
         self.error = label("", "error", self)
@@ -341,21 +353,34 @@ class ScriptCard(Card):
         muted = QBrush(QColor(theme.color("muted")))
         self.table.blockSignals(True)
         self.table.setRowCount(len(script))
+        glyphs = self.project.glyphs if self.project is not None else None
         for row, grapheme in enumerate(script):
-            shown = QTableWidgetItem(grapheme.text if grapheme.text is not None else NOT_DISPLAYABLE)
-            shown.setData(Qt.ItemDataRole.UserRole, grapheme.id)
-            shown.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-            if grapheme.is_displayable:
-                shown.setFont(font)
+            # A Grapheme with a Glyph is drawn from it, even if it has a code point too.
+            outline = glyphs.outline(grapheme) if glyphs is not None else None
+            if outline is not None:
+                shown = QTableWidgetItem("")
+                icon = QIcon(glyph_pixmap(outline, GLYPH_ICON_SIZE))
+                # The picked row is the accent color, so the Glyph switches to the text that goes on it.
+                icon.addPixmap(glyph_pixmap(outline, GLYPH_ICON_SIZE, "accent_text"), QIcon.Mode.Selected)
+                shown.setIcon(icon)
+                shown.setToolTip(GLYPH_TIP)
             else:
-                shown.setForeground(muted)
-                shown.setToolTip(NOT_DISPLAYABLE_TIP)
+                shown = QTableWidgetItem(grapheme.text if grapheme.text is not None else NOT_DISPLAYABLE)
+                shown.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+                if grapheme.text is not None:
+                    shown.setFont(font)
+                else:
+                    shown.setForeground(muted)
+                    shown.setToolTip(NOT_DISPLAYABLE_TIP)
+            shown.setData(Qt.ItemDataRole.UserRole, grapheme.id)
             self.table.setItem(row, 0, shown)
             self.table.setItem(row, 1, QTableWidgetItem(grapheme.name))
-            code = QTableWidgetItem(grapheme.notation + ("  Private Use" if grapheme.is_private_use else "") if grapheme.is_displayable else "none, not displayable")
-            if not grapheme.is_displayable:
+            if grapheme.code_point is not None:
+                code = QTableWidgetItem(grapheme.notation + ("  Private Use" if grapheme.is_private_use else ""))
+            else:
+                code = QTableWidgetItem("none" if grapheme.is_displayable else "none, not displayable")
                 code.setForeground(muted)
-                code.setToolTip(NOT_DISPLAYABLE_TIP)
+                code.setToolTip(GLYPH_TIP if grapheme.is_displayable else NOT_DISPLAYABLE_TIP)
             self.table.setItem(row, 2, code)
         self.table.resizeRowsToContents()
         self.table.clearSelection()
@@ -383,9 +408,10 @@ class ScriptCard(Card):
         self._update_buttons()
 
     def _update_buttons(self):
-        picked = self.picked() is not None
-        self.update_button.setEnabled(picked)
-        self.remove_button.setEnabled(picked)
+        picked = self.picked()
+        self.update_button.setEnabled(picked is not None)
+        self.remove_button.setEnabled(picked is not None)
+        self.glyph_button.setEnabled(picked is not None and self.project is not None)
 
     def _show_error(self, message: str | None):
         self.error.setText(message or "")
@@ -446,6 +472,17 @@ class ScriptCard(Card):
         if (picked.name, picked.code_point) != old:
             self.changed.emit()
 
+    def edit_glyph(self):
+        """Open the picked Grapheme's Glyph in the Glyph editor."""
+        picked = self.picked()
+        if picked is None or self.project is None:
+            return
+        editor = FreehandGlyphEditor(self.project, picked, self)
+        if editor.exec() != QDialog.DialogCode.Accepted:
+            return
+        self.refresh()
+        self.changed.emit()
+
     def remove_grapheme(self):
         picked = self.picked()
         if picked is None or self.script is None:
@@ -500,6 +537,7 @@ class ScriptsPage(QWidget):
 
     def set_project(self, project: Project | None):
         self.project = project
+        self.script_card.project = project
         self.list_card.set_project(project)
         self._update_header()
         # Start on the first Script, so there's something to look at.
