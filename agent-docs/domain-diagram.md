@@ -41,6 +41,8 @@ classDiagram
     Recalculation ..> Entry : rebuilds inherited
     Recalculation ..> Etymon : follows inherited
     Recalculation ..> Descent : marks up to date
+    Recalculation ..> Paradigm : evolves every cell of
+    Recalculation ..> IrregularForm : keeps mismatched cells as
     Etymon ..> Descent : inherited down
     ChangeException ..> Entry : hand edit kept
     ChangeException ..> IntermediateStage : attached at

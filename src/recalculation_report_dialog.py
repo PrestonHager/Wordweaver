@@ -11,10 +11,17 @@ from widgets import DialogBody, fit_to_screen, label
 from wordweaver_project import Language
 
 def report_summary(daughter: Language, report: RecalculationReport) -> str:
-    """One line for the status bar and the top of the report, like "Recalculated Test: 1 added, 2 changed, 0 removed."."""
+    """One line for the status bar and the top of the report, like "Recalculated Test: 1 added, 2 changed, 0 removed.".
+
+    When Recalculation touched any Irregular Forms (ADR 0002), it adds a count of those too.
+    """
     if report.is_empty:
         return f"{daughter.name} was already up to date."
-    return f"Recalculated {daughter.name}: {len(report.added)} added, {len(report.changed)} changed, {len(report.removed)} removed."
+    message = f"Recalculated {daughter.name}: {len(report.added)} added, {len(report.changed)} changed, {len(report.removed)} removed."
+    irregular = (len(report.irregular_added), len(report.irregular_changed), len(report.irregular_removed))
+    if any(irregular):
+        message += " Irregular Forms: {} new, {} changed, {} removed.".format(*irregular)
+    return message
 
 def report_rows(report: RecalculationReport) -> list[tuple[str, list[tuple[str, str, str]]]]:
     """The report as groups of rows, like ("Changed", [("wolf", "/lupu/", "/lubi/")]). Groups with no Entries are left out.

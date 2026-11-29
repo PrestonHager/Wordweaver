@@ -241,7 +241,9 @@ class IrregularOrigin(IntEnum):
     """Where an Irregular Form came from. The values match the proto enum."""
     HAND_MADE = 0
     SUPPLETION = 1
-    # NOTE: 2 is held for Recalculation, which comes with the Descent spec (ADR 0002).
+    # Made by Recalculating a daughter, when a Paradigm cell evolved into something its own rules don't make (ADR 0002).
+    # Recalculation replaces these each time, and leaves the other origins alone.
+    RECALCULATION = 2
 
 class IrregularForm:
     """A Paradigm cell's Form that doesn't follow the Inflection rules, stored for one Entry and keyed by the cell's Values.
@@ -1402,6 +1404,12 @@ class Grammar:
             elif irregular.suppletion_root_id == entry.id:
                 irregular._origin = IrregularOrigin.HAND_MADE
                 irregular._suppletion_root_id = None
+
+    def _add_recalculated_form(self, entry: Entry, value_ids: Iterable[int], form: Form) -> IrregularForm:
+        # Only Recalculation makes these, and it's already checked the cell is in the Paradigm and has no other Irregular Form.
+        irregular = IrregularForm(self._new_id(), entry.id, value_ids, form, IrregularOrigin.RECALCULATION)
+        self._irregular_forms[(entry.id, frozenset(irregular.value_ids))] = irregular
+        return irregular
 
     def _restore_irregular_form(self, irregular: IrregularForm):
         # Put back an Irregular Form loaded from a file, keeping its ID.

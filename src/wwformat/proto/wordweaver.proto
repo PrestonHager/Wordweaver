@@ -382,10 +382,11 @@ message InflectionRuleTable {
 }
 
 // Where an Irregular Form came from. The values match IrregularOrigin in grammar.py.
-// 2 is held for Recalculation, which comes with the Descent spec (ADR 0002).
 enum IrregularOrigin {
   IRREGULAR_ORIGIN_HAND_MADE = 0;
   IRREGULAR_ORIGIN_SUPPLETION = 1;
+  // Made by Recalculating a daughter (ADR 0002). Recalculation replaces these each time.
+  IRREGULAR_ORIGIN_RECALCULATION = 2;
 }
 
 // One Paradigm cell of an Entry that doesn't follow the Inflection rules.

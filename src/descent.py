@@ -9,6 +9,8 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from descent_fingerprint import fingerprint
+from grammar import IrregularForm
+from inherited_paradigms import carry_grammar, recalculate_irregular_forms
 from language_change import Draft, LanguageChange, Scope
 from lexicon import Entry, Etymon, EtymonKind, Form
 from sound_change import SoundChange, SoundRule, parse_notation
@@ -65,13 +67,17 @@ class Descent:
 class RecalculationReport:
     """What one Recalculation did to a daughter's Lexicon.
 
-    `added` has the inherited Entries that are new, `changed` the ones whose Form, Definitions, or Etymons changed,
+    `added` has the inherited Entries that are new, `changed` the ones whose Form, Definitions, Etymons, or Grammar changed,
     and `removed` the ones taken out because the parent Entry they came from is gone.
+    The `irregular_` lists are the same for the Irregular Forms Recalculation made from evolved Paradigm cells (ADR 0002).
     Each list is in the order Recalculation got to them. `old_form` gives a changed Entry's Form from before.
     """
     added: tuple[Entry, ...] = ()
     changed: tuple[Entry, ...] = ()
     removed: tuple[Entry, ...] = ()
+    irregular_added: tuple[IrregularForm, ...] = ()
+    irregular_changed: tuple[IrregularForm, ...] = ()
+    irregular_removed: tuple[IrregularForm, ...] = ()
     # Each changed Entry's Form from before Recalculation, by Entry ID.
     old_forms: Mapping[int, Form] = field(default_factory=dict, compare=False, repr=False)
 
@@ -88,7 +94,7 @@ class RecalculationReport:
     @property
     def is_empty(self) -> bool:
         """Whether the daughter was already up to date, so nothing changed."""
-        return not (self.added or self.changed or self.removed)
+        return not (self.added or self.changed or self.removed or self.irregular_added or self.irregular_changed or self.irregular_removed)
 
 @dataclass(frozen=True)
 class PreviewRow:
@@ -419,6 +425,11 @@ class Descents:
         Each parent Entry gives the daughter one inherited Entry with the same Definitions, and an inherited Etymon pointing back at it.
         Its Form is the parent Entry's after the link's enabled Changes run on it in order (see evolve),
         so one Change can feed or bleed the ones after it.
+        It also gets the parent Entry's Morpheme role, and the daughter's Part of Speech and Inflection Class with the same names
+        (see inherited_paradigms.carry_grammar).
+        Then the Changes run on every cell of the parent Entry's Paradigm too, and each cell that comes out different from what
+        the daughter's own rules make is kept as an Irregular Form with origin Recalculation, like foot and feet (ADR 0002).
+        Those are replaced each time, while hand-made ones are left alone (see inherited_paradigms.recalculate_irregular_forms).
         Inherited Entries keep their IDs from one Recalculation to the next, so doing it twice changes nothing the second time.
         An inherited Entry whose parent Entry is gone loses that Etymon, and is removed if it has no Etymon left.
         The daughter's own Coinages are left alone.
@@ -439,17 +450,22 @@ class Descents:
         added, changed, removed = [], [], []
         # Each Entry's Form before this Recalculation, for the report.
         old_forms = {entry.id: entry.form for entry in lexicon}
+        inherited: list[tuple[Descent, Entry, Entry]] = []
         for descent in self.links_into(daughter):
-            for earlier in self.parent_of(descent).lexicon:
+            parent = self.parent_of(descent)
+            for earlier in parent.lexicon:
                 entry = made.pop((descent.id, earlier.id), None)
                 form = self.evolve(descent, earlier).form
                 if entry is None:
                     etymon = Etymon(self._new_id(), EtymonKind.INHERITED, earlier.id, descent.id)
-                    added.append(lexicon._add_copy(earlier, [etymon], form))
-                elif lexicon._copy_into(entry, earlier, form) and entry not in changed:
-                    changed.append(entry)
-            # The daughter's up to date with this link now. Nothing above touches the parent, so this is what it read.
-            descent._fingerprint = fingerprint(self, descent)
+                    entry = lexicon._add_copy(earlier, [etymon], form)
+                    carry_grammar(parent.grammar, daughter.grammar, earlier, entry)
+                    added.append(entry)
+                else:
+                    copied = lexicon._copy_into(entry, earlier, form)
+                    if (carry_grammar(parent.grammar, daughter.grammar, earlier, entry) or copied) and entry not in changed:
+                        changed.append(entry)
+                inherited.append((descent, earlier, entry))
         # Whatever's left came from a parent Entry that's gone, so it loses that Etymon.
         for (descent_id, earlier_id), entry in made.items():
             etymons = [e for e in entry.etymons if not (e.descent_id == descent_id and e.earlier_entry_id == earlier_id)]
@@ -462,7 +478,31 @@ class Descents:
                 lexicon.remove(entry, unlink=True)
                 removed.append(entry)
         changed = [entry for entry in changed if entry not in removed]
-        return RecalculationReport(tuple(added), tuple(changed), tuple(removed), {entry.id: old_forms[entry.id] for entry in changed})
+        irregular = self._recalculate_paradigms(daughter, inherited)
+        # The daughter's up to date with each link now. Nothing above touches the parents, so this is what it read.
+        for descent in self.links_into(daughter):
+            descent._fingerprint = fingerprint(self, descent)
+        return RecalculationReport(tuple(added), tuple(changed), tuple(removed), *irregular,
+                                   old_forms={entry.id: old_forms[entry.id] for entry in changed})
+
+    def _recalculate_paradigms(self, daughter: "Language", inherited: "list[tuple[Descent, Entry, Entry]]"
+                               ) -> tuple[tuple[IrregularForm, ...], tuple[IrregularForm, ...], tuple[IrregularForm, ...]]:
+        # The daughter's Inflection rules attach its own inherited Affixes, so this waits until every Entry has its new Form.
+        added: list[IrregularForm] = []
+        changed: list[IrregularForm] = []
+        removed: list[IrregularForm] = []
+        done: set[int] = set()
+        for descent, earlier, entry in inherited:
+            # An Entry inherited down two links takes its Paradigm from the first one.
+            if entry.id in done:
+                continue
+            done.add(entry.id)
+            result = recalculate_irregular_forms(self.parent_of(descent).grammar, daughter.grammar, earlier, entry,
+                                                 lambda form, descent=descent, earlier=earlier: self.evolve(descent, earlier, form).form)
+            added += result.added
+            changed += result.changed
+            removed += result.removed
+        return tuple(added), tuple(changed), tuple(removed)
 
     def earlier_entry(self, etymon: Etymon) -> "tuple[Language, Entry] | None":
         """Find an Etymon's earlier Entry and the Language it's in, or None if it was removed."""

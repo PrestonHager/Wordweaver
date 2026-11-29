@@ -11,6 +11,7 @@ from allophones import AllophoneRule, AllophoneRules
 from descent import Descent, Descents, RecalculationReport
 from language_change import REGULAR, ChangeKind, LanguageChange, Scope, ScopeKind
 from grammar import DerivationRule, Grammar, GrammaticalCategory, InflectionAction, InflectionClass, InflectionRule, IrregularForm, IrregularOrigin, MorphologicalType, Paradigm, PartOfSpeech, Value, WordOrder
+from inherited_paradigms import copy_grammar_outline
 from lexicon import AffixType, ConceptReference, ConceptSource, Definition, Entry, Etymon, EtymonKind, Form, Lexicon, MorphemeRole
 from lexicon_csv import export_csv
 from phoneme_classes import DEFAULT_CLASS_ID_BLOCK, PhonemeClass, PhonemeClasses
@@ -232,7 +233,8 @@ class Project:
     def add_daughter(self, parent: Language, name: str, kind: LanguageKind=LanguageKind.LANGUAGE) -> Language:
         """Make a new Language that descends from `parent`.
 
-        It starts with a copy of the parent's Phoneme Inventory, so its inherited Forms use sounds it has.
+        It starts with a copy of the parent's Phoneme Inventory, so its inherited Forms use sounds it has,
+        and of the outline of its Grammar, so its inherited Entries have Paradigms (see inherited_paradigms.copy_grammar_outline).
         Its Lexicon starts empty, and Recalculating it fills in the inherited Entries.
 
         :raises ValueError: If the parent isn't in this Project.
@@ -243,6 +245,7 @@ class Project:
         daughter.inventory.set_symbols(parent.inventory.symbols)
         for symbol in parent.inventory.symbols:
             daughter.inventory.set_frequency(symbol, parent.inventory.frequency(symbol))
+        copy_grammar_outline(parent.grammar, daughter.grammar)
         self._descents.link(parent, daughter)
         return daughter
 
@@ -943,7 +946,7 @@ def _load_irregular_forms(project: "Project", contents: FileContents):
         # An origin from a newer version that we don't know about falls back to hand-made, and so does a Suppletion whose Root is gone.
         origin = IrregularOrigin(record.origin) if record.origin in IrregularOrigin._value2member_map_ else IrregularOrigin.HAND_MADE
         root = language.lexicon.get(record.suppletion_root_id) if origin is IrregularOrigin.SUPPLETION else None
-        if root is None:
+        if origin is IrregularOrigin.SUPPLETION and root is None:
             origin = IrregularOrigin.HAND_MADE
         form = Form(strings[symbol] for symbol in record.form)
         grammar._restore_irregular_form(IrregularForm(record.id, record.entry_id, record.value_ids, form, origin, root.id if root is not None else None))

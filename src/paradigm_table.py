@@ -9,7 +9,7 @@ from PyQt6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, Q
                              QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from entry_editor import morpheme_notation
-from grammar import Grammar, Paradigm, ParadigmCell, root_change_notation
+from grammar import Grammar, IrregularOrigin, Paradigm, ParadigmCell, root_change_notation
 from lexicon import Entry, Form
 from theme import theme
 from widgets import Button, DialogBody, fit_to_screen, label
@@ -169,7 +169,12 @@ def irregular_description(cell: ParadigmCell, grammar: Grammar | None) -> str:
     if irregular is None:
         return ""
     root = grammar.suppletion_root_of(irregular) if grammar is not None else None
-    origin = f"Suppletion from /{root.form}/" if root is not None else "Irregular Form, made by hand"
+    if root is not None:
+        origin = f"Suppletion from /{root.form}/"
+    elif irregular.origin is IrregularOrigin.RECALCULATION:
+        origin = "Irregular Form, from Recalculating"
+    else:
+        origin = "Irregular Form, made by hand"
     regular = f", instead of /{cell.regular_form}/" if cell.regular_form else ""
     return origin + regular
 
