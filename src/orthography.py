@@ -307,6 +307,7 @@ class Orthography:
         A Phoneme that already has a one-Phoneme rule with no context is skipped, so it keeps its spelling.
         Gives back the rules it added, in order.
         """
+        # Only a plain Phoneme rule counts: a syllable or vowel mark rule doesn't spell the Phoneme on its own.
         have = {rule.phonemes for rule in self._rules if rule.context.is_empty and rule.unit is SpellingUnit.PHONEMES}
         added = []
         for symbol in dict.fromkeys(symbols):

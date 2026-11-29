@@ -162,6 +162,14 @@ class TestSyllableSpelling(unittest.TestCase):
         self.assertIn(("k", "i", "t"), read)
         self.assertIn(("i", "k", "a"), [candidate.form.phonemes for candidate in native.read("इक").words[0].candidates])
 
+    def test_leave_out_only_counts_phoneme_rules(self):
+        native = self.abugida()
+        # /a/ has a vowel mark rule (the inherent vowel) and a Phoneme rule, so it's skipped. /e/ only gets a vowel mark rule,
+        # which doesn't spell it on its own, so leave_out still adds a rule that writes nothing for it.
+        native.add_rule("e", [native.script.add_grapheme("े")], unit=MARK)
+        added = native.leave_out(["a", "e"])
+        self.assertEqual([(rule.phonemes, rule.unit, rule.grapheme_ids) for rule in added], [(("e",), SpellingUnit.PHONEMES, ())])
+
     def test_alphabets_are_unchanged(self):
         # An Orthography with only Phoneme rules still lets a digraph run across a syllable break.
         latin = self.project.scripts.add_from_preset("Latin")
