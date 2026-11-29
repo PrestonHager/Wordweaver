@@ -23,6 +23,8 @@ classDiagram
     SemanticChange --|> LanguageChange
     GrammaticalChange --|> LanguageChange
     SyntacticChange --|> LanguageChange
+    WordOrderShift --|> SyntacticChange
+    WordOrderShift ..> PartOfSpeech : finds verbs and nouns by the parent's
     Fusion --|> GrammaticalChange
     Fusion ..> Affix : merges two of the parent's into one new
     Fusion ..> InflectionClass : one rule for both Values in each that uses them together
@@ -283,6 +285,7 @@ classDiagram
     Sentence "1" *-- "*" UnknownWord : flagged until coined
     Text ..> Text : carried copy rebuilt from the parent's
     Recalculation ..> Text : rebuilds carried copies
+    WordOrderShift ..> Sentence : reorders carried copies
     UnknownWord ..> Entry : coined as
     InterlinearGloss ..> Sentence : lays out
     InterlinearGloss ..> Orthography : first line spelled in

@@ -24,7 +24,7 @@ KINDS = ["Assimilation", "Dissimilation", "Lenition", "Fortition", "Elision", "A
 SEMANTIC_KINDS = ["Broadening", "Narrowing", "Amelioration", "Pejoration", "Metaphor", "Metonymy"]
 POLYSEMY_KINDS = ["Semantic split", "Semantic merger"]
 OTHER_KINDS = ["Leveling", "Category innovation", "Category loss", "Value innovation", "Value loss", "Fusion", "Grammaticalization", "Reanalysis",
-               "Analogy", "Inflection Class Merge"]
+               "Analogy", "Inflection Class Merge", "Word Order Shift"]
 
 class CatalogTestCase(unittest.TestCase):
     def setUp(self):

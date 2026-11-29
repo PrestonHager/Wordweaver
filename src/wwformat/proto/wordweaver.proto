@@ -612,6 +612,8 @@ enum ChangeKind {
   CHANGE_KIND_FUSION = 16;
   // A Grammatical Change that turns a word into an Affix (grammaticalization.py).
   CHANGE_KIND_GRAMMATICALIZATION = 17;
+  // A Syntactic Change: the basic order of subject, verb, and object changes.
+  CHANGE_KIND_WORD_ORDER_SHIFT = 18;
 }
 
 // Which named kind a Semantic Change is. The values match SemanticKind in semantic_change.py.
@@ -725,6 +727,13 @@ message LanguageChange {
   repeated GrammaticalizationMark grammaticalization_marks = 88;
   // The Inflection Classes its rule goes in, in order, by draft key. One that's gone by then is skipped.
   repeated GrammarTarget grammaticalization_classes = 89;
+  // A Word Order Shift: the Word Order it shifts from and to, which are never the same.
+  WordOrder old_word_order = 90;
+  WordOrder new_word_order = 91;
+  // The parent's Parts of Speech it finds a carried Sentence's verb by, and the nouns that head its subject and object.
+  repeated uint64 verb_part_of_speech_ids = 92;
+  repeated uint64 noun_part_of_speech_ids = 93;
+  // 94 is held for Word Order Shifts.
 }
 
 // A Value a Grammaticalization's Affix marks: one the Grammar has by then (target is the Value),

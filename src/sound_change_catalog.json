@@ -242,6 +242,13 @@
       "description": "two Inflection Classes fall together into one",
       "template": "merged Class → surviving Class",
       "note": "A Grammatical Change. Pick the Class that goes and the one of the same Part of Speech it merges into. Its words inflect by the surviving Class's rules, and it's gone from the daughter with its rules. A Part of Speech's default Class can't go, but others can merge into it."
+    },
+    {
+      "kind": "word order shift",
+      "name": "Word Order Shift",
+      "description": "the usual order of subject, verb, and object changes",
+      "template": "SOV > SVO",
+      "note": "A Syntactic Change. Pick the Word Order it shifts from and to. It only runs where the Word Order is the first one by then. Carried Texts follow it: it finds each Sentence's verb, subject, and object by their Parts of Speech, and leaves a Sentence it can't sort out in the old order."
     }
   ]
 }
