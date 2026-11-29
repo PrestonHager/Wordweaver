@@ -313,6 +313,10 @@ classDiagram
     InterlinearGloss ..> Orthography : first line spelled in
     InterlinearGloss ..> Value : glosses by abbreviation
     GrammarSketch ..> Language : describes
+    Language "1" *-- "1" GrammarSketchSettings : section choices and notes
+    GrammarSketch ..> GrammarSketchSettings : has the sections turned on in
+    GrammarSketch ..> PhonemeInventory : charts
+    GrammarSketch ..> Phonotactics : gives example words for
     PrintableDictionary ..> Lexicon : lists the Entries with a Form of
     PrintableDictionary ..> Orthography : sorted and spelled in the primary
 ```

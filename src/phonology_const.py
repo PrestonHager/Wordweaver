@@ -299,7 +299,39 @@ VOWELS = {
     }
 }
 
+# Chart rows and columns, in the order the IPA chart uses, with the names we show for them.
+# The Phonology page and the Grammar Sketch both lay their charts out with these.
+MANNERS = {
+    "plosive": "Plosive",
+    "nasal": "Nasal",
+    "trill": "Trill",
+    "tap": "Tap or flap",
+    "fricative": "Fricative",
+    "lateral-fricative": "Lateral\nfricative",
+    "approximant": "Approximant",
+    "lateral-approximant": "Lateral\napproximant",
+}
+PLACES = {
+    "bi-labial": "Bilabial",
+    "labio-dental": "Labio-\ndental",
+    "dental": "Dental",
+    "alveolar": "Alveolar",
+    "post-alveolar": "Post-\nalveolar",
+    "retroflex": "Retro-\nflex",
+    "palatal": "Palatal",
+    "velar": "Velar",
+    "uvular": "Uvular",
+    "pharyngeal": "Pharyn-\ngeal",
+    "glottal": "Glottal",
+}
+HEIGHTS = ["close", "near-close", "close-mid", "mid", "open-mid", "near-open", "open"]
+BACKNESS = ["front", "central", "back"]
+
 __all__ = [
+    "BACKNESS",
+    "HEIGHTS",
+    "MANNERS",
+    "PLACES",
     "PULMONIC_CONSONANTS",
     "NON_PULMONIC_CONSONANTS",
     "VOWELS",
