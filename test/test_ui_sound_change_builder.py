@@ -274,5 +274,16 @@ class TestFromTheDialog(BuilderTestCase):
         self.assertEqual(change.notation, "p > b / V_V")
         self.assertEqual(dialog.notation_input.text(), "p > b / V_V")
 
+class TestBraces(BuilderTestCase):
+    def test_editing_keeps_syllable_positions_and_suprasegmentals(self):
+        # The builder doesn't ask about them, so editing a Change with braces keeps its braces.
+        builder = self.builder("k > x / {Coda}")
+        self.assertEqual(builder.notation(), "k > x / {Coda}")
+        builder.replacement_input.set_pieces([Sound("h")])
+        self.assertEqual(builder.notation(), "k > h / {Coda}")
+        builder = self.builder("V > {long} / _s{Coda}")
+        self.assertEqual(builder.notation(), "V > {long} / _s{Coda}")
+        self.assertTrue(self.ok(builder))
+
 if __name__ == "__main__":
     unittest.main()

@@ -5,6 +5,7 @@
 # It reads and writes the notation through parse_notation and write_notation, so what it makes is exactly what you'd type.
 
 from collections.abc import Sequence
+from dataclasses import replace
 
 from PyQt6.QtCore import QSize, pyqtSignal
 from PyQt6.QtWidgets import QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QVBoxLayout, QWidget
@@ -256,6 +257,8 @@ class SoundChangeBuilder(QDialog):
         self.project = project
         self.link = link
         self.language = project.descents.parent_of(link)
+        # The rule it started from, whose syllable positions and Suprasegmentals it keeps (see set_rule).
+        self._kept: SoundRule | None = None
         self.setWindowTitle("Build a Sound Change")
 
         body = QWidget(self)
@@ -317,6 +320,8 @@ class SoundChangeBuilder(QDialog):
         self.set_rule(rule or SoundRule((), (), ANYWHERE))
 
     def set_rule(self, rule: SoundRule):
+        # The builder doesn't ask about syllable positions or Suprasegmentals yet, so it keeps the rule's braces as they are.
+        self._kept = rule
         context = (rule.context.before, rule.context.after)
         replacement = [Sound(s) for s in rule.replacement]
         self.target_input.set_options(self.language, rule.target)
@@ -339,7 +344,12 @@ class SoundChangeBuilder(QDialog):
         """
         sides = [_as_sound(picker.piece()) for picker in (self.before_picker, self.after_picker)]
         replacement = tuple(p.symbol for p in self.replacement_input.pieces() if isinstance(p, Sound))
-        return SoundRule(tuple(self.target_input.pieces()), replacement, Context(sides[0], sides[1]))
+        built = SoundRule(tuple(self.target_input.pieces()), replacement, Context(sides[0], sides[1]))
+        kept = self._kept
+        if kept is None:
+            return built
+        return replace(built, conditions=kept.conditions, before_conditions=kept.before_conditions, after_conditions=kept.after_conditions,
+                       edit=kept.edit)
 
     def notation(self) -> str:
         """The notation for the parts, like p > b / V_V, whether or not it makes a Change yet."""
