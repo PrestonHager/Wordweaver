@@ -35,6 +35,7 @@ classDiagram
     Recalculation ..> Descent : reruns Changes
     Recalculation ..> Entry : rebuilds inherited
     Recalculation ..> Etymon : follows inherited
+    Recalculation ..> Descent : marks up to date
     Etymon ..> Descent : inherited down
     ChangeException ..> Entry : hand edit kept
     ChangeException ..> IntermediateStage : attached at

@@ -329,6 +329,8 @@ A Language Change that alters sentence structure, like a shift in Word Order.
 Rebuilding a daughter Language's inherited Entries from its parents by running the Language Changes again.
 It only happens when the user asks for it.
 Each parent Entry gives one inherited Entry, which keeps its record ID from one Recalculation to the next, and one whose parent Entry is gone is removed.
+It reports the inherited Entries it added, changed, and removed, with their old and new Forms.
+A daughter is **out of date** when its parents' Entries or the Changes on a link into it have changed since its last Recalculation.
 _Avoid_: Refresh, sync, regenerate
 
 **Exception**:
