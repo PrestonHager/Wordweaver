@@ -392,7 +392,7 @@ Scripts belong to the whole Project, so related Languages can share one, the way
 Open the **Scripts** page from the sidebar to see and edit them.
 
 Making a Script
-^^^^^^^^^^^^^^^
+~~~~~~~~~~~~~~~
 
 Type a name and click **Add** to make an empty Script.
 To set up a romanization quickly, pick a Unicode script under **Start from**, like Latin, Cyrillic, Greek, Hebrew, or Arabic, and click **Add from Preset**.
@@ -402,14 +402,14 @@ Each Script has a **Direction**: left to right, right to left, or top to bottom.
 The preview under it shows every Grapheme laid out that way.
 
 Adding Graphemes
-^^^^^^^^^^^^^^^^
+~~~~~~~~~~~~~~~~
 
 Add a Grapheme by its Unicode code point, written like ``U+0283``, ``0x283``, or just the character itself, like ``ʃ``.
 The name is optional. Without one, the Grapheme takes its Unicode name, like "latin small letter esh".
 Pick a Grapheme in the table to change its name or code point with **Update**, or take it out with **Remove**.
 
 Invented scripts
-^^^^^^^^^^^^^^^^
+~~~~~~~~~~~~~~~~
 
 For a script of your own, use code points in a Unicode Private Use Area, like ``U+E000`` to ``U+F8FF``, and pick a **Font** that has your characters in it.
 The Script's Graphemes are always shown in that font. A font that isn't installed on the computer is kept, and shows as "not installed".
@@ -418,7 +418,7 @@ You can also add a Grapheme with a name and no code point, for a symbol you'll d
 It's shown as not displayable until it has a code point or a Glyph.
 
 Building Graphemes from Components
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 A Grapheme can be built from other Graphemes in the same Script, called its Components.
 That's how a Chinese character is built from radicals, a Hangul block from jamo, or an abugida syllable from a consonant and a vowel mark.
@@ -448,7 +448,7 @@ Two Languages can write with the same Script and still spell things their own wa
 Open the **Orthographies** page from the sidebar to edit the picked Language's Orthographies.
 
 Making an Orthography
-^^^^^^^^^^^^^^^^^^^^^
+~~~~~~~~~~~~~~~~~~~~~
 
 Type a name, pick the Script it writes with, and click **Add**. Add a Script on the **Scripts** page first if there isn't one yet.
 The first Orthography is the primary one. Pick another and click **Make Primary** to change that.
@@ -458,7 +458,7 @@ Each Orthography has a **Writing System Type**: alphabet, abjad, abugida, syllab
 It's only a label that says how the Orthography uses its Script, and it doesn't change how anything is spelled.
 
 Spelling Rules
-^^^^^^^^^^^^^^
+~~~~~~~~~~~~~~
 
 A Spelling Rule says how to write a Phoneme, or a sequence of Phonemes, with Graphemes.
 Type the Phonemes in IPA, like ``ʃ`` or ``ts``, and the Graphemes to write them with, like ``sh`` or ``c``, and click **Add**.
@@ -482,7 +482,7 @@ If you remove a Phoneme or Phoneme Class that a rule's context names, the rule i
 Give it a new context before you save, since a rule whose context is gone isn't saved, just like an Allophone Rule.
 
 Abjads
-^^^^^^
+~~~~~~
 
 An abjad writes consonants and leaves most vowels out.
 Set the Writing System Type to abjad, and click **Leave Out Vowels** to add a rule that writes nothing for each vowel that doesn't have a rule yet.
@@ -491,7 +491,7 @@ Phonemes left out like this aren't gaps. They're spelled, just with nothing.
 Add rules with a context for the places where a vowel is written after all, like /a/ → ``ا`` where # _ for a vowel at the start of a word.
 
 Syllabaries and abugidas
-^^^^^^^^^^^^^^^^^^^^^^^^
+~~~~~~~~~~~~~~~~~~~~~~~~
 
 The box before the Phonemes picks what a rule matches. Most rules are **Phonemes** rules, which write their Phonemes wherever they are.
 
@@ -510,7 +510,7 @@ A Form that doesn't fit the Syllable Structures is still spelled: syllable rules
 Contexts (**Where**) work for Syllable and Vowel mark rules too. They look at the whole Form, so ``#`` is the edge of the word, not of the syllable.
 
 Entry Rules and logographies
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 A logography writes whole words, not sounds. Under the Spelling Rules, **Entry Rules** lets you give an Entry its own Graphemes, like a logogram.
 Pick the Entry (type to find it), type its Graphemes, like ``U+E000``, and click **Add**.
@@ -524,7 +524,7 @@ An Entry without an Entry Rule falls back to the Spelling Rules. In a logography
 Removing an Entry from the Lexicon also removes its Entry Rules. If you remove a Grapheme an Entry Rule writes, the rule is shown in red and the Entry is spelled by its sound until you fix it.
 
 Conventions
-^^^^^^^^^^^
+~~~~~~~~~~~
 
 Under the rules, **Conventions** says how Texts are written in the Orthography.
 They don't change how a Form is spelled, only how a Sentence is written out on the **Texts** page.
@@ -545,7 +545,7 @@ You still type Sentences with spaces between words and the marks as you usually 
 If you remove a Grapheme the conventions use, the separator falls back to a space and the mark is written as typed until you fix it.
 
 Gaps
-^^^^
+~~~~
 
 Under the rules, **Gaps** lists every Form in the Lexicon that the Orthography can't fully spell, and the Phonemes, or syllables, that had no rule.
 In a spelling, a ``?`` marks each Phoneme, or syllable, that couldn't be spelled.
@@ -555,7 +555,7 @@ The **Lexicon** shows each Entry's spelling in every Orthography next to its For
 Hover over an Entry to see which Orthography each spelling is from.
 
 Reading Text Back
-^^^^^^^^^^^^^^^^^
+~~~~~~~~~~~~~~~~~
 
 **Read Back** turns text written in the Orthography back into the Forms it spells.
 Type or paste the text and click **Read**. Each word is read on its own, and words are split at spaces and at punctuation the Script doesn't have.
@@ -588,7 +588,7 @@ Open the **Texts** page from the sidebar to write Texts in the picked Language.
 Type a name and click **Add** to start one. You can rename or remove it, and removing a Text with Sentences asks first.
 
 Writing Sentences
-^^^^^^^^^^^^^^^^^
+~~~~~~~~~~~~~~~~~
 
 Type a Sentence's words in the first box, and what it means in the **Free translation** box, then click **Add** or press Enter.
 Type each word in IPA, like ``ʃati``, or spelled in the Orthography you're viewing, like ``shati``.
@@ -604,7 +604,7 @@ Under the boxes, **Words** shows each word of the picked Sentence, with its Form
 If a word could be more than one Entry, like two Homophones, pick it in the table and choose which one it is.
 
 Words that aren't in the Lexicon
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 A word that doesn't match any Entry is marked with ⚠ and "Not in the Lexicon".
 Pick it in the **Words** table, check its Form, type a Gloss, and click **Coin Entry** to add it to the Lexicon.
@@ -614,14 +614,14 @@ If you remove an Entry that a Text uses, the Lexicon warns you first.
 Its words stay in the Text, marked as not in the Lexicon, so you can coin them again.
 
 Reading a Text in an Orthography
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Use **Show in** to read the Text in IPA or in any of the Language's Orthographies. It starts on the primary one.
 Each word is spelled from its inflected Form, and a ``?`` marks each Phoneme with no Spelling Rule.
 Sentences with gaps or unknown words are shown in red, with a ⚠ line saying what's wrong.
 
 Interlinear Gloss
-^^^^^^^^^^^^^^^^^
+~~~~~~~~~~~~~~~~~
 
 Pick a Sentence to see it as an **Interlinear Gloss**, the layout linguists use for examples.
 Each word gets a column with three lines, and the free translation goes underneath in quotes:
