@@ -39,6 +39,10 @@ class ChunkType(IntEnum):
     # 63-81 are for Scripts, Orthographies, and Texts (spec #22).
     SCRIPTS = 63
     GRAPHEMES = 65
+    ORTHOGRAPHIES = 67
+    SPELLING_RULES = 69
+    TEXTS = 75
+    SENTENCES = 77
     # 83-99 are for Glyphs, fonts, and Keyboard Layouts (spec #24).
     GLYPHS = 83
     # The raw drawings of Freehand Glyphs are ancillary: without them a Glyph still has its outline, it just can't be refitted.
@@ -83,6 +87,10 @@ RECORD_TABLES = {
     ChunkType.LANGUAGE_CHANGES: pb.LanguageChangeTable,
     ChunkType.SCRIPTS: pb.ScriptTable,
     ChunkType.GRAPHEMES: pb.GraphemeTable,
+    ChunkType.ORTHOGRAPHIES: pb.OrthographyTable,
+    ChunkType.SPELLING_RULES: pb.SpellingRuleTable,
+    ChunkType.TEXTS: pb.TextTable,
+    ChunkType.SENTENCES: pb.SentenceTable,
     ChunkType.GLYPHS: pb.GlyphTable,
     ChunkType.FREEHAND_DRAWINGS: pb.FreehandDrawingTable,  # pyright: ignore[reportAttributeAccessIssue]  Generated protobuf module.
     ChunkType.KEYBOARD_LAYOUTS: pb.KeyboardLayoutTable,
