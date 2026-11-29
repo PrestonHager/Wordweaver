@@ -13,12 +13,15 @@ from language_change import REGULAR, ChangeKind, LanguageChange, Scope, ScopeKin
 from grammar import DerivationRule, Grammar, GrammaticalCategory, InflectionAction, InflectionClass, InflectionRule, IrregularForm, IrregularOrigin, MorphemeAction, MorphologicalType, Paradigm, PartOfSpeech, Value, WordOrder
 from lexicon import AffixType, ConceptReference, ConceptSource, Definition, Entry, Etymon, EtymonKind, Form, InfixEdge, InfixPosition, Lexicon, MorphemeRole
 from lexicon_csv import export_csv
+from orthography import Orthographies, Orthography, SpellingGap, SpellingRule, WritingSystemType
 from phoneme_classes import DEFAULT_CLASS_ID_BLOCK, PhonemeClass, PhonemeClasses
 from phonology import Phoneme, PhonemeInventory
 from sound_change import NotationError, SoundChange, SoundRule
 from sound_context import WORD_BOUNDARY, Context, ContextSide, Sound
+from spelling_reader import TextReading
 from phonotactics import ConstraintAtom, ConstraintMode, IPAFeature, Phonotactics, StressRule, Syllable, SyllablePart, SyllablePosition, SyllableStructure, Violation, parse_notation
 from suprasegmentals import Suprasegmentals
+from texts import PunctuationToken, Sentence, Text, Texts, Token, UnknownWordToken, WordToken
 from tags import Tag, Tags
 from glyphs import Glyph, Glyphs, Outline, check_fitted_count, outline_from_deltas, outline_to_deltas
 from freehand import FreehandDrawing, drawing_from_deltas, drawing_to_deltas, strokes_to_deltas
@@ -57,7 +60,7 @@ class LanguageKind(IntEnum):
         return self.name.replace("_", "-").title()
 
 class Language:
-    """One conlang inside a Project, with its own Phoneme Inventory and Lexicon."""
+    """One conlang inside a Project, with its own Phoneme Inventory, Lexicon, Grammar, Orthographies, and Texts."""
 
     def __init__(self, id: int, name: str, new_id: Callable[[], int], kind: LanguageKind, default_class_ids_start: int, tags: Tags | None=None):
         # Languages are made by Project.add_language, which hands out the IDs.
@@ -70,10 +73,45 @@ class Language:
         self._allophone_rules = AllophoneRules(self.inventory, self._classes, new_id)
         self._phonotactics = Phonotactics(self.inventory, self._classes, new_id, Suprasegmentals())
         self._grammar = Grammar(self.lexicon, new_id, self.inventory, self._classes)
+        self._orthographies = Orthographies(new_id, self.inventory, self._classes)
+        self._texts = Texts(new_id, self.lexicon, self._grammar, self._orthographies)
 
     @property
     def id(self) -> int:
         return self._id
+
+    @property
+    def orthographies(self) -> Orthographies:
+        """The Language's Orthographies, each writing its Forms in one of the Project's Scripts. Add, rename, and remove them here."""
+        return self._orthographies
+
+    @property
+    def texts(self) -> Texts:
+        """The Language's Texts, made of Sentences whose words point at its Entries. Add, rename, and remove them here,
+        and read their Sentences in any of its Orthographies."""
+        return self._texts
+
+    def spelling_gaps(self, orthography: Orthography) -> list[SpellingGap]:
+        """Every Entry in the Lexicon whose Form an Orthography can't fully spell, with the Phonemes that had no rule.
+
+        It's worked out fresh each time, so it always matches the current rules. Entries with an empty Form are left out.
+
+        :raises KeyError: If the Orthography isn't one of this Language's.
+        """
+        self._orthographies._check(orthography)
+        return orthography.gaps(self.lexicon)
+
+    def read_spelling(self, orthography: Orthography, text: str) -> TextReading:
+        """Read text written in one of the Language's Orthographies back into Forms, word by word.
+
+        Each word gets every Form that spells it. Forms Lexicon Entries have come first, then ones the Phonotactics allow.
+
+        :raises KeyError: If the Orthography isn't one of this Language's.
+        """
+        self._orthographies._check(orthography)
+        # Without Syllable Structures every Form breaks the Phonotactics, so they'd tell nothing apart.
+        check = self._phonotactics.check if self._phonotactics.syllable_structures else None
+        return orthography.read(text, self.lexicon, check)
 
     @property
     def grammar(self) -> Grammar:
@@ -194,7 +232,8 @@ class Project:
         # Tags are shared by every Language, and removing one takes it off every Entry.
         self.tags = Tags(self._new_id, self._untag_everywhere)
         # Scripts belong to the Project, so every Language can write with them.
-        self._scripts = Scripts(self._new_id)
+        # Removing one also removes the Orthographies that write with it.
+        self._scripts = Scripts(self._new_id, self._drop_script_everywhere)
         # Glyphs are the drawn shapes of the Scripts' Graphemes.
         self._glyphs = Glyphs(self._new_id, self._scripts)
         self._gloss_language = DEFAULT_GLOSS_LANGUAGE
@@ -342,6 +381,10 @@ class Project:
             for entry in language.lexicon.tagged(tag):
                 language.lexicon.untag(entry, tag)
 
+    def _drop_script_everywhere(self, script: Script):
+        for language in self._languages:
+            language.orthographies._drop_script(script)
+
     def _new_id(self) -> int:
         return self._reserve_ids(1)
 
@@ -450,7 +493,27 @@ class Project:
                 id=language.id, name=strings.index(language.name), kind=language.kind, default_class_ids_start=language._classes.default_ids_start,  # pyright: ignore[reportArgumentType]  LanguageKind has the proto enum's values.
                 stress=suprasegmentals.stress, tones=[strings.index(tone) for tone in suprasegmentals.tones], length=suprasegmentals.length,
                 stress_rule=int(language.phonotactics.stress_rule),  # pyright: ignore[reportArgumentType]  StressRule has the proto enum's values.
-                word_order=int(language.grammar.word_order), morphological_type=int(language.grammar.morphological_type)))  # pyright: ignore[reportArgumentType]  Same for these.
+                word_order=int(language.grammar.word_order), morphological_type=int(language.grammar.morphological_type),  # pyright: ignore[reportArgumentType]  Same for these.
+                primary_orthography_id=language.orthographies.primary.id if language.orthographies.primary is not None else 0))
+            for position, orthography in enumerate(language.orthographies):
+                contents.add_record(ChunkType.ORTHOGRAPHIES, pb.Orthography(
+                    id=orthography.id, language_id=language.id, name=strings.index(orthography.name), script_id=orthography.script.id,
+                    writing_system_type=int(orthography.writing_system_type), position=position))  # pyright: ignore[reportArgumentType]  WritingSystemType has the proto enum's values.
+                # Rules broken by a removed Grapheme are saved too, so fixing the Script doesn't lose them.
+                # A rule whose context lost its Phoneme or Class isn't saved, the same as an Allophone Rule.
+                for rule_position, rule in enumerate(orthography.rules):
+                    if not orthography.context_is_live(rule):
+                        continue
+                    contents.add_record(ChunkType.SPELLING_RULES, pb.SpellingRule(
+                        id=rule.id, orthography_id=orthography.id, phonemes=[strings.index(symbol) for symbol in rule.phonemes],
+                        grapheme_ids=rule.grapheme_ids, position=rule_position,
+                        context_before=_side_to_record(rule.context.before), context_after=_side_to_record(rule.context.after)))
+            for position, text in enumerate(language.texts):
+                contents.add_record(ChunkType.TEXTS, pb.Text(id=text.id, language_id=language.id, name=strings.index(text.name), position=position))
+                for sentence_position, sentence in enumerate(text.sentences):
+                    contents.add_record(ChunkType.SENTENCES, pb.Sentence(
+                        id=sentence.id, text_id=text.id, tokens=[_token_to_record(token, strings) for token in sentence.tokens],
+                        translation=strings.index(sentence.translation), position=sentence_position))
             for phoneme in language.inventory:
                 # The Frequency is left out when there isn't one, so it loads back as None.
                 contents.add_record(ChunkType.PHONEMES, pb.Phoneme(id=phoneme.id, language_id=language.id, symbol=strings.index(phoneme.symbol), frequency=language.inventory.frequency(phoneme.symbol)))
@@ -798,6 +861,8 @@ class Project:
                 record.id, atoms, part, position, record.across_boundaries, mode, not record.disabled,
                 target, target_part, feature)
         _load_scripts(project, contents)
+        _load_orthographies(project, contents, languages)
+        _load_texts(contents, languages)
         project._unknown_chunks = list(contents.unknown_chunks)
         return project
 
@@ -999,6 +1064,100 @@ def _load_freehand_drawings(project: "Project", contents: FileContents):
         if len(glyph.outline.contours) >= fitted_count:
             project.glyphs._restore_drawing(glyph, drawing, fitted_count)
 
+def _load_orthographies(project: "Project", contents: FileContents, languages: dict[int, Language]):
+    # Put back each Language's Orthographies once the Scripts are loaded, then each Spelling Rule into its Orthography.
+    # Files from before Orthographies have neither chunk, so their Languages load with none.
+    strings = contents.strings
+    orthographies = {}
+    orthography_languages: dict[int, Language] = {}
+    for record in sorted(contents.records(ChunkType.ORTHOGRAPHIES), key=lambda record: record.position):
+        language = languages.get(record.language_id)
+        if language is None:
+            raise CorruptFileError(f"Orthography {record.id} belongs to a Language that isn't in the file")
+        script = project.scripts.get(record.script_id)
+        if script is None:
+            raise CorruptFileError(f"Orthography {record.id} writes with a Script that isn't in the file")
+        name = strings[record.name].strip()
+        if not name or language.orthographies.find(name) is not None:
+            raise CorruptFileError(f"Orthography {record.id} doesn't have a name of its own")
+        # A Writing System Type from a newer version that we don't know about falls back to an alphabet.
+        kind = (WritingSystemType(record.writing_system_type) if record.writing_system_type in WritingSystemType._value2member_map_
+                else WritingSystemType.ALPHABET)
+        orthography = Orthography(record.id, name, script, project._new_id, kind)
+        language.orthographies._restore(orthography)
+        orthographies[record.id] = orthography
+        orthography_languages[record.id] = language
+    for record in contents.records(ChunkType.LANGUAGES):
+        if record.primary_orthography_id:
+            orthography = orthographies.get(record.primary_orthography_id)
+            if orthography is None or orthography not in languages[record.id].orthographies:
+                raise CorruptFileError(f"Language {record.id}'s primary Orthography isn't one of its own")
+            languages[record.id].orthographies.primary = orthography
+    for record in sorted(contents.records(ChunkType.SPELLING_RULES), key=lambda record: record.position):
+        orthography = orthographies.get(record.orthography_id)
+        if orthography is None:
+            raise CorruptFileError(f"Spelling Rule {record.id} belongs to an Orthography that isn't in the file")
+        phonemes = tuple(strings[symbol].strip() for symbol in record.phonemes)
+        if not phonemes or not all(phonemes):
+            raise CorruptFileError(f"Spelling Rule {record.id} doesn't spell any Phonemes")
+        # A Grapheme from another Script can't be right. One that's in no Script was removed, so the rule is just broken.
+        for grapheme_id in record.grapheme_ids:
+            grapheme = project.scripts.grapheme(grapheme_id)
+            if grapheme is not None and grapheme.script_id != orthography.script.id:
+                raise CorruptFileError(f"Spelling Rule {record.id} writes a Grapheme from another Script")
+        # Files from before contexts leave them out, which reads as anywhere.
+        language = orthography_languages[orthography.id]
+        owner = f"Spelling Rule {record.id}"
+        phoneme_ids = {p.id: p for p in language.inventory}
+        class_ids = {c.id: c for c in language.classes}
+        context = Context(_side_from_record(record.context_before, phoneme_ids, class_ids, owner),
+                          _side_from_record(record.context_after, phoneme_ids, class_ids, owner))
+        orthography._restore_rule(SpellingRule(record.id, phonemes, tuple(record.grapheme_ids), context))
+
+def _token_to_record(token: Token, strings: StringTable) -> pb.SentenceToken:
+    if isinstance(token, WordToken):
+        return pb.SentenceToken(word=pb.WordToken(entry_id=token.entry_id, value_ids=token.value_ids))
+    if isinstance(token, PunctuationToken):
+        return pb.SentenceToken(punctuation=strings.index(token.text))
+    return pb.SentenceToken(unknown_word=strings.index(token.text))
+
+def _load_texts(contents: FileContents, languages: dict[int, Language]):
+    # Put back each Language's Texts once the Entries and Values are loaded, then each Sentence into its Text.
+    # Files from before Texts have neither chunk, so their Languages load with none.
+    strings = contents.strings
+    texts: dict[int, tuple[Text, Language]] = {}
+    for record in sorted(contents.records(ChunkType.TEXTS), key=lambda record: record.position):
+        language = languages.get(record.language_id)
+        if language is None:
+            raise CorruptFileError(f"Text {record.id} belongs to a Language that isn't in the file")
+        name = strings[record.name].strip()
+        if not name or language.texts.find(name) is not None:
+            raise CorruptFileError(f"Text {record.id} doesn't have a name of its own")
+        text = language.texts._make(record.id, name)
+        language.texts._restore(text)
+        texts[record.id] = (text, language)
+    for record in sorted(contents.records(ChunkType.SENTENCES), key=lambda record: record.position):
+        if record.text_id not in texts:
+            raise CorruptFileError(f"Sentence {record.id} belongs to a Text that isn't in the file")
+        text, language = texts[record.text_id]
+        tokens: list[Token] = []
+        for token in record.tokens:
+            kind = token.WhichOneof("kind")
+            if kind == "word":
+                # Removing an Entry turns its words into unknown words, so a missing one means the file is broken.
+                # Values aren't checked: one that was removed just leaves the word not fitting its Paradigm, which is flagged.
+                if language.lexicon.get(token.word.entry_id) is None:
+                    raise CorruptFileError(f"Sentence {record.id} uses an Entry that isn't in its Language")
+                tokens.append(WordToken(token.word.entry_id, tuple(token.word.value_ids)))
+            elif kind in ("punctuation", "unknown_word"):
+                value = strings[getattr(token, kind)].strip()
+                if not value or any(c.isspace() for c in value):
+                    raise CorruptFileError(f"Sentence {record.id} has a blank token")
+                tokens.append(PunctuationToken(value) if kind == "punctuation" else UnknownWordToken(value))
+            else:
+                raise CorruptFileError(f"Sentence {record.id} has a token of no kind")
+        text._restore_sentence(Sentence(record.id, tuple(tokens), strings[record.translation]))
+
 def _load_irregular_forms(project: "Project", contents: FileContents):
     # Put back each Entry's Irregular Forms, once the Entries and Values they point at are loaded.
     strings = contents.strings
@@ -1100,4 +1259,4 @@ def _load_inflection_class_id(record, grammar: Grammar, part_of_speech_id: int |
     # The default is kept as None in memory, so the Entry follows it.
     return None if inflection_class.is_default else inflection_class.id
 
-__all__ = ["DEFAULT_GLOSS_LANGUAGE", "ChangeKind", "Descent", "Descents", "Etymon", "EtymonKind", "LanguageChange", "NotationError", "Scope", "ScopeKind", "SoundChange", "Language", "RecalculationReport", "LanguageKind", "Project", "ProjectFileError", "CorruptFileError", "NewerVersionError", "UnknownChunkError", "Tag", "normalize_language_code", "WORD_BOUNDARY", "AllophoneRule", "Context", "SyllableStructure", "Grammar", "GrammaticalCategory", "PartOfSpeech", "Value", "FreehandDrawing", "Glyph", "Glyphs", "Grapheme", "Outline", "Script", "Scripts", "WritingDirection"]
+__all__ = ["DEFAULT_GLOSS_LANGUAGE", "ChangeKind", "Descent", "Descents", "Etymon", "EtymonKind", "LanguageChange", "NotationError", "Scope", "ScopeKind", "SoundChange", "Language", "RecalculationReport", "LanguageKind", "Project", "ProjectFileError", "CorruptFileError", "NewerVersionError", "UnknownChunkError", "Tag", "normalize_language_code", "WORD_BOUNDARY", "AllophoneRule", "Context", "SyllableStructure", "Grammar", "GrammaticalCategory", "PartOfSpeech", "Value", "FreehandDrawing", "Glyph", "Glyphs", "Grapheme", "Outline", "Script", "Scripts", "WritingDirection", "Orthography", "Orthographies", "SpellingRule", "WritingSystemType", "Text", "Texts", "Sentence"]
