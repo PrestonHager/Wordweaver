@@ -305,7 +305,18 @@ _Avoid_: Letter, character, glyph
 **Glyph**:
 The drawn shape of a Grapheme, made of closed outlines of straight lines and Bézier curves on a 1000-unit em grid.
 A Grapheme has at most one.
+A Grapheme with a Glyph still has its code point, so text and fonts can refer to it, but it's drawn from its Glyph wherever the app shows it.
 _Avoid_: Grapheme, icon
+
+**Glyph Metrics**:
+How a Glyph is spaced in text: its **Advance Width**, how far along the next Glyph starts, and its left and right **Side Bearings**, the gaps between the shape and the start and end of that width.
+Only the Advance Width is kept, and the Side Bearings come from where the shape is.
+_Avoid_: Kerning (that's spacing between particular pairs), padding
+
+**Guide Lines**:
+The heights a Script's Glyphs line up on: the baseline at 0, x-height, cap height, ascender, and descender.
+Each Script has its own.
+_Avoid_: Vertical metrics (fine for fonts), rulers
 
 **Freehand Glyph**:
 A Glyph the user draws by hand, which the app fits to smooth curves.
@@ -323,9 +334,21 @@ Pen Strokes that overlap are joined into one outline, so overlaps stay filled.
 _Avoid_: Brush stroke, line (fine in casual talk; the editor's tool is just called Stroke)
 
 **Component**:
-A Grapheme used as part of a bigger Grapheme, like a jamo in a Hangul block or a radical in a Chinese character.
-A **Semantic Component** hints at meaning, and a **Phonetic Component** hints at sound.
+A Grapheme used as part of a bigger Grapheme in the same Script, like a jamo in a Hangul block or a radical in a Chinese character.
+A **Semantic Component** hints at meaning, a **Phonetic Component** hints at sound, and any other Component is just shape.
+Each one has a placement, like left, above, or inside, which can be fine-tuned by moving and scaling it, and a Grapheme can't contain itself, even through other Components.
 _Avoid_: Particle (that's a Part of Speech), radical, stroke
+
+**Composed Glyph**:
+The Glyph of a Grapheme built from Components, made from its Components' Glyphs set by their placements.
+It follows them, so changing a Component's Glyph changes every Grapheme built from it, and it only shows once every Component has a Glyph.
+A Glyph drawn by hand for a composed Grapheme is used instead, and stops it following its Components until it's cleared.
+_Avoid_: Composite (fine for fonts), ligature (that joins separate Graphemes)
+
+**Script Font**:
+A Script exported as an OpenType font, with each Grapheme that has a Glyph on its code point, so the Script can be used in other apps.
+It has the name and version set on the Script, which default to the Script's name and 1.000.
+_Avoid_: Font (on its own, that's the font a Script is shown in), typeface
 
 **Orthography**:
 A Language's conventions for writing its Forms in a Script, including Spelling Rules, punctuation, capitalization, and word breaks.
@@ -338,10 +361,28 @@ A rule can have a context in the shared A_B notation, like /s/ → "ss" / Vowel 
 A rule can also write no Graphemes, so its Phonemes are left out, which is how an abjad drops its vowels. Those aren't Spelling Gaps.
 Rules are tried longest match first, so a digraph rule beats single-Phoneme rules.
 Of rules for the same Phonemes, the one with the more specific context wins, then the earlier one.
+A rule's unit says what it matches: Phonemes anywhere, a **Syllable** (tried first at the start of each syllable, for syllabaries), or a **Vowel Mark**.
+Contexts work the same for every unit, and always look at the whole Form, so `#` is the word edge, not a syllable edge.
+An **Entry-level** Spelling Rule writes a whole Entry with Graphemes instead, like a logogram, and always wins over the sound-level ones.
+A word built from Morphemes that all have Entry-level rules is written with theirs.
 _Avoid_: Mapping, transliteration rule
 
+**Vowel Mark**:
+A Grapheme an abugida puts on a consonant for the vowel after it in the same syllable, like ि for /i/ in Devanagari.
+The **Inherent Vowel** is the one a consonant letter carries without a mark, written as a Vowel Mark rule with no Graphemes.
+_Avoid_: Matra (that's Devanagari's own word), diacritic
+
+**Composition Rule**:
+One layout of a **Block**, like Left + Right + Below, as one Component placement per Grapheme.
+Once an Orthography has one, it writes each syllable as one Block: a Grapheme of the Script whose Components are the syllable's Graphemes, in order, with a rule's placements, like ㄱ + ㅏ + ㄴ → 간 in Hangul.
+The first rule whose Block is in the Script wins. Roles don't matter. Every Grapheme has a code point (an automatic Private Use one if it isn't given one), so every Block can be used.
+A syllable written with one Grapheme isn't composed.
+_Avoid_: Ligature (that's two letters joined in an alphabet), conjunct, syllable block (fine in casual talk)
+
 **Spelling Gap**:
-A Form an Orthography can't fully spell, because some of its Phonemes have no Spelling Rule.
+A Form an Orthography can't fully spell, because some of its Phonemes, or syllables, have no Spelling Rule.
+In a logography, it's an Entry with no Entry-level rule.
+In an Orthography with Composition Rules, it's also a syllable with no matching Block.
 _Avoid_: Missing spelling, error
 
 **Reading**:
@@ -349,6 +390,15 @@ Spelled text turned back into the Forms it spells, word by word, using an Orthog
 Reading can be ambiguous, like an abjad that leaves vowels out or two rules that write the same Graphemes,
 so each word gets every **Candidate Form** that spells it, with Forms that Lexicon Entries have listed first.
 _Avoid_: Parsing, transliteration, decoding
+
+**Capitalization**:
+An Orthography's convention for capitals: off, or a capital on the first word of a Sentence.
+It only uses capitals the Script has, so Scripts without case are never capitalized.
+_Avoid_: Case, title case
+
+**Word Break**:
+What an Orthography writes between two words of a Sentence: a space, a separator Grapheme like ·, or nothing.
+_Avoid_: Delimiter, spacing
 
 **Writing System Type**:
 A label on an Orthography saying how it uses its Script: alphabet, abjad, abugida, syllabary, logography, or featural.

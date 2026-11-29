@@ -61,6 +61,26 @@ class TestKeyboardLayoutEditor(unittest.TestCase):
         self.page.list_card.pick(None)
         self.assertTrue(self.card.isHidden())
 
+    def test_keys_draw_drawn_graphemes_from_their_glyphs(self):
+        # A drawn Grapheme's key shows its Glyph (#133), and an undrawn one shows its code point as text.
+        from PyQt6.QtGui import QColor
+        from glyphs import Contour, Outline, Point
+        from script_text import DrawnGlyph
+        self.put("AD01", self.tinco)
+        self.put("AD02", self.parma)
+        self.assertIsNone(self.card.key_caps["AD01"].written)
+        square = Outline((Contour((Point(0, 0), Point(1000, 0), Point(1000, 800), Point(0, 800))),))
+        self.project.glyphs.set_outline(self.tinco, square)
+        self.page.script_card.changed.emit()
+        cap = self.card.key_caps["AD01"]
+        assert cap.written is not None
+        self.assertIsInstance(cap.written.runs[0], DrawnGlyph)
+        self.assertIsNone(self.card.key_caps["AD02"].written)
+        # It's painted as a solid block in the text colour, in the middle of the key.
+        image = cap.grab().toImage()
+        center = image.pixelColor(image.width() // 2, image.height() // 2 + 4)
+        self.assertEqual(center.name(), QColor(theme.color("text")).name())
+
     def test_map_keys_on_every_layer(self):
         self.put("AD01", self.tinco)
         self.assertIs(self.script.keyboard_layout.grapheme_at("AD01", Layer.BASE), self.tinco)

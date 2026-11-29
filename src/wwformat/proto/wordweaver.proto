@@ -617,6 +617,19 @@ message Script {
   WritingDirection direction = 3;
   // The font family its Graphemes are shown in, so Private Use Area code points get a shape. 0 is the app's own.
   uint32 font = 4;
+  // Fields 20-24 are for Glyphs (spec #24).
+  // The guide lines its Glyphs line up on, in em units above the baseline (y = 0). Left out means the default:
+  // 500, 700, 800, and -200.
+  optional sint32 x_height = 20;
+  optional sint32 cap_height = 21;
+  optional sint32 ascender = 22;
+  optional sint32 descender = 23;
+  // Fields 35-39 are for the exported font (#135).
+  // The exported font's family name. 0 means it's named after the Script.
+  uint32 export_font_name = 35;
+  // The exported font's version, like 1.002 is major 1 and minor 2. Left out means 1.000.
+  optional uint32 export_font_version_major = 36;
+  optional uint32 export_font_version_minor = 37;
 }
 
 // Chunk SCRIPTS.
@@ -624,9 +637,43 @@ message ScriptTable {
   repeated Script records = 1;
 }
 
+// What a Component tells you about its Grapheme. The values match ComponentRole in writing.py.
+// SHAPE is 0, so a Component saved without a role is just shape.
+enum ComponentRole {
+  COMPONENT_ROLE_SHAPE = 0;
+  COMPONENT_ROLE_SEMANTIC = 1;
+  COMPONENT_ROLE_PHONETIC = 2;
+}
+
+// Where a Component sits within its Grapheme. The values match ComponentPlacement in writing.py.
+enum ComponentPlacement {
+  COMPONENT_PLACEMENT_LEFT = 0;
+  COMPONENT_PLACEMENT_RIGHT = 1;
+  COMPONENT_PLACEMENT_ABOVE = 2;
+  COMPONENT_PLACEMENT_BELOW = 3;
+  COMPONENT_PLACEMENT_INSIDE = 4;
+  COMPONENT_PLACEMENT_AROUND = 5;
+  COMPONENT_PLACEMENT_OVER = 6;
+}
+
+// One Grapheme used as part of a bigger one. It's kept inside the Grapheme it's part of.
+message Component {
+  // Another Grapheme in the same Script.
+  uint64 grapheme_id = 1;
+  ComponentRole role = 2;
+  ComponentPlacement placement = 3;
+  // Fields 4-9 are for composed Glyphs (spec #24).
+  // How far it's moved in the composed Glyph from where its placement puts it, in em units.
+  sint32 x_offset = 4;
+  sint32 y_offset = 5;
+  // How much it's scaled across and up, in thousandths, around the middle of its spot. Left out means 1000, its normal size.
+  optional uint32 x_scale = 6;
+  optional uint32 y_scale = 7;
+}
+
 // One written symbol in a Script.
 // A Script's Graphemes are kept in `position` order, then ID order for any ties.
-// Fields 6-9 are held for the Glyph (spec #24), and 10-19 for Components (spec #22).
+// Fields 6-9 are held for the Glyph (spec #24). 11-19 are held for more about Components (spec #22).
 message Grapheme {
   uint64 id = 1;
   uint64 script_id = 2;
@@ -636,108 +683,13 @@ message Grapheme {
   optional uint32 code_point = 4;
   // Where the Grapheme goes among its Script's Graphemes, starting at 0.
   uint32 position = 5;
+  // The Graphemes it's built from, in order. Empty for a plain Grapheme.
+  repeated Component components = 10;
 }
 
 // Chunk GRAPHEMES.
 message GraphemeTable {
   repeated Grapheme records = 1;
-}
-
-// How an Orthography uses its Script. The values match WritingSystemType in orthography.py.
-// It's only a label, and ALPHABET is 0 so an Orthography saved without one loads as an alphabet.
-enum WritingSystemType {
-  WRITING_SYSTEM_TYPE_ALPHABET = 0;
-  WRITING_SYSTEM_TYPE_ABJAD = 1;
-  WRITING_SYSTEM_TYPE_ABUGIDA = 2;
-  WRITING_SYSTEM_TYPE_SYLLABARY = 3;
-  WRITING_SYSTEM_TYPE_LOGOGRAPHY = 4;
-  WRITING_SYSTEM_TYPE_FEATURAL = 5;
-}
-
-// A Language's conventions for writing its Forms in one of the Project's Scripts.
-// A Language's Orthographies are kept in `position` order, then ID order for any ties.
-// Which one is primary is on the Language.
-message Orthography {
-  uint64 id = 1;
-  uint64 language_id = 2;
-  uint32 name = 3;
-  uint64 script_id = 4;
-  WritingSystemType writing_system_type = 5;
-  uint32 position = 6;
-}
-
-// Chunk ORTHOGRAPHIES.
-message OrthographyTable {
-  repeated Orthography records = 1;
-}
-
-// One Spelling Rule: a Phoneme sequence and the Graphemes it's written with.
-// An Orthography's rules are kept in `position` order, then ID order for any ties.
-// Fields 6-7 are its context. Fields 8-19 are held for the rule's unit and the other kinds of rule in spec #22.
-message SpellingRule {
-  uint64 id = 1;
-  uint64 orthography_id = 2;
-  // The Phonemes' IPA symbols, in order. There's always at least one.
-  repeated uint32 phonemes = 3;
-  // The Graphemes it writes, in order. Empty means the Phonemes aren't written.
-  // An ID that isn't in the Orthography's Script is a Grapheme that was removed, so the rule is broken.
-  repeated uint64 grapheme_ids = 4;
-  uint32 position = 5;
-  // Where the rule applies, as before _ after. Files from before contexts leave them out, which reads as anywhere.
-  ContextSide context_before = 6;
-  ContextSide context_after = 7;
-}
-
-// Chunk SPELLING_RULES.
-message SpellingRuleTable {
-  repeated SpellingRule records = 1;
-}
-
-// A passage written in one Language, made of Sentences.
-// A Language's Texts are kept in `position` order, then ID order for any ties.
-// Fields 5-9 are held for carrying a Text into daughter Languages (#107).
-message Text {
-  uint64 id = 1;
-  uint64 language_id = 2;
-  uint32 name = 3;
-  uint32 position = 4;
-}
-
-// Chunk TEXTS.
-message TextTable {
-  repeated Text records = 1;
-}
-
-// A word in a Sentence: an Entry, and the Values of the Paradigm cell it uses. No Values is the Entry's own Form.
-message WordToken {
-  uint64 entry_id = 1;
-  repeated uint64 value_ids = 2;
-}
-
-// One token of a Sentence. Exactly one of these is set.
-message SentenceToken {
-  oneof kind {
-    WordToken word = 1;
-    // A punctuation mark, as the text to show.
-    uint32 punctuation = 2;
-    // A word that isn't in the Lexicon yet, as it was typed.
-    uint32 unknown_word = 3;
-  }
-}
-
-// One Sentence of a Text: its tokens and a free translation.
-// A Text's Sentences are kept in `position` order, then ID order for any ties.
-message Sentence {
-  uint64 id = 1;
-  uint64 text_id = 2;
-  repeated SentenceToken tokens = 3;
-  uint32 translation = 4;
-  uint32 position = 5;
-}
-
-// Chunk SENTENCES.
-message SentenceTable {
-  repeated Sentence records = 1;
 }
 
 // What a point in a Glyph's outline is. The values match PointKind in glyphs.py.
@@ -765,6 +717,12 @@ message Glyph {
   uint64 id = 1;
   uint64 grapheme_id = 2;
   repeated GlyphContour contours = 3;
+  // How far, in em units, the next Glyph starts from the start of this one. Left out means 1000, the em square.
+  // The side bearings aren't saved, since they come from where the outline is.
+  optional uint32 advance_width = 4;
+  // True for a composed Grapheme's Glyph that's built from its Components' Glyphs, which has no contours of its own.
+  // It's only saved to keep its width. A composed Grapheme's Glyph with contours is an override drawn for it.
+  bool composed = 5;
 }
 
 // Chunk GLYPHS.
@@ -853,6 +811,183 @@ message KeyboardLayout {
 // Chunk KEYBOARD_LAYOUTS.
 message KeyboardLayoutTable {
   repeated KeyboardLayout records = 1;
+}
+
+// How an Orthography uses its Script. The values match WritingSystemType in orthography.py.
+// It's only a label, and ALPHABET is 0 so an Orthography saved without one loads as an alphabet.
+enum WritingSystemType {
+  WRITING_SYSTEM_TYPE_ALPHABET = 0;
+  WRITING_SYSTEM_TYPE_ABJAD = 1;
+  WRITING_SYSTEM_TYPE_ABUGIDA = 2;
+  WRITING_SYSTEM_TYPE_SYLLABARY = 3;
+  WRITING_SYSTEM_TYPE_LOGOGRAPHY = 4;
+  WRITING_SYSTEM_TYPE_FEATURAL = 5;
+}
+
+// Whether an Orthography capitalizes the first word of a Sentence. The values match Capitalization in conventions.py.
+// NONE is 0, so an Orthography saved before conventions loads with capitalization off.
+enum Capitalization {
+  CAPITALIZATION_NONE = 0;
+  CAPITALIZATION_SENTENCE_START = 1;
+}
+
+// What an Orthography writes between two words. The values match WordBreak in conventions.py.
+// SPACE is 0, so an Orthography saved before conventions loads with spaces.
+enum WordBreak {
+  WORD_BREAK_SPACE = 0;
+  WORD_BREAK_SEPARATOR = 1;
+  WORD_BREAK_NONE = 2;
+}
+
+// A punctuation mark an Orthography writes with its own Graphemes.
+message PunctuationMark {
+  // The mark as it's typed in a Sentence, like "?".
+  uint32 mark = 1;
+  // The Graphemes it's written with, in order. Empty means the mark is left out.
+  // An ID that isn't in the Orthography's Script is a Grapheme that was removed, so the mark is written as typed.
+  repeated uint64 grapheme_ids = 2;
+}
+
+// A Language's conventions for writing its Forms in one of the Project's Scripts.
+// A Language's Orthographies are kept in `position` order, then ID order for any ties.
+// Which one is primary is on the Language.
+message Orthography {
+  uint64 id = 1;
+  uint64 language_id = 2;
+  uint32 name = 3;
+  uint64 script_id = 4;
+  WritingSystemType writing_system_type = 5;
+  uint32 position = 6;
+  // Fields 10-19 are the conventions for written text.
+  Capitalization capitalization = 10;
+  WordBreak word_break = 11;
+  // The separator Grapheme, when word_break is SEPARATOR. 0 otherwise.
+  // An ID that isn't in the Script is a Grapheme that was removed, so words are split by spaces until it's fixed.
+  uint64 separator_id = 12;
+  // Marks written with their own Graphemes, in order. Marks not here are written as typed.
+  repeated PunctuationMark punctuation = 13;
+}
+
+// Chunk ORTHOGRAPHIES.
+message OrthographyTable {
+  repeated Orthography records = 1;
+}
+
+// What a Spelling Rule matches. The values match SpellingUnit in orthography.py.
+// PHONEMES is 0, so a rule saved before units loads as a Phoneme rule.
+enum SpellingUnit {
+  SPELLING_UNIT_PHONEMES = 0;
+  // The start of a syllable, usually the whole syllable, for syllabaries.
+  SPELLING_UNIT_SYLLABLE = 1;
+  // A vowel right after a consonant in its syllable, for abugidas. No Graphemes means the inherent vowel.
+  SPELLING_UNIT_VOWEL_MARK = 2;
+}
+
+// One Spelling Rule: a Phoneme sequence and the Graphemes it's written with.
+// An Orthography's rules are kept in `position` order, then ID order for any ties.
+// Fields 6-7 are its context and field 13 its unit. Fields 8-12 and 14-19 are held for the other kinds of rule in spec #22.
+message SpellingRule {
+  uint64 id = 1;
+  uint64 orthography_id = 2;
+  // The Phonemes' IPA symbols, in order. There's always at least one.
+  repeated uint32 phonemes = 3;
+  // The Graphemes it writes, in order. Empty means the Phonemes aren't written.
+  // An ID that isn't in the Orthography's Script is a Grapheme that was removed, so the rule is broken.
+  repeated uint64 grapheme_ids = 4;
+  uint32 position = 5;
+  // Where the rule applies, as before _ after. Files from before contexts leave them out, which reads as anywhere.
+  ContextSide context_before = 6;
+  ContextSide context_after = 7;
+  // What the rule matches. Old files don't have it, so their rules are Phoneme rules.
+  SpellingUnit unit = 13;
+}
+
+// Chunk SPELLING_RULES.
+message SpellingRuleTable {
+  repeated SpellingRule records = 1;
+}
+
+// An Entry-level Spelling Rule: a whole Entry written with Graphemes, like a logogram (#99).
+// It wins over the sound-level rules. An Orthography has at most one per Entry, and the Entry is in its Language.
+// They're in their own chunk rather than in SpellingRule, so an older version refuses the file instead of failing on a rule with no Phonemes.
+message EntrySpellingRule {
+  uint64 id = 1;
+  uint64 orthography_id = 2;
+  uint64 entry_id = 3;
+  // The Graphemes it writes, in order. There's always at least one.
+  // An ID that isn't in the Orthography's Script is a Grapheme that was removed, so the rule is broken.
+  repeated uint64 grapheme_ids = 4;
+  // The order they were added in. It doesn't change spelling.
+  uint32 position = 5;
+}
+
+// Chunk ENTRY_SPELLING_RULES.
+message EntrySpellingRuleTable {
+  repeated EntrySpellingRule records = 1;
+}
+
+// A Composition Rule: the layout of a block, as one placement per Grapheme, like Left + Right + Below (#102).
+// With any, an Orthography writes each syllable as the block whose Components are the syllable's Graphemes with these placements.
+// An Orthography's Composition Rules are kept in `position` order, then ID order for any ties.
+// They're in their own critical chunk, so an older version refuses the file instead of spelling it without blocks.
+message CompositionRule {
+  uint64 id = 1;
+  uint64 orthography_id = 2;
+  // One placement per Grapheme in the block, in order. There are always at least two, and no two rules of an Orthography share a layout.
+  repeated ComponentPlacement placements = 3;
+  uint32 position = 4;
+}
+
+// Chunk COMPOSITION_RULES.
+message CompositionRuleTable {
+  repeated CompositionRule records = 1;
+}
+
+// A passage written in one Language, made of Sentences.
+// A Language's Texts are kept in `position` order, then ID order for any ties.
+// Fields 5-9 are held for carrying a Text into daughter Languages (#107).
+message Text {
+  uint64 id = 1;
+  uint64 language_id = 2;
+  uint32 name = 3;
+  uint32 position = 4;
+}
+
+// Chunk TEXTS.
+message TextTable {
+  repeated Text records = 1;
+}
+
+// A word in a Sentence: an Entry, and the Values of the Paradigm cell it uses. No Values is the Entry's own Form.
+message WordToken {
+  uint64 entry_id = 1;
+  repeated uint64 value_ids = 2;
+}
+
+// One token of a Sentence. Exactly one of these is set.
+message SentenceToken {
+  oneof kind {
+    WordToken word = 1;
+    // A punctuation mark, as the text to show.
+    uint32 punctuation = 2;
+    // A word that isn't in the Lexicon yet, as it was typed.
+    uint32 unknown_word = 3;
+  }
+}
+
+// One Sentence of a Text: its tokens and a free translation.
+// A Text's Sentences are kept in `position` order, then ID order for any ties.
+message Sentence {
+  uint64 id = 1;
+  uint64 text_id = 2;
+  repeated SentenceToken tokens = 3;
+  uint32 translation = 4;
+  uint32 position = 5;
+}
+
+// Chunk SENTENCES.
+message SentenceTable {
+  repeated Sentence records = 1;
 }
 
 // Chunk PATCH. One save's worth of changes, applied on top of everything before it.

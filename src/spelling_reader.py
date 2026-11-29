@@ -17,8 +17,10 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import NamedTuple
 
+from block_composition import CompositionRule, decompose
+from conventions import Capitalization, WordBreak, capital_pairs
 from lexicon import Entry, Form
-from orthography import Orthography, Spelling, SpellingRule
+from orthography import EntrySpellingRule, Orthography, Spelling, SpellingRule, SpellingUnit
 from writing import Grapheme, parse_code_point
 
 class ReadStep(NamedTuple):
@@ -33,18 +35,15 @@ class ReadStep(NamedTuple):
 # Each kind of Spelling Rule has one, so new kinds of rule plug in next to the others.
 StepSource = Callable[[tuple[int, ...], int], Iterable[ReadStep]]
 
-def sound_rule_steps(orthography: Orthography) -> StepSource:
-    """The step source for an Orthography's Phoneme-sequence Spelling Rules, read backwards.
-
-    Broken rules are left out, since they don't spell anything. Contexts aren't checked here: the reader checks
-    every guess by spelling it forwards, which is where contexts and rule order come in.
-    """
+def _rule_steps(orthography: Orthography, units: frozenset[SpellingUnit]) -> StepSource:
+    # Read the Orthography's unbroken rules of these units backwards: a rule that writes Graphemes is a step over them,
+    # and one that writes nothing is a step that reads no Graphemes.
     written: dict[int, list[tuple[tuple[int, ...], tuple[str, ...]]]] = {}
     silent: list[tuple[str, ...]] = []
     seen = set()
     for rule in orthography.rules:
         key = (rule.phonemes, rule.grapheme_ids)
-        if orthography.is_broken(rule) or key in seen:
+        if rule.unit not in units or orthography.is_broken(rule) or key in seen:
             continue
         seen.add(key)
         if rule.grapheme_ids:
@@ -62,10 +61,58 @@ def sound_rule_steps(orthography: Orthography) -> StepSource:
             yield ReadStep(position, phonemes)
     return steps
 
+def sound_rule_steps(orthography: Orthography) -> StepSource:
+    """The step source for an Orthography's Phonemes Spelling Rules, read backwards.
+
+    Broken rules are left out, since they don't spell anything. Contexts aren't checked here: the reader checks
+    every guess by spelling it forwards, which is where contexts and rule order come in.
+    """
+    return _rule_steps(orthography, frozenset({SpellingUnit.PHONEMES}))
+
+def syllable_rule_steps(orthography: Orthography) -> StepSource:
+    """The step source for an Orthography's syllable and vowel mark rules (#100), read backwards.
+
+    An inherent vowel (a vowel mark rule that writes nothing) is a step that reads no Graphemes, like an abjad's vowels,
+    so it counts as left out. Whether a syllable rule or a mark fits where it's guessed is up to spelling forwards,
+    which splits the guess into syllables.
+    """
+    return _rule_steps(orthography, frozenset({SpellingUnit.SYLLABLE, SpellingUnit.VOWEL_MARK}))
+
+def block_steps(orthography: Orthography, inner: Sequence[StepSource], limit: int = 200) -> StepSource:
+    """The step source for blocks written by an Orthography's Composition Rules (#102), like Hangul 간.
+
+    A block whose layout is one of the rules' is split into its Components (block_composition.decompose),
+    and those are read with the `inner` sources as one syllable. Each whole reading is one step over the block.
+    Blocks with any other layout are left alone, so they're only read if a rule writes them.
+    """
+    layouts = {rule.placements for rule in orthography.composition_rules}
+    script = orthography.script
+    cache: dict[int, list[tuple[str, ...]]] = {}
+
+    def readings(block_id: int) -> list[tuple[str, ...]]:
+        if block_id not in cache:
+            block = script.get_grapheme(block_id)
+            found: list[tuple[str, ...]] = []
+            if block is not None and block.is_composed and tuple(c.placement for c in block.components) in layouts:
+                parts = _ids(decompose(block, script))
+                found = list(_Search(parts, inner, 1, limit))
+            cache[block_id] = found
+        return cache[block_id]
+
+    def steps(ids: tuple[int, ...], position: int) -> Iterator[ReadStep]:
+        if position < len(ids):
+            for phonemes in readings(ids[position]):
+                yield ReadStep(position + 1, phonemes)
+    return steps
+
 def default_sources(orthography: Orthography) -> list[StepSource]:
     """The step sources for every kind of Spelling Rule an Orthography has."""
-    # NOTE: syllable rules and Entry-level rules for logographies each add a step source here.
-    return [sound_rule_steps(orthography)]
+    # Entry-level rules (#99) don't need a source: a rule only knows its Entry's ID, and the reader's Entry index
+    # already spells each Lexicon Entry with spell(entry), logograms and Morpheme-built words included.
+    sources = [sound_rule_steps(orthography), syllable_rule_steps(orthography)]
+    if orthography.composition_rules:
+        sources.append(block_steps(orthography, list(sources)))
+    return sources
 
 @dataclass(frozen=True)
 class ReadPiece:
@@ -76,7 +123,8 @@ class ReadPiece:
     start: int
     end: int
     phonemes: tuple[str, ...]
-    rule: SpellingRule | None
+    # An EntrySpellingRule for a word read as a logogram, and a CompositionRule for a block.
+    rule: SpellingRule | EntrySpellingRule | CompositionRule | None
 
     @property
     def is_left_out(self) -> bool:
@@ -258,6 +306,22 @@ class SpellingReader:
         self._left_out_in_a_row = left_out_in_a_row
         self._limit = limit
         self._search_limit = search_limit
+        # Undo the Orthography's conventions (#105) where that's clear: a separator Grapheme, or a one-Grapheme
+        # punctuation mark, ends a word, and with sentence capitals, a word's first Grapheme is read as its small letter.
+        # A Grapheme that a Spelling Rule writes is always read as itself.
+        written = {id for rule in orthography.rules if not orthography.is_broken(rule) for id in rule.grapheme_ids}
+        written.update(id for rule in orthography.entry_rules if not orthography.is_broken(rule) for id in rule.grapheme_ids)
+        conventions = orthography.conventions
+        breaks = {ids[0] for mark, ids in conventions.punctuation.items() if len(ids) == 1 and not conventions.is_broken(mark)}
+        if conventions.word_break is WordBreak.SEPARATOR and conventions.separator_id is not None and not conventions.separator_is_broken:
+            breaks.add(conventions.separator_id)
+        self._breaks = breaks - written
+        self._small: dict[int, Grapheme] = {}
+        if conventions.capitalization is Capitalization.SENTENCE_START:
+            for code_point, capital in capital_pairs(orthography.script).items():
+                small = orthography.script.grapheme_for(code_point)
+                if small is not None and capital.id not in written:
+                    self._small.setdefault(capital.id, small)
         # The Lexicon, by how each Entry is spelled, so Entries are found even when there are too many readings to try.
         self._entries: dict[tuple[int, ...], list[Entry]] = {}
         for entry in lexicon:
@@ -271,6 +335,8 @@ class SpellingReader:
         """Read text back into Forms, one word at a time. Words are split at spaces.
 
         A punctuation mark the Script doesn't have a Grapheme for also splits words, so "ka, ta." reads as two words.
+        So do the Orthography's separator and the Graphemes its punctuation marks are written with, and with
+        sentence capitals, a capital at the start of a word is read as its small letter, unless a rule writes them.
         Type a Grapheme as itself, or as a code point like U+E000.
         """
         words = []
@@ -289,7 +355,10 @@ class SpellingReader:
             token = _CODE_POINT_TOKEN.match(chunk, position)
             piece = token.group() if token is not None else chunk[position]
             grapheme = self.orthography.script.grapheme_for(parse_code_point(piece))
-            if grapheme is None and unicodedata.category(piece[0]).startswith("P") and token is None:
+            if grapheme is not None and not graphemes and grapheme.id in self._small:
+                grapheme = self._small[grapheme.id]
+            if (grapheme is None and unicodedata.category(piece[0]).startswith("P") and token is None) or \
+                    (grapheme is not None and grapheme.id in self._breaks):
                 # Punctuation ends the word, unless the Script has a Grapheme for it.
                 if graphemes or unknown is not None:
                     words.append(self._word(chunk[start - offset:position], start, graphemes, unknown))
@@ -467,4 +536,4 @@ def read(orthography: Orthography, text: str, lexicon: Iterable[Entry] = (), che
     return SpellingReader(orthography, lexicon, check).read(text)
 
 __all__ = ["Ambiguity", "Candidate", "FailureKind", "ReadFailure", "ReadPiece", "ReadStep", "SpellingReader", "StepSource", "TextReading",
-           "WordReading", "default_sources", "read", "sound_rule_steps"]
+           "WordReading", "block_steps", "default_sources", "read", "sound_rule_steps", "syllable_rule_steps"]
