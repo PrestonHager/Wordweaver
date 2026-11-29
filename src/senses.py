@@ -51,9 +51,9 @@ class Sense:
     def label(self) -> str:
         """A short line to show in a list, like "bank (noun): sloping land beside a body of water"."""
         # Some wordnets have no definition for a sense, so then the lemmas have to do.
-        if not self.gloss:
-            return f"{', '.join(self.lemmas)} ({self.pos_name})"
-        return f"{', '.join(self.lemmas)} ({self.pos_name}): {self.gloss}"
+        # A sense from a concept list has no part of speech, so it leaves that out.
+        name = ", ".join(self.lemmas) + (f" ({self.pos_name})" if self.pos else "")
+        return f"{name}: {self.gloss}" if self.gloss else name
 
 class SenseLookup(Protocol):
     """Searches one open dictionary. The data loads lazily, on the first search or get."""
@@ -78,6 +78,48 @@ class SenseLookup(Protocol):
 
 class NotDownloadedError(Exception):
     """The dictionary data hasn't been downloaded yet."""
+
+@dataclass(frozen=True)
+class LinkedSense:
+    """What a Concept Reference links to, as far as this computer knows, to show next to a Definition.
+
+    `sense` is None when it can't be looked up, and then `note` says why, so the UI can say why it only shows the ID.
+    """
+    reference: ConceptReference
+    sense: Sense | None = None
+    note: str = ""
+
+    @property
+    def name(self) -> str:
+        """A short name for the sense, like WATER, or the reference itself when it isn't known."""
+        return ", ".join(self.sense.lemmas) if self.sense is not None else str(self.reference)
+
+    def text(self) -> str:
+        """The sense's label and the reference on separate lines, then the note if there is one."""
+        lines = [self.sense.label()] if self.sense is not None else []
+        lines.append(str(self.reference))
+        if self.note:
+            lines.append(self.note)
+        return "\n".join(lines)
+
+def look_up_reference(reference: ConceptReference, lookup: SenseLookup | None) -> LinkedSense:
+    """Find the sense a Concept Reference links to in `lookup`, without ever downloading anything.
+
+    It falls back to only the reference, with a note saying why, when there's no lookup for its source,
+    the lookup isn't downloaded, or the sense isn't in it.
+    """
+    if lookup is None or lookup.source != reference.source:
+        return LinkedSense(reference)
+    try:
+        sense = lookup.get(reference.id)
+    except NotDownloadedError:
+        return LinkedSense(reference, note=f"{lookup.name} isn't downloaded, so only the ID is shown.")
+    except Exception:
+        # A broken download shouldn't stop the Lexicon from showing. Searching says what went wrong.
+        return LinkedSense(reference, note=f"{lookup.name} couldn't be opened, so only the ID is shown.")
+    if sense is None:
+        return LinkedSense(reference, note=f"It isn't in {lookup.name}.")
+    return LinkedSense(reference, sense)
 
 class MemorySenses:
     """A small dictionary held in memory, mostly for tests. `load` is only called on the first search or get."""
@@ -325,5 +367,5 @@ def _fold(text: str) -> str:
     # Wordnets write multi-word lemmas with spaces or underscores, and case doesn't matter for a search.
     return " ".join(text.replace("_", " ").split()).casefold()
 
-__all__ = ["CILI", "MemorySenses", "NotDownloadedError", "OMW_LANGUAGES", "OMW_VERSION", "OmwSenses", "POS_NAMES", "Sense", "SenseLookup",
-           "WordNetSenses", "lookup_for", "omw_gloss", "wordnet_languages"]
+__all__ = ["CILI", "LinkedSense", "MemorySenses", "NotDownloadedError", "OMW_LANGUAGES", "OMW_VERSION", "OmwSenses", "POS_NAMES", "Sense", "SenseLookup",
+           "WordNetSenses", "look_up_reference", "lookup_for", "omw_gloss", "wordnet_languages"]
