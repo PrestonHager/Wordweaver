@@ -121,3 +121,31 @@ A Grapheme can't be built from itself, even through other Components, so those a
 The card also lists every Grapheme the picked one is a Component of, so you can see its family.
 The **Built from** column in the Grapheme table shows each Grapheme's Components.
 If you remove a Grapheme that's a Component of others, Wordweaver lists them and asks first, then takes it off them.
+
+Composed Glyphs
+"""""""""""""""
+
+A Grapheme built from Components gets its Glyph from theirs, so you draw each radical or jamo once and every Grapheme that uses it is drawn for you.
+Once every Component has a Glyph, the table shows the composed Grapheme drawn from them. Until then, it shows from its code point,
+and the **Components** card says which Components are still to draw.
+When you change a Component's Glyph, every Grapheme built from it changes too, even through other Components, like 木 in 林 in 森.
+
+Each Component's placement gives it a spot in the composed Glyph, in the em square from the descender to the ascender:
+
+- **Left**, **Inside**, and **Right** Components share a row, side by side, with the left ones first.
+- Each **Above** Component gets its own row over them, and each **Below** Component its own row under them, so a Hangul block like 한 is ㅎ left, ㅏ right, and ㄴ below.
+- An **Around** Component fills the whole square, and the others go in the middle of it.
+- An **Over** Component stays just where it was drawn, on top of the others, which suits marks drawn in place.
+
+Each Component's Glyph is stretched to fill its spot.
+To adjust it, pick the composed Grapheme and click **Compose Glyph**, or double-click it.
+Pick a Component in the list or on the canvas, then drag it, or change **Move right**, **Move up**, **Width**, and **Height**.
+The dotted box is the spot its placement gives it, and **Reset** puts it back.
+**Glyph width** sets how far along the next Glyph starts.
+
+If a composed Glyph needs a touch that moving and scaling can't give it, click **Draw by hand**.
+The Glyph editor opens with the composed Glyph to start from, and once you save, that drawing is used instead.
+It doesn't follow its Components any more until you open **Compose Glyph** again and click **Follow Components**.
+Saving an empty drawing in the Glyph editor does the same.
+
+Components that overlap are each filled on their own in the composed Glyph editor, but elsewhere overlaps are cut out as holes, like overlapping shapes in one Glyph.

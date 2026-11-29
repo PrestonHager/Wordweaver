@@ -184,15 +184,16 @@ class TestComponentsWithGlyphs(unittest.TestCase):
                 # The drawn Grapheme is drawn from its Glyph, and keeps its automatic code point.
                 self.assertFalse(table.item(0, 0).icon().isNull())  # pyright: ignore[reportOptionalMemberAccess]  The row is there.
                 self.assertEqual(table.item(0, 2).text(), "U+E000  Private Use")  # pyright: ignore[reportOptionalMemberAccess]  The row is there.
-                # The undrawn one shows its code point as text, and is built from the drawn one, shown by name.
-                self.assertEqual(table.item(1, 0).text(), "\ue001")  # pyright: ignore[reportOptionalMemberAccess]  The row is there.
+                # The one built from it is drawn from its composed Glyph too (#132), and Built from shows its Component by name.
+                self.assertEqual(table.item(1, 0).text(), "")  # pyright: ignore[reportOptionalMemberAccess]  The row is there.
+                self.assertFalse(table.item(1, 0).icon().isNull())  # pyright: ignore[reportOptionalMemberAccess]  The row is there.
                 self.assertEqual(table.item(1, 2).text(), "U+E001  Private Use")  # pyright: ignore[reportOptionalMemberAccess]  The row is there.
                 self.assertEqual(table.item(1, 3).text(), "stem")  # pyright: ignore[reportOptionalMemberAccess]  The row is there.
-                # The Glyph preview has the drawn one, spaced by its width, and the text preview only the undrawn one.
+                # The Glyph preview has both, spaced by their widths, so there's no text preview left to show.
                 self.assertFalse(card.glyph_preview.isHidden())
-                self.assertEqual(len(card.glyph_preview._glyphs), 1)
-                self.assertEqual(card.glyph_preview._glyphs[0][1], 500)
-                self.assertEqual(card.preview.text(), "\ue001")
+                self.assertEqual(len(card.glyph_preview._glyphs), 2)
+                self.assertEqual([glyph[1] for glyph in card.glyph_preview._glyphs], [500, 1000])
+                self.assertTrue(card.preview.isHidden())
                 # The Components card draws the drawn Component from its Glyph, not as its Private Use code point.
                 table.selectRow(1)
                 components = window.scripts_page.components_card
@@ -200,7 +201,7 @@ class TestComponentsWithGlyphs(unittest.TestCase):
                 self.assertFalse(components.table.item(0, 0).icon().isNull())  # pyright: ignore[reportOptionalMemberAccess]  The row is there.
                 self.assertEqual(components.table.item(0, 1).text(), "stem")  # pyright: ignore[reportOptionalMemberAccess]  The row is there.
                 table.selectRow(0)
-                self.assertEqual(components.used_in.text(), "Used in \ue001  rune.")
+                self.assertEqual(components.used_in.text(), "Used in rune.")
                 window.project = None
                 window.deleteLater()
 

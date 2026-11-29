@@ -127,6 +127,8 @@ classDiagram
     FreehandGlyph "1" --> "1" Smoothness
     Grapheme "1" *-- "*" Component
     Component ..> Grapheme : is a
+    ComposedGlyph --|> Glyph
+    ComposedGlyph ..> Component : built from the Glyphs of
     SemanticComponent --|> Component
     PhoneticComponent --|> Component
     Language "1" *-- "*" Orthography
