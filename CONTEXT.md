@@ -366,11 +366,18 @@ A passage written in one Language, made of Sentences.
 _Avoid_: Document, corpus
 
 **Sentence**:
-One sentence of a Text, stored as a sequence of Morphemes so it can be shown in any Orthography.
+One sentence of a Text, stored as an ordered list of tokens and a free translation, so it can be shown in any Orthography.
+Each word points at an Entry and the Paradigm cell Values it uses, so the plain text is never stored.
 _Avoid_: Line, string
+
+**Unknown Word**:
+A word typed in a Sentence that isn't in the Lexicon yet, kept as typed and flagged until it's coined as an Entry.
+_Avoid_: Missing word, Lexical Gap (that's a native-language sense with no Definition)
 
 **Interlinear Gloss**:
 The standard linguistics layout for a Sentence: the text, its Morpheme breakdown, a Gloss for each Morpheme, and a free translation.
+Each word is a column, and its Morphemes are split by hyphens in both lines, like `ʃat-i` over `cat-PL`.
+A Root is glossed by its first Definition's first Gloss, and Values by their Leipzig abbreviations, with fused Values joined by a period, like `PST.PL`.
 _Avoid_: Breakdown, annotation
 
 **Grammar Sketch**:

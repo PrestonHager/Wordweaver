@@ -191,6 +191,13 @@ classDiagram
     Language "1" *-- "*" Text
     Text "1" *-- "*" Sentence
     Sentence "1" o-- "*" Morpheme
+    Sentence ..> Entry : each word points at
+    Sentence ..> Value : each word's Paradigm cell
+    Sentence ..> Orthography : shown in
+    Sentence "1" *-- "*" UnknownWord : flagged until coined
+    UnknownWord ..> Entry : coined as
     InterlinearGloss ..> Sentence : lays out
+    InterlinearGloss ..> Orthography : first line spelled in
+    InterlinearGloss ..> Value : glosses by abbreviation
     GrammarSketch ..> Language : describes
 ```
