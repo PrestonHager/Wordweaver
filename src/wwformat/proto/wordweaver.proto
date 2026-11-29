@@ -612,7 +612,7 @@ message OrthographyTable {
 
 // One Spelling Rule: a Phoneme sequence and the Graphemes it's written with.
 // An Orthography's rules are kept in `position` order, then ID order for any ties.
-// Fields 6-19 are held for the rule's unit, context, and the other kinds of rule in spec #22.
+// Fields 6-7 are its context. Fields 8-19 are held for the rule's unit and the other kinds of rule in spec #22.
 message SpellingRule {
   uint64 id = 1;
   uint64 orthography_id = 2;
@@ -622,6 +622,9 @@ message SpellingRule {
   // An ID that isn't in the Orthography's Script is a Grapheme that was removed, so the rule is broken.
   repeated uint64 grapheme_ids = 4;
   uint32 position = 5;
+  // Where the rule applies, as before _ after. Files from before contexts leave them out, which reads as anywhere.
+  ContextSide context_before = 6;
+  ContextSide context_after = 7;
 }
 
 // Chunk SPELLING_RULES.

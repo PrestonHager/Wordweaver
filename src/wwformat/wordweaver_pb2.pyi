@@ -722,18 +722,22 @@ class OrthographyTable(_message.Message):
     def __init__(self, records: _Optional[_Iterable[_Union[Orthography, _Mapping]]] = ...) -> None: ...
 
 class SpellingRule(_message.Message):
-    __slots__ = ("id", "orthography_id", "phonemes", "grapheme_ids", "position")
+    __slots__ = ("id", "orthography_id", "phonemes", "grapheme_ids", "position", "context_before", "context_after")
     ID_FIELD_NUMBER: _ClassVar[int]
     ORTHOGRAPHY_ID_FIELD_NUMBER: _ClassVar[int]
     PHONEMES_FIELD_NUMBER: _ClassVar[int]
     GRAPHEME_IDS_FIELD_NUMBER: _ClassVar[int]
     POSITION_FIELD_NUMBER: _ClassVar[int]
+    CONTEXT_BEFORE_FIELD_NUMBER: _ClassVar[int]
+    CONTEXT_AFTER_FIELD_NUMBER: _ClassVar[int]
     id: int
     orthography_id: int
     phonemes: _containers.RepeatedScalarFieldContainer[int]
     grapheme_ids: _containers.RepeatedScalarFieldContainer[int]
     position: int
-    def __init__(self, id: _Optional[int] = ..., orthography_id: _Optional[int] = ..., phonemes: _Optional[_Iterable[int]] = ..., grapheme_ids: _Optional[_Iterable[int]] = ..., position: _Optional[int] = ...) -> None: ...
+    context_before: ContextSide
+    context_after: ContextSide
+    def __init__(self, id: _Optional[int] = ..., orthography_id: _Optional[int] = ..., phonemes: _Optional[_Iterable[int]] = ..., grapheme_ids: _Optional[_Iterable[int]] = ..., position: _Optional[int] = ..., context_before: _Optional[_Union[ContextSide, _Mapping]] = ..., context_after: _Optional[_Union[ContextSide, _Mapping]] = ...) -> None: ...
 
 class SpellingRuleTable(_message.Message):
     __slots__ = ("records",)
