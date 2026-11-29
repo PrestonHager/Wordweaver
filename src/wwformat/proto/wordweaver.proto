@@ -425,7 +425,8 @@ message DerivationRuleTable {
 
 // A Descent link: the daughter Language evolved from the parent Language.
 // A Language can have any number of parents and daughters, but a link never makes a loop.
-// The link's Language Changes are in their own table, LANGUAGE_CHANGES. Stages and Exceptions come in later versions.
+// The link's Language Changes and Intermediate Stages are in their own tables, LANGUAGE_CHANGES and INTERMEDIATE_STAGES.
+// Exceptions come in later versions.
 message Descent {
   uint64 id = 1;
   uint64 parent_language_id = 2;
@@ -552,6 +553,22 @@ message DescentException {
 // Chunk EXCEPTIONS.
 message DescentExceptionTable {
   repeated DescentException records = 1;
+}
+
+// A named Intermediate Stage partway along a Descent link, like "Middle Proto-X".
+// Only its name and place are saved. Its Lexicon is worked out from the parent by running the Changes before it.
+message IntermediateStage {
+  uint64 id = 1;
+  uint64 descent_id = 2;
+  // The name, as a string index. It's never blank.
+  uint32 name = 3;
+  // How many of the link's Changes come before it: the Changes whose position is less than this.
+  uint32 position = 4;
+}
+
+// Chunk INTERMEDIATE_STAGES.
+message IntermediateStageTable {
+  repeated IntermediateStage records = 1;
 }
 
 // Chunk PATCH. One save's worth of changes, applied on top of everything before it.

@@ -320,6 +320,8 @@ _Avoid_: Derivation (that's a word-building term), history log
 **Intermediate Stage**:
 A named point partway through a Descent link's Changes, like "Middle Proto-X", that shows what the Entries looked like at that point without being a full Language.
 It has no Lexicon, Grammar, or Texts of its own.
+Only its name and place are kept: its place is how many of the link's Changes come before it, and its Lexicon is worked out from the parent's by running them.
+Reordering the Changes doesn't move it, but adding or removing a Change before it keeps the same Changes before it.
 _Avoid_: Checkpoint, snapshot, sub-language
 
 **Promotion**:

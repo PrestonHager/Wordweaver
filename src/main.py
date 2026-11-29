@@ -23,6 +23,7 @@ from phonotactics_page import PhonotacticsPage
 from project_settings import ProjectSettings
 from recalculation_report_dialog import RecalculationReportDialog, report_summary
 from sound_changes_dialog import SoundChangesDialog
+from stages_dialog import StagesDialog
 from theme import theme
 from widgets import Button, label
 from wordweaver_project import Language, LanguageKind, Project, ProjectFileError
@@ -86,6 +87,7 @@ class App(QMainWindow):
         self.overview_page.language_picked.connect(lambda language: self._open_page("lexicon", language))
         # The last Recalculation's report, while it's open.
         self.report_dialog: RecalculationReportDialog | None = None
+        self.overview_page.stages_requested.connect(self.edit_stages)
         self.phonology_page = PhonologyPage(self.pages)
         self.phonology_page.changed.connect(self._on_inventory_changed)
         self.phonotactics_page = PhonotacticsPage(self.pages)
@@ -355,6 +357,13 @@ class App(QMainWindow):
         if self.project is None or daughter is None or not self.project.descents.links_into(daughter):
             return
         SoundChangesDialog(self.project, daughter, self).exec()
+        self._update_project_view()
+
+    def edit_stages(self, daughter: Language | None = None):
+        daughter = daughter or self.language
+        if self.project is None or daughter is None or not self.project.descents.links_into(daughter):
+            return
+        StagesDialog(self.project, daughter, self).exec()
         self._update_project_view()
 
     def rename_language(self, language: Language | None = None):

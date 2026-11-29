@@ -1,0 +1,254 @@
+# stages_dialog.py
+
+from PyQt6.QtCore import QSize, Qt
+from PyQt6.QtGui import QFont, QIcon
+from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QHeaderView, QLineEdit, QListWidget,
+                             QListWidgetItem, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+
+from descent import Descent
+from icons import icon, pixmap
+from intermediate_stage import IntermediateStage
+from sound_changes_dialog import change_text
+from theme import theme
+from widgets import Button, DialogBody, fit_to_screen, label
+from wordweaver_project import Language, Project
+
+# What each row of the list is: a Stage by its ID, or a Change by its place on the link.
+STAGE, CHANGE = "stage", "change"
+
+def stage_place_text(stage: IntermediateStage) -> str:
+    """Where a Stage sits, like "After 2 Changes", or "Before any Changes" at the start."""
+    if stage.position == 0:
+        return "Before any Changes"
+    return f"After {stage.position} Change" + ("" if stage.position == 1 else "s")
+
+def stage_icon() -> QIcon:
+    """The Stage marker for a row of the list, which stays readable when the row is picked."""
+    result = icon("milestone", "accent")
+    result.addPixmap(pixmap("milestone", theme.colors.get("accent_text", "#ffffff")), QIcon.Mode.Selected)
+    return result
+
+class StagesDialog(QDialog):
+    """Lists the Intermediate Stages on the links into a daughter Language, between its Changes, and shows the Lexicon at each.
+
+    You can add, rename, move, and remove Stages. Edits go straight into the Project.
+    Nothing about a Stage is stored but its name and place, so its Lexicon is worked out from the parent each time it's picked.
+    """
+
+    def __init__(self, project: Project, daughter: Language, parent: QWidget | None=None, available: QSize | None=None):
+        super().__init__(parent)
+        self.project = project
+        self.daughter = daughter
+        self.links = project.descents.links_into(daughter)
+        self.selected: IntermediateStage | None = None
+        self.setWindowTitle(f"Stages into {daughter.name}")
+
+        # The fields go in a body that scrolls on a short screen, so the buttons below it always show.
+        body = QWidget(self)
+        layout = QVBoxLayout(body)
+        layout.setContentsMargins(0, 0, 0, 0)
+
+        # First, which parent's link, when there's more than one.
+        self.link_picker = QComboBox(self)
+        for descent in self.links:
+            self.link_picker.addItem(f"From {project.descents.parent_of(descent).name}", descent.id)
+        self.link_picker.setVisible(len(self.links) > 1)
+        self.link_picker.currentIndexChanged.connect(self._on_link_picked)
+        layout.addWidget(self.link_picker)
+        self.help = label("", "muted", self)
+        self.help.setWordWrap(True)
+        layout.addWidget(self.help)
+
+        # Then the link from top to bottom: its Changes in order, with the Stages between them.
+        self.list = QListWidget(self)
+        self.list.setMinimumHeight(140)
+        self.list.currentItemChanged.connect(self._on_picked)
+        layout.addWidget(self.list)
+
+        # Now the name, and the buttons for the Stage.
+        self.name_input = QLineEdit(self)
+        self.name_input.setPlaceholderText("Stage name, like Middle Proto-Test")
+        self.name_input.returnPressed.connect(self.save_stage)
+        layout.addWidget(self.name_input)
+        self.error = label("", "error", self)
+        self.error.setWordWrap(True)
+        self.error.hide()
+        layout.addWidget(self.error)
+        buttons = QHBoxLayout()
+        self.add_button = Button("Add Stage", "plus", "primary", tooltip="Add a Stage after the picked Change, or at the end", parent=self)
+        self.add_button.clicked.connect(self.add_stage)
+        buttons.addWidget(self.add_button)
+        self.save_button = Button("Rename", "save", tooltip="Give the picked Stage this name", parent=self)
+        self.save_button.clicked.connect(self.save_stage)
+        buttons.addWidget(self.save_button)
+        self.up_button = Button(icon="arrow-up", variant="ghost", tooltip="Move the Stage before the Change above it", parent=self)
+        self.up_button.clicked.connect(lambda: self.move_stage(-1))
+        buttons.addWidget(self.up_button)
+        self.down_button = Button(icon="arrow-down", variant="ghost", tooltip="Move the Stage after the Change below it", parent=self)
+        self.down_button.clicked.connect(lambda: self.move_stage(1))
+        buttons.addWidget(self.down_button)
+        self.remove_button = Button("Remove", "trash-2", "danger", parent=self)
+        self.remove_button.clicked.connect(self.remove_stage)
+        buttons.addWidget(self.remove_button)
+        buttons.addStretch()
+        layout.addLayout(buttons)
+
+        # Last, the picked Stage's Lexicon: each parent Entry's Form, and what it was at the Stage.
+        self.lexicon_title = label("", "muted", self)
+        self.lexicon_title.setWordWrap(True)
+        layout.addWidget(self.lexicon_title)
+        self.table = QTableWidget(self)
+        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        self.table.setMinimumHeight(160)
+        header = self.table.horizontalHeader()
+        assert header is not None
+        header.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        vertical = self.table.verticalHeader()
+        assert vertical is not None
+        vertical.hide()
+        layout.addWidget(self.table)
+
+        outer = QVBoxLayout(self)
+        self.body = DialogBody(body, self)
+        outer.addWidget(self.body)
+        close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, self)
+        close.rejected.connect(self.reject)
+        outer.addWidget(close)
+        self._on_link_picked()
+        self.name_input.setFocus()
+        self.setMinimumWidth(480)
+        fit_to_screen(self, self.body, available=available)
+
+    @property
+    def link(self) -> Descent | None:
+        """The link whose Stages are showing."""
+        index = self.link_picker.currentIndex()
+        return self.links[index] if 0 <= index < len(self.links) else None
+
+    def stages(self) -> list[IntermediateStage]:
+        link = self.link
+        return self.project.descents.stages(link) if link is not None else []
+
+    def add_stage(self):
+        """Add a Stage with the typed name, after the picked Change, at the picked Stage's place, or at the end."""
+        link = self.link
+        if link is None:
+            return
+        item = self.list.currentItem()
+        position = None
+        if item is not None:
+            kind, value = item.data(Qt.ItemDataRole.UserRole)
+            position = value + 1 if kind == CHANGE else (self.selected.position if self.selected is not None else None)
+        try:
+            stage = self.project.descents.add_stage(link, self.name_input.text(), position)
+        except ValueError as e:
+            self._show_error(str(e))
+            return
+        self._refresh(stage)
+
+    def save_stage(self):
+        """Rename the picked Stage, or add a new one if none is picked."""
+        stage = self.selected
+        if stage is None:
+            self.add_stage()
+            return
+        try:
+            self.project.descents.rename_stage(stage, self.name_input.text())
+        except ValueError as e:
+            self._show_error(str(e))
+            return
+        self._refresh(stage)
+
+    def move_stage(self, by: int):
+        """Move the picked Stage past one Change, up (-1) or down (1)."""
+        stage = self.selected
+        if stage is None:
+            return
+        self.project.descents.move_stage(stage, stage.position + by)
+        self._refresh(stage)
+
+    def remove_stage(self):
+        if self.selected is None:
+            return
+        self.project.descents.remove_stage(self.selected)
+        self._refresh(None)
+
+    def _on_link_picked(self):
+        link = self.link
+        if link is not None:
+            parent = self.project.descents.parent_of(link)
+            self.help.setText(f"A Stage is a named point between the Changes, like Middle {parent.name}. "
+                              f"Pick one to see {parent.name}'s Entries as they were there, after the Changes above it. "
+                              "Only its name and place are kept, so it always shows the Changes as they are now.")
+        self._refresh(None)
+
+    def _refresh(self, picked: IntermediateStage | None):
+        # Refill the list from top to bottom, keeping `picked` selected, and show its Lexicon.
+        link = self.link
+        changes = self.project.descents.changes(link) if link is not None else []
+        stages = self.stages()
+        bold = QFont(self.list.font())
+        bold.setBold(True)
+        self.list.blockSignals(True)
+        self.list.clear()
+        for position in range(len(changes) + 1):
+            for stage in (s for s in stages if min(s.position, len(changes)) == position):
+                item = QListWidgetItem(stage_icon(), stage.name)
+                item.setFont(bold)
+                item.setData(Qt.ItemDataRole.UserRole, (STAGE, stage.id))
+                self.list.addItem(item)
+                if stage is picked:
+                    self.list.setCurrentItem(item)
+            if position < len(changes):
+                item = QListWidgetItem(f"{position + 1}.  {change_text(changes[position])}")
+                item.setData(Qt.ItemDataRole.UserRole, (CHANGE, position))
+                self.list.addItem(item)
+        self.list.blockSignals(False)
+        self._pick(picked)
+
+    def _on_picked(self, item: QListWidgetItem | None):
+        stage = None
+        if item is not None:
+            kind, value = item.data(Qt.ItemDataRole.UserRole)
+            if kind == STAGE:
+                stage = next((s for s in self.stages() if s.id == value), None)
+        self._pick(stage)
+
+    def _pick(self, stage: IntermediateStage | None):
+        self.selected = stage
+        self.name_input.setText(stage.name if stage is not None else "")
+        self.save_button.setEnabled(stage is not None)
+        self.remove_button.setEnabled(stage is not None)
+        count = len(self.project.descents.changes(self.link)) if self.link is not None else 0
+        self.up_button.setEnabled(stage is not None and stage.position > 0)
+        self.down_button.setEnabled(stage is not None and stage.position < count)
+        self._show_error("")
+        self._show_lexicon(stage)
+
+    def _show_lexicon(self, stage: IntermediateStage | None):
+        # Show each parent Entry's Form next to what it was at the Stage. Nothing's stored, so it's worked out each time.
+        self.table.clear()
+        link = self.link
+        if stage is None or link is None:
+            self.lexicon_title.setText("Pick a Stage to see the Lexicon as it was there.")
+            self.table.setRowCount(0)
+            self.table.setColumnCount(0)
+            return
+        parent = self.project.descents.parent_of(link)
+        drafts = self.project.descents.stage_lexicon(stage)
+        self.lexicon_title.setText(f"{parent.name}'s Lexicon at {stage.name}, {stage_place_text(stage).lower()}:")
+        self.table.setColumnCount(3)
+        self.table.setHorizontalHeaderLabels(["Gloss", parent.name, stage.name])
+        self.table.setRowCount(len(drafts))
+        for row, draft in enumerate(drafts):
+            glosses = ", ".join(draft.earlier.glosses) or "(no Gloss)"
+            self.table.setItem(row, 0, QTableWidgetItem(glosses))
+            self.table.setItem(row, 1, QTableWidgetItem(f"/{draft.earlier.form}/" if draft.earlier.form else "(no Form yet)"))
+            self.table.setItem(row, 2, QTableWidgetItem(f"/{draft.form}/" if draft.form else "(no Form yet)"))
+
+    def _show_error(self, message: str):
+        self.error.setText(message)
+        self.error.setVisible(bool(message))
+
+__all__ = ["StagesDialog", "stage_place_text"]

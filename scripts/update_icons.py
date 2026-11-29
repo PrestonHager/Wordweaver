@@ -35,6 +35,7 @@ ICONS = [
     "languages",
     "layout-dashboard",
     "log-out",
+    "milestone",
     "moon",
     "parentheses",
     "pencil",

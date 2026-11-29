@@ -2,8 +2,8 @@
 #
 # The Descent module: the links from parent Languages to their daughters, the ordered Language Changes on each link,
 # and Recalculating a daughter from its parents through them (ADR 0001).
-# Exceptions, hand edits to inherited Entries, are kept at the end of a link (descent_exception.py).
-# Intermediate Stages hang off these links in later versions.
+# Exceptions, hand edits to inherited Entries, are kept at the end of a link (descent_exception.py),
+# and Intermediate Stages mark named points along a link's Changes (intermediate_stage.py).
 
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
@@ -13,6 +13,7 @@ from descent_exception import DefinitionContent, EntryContent, EntryException
 from descent_fingerprint import fingerprint
 from grammar import IrregularForm
 from inherited_paradigms import carry_grammar, recalculate_irregular_forms
+from intermediate_stage import IntermediateStage, check_stage_name
 from language_change import Draft, LanguageChange, Scope
 from lexicon import Definition, Entry, Etymon, EtymonKind, Form
 from sound_change import SoundChange, SoundRule, parse_notation
@@ -27,7 +28,8 @@ class Descent:
 
     It holds an ordered list of Language Changes, which Recalculation runs on each parent Entry, in order.
     It starts with none, so Recalculating copies the parent's Entries as they are.
-    Descents edits the Changes, since it can check them against the parent.
+    It can also have Intermediate Stages, named points between its Changes.
+    Descents edits the Changes and Stages, since it can check them against the parent.
     """
 
     def __init__(self, id: int, parent_id: int, daughter_id: int):
@@ -41,6 +43,8 @@ class Descent:
         self._fingerprint: bytes | None = None
         # The Exceptions kept at the end of the link, by the ID of the inherited Entry each one is for.
         self._exceptions: dict[int, EntryException] = {}
+        # Its Intermediate Stages, kept in position order. Descents.stages gives them.
+        self._stages: list[IntermediateStage] = []
 
     @property
     def id(self) -> int:
@@ -305,6 +309,9 @@ class Descents:
         :raises ValueError: If the Change isn't on a link in this Project.
         """
         descent = self.descent_of(change)
+        live = self.changes(descent)
+        if change in live:
+            self._shift_stages(descent, live.index(change), -1)
         descent._changes = [c for c in descent._changes if c is not change]
 
     def move_change(self, change: LanguageChange, index: int):
@@ -422,6 +429,79 @@ class Descents:
             if before.form != after.form:
                 rows.append(PreviewRow(earlier, before.form, after.form))
         return rows
+
+    def stages(self, descent: Descent) -> list[IntermediateStage]:
+        """A link's Intermediate Stages, in order along it. Ones at the same place keep the order they were put there.
+
+        :raises ValueError: If the link isn't in this Project.
+        """
+        self._check_descent(descent)
+        return list(descent._stages)
+
+    def add_stage(self, descent: Descent, name: str, position: int | None=None) -> IntermediateStage:
+        """Add a named Intermediate Stage to a link, after `position` of its Changes, or after all of them.
+
+        A position past either end is moved to that end. A Stage at the same place as others goes after them.
+
+        :raises ValueError: If the name is blank, or the link isn't in this Project.
+        """
+        self._check_descent(descent)
+        stage = IntermediateStage(self._new_id(), check_stage_name(name), self._clamp(descent, position))
+        self._place(descent, stage)
+        return stage
+
+    def rename_stage(self, stage: IntermediateStage, name: str):
+        """Rename a Stage. It keeps its ID and place.
+
+        :raises ValueError: If the name is blank, or the Stage isn't on a link in this Project.
+        """
+        self.descent_of_stage(stage)
+        stage._name = check_stage_name(name)
+
+    def move_stage(self, stage: IntermediateStage, position: int):
+        """Move a Stage to after `position` of its link's Changes. A position past either end is moved to that end.
+
+        :raises ValueError: If the Stage isn't on a link in this Project.
+        """
+        descent = self.descent_of_stage(stage)
+        stage._position = self._clamp(descent, position)
+        self._place(descent, stage)
+
+    def remove_stage(self, stage: IntermediateStage):
+        """Take a Stage off its link. The Changes around it stay as they are, and its ID is never handed out again.
+
+        :raises ValueError: If the Stage isn't on a link in this Project.
+        """
+        descent = self.descent_of_stage(stage)
+        descent._stages = [s for s in descent._stages if s is not stage]
+
+    def descent_of_stage(self, stage: IntermediateStage) -> Descent:
+        """The link a Stage is on.
+
+        :raises ValueError: If the Stage isn't on any link in this Project.
+        """
+        for descent in self._links.values():
+            if any(s is stage for s in descent._stages):
+                return descent
+        raise ValueError(f"Stage {stage.id} isn't on a Descent link in this Project")
+
+    def changes_before(self, stage: IntermediateStage) -> list[LanguageChange]:
+        """The Changes that run before a Stage, in order, including ones turned off."""
+        return self.changes(self.descent_of_stage(stage))[:stage.position]
+
+    def changes_after(self, stage: IntermediateStage) -> list[LanguageChange]:
+        """The Changes that run after a Stage, in order, including ones turned off."""
+        return self.changes(self.descent_of_stage(stage))[stage.position:]
+
+    def stage_lexicon(self, stage: IntermediateStage) -> list[Draft]:
+        """The whole Lexicon as it was at a Stage: each of the parent's Entries, in Lexicon order, after the enabled Changes before the Stage.
+
+        Each Draft's `earlier` is the parent Entry and its `form` is the Form at the Stage. It's worked out each time, and nothing is stored.
+
+        :raises ValueError: If the Stage isn't on a link in this Project.
+        """
+        descent = self.descent_of_stage(stage)
+        return [self.evolve(descent, earlier, until=stage.position) for earlier in self.parent_of(descent).lexicon]
 
     def recalculate(self, daughter: "Language") -> RecalculationReport:
         """Rebuild a daughter's inherited Entries from its parents' Lexicons, and say what changed.
@@ -809,6 +889,30 @@ class Descents:
         descent._changes.append(change)
         if index is not None:
             self.move_change(change, index)
+        # Stages after it move along, so the same Changes stay before each one. One right where it goes stays before it.
+        self._shift_stages(descent, self.changes(descent).index(change), 1)
+
+    def _restore_stage(self, descent: Descent, stage: IntermediateStage):
+        # Put back a Stage loaded from a file, keeping its ID. They're loaded in order, so it goes on the end.
+        descent._stages.append(stage)
+
+    def _clamp(self, descent: Descent, position: int | None) -> int:
+        # Keep a Stage's position on the link: from before the first Change to after the last.
+        count = len(self.changes(descent))
+        return count if position is None else max(0, min(position, count))
+
+    def _place(self, descent: Descent, stage: IntermediateStage):
+        # Put a Stage after every other one at or before its position, so the list stays in order.
+        others = [s for s in descent._stages if s is not stage]
+        index = sum(1 for s in others if s.position <= stage.position)
+        descent._stages = others[:index] + [stage] + others[index:]
+
+    def _shift_stages(self, descent: Descent, index: int, by: int):
+        # A Change was added or removed at `index` among the live ones, so move the Stages after it to keep the same Changes before them.
+        # Moving a Change doesn't call this, so Stages keep their place when Changes are reordered around them.
+        for stage in descent._stages:
+            if stage._position > index:
+                stage._position += by
 
     def _check_descent(self, descent: Descent):
         if self._links.get(descent.id) is not descent:
@@ -834,4 +938,4 @@ def calque_form(morphemes: Iterable[Entry]) -> Form:
     """
     return Form(phoneme for morpheme in morphemes for phoneme in morpheme.form.phonemes)
 
-__all__ = ["Descent", "Descents", "PreviewRow", "RecalculationReport", "Trace", "TraceStep", "calque_form"]
+__all__ = ["Descent", "Descents", "IntermediateStage", "PreviewRow", "RecalculationReport", "Trace", "TraceStep", "calque_form"]
