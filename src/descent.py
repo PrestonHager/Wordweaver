@@ -7,7 +7,7 @@
 # A daughter's first link also carries its Grammar (inherited_grammar.py, ADR 0005), and Grammar Exceptions keep hand edits to it (grammar_exception.py).
 
 from collections.abc import Callable, Iterable, Iterator, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from types import EllipsisType
 from typing import TYPE_CHECKING
 
@@ -16,7 +16,7 @@ from descent_exception import DefinitionContent, EntryContent, EntryException
 from descent_fingerprint import fingerprint
 from detach import DetachReport, detach_link, detach_plan
 import follow_source
-from grammar import IrregularForm
+from grammar import GrammarOrigin, IrregularForm
 from grammar_draft import GrammarDraft
 from grammar_exception import KEPT_PARTS, SETTINGS, GrammarContent, GrammarException, GrammarRecordKind
 from inherited_grammar import (CarriedGrammar, ExceptionKey, GrammarChanges, GrammarRecord, carry_grammar_down, computed_contents, forget_origins,
@@ -983,6 +983,35 @@ class Descents:
             raise ValueError(f"Grammar Exception {exception.id} isn't in this Project")
         del descent._grammar_exceptions[exception.key]
 
+    def rebase_grammar(self, descent: Descent, via: Descent):
+        """Point a daughter's Inherited Grammar and Grammar Exceptions at a link's new parent, after the link was split in two.
+
+        It's for promoting a Stage: `descent` now starts at a new Language in the middle, which inherits from the old parent down `via`.
+        Each inherited record that came from one of the old parent's records, or from a Change that's on `via` now, comes from the middle
+        Language's record carried from that one instead, keeping its own ID, so the next Recalculation changes nothing.
+        Ones made by Changes still on `descent` are left as they are. Call it after the middle Language has been Recalculated.
+
+        :raises ValueError: If either link isn't in this Project, or `via` doesn't go into `descent`'s parent.
+        """
+        self._check_descent(descent)
+        self._check_descent(via)
+        middle = self.parent_of(descent)
+        if via.daughter_id != middle.id:
+            raise ValueError(f"Descent {via.id} doesn't go into {middle.name}")
+        sources = {record.origin.key: record.id for record in _grammar_records(middle.grammar)
+                   if record.origin is not None and record.origin.descent_id == via.id}
+        for record in _grammar_records(self.daughter_of(descent).grammar):
+            origin = record.origin
+            if origin is not None and origin.descent_id == descent.id and origin.key in sources:
+                record._origin = GrammarOrigin(descent.id, sources[origin.key])
+        rebased: dict[ExceptionKey, GrammarException] = {}
+        for (kind, *key), exception in descent._grammar_exceptions.items():
+            source = sources.get((key[0], key[1]))
+            if source is not None:
+                exception = replace(exception, source_id=source, part=0)
+            rebased[exception.key] = exception
+        descent._grammar_exceptions = rebased
+
     def _removed_on_its_own(self, kind: GrammarRecordKind, was, after: GrammarContent) -> bool:
         # Whether a record that's gone was removed by itself, rather than with the Category, Part of Speech, Class, or Value it needs.
         if kind is GrammarRecordKind.VALUE:
@@ -1591,6 +1620,11 @@ def _draft_keys(grammar: GrammarDraft) -> "Iterator[tuple[GrammarRecordKind, tup
         yield GrammarRecordKind.INFLECTION_CLASS, inflection_class.key
         for rule in inflection_class.rules:
             yield GrammarRecordKind.INFLECTION_RULE, rule.key
+
+def _grammar_records(grammar) -> "list[GrammarRecord]":
+    # Every record a daughter can inherit, in a Grammar.
+    return [*grammar.parts_of_speech, *grammar.categories, *(v for c in grammar.categories for v in c.values), *grammar.inflection_classes,
+            *grammar.inflection_rules]
 
 def _put_kept(draft: LanguageDraft, kept: "Mapping[int, tuple[Form, int]]", index: int) -> LanguageDraft:
     # Put on the kept Forms that go on after `index` of the Changes.

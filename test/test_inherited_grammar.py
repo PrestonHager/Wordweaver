@@ -565,6 +565,36 @@ class TestFirstParent(InheritedGrammarTestCase):
         # The inherited Values follow the parent's order.
         self.assertEqual([v.name for v in number.values], ["singular", "plural"])
 
+class TestRebasing(InheritedGrammarTestCase):
+    def test_splitting_a_link_keeps_the_daughters_grammar(self):
+        # What promoting a Stage does: a new Language goes in the middle of the link, and the daughter's Grammar comes from it after.
+        self.project.recalculate(self.daughter)
+        plural = self.daughter_value(self.plural)
+        self.edit(lambda g: g.rename_value(plural, "many"))
+        self.project.recalculate(self.daughter)
+        ids = self.ids()
+        middle = self.project.add_language("Middle")
+        middle.inventory.set_symbols(self.proto.inventory.symbols)
+        via = self.descents.link(self.proto, middle)
+        self.descents.recalculate(middle)
+        self.link._parent_id = middle.id
+        # split_link points the daughter's Etymons at the middle Language's Entries too.
+        from dataclasses import replace as copy
+        made = {t.earlier_entry_id: e.id for e in middle.lexicon for t in e.etymons}
+        for entry in self.daughter.lexicon:
+            self.daughter.lexicon._set_etymons(entry, [copy(t, earlier_entry_id=made[t.earlier_entry_id]) if t.descent_id == self.link.id else t
+                                                     for t in entry.etymons])
+        self.descents.rebase_grammar(self.link, via)
+        self.assertIs(self.daughter_value(self.middle_value(middle)), plural)
+        report = self.project.recalculate(self.daughter)
+        self.assertEqual(self.ids(), ids)
+        self.assertEqual((report.grammar_added, report.grammar_removed), ((), ()))
+        self.assertEqual(plural.name, "many")
+
+    def middle_value(self, middle):
+        # The middle Language's plural, which the daughter's plural comes from now.
+        return next(v for c in middle.grammar.categories for v in c.values if v.origin is not None and v.origin.source_id == self.plural.id)
+
 class TestGrammarExceptionRecords(unittest.TestCase):
     def test_it_has_to_keep_something(self):
         with self.assertRaises(ValueError):
