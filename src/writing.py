@@ -1,0 +1,579 @@
+# writing.py
+#
+# Scripts and their Graphemes. A Script belongs to the Project, so any of its Languages can write with it.
+# A Grapheme can be built from Components, which are other Graphemes in the same Script.
+# Orthographies, Spelling Rules, and Glyphs build on these later, so Graphemes are only ever pointed at by their stable ID.
+
+import unicodedata
+from collections.abc import Callable, Iterable, Iterator
+from dataclasses import dataclass
+from enum import IntEnum
+
+# The highest code point Unicode has.
+MAX_CODE_POINT = 0x10FFFF
+
+# The Private Use Areas, where an invented script can put its Graphemes and show them with its own font.
+PRIVATE_USE_AREAS = ((0xE000, 0xF8FF), (0xF0000, 0xFFFFD), (0x100000, 0x10FFFD))
+
+class WritingDirection(IntEnum):
+    """Which way a Script's text runs."""
+    # The values match the WritingDirection enum in the .proto, so they can be saved as is.
+    LEFT_TO_RIGHT = 0
+    RIGHT_TO_LEFT = 1
+    TOP_TO_BOTTOM = 2
+
+    def __str__(self) -> str:
+        return self.name.replace("_", " ").capitalize()
+
+class ComponentRole(IntEnum):
+    """What a Component tells you about the Grapheme it's part of."""
+    # The values match the ComponentRole enum in the .proto, so they can be saved as is.
+    # Just shape: it's part of how the Grapheme looks, and doesn't hint at anything.
+    SHAPE = 0
+    # A Semantic Component hints at the Grapheme's meaning, like a radical in a Chinese character.
+    SEMANTIC = 1
+    # A Phonetic Component hints at its sound, like the phonetic half of a Chinese character.
+    PHONETIC = 2
+
+    def __str__(self) -> str:
+        return {ComponentRole.SHAPE: "Shape", ComponentRole.SEMANTIC: "Semantic Component",
+                ComponentRole.PHONETIC: "Phonetic Component"}[self]
+
+class ComponentPlacement(IntEnum):
+    """Where a Component sits within the Grapheme it's part of.
+
+    These cover Chinese-style characters (side by side, one above another, one inside another, one over another),
+    Hangul blocks (an initial on the left or above, a vowel on the right or below, a final below),
+    and abugida vowel marks (above, below, before, or after the consonant).
+    """
+    # The values match the ComponentPlacement enum in the .proto, so they can be saved as is.
+    LEFT = 0
+    RIGHT = 1
+    ABOVE = 2
+    BELOW = 3
+    # Inside the Components placed around it, like 大 in 因.
+    INSIDE = 4
+    # Around the Components placed inside it, like 囗 in 因.
+    AROUND = 5
+    # Drawn over the others, crossing them.
+    OVER = 6
+
+    def __str__(self) -> str:
+        return self.name.capitalize()
+
+@dataclass(frozen=True)
+class Component:
+    """One Grapheme used as part of a bigger one, with its role and where it sits.
+
+    It points at the other Grapheme by ID, and that Grapheme is always in the same Script.
+    A Grapheme can use the same Component more than once, like 木 twice in 林.
+    """
+    grapheme_id: int
+    role: ComponentRole = ComponentRole.SHAPE
+    placement: ComponentPlacement = ComponentPlacement.LEFT
+
+    def __post_init__(self):
+        # Check them, and make sure they're the enums even if plain numbers were given.
+        object.__setattr__(self, "role", ComponentRole(self.role))
+        object.__setattr__(self, "placement", ComponentPlacement(self.placement))
+
+def is_private_use(code_point: int) -> bool:
+    """Whether a code point is in one of Unicode's Private Use Areas."""
+    return any(start <= code_point <= end for start, end in PRIVATE_USE_AREAS)
+
+def check_code_point(code_point: int) -> int:
+    """Make sure a number can be a Grapheme's code point, and give it back.
+
+    Surrogates and control characters can't be written on their own, so they're refused.
+
+    :raises ValueError: If it isn't a code point a Grapheme can have.
+    """
+    if not isinstance(code_point, int) or not 0 < code_point <= MAX_CODE_POINT:
+        raise ValueError(f"{code_point!r} isn't a Unicode code point")
+    if unicodedata.category(chr(code_point)) in ("Cs", "Cc"):
+        raise ValueError(f"{code_point_notation(code_point)} can't be written on its own")
+    return code_point
+
+def parse_code_point(text: str) -> int:
+    """Read a code point the way people write them: "U+0061", "0x61", "61", or the character itself, like "a".
+
+    A single character is always the character itself, so "a" is U+0061 and "5" is U+0035.
+    Anything longer is read as hex, like after "U+".
+
+    :raises ValueError: If it isn't one code point.
+    """
+    text = text.strip()
+    if not text:
+        raise ValueError("Type a code point, like U+0061, or the character itself")
+    if len(text) == 1:
+        return check_code_point(ord(text))
+    digits = text
+    for prefix in ("U+", "u+", "0x", "0X"):
+        if digits.startswith(prefix):
+            digits = digits[len(prefix):]
+            break
+    try:
+        return check_code_point(int(digits, 16))
+    except ValueError:
+        raise ValueError(f"{text!r} isn't a code point, like U+0061") from None
+
+def code_point_notation(code_point: int) -> str:
+    """Write a code point the standard way, like U+0061."""
+    return f"U+{code_point:04X}"
+
+def default_grapheme_name(code_point: int) -> str:
+    """The name a Grapheme gets if you don't give it one: its Unicode name, like "latin small letter a".
+
+    Private Use Area code points don't have one, so they're named by their code point, like "U+E000".
+    """
+    return unicodedata.name(chr(code_point), "").lower() or code_point_notation(code_point)
+
+class Grapheme:
+    """One written symbol in a Script.
+
+    It has a stable ID, a name, an optional Unicode code point, and an optional list of Components.
+    Without a code point it can't be shown yet, since there's no Glyph to draw it with until the Glyphs spec.
+    """
+    # NOTE: the Glyph comes in a later spec, so it'll be added here as a new field pointing at an ID.
+
+    def __init__(self, id: int, script_id: int, name: str, code_point: int | None, components: Iterable[Component] = ()):
+        # Graphemes are made and changed by their Script, which hands out the ID and checks the Components.
+        self._id = id
+        self._script_id = script_id
+        self._name = name
+        self._code_point = code_point
+        self._components: list[Component] = list(components)
+
+    @property
+    def id(self) -> int:
+        return self._id
+
+    @property
+    def script_id(self) -> int:
+        return self._script_id
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    @property
+    def code_point(self) -> int | None:
+        return self._code_point
+
+    @property
+    def components(self) -> list[Component]:
+        """The Components it's built from, in order. Empty if it isn't built from any."""
+        return list(self._components)
+
+    @property
+    def is_composed(self) -> bool:
+        """Whether it's built from Components."""
+        return bool(self._components)
+
+    @property
+    def text(self) -> str | None:
+        """The Grapheme as a string to show, or None if it isn't displayable."""
+        return chr(self._code_point) if self._code_point is not None else None
+
+    @property
+    def is_displayable(self) -> bool:
+        """Whether the Grapheme can be shown. Only ones with a code point can be, for now."""
+        return self._code_point is not None
+
+    @property
+    def is_private_use(self) -> bool:
+        """Whether the code point is in a Private Use Area, so it needs its Script's font to show."""
+        return self._code_point is not None and is_private_use(self._code_point)
+
+    @property
+    def notation(self) -> str:
+        """The code point written like U+0061, or "" if there isn't one."""
+        return code_point_notation(self._code_point) if self._code_point is not None else ""
+
+    def __repr__(self) -> str:
+        return f"<Grapheme {self.id} {self.name!r} {self.notation or 'no code point'}>"
+
+@dataclass(frozen=True)
+class ScriptPreset:
+    """An existing Unicode script a Script can start from, with the code points it fills in, in order."""
+    name: str
+    direction: WritingDirection
+    code_points: tuple[int, ...]
+
+def _span(first: str, last: str, skip: str = "") -> tuple[int, ...]:
+    return tuple(c for c in range(ord(first), ord(last) + 1) if chr(c) not in skip)
+
+# Each preset is a script's basic letters, capitals first where it has them.
+# NOTE: they're only a quick start. Accented letters and extras can be added by code point afterwards.
+PRESETS: dict[str, ScriptPreset] = {preset.name: preset for preset in (
+    ScriptPreset("Latin", WritingDirection.LEFT_TO_RIGHT, _span("A", "Z") + _span("a", "z")),
+    # Cyrillic as used for Russian, with Ё and ё in their usual place after Е and е.
+    ScriptPreset("Cyrillic", WritingDirection.LEFT_TO_RIGHT,
+                 _span("А", "Е") + (ord("Ё"),) + _span("Ж", "Я") + _span("а", "е") + (ord("ё"),) + _span("ж", "я")),
+    # The reserved code point between ρ and σ (U+03A2) is skipped, and final ς sits before σ like in Unicode.
+    ScriptPreset("Greek", WritingDirection.LEFT_TO_RIGHT, _span("Α", "Ω", "΢") + _span("α", "ω")),
+    ScriptPreset("Hebrew", WritingDirection.RIGHT_TO_LEFT, _span("א", "ת")),
+    # The 28 basic letters, without the hamza forms and other extras in the same block.
+    ScriptPreset("Arabic", WritingDirection.RIGHT_TO_LEFT, _span("ا", "غ", "ة") + _span("ف", "ي", "ى")),
+)}
+
+class Script:
+    """A set of Graphemes and a writing direction, which any Language in the Project can write with.
+
+    The font is the family used to show its Graphemes, which is how Private Use Area code points get a shape
+    before the Glyph editor exists. An empty font means the app's own.
+    """
+
+    def __init__(self, id: int, name: str, new_id: Callable[[], int], direction: WritingDirection = WritingDirection.LEFT_TO_RIGHT, font: str = ""):
+        # Scripts are made by the Project's Scripts, which hands out the IDs.
+        self._id = id
+        self._name = name
+        self._new_id = new_id
+        self.direction = direction
+        self.font = font
+        # In the order the user sees them, like alphabetical order.
+        self._graphemes: list[Grapheme] = []
+
+    @property
+    def id(self) -> int:
+        return self._id
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    @property
+    def direction(self) -> WritingDirection:
+        return self._direction
+
+    @direction.setter
+    def direction(self, direction: WritingDirection):
+        self._direction = WritingDirection(direction)
+
+    @property
+    def font(self) -> str:
+        """The font family the Graphemes are shown in, or "" for the app's own."""
+        return self._font
+
+    @font.setter
+    def font(self, font: str):
+        self._font = font.strip()
+
+    @property
+    def graphemes(self) -> list[Grapheme]:
+        return list(self._graphemes)
+
+    def add_grapheme(self, code_point: int | str | None = None, name: str | None = None) -> Grapheme:
+        """Add a Grapheme to the end of the Script.
+
+        The code point can be a number, or text like "U+E000" or "a" (see parse_code_point).
+        It's optional, but a Grapheme without one needs a name, and can't be shown until it has a Glyph.
+        Without a name, it gets its Unicode name.
+
+        :raises ValueError: If the code point isn't valid or another Grapheme in the Script has it, or there's no name.
+        """
+        code_point = self._check_code_point(code_point)
+        grapheme = Grapheme(self._new_id(), self.id, self._check_name(name, code_point), code_point)
+        self._graphemes.append(grapheme)
+        return grapheme
+
+    def add_graphemes(self, code_points: list[int]) -> list[Grapheme]:
+        """Add a Grapheme for each code point the Script doesn't have yet, each with its Unicode name, and return the new ones.
+
+        :raises ValueError: If a code point isn't valid. Nothing is added then.
+        """
+        # Check them all first, so a bad one doesn't leave half of them added.
+        new = []
+        for code_point in code_points:
+            check_code_point(code_point)
+            if self.grapheme_for(code_point) is None and code_point not in new:
+                new.append(code_point)
+        return [self.add_grapheme(code_point) for code_point in new]
+
+    def rename_grapheme(self, grapheme: Grapheme, name: str):
+        """:raises KeyError: If the Grapheme isn't in this Script.
+        :raises ValueError: If the name is blank.
+        """
+        self._check(grapheme)
+        grapheme._name = self._check_name(name, grapheme.code_point, required=True)
+
+    def set_code_point(self, grapheme: Grapheme, code_point: int | str | None):
+        """Give a Grapheme a new code point, or None to take it away. Its name stays the same.
+
+        :raises KeyError: If the Grapheme isn't in this Script.
+        :raises ValueError: If the code point isn't valid or another Grapheme in the Script has it.
+        """
+        self._check(grapheme)
+        grapheme._code_point = self._check_code_point(code_point, grapheme)
+
+    def remove_grapheme(self, grapheme: Grapheme) -> list[Grapheme]:
+        """Remove a Grapheme. Its ID is never handed out again.
+
+        Graphemes that use it as a Component lose that Component. Ask graphemes_using first to warn about them.
+
+        :returns: The Graphemes that lost it as a Component.
+        :raises KeyError: If the Grapheme isn't in this Script.
+        """
+        self._check(grapheme)
+        users = self.graphemes_using(grapheme)
+        self._graphemes.remove(grapheme)
+        for user in users:
+            user._components = [c for c in user._components if c.grapheme_id != grapheme.id]
+        return users
+
+    def move_grapheme(self, grapheme: Grapheme, index: int):
+        """Move a Grapheme to a new place in the Script's order.
+
+        :raises KeyError: If the Grapheme isn't in this Script.
+        """
+        self._check(grapheme)
+        self._graphemes.remove(grapheme)
+        self._graphemes.insert(max(0, min(index, len(self._graphemes))), grapheme)
+
+    def add_component(self, grapheme: Grapheme, part: Grapheme, role: ComponentRole = ComponentRole.SHAPE,
+                      placement: ComponentPlacement | None = None, index: int | None = None) -> Component:
+        """Build a Grapheme from one more Component, another Grapheme in this Script.
+
+        It goes at the end unless you give an index.
+        Without a placement, one that goes first is on the left and any other is on the right.
+
+        :raises KeyError: If either Grapheme isn't in this Script.
+        :raises ValueError: If the Grapheme would contain itself, directly or through other Components.
+        """
+        self._check(grapheme)
+        index = len(grapheme._components) if index is None else max(0, min(index, len(grapheme._components)))
+        if placement is None:
+            placement = ComponentPlacement.LEFT if index == 0 else ComponentPlacement.RIGHT
+        component = Component(part.id, role, placement)
+        self._check_component(grapheme, component)
+        grapheme._components.insert(index, component)
+        return component
+
+    def set_components(self, grapheme: Grapheme, components: Iterable[Component]):
+        """Replace all of a Grapheme's Components at once. An empty list makes it a plain Grapheme again.
+
+        :raises KeyError: If the Grapheme or a Component's Grapheme isn't in this Script.
+        :raises ValueError: If the Grapheme would contain itself. Nothing changes then.
+        """
+        self._check(grapheme)
+        components = list(components)
+        for component in components:
+            self._check_component(grapheme, component)
+        grapheme._components = components
+
+    def change_component(self, grapheme: Grapheme, index: int, role: ComponentRole | None = None,
+                         placement: ComponentPlacement | None = None) -> Component:
+        """Give one of a Grapheme's Components a new role or placement. Leave either out to keep it.
+
+        :raises KeyError: If the Grapheme isn't in this Script.
+        :raises IndexError: If it doesn't have a Component at that index.
+        """
+        self._check(grapheme)
+        old = grapheme._components[self._check_index(grapheme, index)]
+        component = Component(old.grapheme_id, old.role if role is None else role, old.placement if placement is None else placement)
+        grapheme._components[index] = component
+        return component
+
+    def move_component(self, grapheme: Grapheme, index: int, new_index: int):
+        """Move one of a Grapheme's Components to a new place in its order.
+
+        :raises KeyError: If the Grapheme isn't in this Script.
+        :raises IndexError: If it doesn't have a Component at that index.
+        """
+        self._check(grapheme)
+        component = grapheme._components.pop(self._check_index(grapheme, index))
+        grapheme._components.insert(max(0, min(new_index, len(grapheme._components))), component)
+
+    def remove_component(self, grapheme: Grapheme, index: int) -> Component:
+        """Take one Component off a Grapheme. The Grapheme it pointed at stays in the Script.
+
+        :raises KeyError: If the Grapheme isn't in this Script.
+        :raises IndexError: If it doesn't have a Component at that index.
+        """
+        self._check(grapheme)
+        return grapheme._components.pop(self._check_index(grapheme, index))
+
+    def component_graphemes(self, grapheme: Grapheme) -> list[Grapheme]:
+        """The Graphemes a Grapheme is built from, in its Components' order."""
+        found = (self.get_grapheme(component.grapheme_id) for component in grapheme._components)
+        return [g for g in found if g is not None]
+
+    def graphemes_using(self, part: Grapheme) -> list[Grapheme]:
+        """Every Grapheme that uses a Grapheme as one of its Components, in the Script's order. This is its family."""
+        return [g for g in self._graphemes if any(c.grapheme_id == part.id for c in g._components)]
+
+    def contains(self, grapheme: Grapheme, part: Grapheme) -> bool:
+        """Whether a Grapheme is built from another, directly or through other Components."""
+        seen = set()
+        waiting = [c.grapheme_id for c in grapheme._components]
+        while waiting:
+            id = waiting.pop()
+            if id == part.id:
+                return True
+            if id in seen:
+                continue
+            seen.add(id)
+            inner = self.get_grapheme(id)
+            if inner is not None:
+                waiting.extend(c.grapheme_id for c in inner._components)
+        return False
+
+    def get_grapheme(self, id: int) -> Grapheme | None:
+        return next((g for g in self._graphemes if g.id == id), None)
+
+    def grapheme_for(self, code_point: int) -> Grapheme | None:
+        """Find the Grapheme with a code point."""
+        return next((g for g in self._graphemes if g.code_point == code_point), None)
+
+    def text(self, graphemes: list[Grapheme] | None = None) -> str:
+        """Join Graphemes into a string to show, leaving out the ones that aren't displayable. It's all of them by default."""
+        graphemes = self._graphemes if graphemes is None else graphemes
+        return "".join(g.text for g in graphemes if g.text is not None)
+
+    def _check(self, grapheme: Grapheme):
+        if self.get_grapheme(grapheme.id) is not grapheme:
+            raise KeyError(f"Grapheme {grapheme.id} isn't in {self.name}")
+
+    def _check_component(self, grapheme: Grapheme, component: Component):
+        part = self.get_grapheme(component.grapheme_id)
+        if part is None:
+            raise KeyError(f"Grapheme {component.grapheme_id} isn't in {self.name}, and Components come from the same Script")
+        # Containing itself would make it endlessly big, so it couldn't be drawn or spelled.
+        if part is grapheme:
+            raise ValueError(f"{grapheme.name} can't be one of its own Components")
+        if self.contains(part, grapheme):
+            raise ValueError(f"{grapheme.name} can't be built from {part.name}, since {part.name} is built from {grapheme.name}")
+
+    @staticmethod
+    def _check_index(grapheme: Grapheme, index: int) -> int:
+        # Negative indexes would quietly pick from the end, so they're refused like any other bad index.
+        if not 0 <= index < len(grapheme._components):
+            raise IndexError(f"{grapheme.name} doesn't have a Component {index}")
+        return index
+
+    def _check_code_point(self, code_point: int | str | None, grapheme: Grapheme | None = None) -> int | None:
+        if code_point is None:
+            return None
+        code_point = parse_code_point(code_point) if isinstance(code_point, str) else check_code_point(code_point)
+        # Two Graphemes with one code point would look the same, so Spelling Rules couldn't be read back.
+        other = self.grapheme_for(code_point)
+        if other is not None and other is not grapheme:
+            raise ValueError(f"{other.name} already has {code_point_notation(code_point)} in {self.name}")
+        return code_point
+
+    @staticmethod
+    def _check_name(name: str | None, code_point: int | None, required: bool = False) -> str:
+        name = (name or "").strip()
+        if name:
+            return name
+        if code_point is None or required:
+            raise ValueError("A Grapheme without a code point needs a name" if code_point is None else "A Grapheme needs a name")
+        return default_grapheme_name(code_point)
+
+    def _restore(self, grapheme: Grapheme):
+        # Put back a Grapheme loaded from a file, keeping its ID. They come back in their saved order.
+        self._graphemes.append(grapheme)
+
+    def __iter__(self) -> Iterator[Grapheme]:
+        return iter(list(self._graphemes))
+
+    def __len__(self) -> int:
+        return len(self._graphemes)
+
+    def __repr__(self) -> str:
+        return f"<Script {self.id} {self.name!r}: {len(self._graphemes)} Graphemes>"
+
+class Scripts:
+    """The Project's Scripts. Languages share them, so they live on the Project, not on a Language."""
+
+    def __init__(self, new_id: Callable[[], int], on_remove: Callable[[Script], None] | None = None):
+        """
+        :param new_id: Callable[[], int]: Gives out a new record ID each time it's called, so IDs are unique in the Project.
+        :param on_remove: Called with a Script just before it's removed, so the Orthographies writing with it can let go.
+        """
+        self._new_id = new_id
+        self._on_remove = on_remove
+        self._scripts: list[Script] = []
+
+    def add(self, name: str, direction: WritingDirection = WritingDirection.LEFT_TO_RIGHT, font: str = "") -> Script:
+        """Make a new, empty Script.
+
+        :raises ValueError: If the name is blank or another Script already has it.
+        """
+        script = Script(self._new_id(), self._check_name(name), self._new_id, direction, font)
+        self._scripts.append(script)
+        return script
+
+    def add_from_preset(self, preset: str | ScriptPreset, name: str | None = None) -> Script:
+        """Make a new Script filled in from an existing Unicode script, like "Latin" or "Cyrillic" (see PRESETS).
+
+        It's named after the preset unless you give it a name, and takes the preset's writing direction.
+
+        :raises KeyError: If there's no preset with that name.
+        :raises ValueError: If the name is blank or another Script already has it.
+        """
+        if isinstance(preset, str):
+            preset = PRESETS[preset]
+        script = self.add(preset.name if name is None else name, preset.direction)
+        script.add_graphemes(list(preset.code_points))
+        return script
+
+    def rename(self, script: Script, name: str):
+        """:raises KeyError: If the Script isn't in this Project.
+        :raises ValueError: If the name is blank or another Script already has it.
+        """
+        self._check(script)
+        script._name = self._check_name(name, script)
+
+    def remove(self, script: Script):
+        """Remove a Script and its Graphemes, and every Orthography that writes with it. Their IDs are never handed out again.
+
+        :raises KeyError: If the Script isn't in this Project.
+        """
+        self._check(script)
+        # The Orthographies that write with it go first, since they can't spell without it.
+        if self._on_remove is not None:
+            self._on_remove(script)
+        self._scripts.remove(script)
+
+    def get(self, id: int) -> Script | None:
+        return next((s for s in self._scripts if s.id == id), None)
+
+    def find(self, name: str) -> Script | None:
+        """Find a Script by name, ignoring case and spaces around it."""
+        key = name.strip().casefold()
+        return next((s for s in self._scripts if s.name.casefold() == key), None)
+
+    def grapheme(self, id: int) -> Grapheme | None:
+        """Find a Grapheme by ID in any Script."""
+        return next((g for s in self._scripts for g in s._graphemes if g.id == id), None)
+
+    def _check(self, script: Script):
+        if self.get(script.id) is not script:
+            raise KeyError(f"Script {script.id} isn't in this Project")
+
+    def _check_name(self, name: str, script: Script | None = None) -> str:
+        # Script names have to be unique, so an Orthography's Script picker can tell them apart.
+        name = name.strip()
+        if not name:
+            raise ValueError("A Script needs a name")
+        other = self.find(name)
+        if other is not None and other is not script:
+            raise ValueError(f"There's already a Script called {other.name!r}")
+        return name
+
+    def _restore(self, script: Script):
+        # Put back a Script loaded from a file, keeping its ID.
+        self._scripts.append(script)
+
+    def __iter__(self) -> Iterator[Script]:
+        return iter(list(self._scripts))
+
+    def __len__(self) -> int:
+        return len(self._scripts)
+
+    def __contains__(self, script: Script) -> bool:
+        return self.get(script.id) is script
+
+__all__ = ["Component", "ComponentPlacement", "ComponentRole", "Grapheme", "MAX_CODE_POINT", "PRESETS", "PRIVATE_USE_AREAS", "Script", "ScriptPreset", "Scripts", "WritingDirection",
+           "check_code_point", "code_point_notation", "default_grapheme_name", "is_private_use", "parse_code_point"]

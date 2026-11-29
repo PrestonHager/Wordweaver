@@ -45,6 +45,12 @@ classDiagram
     Scope ..> InflectionClass : filters by
     Scope ..> Tag : filters by
     Promotion ..> IntermediateStage : turns into Language
+    Promotion ..> Descent : splits in two at the Stage
+    Promotion ..> ChangeException : moves ones at or before the Stage into the new Language
+    SharedAncestor ..> Descent : suggested when daughters' links start with the same Changes
+    SharedAncestor ..> Promotion : splits the first link the same way
+    SharedAncestor ..> LanguageChange : holds the shared ones
+    class SharedAncestor["Shared Ancestor"]
     Recalculation ..> Descent : reruns Changes
     Recalculation ..> Entry : rebuilds inherited
     Recalculation ..> Etymon : follows inherited
@@ -176,11 +182,41 @@ classDiagram
     Language "1" *-- "*" Orthography
     Orthography "*" --> "1" Script : writes with
     Orthography "1" --> "1" WritingSystemType
+    Orthography "1" *-- "*" SpellingRule : ordered
+    Orthography "1" --> "1" Capitalization
+    Orthography "1" --> "1" WordBreak
+    WordBreak ..> Grapheme : separator
+    Orthography ..> Grapheme : writes punctuation with
+    Capitalization ..> Grapheme : capital pairs in the Script
+    SpellingRule ..> Phoneme : reads a sequence of
+    SpellingRule ..> Grapheme : writes
+    SpellingRule "1" --> "1" Context : applies in
+    SpellingRule "1" --> "1" SpellingUnit : phonemes, syllable, or vowel mark
+    Orthography ..> Phonotactics : splits Forms into syllables with
+    Orthography "1" *-- "*" EntrySpellingRule : one per Entry
+    EntrySpellingRule ..> Entry : spells as a whole
+    EntrySpellingRule ..> Grapheme : writes
+    Orthography "1" *-- "*" CompositionRule : ordered
+    CompositionRule ..> Grapheme : writes each syllable as a composed
     Orthography ..> Form : spells
+    Orthography ..> SpellingGap : reports
+    SpellingGap ..> Form : can't fully spell
+    Orthography ..> Reading : reads text into
+    Reading ..> Form : gives candidate
+    Reading ..> Entry : lists first
     KeyboardLayout ..> Script : types
     Language "1" *-- "*" Text
     Text "1" *-- "*" Sentence
     Sentence "1" o-- "*" Morpheme
+    Sentence ..> Entry : each word points at
+    Sentence ..> Value : each word's Paradigm cell
+    Sentence ..> Orthography : shown in
+    Sentence "1" *-- "*" UnknownWord : flagged until coined
+    Text ..> Text : carried copy rebuilt from the parent's
+    Recalculation ..> Text : rebuilds carried copies
+    UnknownWord ..> Entry : coined as
     InterlinearGloss ..> Sentence : lays out
+    InterlinearGloss ..> Orthography : first line spelled in
+    InterlinearGloss ..> Value : glosses by abbreviation
     GrammarSketch ..> Language : describes
 ```

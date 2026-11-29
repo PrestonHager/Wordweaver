@@ -55,7 +55,9 @@ These make a daughter out of date:
 - changing the parent's Syllable Structures, Stress, or tones, when one of those Sound Changes uses syllables or Suprasegmentals;
 - changing which Phonemes are in a Phoneme Class that one of those Sound Changes uses;
 - adding or removing an Exception, so the daughter shows out of date after you edit an inherited Entry, until you Recalculate it;
-- moving an Exception to another Stage, or moving a Stage that has Exceptions attached at it.
+- moving an Exception to another Stage, or moving a Stage that has Exceptions attached at it;
+- changing a parent Text that's carried into the daughter, ticking or unticking **Carry into daughter Languages**,
+  or removing or editing the daughter's copy of a carried Text (see `Carrying a Text into daughters`_).
 
 Things Recalculation doesn't use, like a Sound Change's name, a Stage's name, a Stage without Exceptions, or a parent Entry's Tags when no Change's Scope filters by Tags, don't count.
 A new daughter is out of date until it's first Recalculated, and so is one in a Project saved by an older version of Wordweaver.
@@ -170,6 +172,7 @@ Wordweaver asks first, and says what will happen. With more than one parent, pic
   If the daughter has another parent, its Grammar comes from that one from then on, fitting in around what the daughter has, like a daughter from an older version.
 - Their Etymons stay, marked *(detached)*, like *Inherited from Proto-Test: /kata/ 'dog' (detached)*, so you can still see where they came from.
   Nothing would put a detached Etymon back, so you can remove it in the Entry editor.
+- The daughter's copies of the parent's carried Texts become Texts of its own, with the Sentences they have now.
 
 A daughter with other parents keeps those links, and their Entries stay inherited.
 An Entry that came down both links stays inherited from the other one, and its Exception moves there.
@@ -395,6 +398,51 @@ It has no Lexicon, Grammar, or Texts of its own. Its Grammar names the parent's 
 Moving Changes around doesn't move a Stage, so it stays after the same number of Changes.
 Adding or removing a Change above a Stage moves the Stage along with it, so the Changes above it stay the same.
 
+Promoting a Stage
+^^^^^^^^^^^^^^^^^
+
+When a Stage needs to be a Language of its own, with its own Lexicon you can edit and its own daughters, pick it and press **Promote**.
+Wordweaver says what will happen and asks first. Promoting *Middle Test* on the link from Proto-Test to Test:
+
+- Makes a new Language called *Middle Test*, between Proto-Test and Test. Rename it like any other Language.
+  It starts with copies of Proto-Test's sounds (its Phonemes, Phoneme Classes, Syllable Structures, Phonotactic Constraints, and Suprasegmentals)
+  and inherits Proto-Test's Grammar, the same as a new daughter.
+- Splits the link in two at the Stage. The Changes above the Stage go on the link from Proto-Test to Middle Test, and the ones below it
+  on the link from Middle Test to Test, in the same order. Turned-off Changes stay turned off, and Scopes pick the same words.
+- Gives Middle Test the Stage's Lexicon: each of Proto-Test's words as the Changes above the Stage made it.
+- Moves the Exceptions attached at the Stage, or at a Stage above it, into Middle Test, where they're hand edits on its words.
+  The ones at the end of the link, or at a Stage below it, stay with Test.
+- Keeps the other Stages on their side of the split. The Stage you promoted goes, since Middle Test takes its place.
+
+Test's words now come from Middle Test's, so Test shows **Out of date**. Recalculating it gives every word the same Form as before.
+Loanwords that follow their source aren't on the link, so they're left as they are.
+
+Middle Test inherits Proto-Test's Grammar, Inflection rules included, the same as a new daughter, and Test's Grammar now comes from Middle Test's,
+keeping every record, so its Paradigms and Irregular Forms stay the same too.
+
+Suggesting a shared ancestor
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+When two or more daughters of the same Language start with the same Sound Changes, those Changes could have happened once,
+in a Language they both come from. Wordweaver spots this and shows a fork icon on the parent's card.
+Hover over it to see which daughters share how many Changes, and click it to see the shared Changes.
+
+Two Changes count as the same when they have the same notation and Scope, and are both on or both off.
+Their names and descriptions don't have to match.
+If you've attached an Exception at a Stage partway through the shared Changes, they stop at that Stage, since the hand edit is for that daughter only.
+
+Nothing changes until you press **Add ancestor**. Type a name for the new Language first, or keep the suggested one, like *Proto-Alpha-Beta*.
+Adding it works like promoting a Stage:
+
+- The new Language goes between the parent and the daughters, with copies of the parent's sounds, and it inherits the parent's Grammar.
+  The daughters' Grammar now comes from the new Language's.
+- The link from the parent to the new Language gets the shared Changes. Each daughter's link keeps the Changes after them, in the same order.
+- Stages within the shared Changes move to the link into the new Language. A Stage with the same name in the same place on two daughters is kept once.
+- Exceptions stay with their daughters.
+
+The daughters then show **Out of date**. Recalculating them gives every word the same Form as before.
+With three daughters, where two share more Changes than all three, there's a suggestion for each. Pick the one you want at the top of the dialog.
+
 Loanwords
 ~~~~~~~~~
 
@@ -460,3 +508,315 @@ The changes are saved when you press OK, and new Etymons go after the ones alrea
 
 Inherited Etymons come from Recalculating, so they can't be added or removed by hand.
 You can still add a borrowed Etymon to an inherited Entry, and Recalculating keeps it.
+
+Scripts
+-------
+
+A Script is a set of Graphemes, the written symbols a Language uses, plus the direction its text runs.
+Scripts belong to the whole Project, so related Languages can share one, the way the Romance languages share the Latin alphabet.
+Open the **Scripts** page from the sidebar to see and edit them.
+
+Making a Script
+~~~~~~~~~~~~~~~
+
+Type a name and click **Add** to make an empty Script.
+To set up a romanization quickly, pick a Unicode script under **Start from**, like Latin, Cyrillic, Greek, Hebrew, or Arabic, and click **Add from Preset**.
+That fills in the script's basic letters and its writing direction. If you type a name first, the new Script gets that name.
+
+Each Script has a **Direction**: left to right, right to left, or top to bottom.
+The preview under it shows every Grapheme laid out that way.
+
+Adding Graphemes
+~~~~~~~~~~~~~~~~
+
+Add a Grapheme by its Unicode code point, written like ``U+0283``, ``0x283``, or just the character itself, like ``ʃ``.
+The name is optional. Without one, the Grapheme takes its Unicode name, like "latin small letter esh".
+Pick a Grapheme in the table to change its name or code point with **Update**, or take it out with **Remove**.
+
+Invented scripts
+~~~~~~~~~~~~~~~~
+
+For a script of your own, use code points in a Unicode Private Use Area, like ``U+E000`` to ``U+F8FF``, and pick a **Font** that has your characters in it.
+The Script's Graphemes are always shown in that font. A font that isn't installed on the computer is kept, and shows as "not installed".
+
+You can also add a Grapheme with a name and no code point, for a symbol you'll draw later.
+It's shown as not displayable until it has a code point or a Glyph.
+
+Building Graphemes from Components
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A Grapheme can be built from other Graphemes in the same Script, called its Components.
+That's how a Chinese character is built from radicals, a Hangul block from jamo, or an abugida syllable from a consonant and a vowel mark.
+
+Pick a Grapheme in the table, and its Components show in the **Components** card below.
+To add one, pick the Grapheme to use, its role, and its placement, and click **Add**.
+
+- The **role** says what the Component hints at. A **Semantic Component** hints at meaning, a **Phonetic Component** hints at sound, and **Shape** is just part of how the Grapheme looks.
+- The **placement** says where it sits: left, right, above, below, inside, around, or over the other Components.
+
+Components are kept in order. Pick one to change its role and placement with **Update**, move it with the arrows, or take it off with **Remove**.
+The same Component can be used more than once, like 木 twice in 林.
+A Grapheme can't be built from itself, even through other Components, so those aren't offered.
+
+The card also lists every Grapheme the picked one is a Component of, so you can see its family.
+The **Built from** column in the Grapheme table shows each Grapheme's Components.
+If you remove a Grapheme that's a Component of others, Wordweaver lists them and asks first, then takes it off them.
+
+Removing a Script also removes every Orthography that writes with it. Wordweaver asks first and names them.
+
+Orthographies
+-------------
+
+An Orthography is how one Language writes its Forms in one of the Project's Scripts.
+A Language can have several, like a native script and a romanization, and one of them is marked as primary.
+Two Languages can write with the same Script and still spell things their own way.
+Open the **Orthographies** page from the sidebar to edit the picked Language's Orthographies.
+
+Making an Orthography
+~~~~~~~~~~~~~~~~~~~~~
+
+Type a name, pick the Script it writes with, and click **Add**. Add a Script on the **Scripts** page first if there isn't one yet.
+The first Orthography is the primary one. Pick another and click **Make Primary** to change that.
+The primary Orthography's spelling is shown first everywhere.
+
+Each Orthography has a **Writing System Type**: alphabet, abjad, abugida, syllabary, logography, or featural.
+It's only a label that says how the Orthography uses its Script, and it doesn't change how anything is spelled.
+
+Spelling Rules
+~~~~~~~~~~~~~~
+
+A Spelling Rule says how to write a Phoneme, or a sequence of Phonemes, with Graphemes.
+Type the Phonemes in IPA, like ``ʃ`` or ``ts``, and the Graphemes to write them with, like ``sh`` or ``c``, and click **Add**.
+Type Graphemes as the characters themselves, or as code points like ``U+E000`` for an invented script.
+Leave the Graphemes empty for Phonemes that aren't written at all.
+
+To spell a Form, Wordweaver goes through its Phonemes and uses the longest rule that fits at each point.
+That's how digraphs work: with rules for ``t``, ``s``, and ``ts``, the Form /tsa/ is spelled with the ``ts`` rule, not ``t`` then ``s``.
+If two rules spell the same Phonemes, the higher one in the table wins. Use the arrow buttons to move a rule up or down.
+
+A rule can also say **Where** it applies, so one Phoneme can be spelled differently in different places.
+Pick what has to come right before the Phonemes and right after them: anything, the word edge (``#``), a Phoneme Class, or a Phoneme.
+This is the same notation as Allophone Rules. For example, with a rule /s/ → ``s`` and a rule /s/ → ``ss`` where Vowel _ Vowel,
+the Form /asa/ is spelled ``assa`` and /sat/ is spelled ``sat``.
+The longest rule still wins first. Among rules for the same Phonemes that fit, the one that says more about where it applies wins,
+so a rule with both sides set beats a rule with one side, which beats a rule for anywhere. Only then does the order in the table matter.
+If no rule fits a Phoneme in some place, like when its only rule is for between vowels, that spot is a gap.
+
+If you remove a Grapheme from its Script, the rules that write it are kept but shown in red, and they spell nothing until you fix them.
+If you remove a Phoneme or Phoneme Class that a rule's context names, the rule is shown in red and spells nothing too.
+Give it a new context before you save, since a rule whose context is gone isn't saved, just like an Allophone Rule.
+
+Abjads
+~~~~~~
+
+An abjad writes consonants and leaves most vowels out.
+Set the Writing System Type to abjad, and click **Leave Out Vowels** to add a rule that writes nothing for each vowel that doesn't have a rule yet.
+You can also add one by hand: type the Phoneme and leave the Graphemes empty.
+Phonemes left out like this aren't gaps. They're spelled, just with nothing.
+Add rules with a context for the places where a vowel is written after all, like /a/ → ``ا`` where # _ for a vowel at the start of a word.
+
+Syllabaries and abugidas
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+The box before the Phonemes picks what a rule matches. Most rules are **Phonemes** rules, which write their Phonemes wherever they are.
+
+A **Syllable** rule writes a whole syllable, which is how you build a syllabary, like ``ka`` → か.
+Wordweaver splits each Form into syllables with the Language's Syllable Structures from the **Phonotactics** page,
+so add those first. Syllable rules are tried before Phonemes rules at the start of each syllable, and the longest one that fits wins.
+A syllable rule can also write just the start of a syllable, and Phonemes rules write the rest, like ``ka`` → か and ``n`` → ん for /kan/.
+In an Orthography with syllable rules, each syllable is spelled on its own, and a syllable nothing can spell shows up as one gap, like "no rule for /tu/".
+New rules start as Syllable rules when the Orthography's Writing System Type is syllabary.
+
+A **Vowel mark** rule is for an abugida like Devanagari, where each consonant letter carries a vowel and other vowels are marks on it.
+Add Phonemes rules for the consonant letters, and for the vowels on their own, like ``i`` → इ. Then add a Vowel mark rule for each vowel's mark, like ``i`` → ि.
+The mark is used when the vowel comes right after a consonant in the same syllable, so /ki/ is written कि. Anywhere else, like at the start of a word, the vowel's own letter is used.
+For the inherent vowel, which the consonant letter already carries, add a Vowel mark rule with no Graphemes, like ``a`` → nothing, so /ka/ is just क.
+A Form that doesn't fit the Syllable Structures is still spelled: syllable rules don't fit anywhere in it, and a vowel mark goes on any vowel right after a consonant.
+Contexts (**Where**) work for Syllable and Vowel mark rules too. They look at the whole Form, so ``#`` is the edge of the word, not of the syllable.
+
+Entry Rules and logographies
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A logography writes whole words, not sounds. Under the Spelling Rules, **Entry Rules** lets you give an Entry its own Graphemes, like a logogram.
+Pick the Entry (type to find it), type its Graphemes, like ``U+E000``, and click **Add**.
+An Entry Rule always wins over the Spelling Rules, so an Entry with its own logogram is spelled with it, even when the Spelling Rules could spell its Form.
+Each Entry can have one Entry Rule per Orthography. Pick a row to change its Graphemes with **Update**, or click **Remove** to spell the Entry by its sound again.
+
+A word built from Morphemes, with no Entry Rule of its own, is written with its Morphemes' Entry Rules in order, as long as every one of them has one.
+Otherwise it's spelled by its sound.
+
+An Entry without an Entry Rule falls back to the Spelling Rules. In a logography with no Spelling Rules at all, it's listed under **Gaps**, so you can see which words still need a logogram.
+Removing an Entry from the Lexicon also removes its Entry Rules. If you remove a Grapheme an Entry Rule writes, the rule is shown in red and the Entry is spelled by its sound until you fix it.
+
+Blocks and featural scripts
+^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+A featural script like Hangul writes each sound with its own letter, then packs a syllable's letters into one block, so ㄱ + ㅏ + ㄴ is written 간.
+To do that, first build the blocks on the **Scripts** page: add each block as a Grapheme with its code point, and give it the letters as Components,
+in order, with their placements, like ㄱ on the left, ㅏ on the right, and ㄴ below.
+Then add Spelling Rules for the letters in the Orthography, like ``k`` → ㄱ, as for an alphabet.
+
+Under **Blocks**, each **Composition Rule** is one layout a block can have, like Left + Right + Below.
+Pick a placement for each of the syllable's Graphemes (two to four of them) and click **Add**, or click **Use the Script's Layouts** to add a rule for every layout the Script's blocks are built in.
+The table shows how many of the Script's blocks each layout has.
+
+Once an Orthography has a Composition Rule, each syllable is spelled on its own with the Spelling Rules, then written as one block:
+the block whose Components are the syllable's Graphemes, in order, with a rule's placements.
+The roles of the Components don't matter, but the placements do, so for Hangul you'd add both Left + Right (가) and Above + Below (고).
+If two rules both find a block for the same letters, the higher one in the table wins.
+
+- A syllable with no matching block, or whose block has no code point, is a gap, and **Gaps** says "no block for /sa/ (ㅅ + ㅏ)". Build the block, or add a rule for its layout, to fill it.
+- A syllable written with one Grapheme isn't composed, so a Syllable rule can still write a whole block itself, like a syllable with no Onset written ``a`` → ㅇ + ㅏ, which then becomes 아.
+- A Form that doesn't fit the Syllable Structures is composed as one block.
+- Entry Rules still win, and their Graphemes aren't composed.
+
+Conventions
+~~~~~~~~~~~
+
+Under the rules, **Conventions** says how Texts are written in the Orthography.
+They don't change how a Form is spelled, only how a Sentence is written out on the **Texts** page.
+
+- **Capitalization** is **Off**, or **Start of a Sentence** to give the first word a capital, like *Shati mira.*
+  Only the word's first Grapheme changes, so ⟨sh⟩ becomes ⟨Sh⟩.
+  A letter is capitalized only if its capital is in the Script too, so Scripts without case, like Hebrew, Arabic,
+  or an invented script in Private Use code points, are left as they are. The card says so.
+- **Between words** is a **Space**, a **Separator**, or **Nothing**.
+  For a separator, type its Grapheme, like ``·``, and click **Set**. It goes between two words,
+  but not next to punctuation, since the mark already splits the words. Pick **Nothing** for scripts written without breaks.
+- **Punctuation** lists the marks written with Graphemes of their own. Type the mark as you type it in Sentences, like ``?``,
+  and the Graphemes to write it with, like ``;`` for Greek, and click **Set**. Leave the Graphemes empty to leave the mark out.
+  Marks that aren't in the table are written as typed.
+
+Under the table, the first Sentence of the Language's Texts is written out with the conventions, so you can check them.
+You still type Sentences with spaces between words and the marks as you usually type them.
+If you remove a Grapheme the conventions use, the separator falls back to a space and the mark is written as typed until you fix it.
+
+Gaps
+~~~~
+
+Under the rules, **Gaps** lists every Form in the Lexicon that the Orthography can't fully spell, and the Phonemes, or syllables, that had no rule.
+In a spelling, a ``?`` marks each Phoneme, or syllable, that couldn't be spelled.
+Add rules for those Phonemes to fill the gaps.
+
+The **Lexicon** shows each Entry's spelling in every Orthography next to its Form, written like ⟨shala⟩, with the primary one first.
+Hover over an Entry to see which Orthography each spelling is from.
+
+Reading Text Back
+~~~~~~~~~~~~~~~~~
+
+**Read Back** turns text written in the Orthography back into the Forms it spells.
+Type or paste the text and click **Read**. Each word is read on its own, and words are split at spaces and at punctuation the Script doesn't have.
+The Orthography's **Conventions** are undone too: its separator and the Graphemes it writes punctuation with split words, and with capitals on, a capital at the start of a word is read as its small letter. A Grapheme a Spelling Rule writes is always read as itself.
+A block written by a **Blocks** rule is split into its Components and read as one syllable. A block whose layout has no rule is only read if a Spelling Rule writes it.
+Type Graphemes as the characters themselves, or as code points like ``U+E000``.
+
+Reading back isn't always one-to-one, so each word lists every Form that spells it:
+
+- With rules /ʃ/ → ``sh``, /s/ → ``s``, and /h/ → ``h``, the word ``shak`` could be /ʃak/ or /shak/.
+- In an abjad, the vowels aren't written, so ``kt`` could be /kt/, /kata/, /kit/, and many more.
+- If two rules write the same Graphemes, either Phoneme could be behind them.
+
+Under the Forms, Read Back says where the word is ambiguous, like "⟨sh⟩ can be read as /ʃ/ or /sh/".
+Forms that an Entry in the Lexicon has come first, with the Entry's Gloss. Then come Forms that fit the Phonotactics,
+if the Language has Syllable Structures, then the Forms that leave the fewest Phonemes unwritten.
+A Form is only listed if spelling it gives back exactly the same text, so contexts are respected:
+with a rule that writes /s/ as ``ss`` between vowels, ``assa`` reads as /asa/ (or /assa/), but ``asa`` can't be read.
+
+An abjad word can have thousands of readings, so Read Back stops after the first 200, starting with the ones that leave the fewest Phonemes out.
+Lexicon Entries are always found, however many readings there are.
+
+When a word can't be read, Read Back says where it stopped: a character that isn't a Grapheme in the Script,
+a Grapheme no Spelling Rule writes, or a spot where the rules that write it don't fit.
+
+Texts
+-----
+
+A Text is a story, a poem, or a set of examples written in one Language.
+Open the **Texts** page from the sidebar to write Texts in the picked Language.
+Type a name and click **Add** to start one. You can rename or remove it, and removing a Text with Sentences asks first.
+
+Writing Sentences
+~~~~~~~~~~~~~~~~~
+
+Type a Sentence's words in the first box, and what it means in the **Free translation** box, then click **Add** or press Enter.
+Type each word in IPA, like ``ʃati``, or spelled in the Orthography you're viewing, like ``shati``.
+Wordweaver links each word to an Entry in the Lexicon, or to one of its inflected forms from its Paradigm.
+So ``ʃati`` can be the plural of the Entry /ʃat/, and the Sentence shows it as a plural even if you later change the Grammar's rules.
+Punctuation, like ``.``, ``,``, ``¿``, or ``«``, is kept as it is.
+
+Pick a Sentence to change it. Its words and translation go back in the boxes, and **Update** saves your changes.
+Use the arrow buttons to move it up or down, and **Remove** to take it out.
+**New Sentence** clears the boxes so you can type another.
+
+Under the boxes, **Words** shows each word of the picked Sentence, with its Form, its Entry's Glosses, and the Values of the inflected form, like ``PL``.
+If a word could be more than one Entry, like two Homophones, pick it in the table and choose which one it is.
+
+Words that aren't in the Lexicon
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A word that doesn't match any Entry is marked with ⚠ and "Not in the Lexicon".
+Pick it in the **Words** table, check its Form, type a Gloss, and click **Coin Entry** to add it to the Lexicon.
+Every place you typed that word, in any Text, then uses the new Entry.
+
+If you remove an Entry that a Text uses, the Lexicon warns you first.
+Its words stay in the Text, marked as not in the Lexicon, so you can coin them again.
+
+Reading a Text in an Orthography
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Use **Show in** to read the Text in IPA or in any of the Language's Orthographies. It starts on the primary one.
+Each word is spelled from its inflected Form, and a ``?`` marks each Phoneme with no Spelling Rule.
+Sentences with gaps or unknown words are shown in red, with a ⚠ line saying what's wrong.
+
+Carrying a Text into daughters
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+To read the same story told centuries later, tick **Carry into daughter Languages** under a Text's name.
+The next time you Recalculate a daughter, it gets a copy of the Text, with the same name, or with the parent's name added if the daughter already has a Text by that name.
+
+- Each word of the copy is the daughter's Entry inherited from the word's Entry, so it's spelled with the daughter's Form after the Sound Changes.
+- An inflected word keeps its Paradigm cell, matched in the daughter's Grammar by the names of its Grammatical Categories and Values, like *Number: plural*.
+  If the daughter has no Value by that name, the word goes without it. If what's left isn't a cell of the word's Paradigm, it's marked with ⚠.
+- A word with no inherited Entry in the daughter is marked with ⚠ as not in the Lexicon, written with its Form after the Sound Changes.
+  Unknown words and punctuation are copied as they are.
+- The free translation is copied.
+- Orthographies aren't carried, so the copy is shown in the daughter's own Orthographies, or in IPA.
+
+The copy says which Text it was carried from. Each time you Recalculate the daughter, its Sentences are rebuilt from the parent's, so editing the parent's Text reaches the copy.
+
+- If you edit a Sentence in the copy, it's marked ✎ *Edited by hand*, and Recalculating keeps your edit, like an Exception.
+  Pick it and click **Rebuild** to drop your edit, so the next Recalculation rebuilds it from the parent's.
+  If the parent's Sentence is removed, your edited copy of it goes too.
+- Sentences you add to the copy stay, after the carried Sentence they followed.
+  A carried Sentence you remove or move comes back where the parent's Text has it, and removing the whole copy brings it back too.
+  Rename the copy as you like: Recalculating keeps the name.
+- The copy is carried too, so the story goes on into the daughter's own daughters. Untick it in the daughter to stop it there.
+- If you untick **Carry into daughter Languages** in the parent, remove the parent's Text, or detach the daughter, the copy becomes the daughter's own Text, with the Sentences it has then.
+  Recalculating doesn't change it after that. Ticking the box again makes a new copy.
+
+Interlinear Gloss
+~~~~~~~~~~~~~~~~~
+
+Pick a Sentence to see it as an **Interlinear Gloss**, the layout linguists use for examples.
+Each word gets a column with three lines, and the free translation goes underneath in quotes:
+
+.. code-block:: text
+
+    shati   miranu.
+    ʃat-i   mira-nu
+    cat-PL  see-PST.PL
+    ‘The cats saw.’
+
+- The first line is the Sentence spelled in the Orthography picked in **Show in**, or in IPA, with that Orthography's **Conventions**:
+  its capitals and punctuation show in the word columns too, and its word break goes between them in the first line.
+- The second line splits each word into its Morphemes, in IPA, with a hyphen between them.
+- The third line glosses each Morpheme. A Root uses its first Definition's first Gloss, and an inflectional Affix uses the
+  abbreviations of the Values it marks, like ``PL``. When one Affix marks several Values, they're joined with a period, like ``PST.PL``.
+  You can change a Value's abbreviation on the **Grammar** page.
+- A Value with no Affix of its own, like an unmarked singular, goes on the Root's Gloss with a period, like ``cat.SG``.
+  An Irregular Form isn't split, so all its Values go there too, like ``go.PST``.
+- A Value made by a Root change goes on with a backslash, like ``sing\PST``, and an infix goes in angle brackets, like ``s<um>ulat`` over ``write<AV>``.
+- A word built from Morphemes is split into them, like ``u-sol`` over ``not-sun``, as long as their Forms still add up to the word's Form.
+- A word that isn't in the Lexicon shows as typed, with ``?`` for its Gloss, in red.
+
+Click **Copy** to copy the Interlinear Gloss as plain text, with the columns lined up for a fixed-width font.
