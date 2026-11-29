@@ -80,6 +80,7 @@ class App(QMainWindow):
         self.overview_page.daughter_requested.connect(self.add_daughter)
         self.overview_page.parent_requested.connect(self.add_parent)
         self.overview_page.recalculate_requested.connect(self.recalculate)
+        self.overview_page.language_picked.connect(lambda language: self._open_page("lexicon", language))
         self.phonology_page = PhonologyPage(self.pages)
         self.phonology_page.changed.connect(self._on_inventory_changed)
         self.phonotactics_page = PhonotacticsPage(self.pages)
