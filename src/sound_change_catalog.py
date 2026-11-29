@@ -26,6 +26,10 @@ CATALOG_PATH = Path(__file__).parent / "sound_change_catalog.json"
 SOUND = ChangeKind.SOUND
 # The six named kinds of Semantic Change, each with its SemanticKind (semantic_change.py).
 SEMANTIC = ChangeKind.SEMANTIC
+# A Polysemous Entry splitting into separate Entries, and two of its Definitions merging into one (polysemy.py).
+SEMANTIC_SPLIT = ChangeKind.SEMANTIC_SPLIT
+SEMANTIC_MERGER = ChangeKind.SEMANTIC_MERGER
+POLYSEMY_KINDS = (SEMANTIC_SPLIT, SEMANTIC_MERGER)
 # Category Changes, written like +Value Number: dual (DU) (category_change.py).
 CATEGORY = ChangeKind.CATEGORY
 VALUE = ChangeKind.VALUE
@@ -37,11 +41,11 @@ INFLECTION_CLASS_MERGE = ChangeKind.INFLECTION_CLASS_MERGE
 CLASS_KINDS = (ANALOGY, INFLECTION_CLASS_MERGE)
 REANALYSIS = ChangeKind.REANALYSIS
 FUSION = ChangeKind.FUSION
-KINDS = (SOUND, SEMANTIC, CATEGORY, VALUE, LEVELING, ANALOGY, INFLECTION_CLASS_MERGE, REANALYSIS, FUSION)
+KINDS = (SOUND, SEMANTIC, *POLYSEMY_KINDS, CATEGORY, VALUE, LEVELING, ANALOGY, INFLECTION_CLASS_MERGE, REANALYSIS, FUSION)
 # The kinds whose Changes are filled in by their own dialog, so their entry has template text that shows what to fill in instead of Changes.
-FILLED_IN = (SEMANTIC, *CLASS_KINDS, REANALYSIS, FUSION)
+FILLED_IN = (SEMANTIC, *POLYSEMY_KINDS, *CLASS_KINDS, REANALYSIS, FUSION)
 # How the catalog file writes each kind. One it doesn't know is refused.
-KIND_NAMES = {SOUND: "sound", SEMANTIC: "semantic", CATEGORY: "category", VALUE: "value", LEVELING: "leveling", ANALOGY: "analogy",
+KIND_NAMES = {SOUND: "sound", SEMANTIC: "semantic", SEMANTIC_SPLIT: "semantic split", SEMANTIC_MERGER: "semantic merger", CATEGORY: "category", VALUE: "value", LEVELING: "leveling", ANALOGY: "analogy",
               INFLECTION_CLASS_MERGE: "inflection class merge", REANALYSIS: "reanalysis", FUSION: "fusion"}
 _KINDS_BY_NAME = {name: kind for kind, name in KIND_NAMES.items()}
 # A Semantic Change's template is a new Definition you write.
@@ -59,6 +63,7 @@ class CatalogEntry:
     like FUSION or SEMANTIC. Those have no `changes`: their `parameters` is text that shows what to fill in,
     and the Sound Changes dialog opens their dialog to add or edit one.
     A Semantic Change's entry has a `semantic_kind` too, and its example is a Gloss before and after.
+    A split's or merger's example is a word before and after.
     """
     name: str
     description: str
@@ -69,6 +74,11 @@ class CatalogEntry:
     # The template text of a kind that's filled in by a dialog, like FUSION.
     parameters: str = ""
     semantic_kind: SemanticKind | None = None
+
+    @property
+    def change_kind(self) -> ChangeKind:
+        """The kind of Language Change the entry adds, the same as `kind`."""
+        return self.kind
 
     @property
     def title(self) -> str:
@@ -88,6 +98,8 @@ class CatalogEntry:
         before, after = self.example
         if self.kind == SEMANTIC:
             return f"For example, '{before}' comes to mean '{after}'"
+        if self.kind in POLYSEMY_KINDS:
+            return f"For example, {before} becomes {after}"
         return f"For example, /{before}/ becomes /{after}/"
 
     def read(self, descents: "Descents", descent: "Descent", index: int | None=None) -> list[SoundRule]:
@@ -121,7 +133,8 @@ class CatalogEntry:
         :raises NotationError: If a template Change can't be read for that link's parent. Nothing's added then.
         :raises ValueError: If the link isn't in that Project, or `classes` isn't what the kind needs (see needs_classes),
             or the Classes aren't the parent's or can't merge, or it's another kind that's FILLED_IN by its own dialog,
-            like a Semantic Change, which needs its new Definition first (see Descents.add_semantic_change).
+            like a Semantic Change, which needs its new Definition first (see Descents.add_semantic_change), or a split or merger,
+            which needs its Definitions picked (see Descents.add_split and add_merger).
         """
         if self.kind == ANALOGY:
             if len(classes) != 1:
@@ -231,4 +244,5 @@ def _is_pair(value: Any) -> bool:
     return isinstance(value, Sequence) and not isinstance(value, str) and len(value) == 2 and all(isinstance(v, str) for v in value)
 
 __all__ = ["ANALOGY", "CATALOG_PATH", "CATEGORY", "CATEGORY_KINDS", "CLASS_KINDS", "FILLED_IN", "FUSION", "INFLECTION_CLASS_MERGE", "KINDS",
-           "KIND_NAMES", "LEVELING", "REANALYSIS", "SEMANTIC", "SEMANTIC_TEMPLATE", "SOUND", "VALUE", "CatalogEntry", "catalog", "read_catalog"]
+           "KIND_NAMES", "LEVELING", "POLYSEMY_KINDS", "REANALYSIS", "SEMANTIC", "SEMANTIC_MERGER", "SEMANTIC_SPLIT", "SEMANTIC_TEMPLATE", "SOUND",
+           "VALUE", "CatalogEntry", "catalog", "read_catalog"]

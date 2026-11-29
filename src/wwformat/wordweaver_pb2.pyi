@@ -112,6 +112,8 @@ class ChangeKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     CHANGE_KIND_UNKNOWN: _ClassVar[ChangeKind]
     CHANGE_KIND_SOUND: _ClassVar[ChangeKind]
     CHANGE_KIND_SEMANTIC: _ClassVar[ChangeKind]
+    CHANGE_KIND_SEMANTIC_SPLIT: _ClassVar[ChangeKind]
+    CHANGE_KIND_SEMANTIC_MERGER: _ClassVar[ChangeKind]
     CHANGE_KIND_CATEGORY: _ClassVar[ChangeKind]
     CHANGE_KIND_VALUE: _ClassVar[ChangeKind]
     CHANGE_KIND_LEVELING: _ClassVar[ChangeKind]
@@ -255,6 +257,8 @@ ETYMON_KIND_CALQUE: EtymonKind
 CHANGE_KIND_UNKNOWN: ChangeKind
 CHANGE_KIND_SOUND: ChangeKind
 CHANGE_KIND_SEMANTIC: ChangeKind
+CHANGE_KIND_SEMANTIC_SPLIT: ChangeKind
+CHANGE_KIND_SEMANTIC_MERGER: ChangeKind
 CHANGE_KIND_CATEGORY: ChangeKind
 CHANGE_KIND_VALUE: ChangeKind
 CHANGE_KIND_LEVELING: ChangeKind
@@ -825,7 +829,7 @@ class EtymonTable(_message.Message):
     def __init__(self, records: _Optional[_Iterable[_Union[Etymon, _Mapping]]] = ...) -> None: ...
 
 class LanguageChange(_message.Message):
-    __slots__ = ("id", "descent_id", "position", "kind", "disabled", "name", "description", "scope", "scope_entry_ids", "scope_part_of_speech_ids", "scope_inflection_class_ids", "scope_tag_ids", "target", "replacement", "before", "after", "target_conditions", "suprasegmentals", "analogy_model_class_id", "merged_class_id", "merged_into_class_id", "semantic_kind", "semantic_definition", "semantic_position", "keeps_concept_reference", "removes", "grammar_target", "grammar_addition", "reanalysis_entry_id", "reanalysis_form", "reanalysis_boundaries", "reanalysis_parts", "fusion_first_affix_id", "fusion_second_affix_id", "fusion_keeps_form", "fusion_form", "fusion_gloss")
+    __slots__ = ("id", "descent_id", "position", "kind", "disabled", "name", "description", "scope", "scope_entry_ids", "scope_part_of_speech_ids", "scope_inflection_class_ids", "scope_tag_ids", "target", "replacement", "before", "after", "target_conditions", "suprasegmentals", "analogy_model_class_id", "merged_class_id", "merged_into_class_id", "semantic_kind", "semantic_definition", "semantic_position", "keeps_concept_reference", "split_entry_id", "split_groups", "merger_first", "merger_second", "removes", "grammar_target", "grammar_addition", "reanalysis_entry_id", "reanalysis_form", "reanalysis_boundaries", "reanalysis_parts", "fusion_first_affix_id", "fusion_second_affix_id", "fusion_keeps_form", "fusion_form", "fusion_gloss")
     ID_FIELD_NUMBER: _ClassVar[int]
     DESCENT_ID_FIELD_NUMBER: _ClassVar[int]
     POSITION_FIELD_NUMBER: _ClassVar[int]
@@ -851,6 +855,10 @@ class LanguageChange(_message.Message):
     SEMANTIC_DEFINITION_FIELD_NUMBER: _ClassVar[int]
     SEMANTIC_POSITION_FIELD_NUMBER: _ClassVar[int]
     KEEPS_CONCEPT_REFERENCE_FIELD_NUMBER: _ClassVar[int]
+    SPLIT_ENTRY_ID_FIELD_NUMBER: _ClassVar[int]
+    SPLIT_GROUPS_FIELD_NUMBER: _ClassVar[int]
+    MERGER_FIRST_FIELD_NUMBER: _ClassVar[int]
+    MERGER_SECOND_FIELD_NUMBER: _ClassVar[int]
     REMOVES_FIELD_NUMBER: _ClassVar[int]
     GRAMMAR_TARGET_FIELD_NUMBER: _ClassVar[int]
     GRAMMAR_ADDITION_FIELD_NUMBER: _ClassVar[int]
@@ -888,6 +896,10 @@ class LanguageChange(_message.Message):
     semantic_definition: ExceptionDefinition
     semantic_position: int
     keeps_concept_reference: bool
+    split_entry_id: int
+    split_groups: _containers.RepeatedCompositeFieldContainer[DefinitionGroup]
+    merger_first: int
+    merger_second: int
     removes: bool
     grammar_target: GrammarTarget
     grammar_addition: GrammarAddition
@@ -900,7 +912,7 @@ class LanguageChange(_message.Message):
     fusion_keeps_form: bool
     fusion_form: _containers.RepeatedScalarFieldContainer[int]
     fusion_gloss: int
-    def __init__(self, id: _Optional[int] = ..., descent_id: _Optional[int] = ..., position: _Optional[int] = ..., kind: _Optional[_Union[ChangeKind, str]] = ..., disabled: _Optional[bool] = ..., name: _Optional[int] = ..., description: _Optional[int] = ..., scope: _Optional[_Union[ScopeKind, str]] = ..., scope_entry_ids: _Optional[_Iterable[int]] = ..., scope_part_of_speech_ids: _Optional[_Iterable[int]] = ..., scope_inflection_class_ids: _Optional[_Iterable[int]] = ..., scope_tag_ids: _Optional[_Iterable[int]] = ..., target: _Optional[_Iterable[_Union[ContextSide, _Mapping]]] = ..., replacement: _Optional[_Iterable[int]] = ..., before: _Optional[_Union[ContextSide, _Mapping]] = ..., after: _Optional[_Union[ContextSide, _Mapping]] = ..., target_conditions: _Optional[_Union[SyllableConditions, _Mapping]] = ..., suprasegmentals: _Optional[_Union[SuprasegmentalEdit, _Mapping]] = ..., analogy_model_class_id: _Optional[int] = ..., merged_class_id: _Optional[int] = ..., merged_into_class_id: _Optional[int] = ..., semantic_kind: _Optional[_Union[SemanticKind, str]] = ..., semantic_definition: _Optional[_Union[ExceptionDefinition, _Mapping]] = ..., semantic_position: _Optional[int] = ..., keeps_concept_reference: _Optional[bool] = ..., removes: _Optional[bool] = ..., grammar_target: _Optional[_Union[GrammarTarget, _Mapping]] = ..., grammar_addition: _Optional[_Union[GrammarAddition, _Mapping]] = ..., reanalysis_entry_id: _Optional[int] = ..., reanalysis_form: _Optional[_Iterable[int]] = ..., reanalysis_boundaries: _Optional[_Iterable[int]] = ..., reanalysis_parts: _Optional[_Iterable[_Union[ReanalysedPart, _Mapping]]] = ..., fusion_first_affix_id: _Optional[int] = ..., fusion_second_affix_id: _Optional[int] = ..., fusion_keeps_form: _Optional[bool] = ..., fusion_form: _Optional[_Iterable[int]] = ..., fusion_gloss: _Optional[int] = ...) -> None: ...
+    def __init__(self, id: _Optional[int] = ..., descent_id: _Optional[int] = ..., position: _Optional[int] = ..., kind: _Optional[_Union[ChangeKind, str]] = ..., disabled: _Optional[bool] = ..., name: _Optional[int] = ..., description: _Optional[int] = ..., scope: _Optional[_Union[ScopeKind, str]] = ..., scope_entry_ids: _Optional[_Iterable[int]] = ..., scope_part_of_speech_ids: _Optional[_Iterable[int]] = ..., scope_inflection_class_ids: _Optional[_Iterable[int]] = ..., scope_tag_ids: _Optional[_Iterable[int]] = ..., target: _Optional[_Iterable[_Union[ContextSide, _Mapping]]] = ..., replacement: _Optional[_Iterable[int]] = ..., before: _Optional[_Union[ContextSide, _Mapping]] = ..., after: _Optional[_Union[ContextSide, _Mapping]] = ..., target_conditions: _Optional[_Union[SyllableConditions, _Mapping]] = ..., suprasegmentals: _Optional[_Union[SuprasegmentalEdit, _Mapping]] = ..., analogy_model_class_id: _Optional[int] = ..., merged_class_id: _Optional[int] = ..., merged_into_class_id: _Optional[int] = ..., semantic_kind: _Optional[_Union[SemanticKind, str]] = ..., semantic_definition: _Optional[_Union[ExceptionDefinition, _Mapping]] = ..., semantic_position: _Optional[int] = ..., keeps_concept_reference: _Optional[bool] = ..., split_entry_id: _Optional[int] = ..., split_groups: _Optional[_Iterable[_Union[DefinitionGroup, _Mapping]]] = ..., merger_first: _Optional[int] = ..., merger_second: _Optional[int] = ..., removes: _Optional[bool] = ..., grammar_target: _Optional[_Union[GrammarTarget, _Mapping]] = ..., grammar_addition: _Optional[_Union[GrammarAddition, _Mapping]] = ..., reanalysis_entry_id: _Optional[int] = ..., reanalysis_form: _Optional[_Iterable[int]] = ..., reanalysis_boundaries: _Optional[_Iterable[int]] = ..., reanalysis_parts: _Optional[_Iterable[_Union[ReanalysedPart, _Mapping]]] = ..., fusion_first_affix_id: _Optional[int] = ..., fusion_second_affix_id: _Optional[int] = ..., fusion_keeps_form: _Optional[bool] = ..., fusion_form: _Optional[_Iterable[int]] = ..., fusion_gloss: _Optional[int] = ...) -> None: ...
 
 class GrammarTarget(_message.Message):
     __slots__ = ("source_id", "part", "from_parent", "name", "category_name")
@@ -947,6 +959,12 @@ class ReanalysedPart(_message.Message):
     affix_type: AffixType
     glosses: _containers.RepeatedScalarFieldContainer[int]
     def __init__(self, morpheme_id: _Optional[int] = ..., role: _Optional[_Union[MorphemeRole, str]] = ..., affix_type: _Optional[_Union[AffixType, str]] = ..., glosses: _Optional[_Iterable[int]] = ...) -> None: ...
+
+class DefinitionGroup(_message.Message):
+    __slots__ = ("positions",)
+    POSITIONS_FIELD_NUMBER: _ClassVar[int]
+    positions: _containers.RepeatedScalarFieldContainer[int]
+    def __init__(self, positions: _Optional[_Iterable[int]] = ...) -> None: ...
 
 class LanguageChangeTable(_message.Message):
     __slots__ = ("records",)

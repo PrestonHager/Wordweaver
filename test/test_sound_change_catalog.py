@@ -20,8 +20,9 @@ from wordweaver_project import LanguageKind, Project
 KINDS = ["Assimilation", "Dissimilation", "Lenition", "Fortition", "Elision", "Apocope", "Syncope", "Aphaeresis", "Epenthesis",
          "Metathesis", "Palatalization", "Merger", "Split", "Chain shift", "Monophthongization", "Diphthongization",
          "Compensatory lengthening", "Tonogenesis"]
-# The six named kinds of Semantic Change come next, then the other kinds of Change (spec #23).
+# The six named kinds of Semantic Change come next, then the two for Polysemy (#117), then the other kinds of Change (spec #23).
 SEMANTIC_KINDS = ["Broadening", "Narrowing", "Amelioration", "Pejoration", "Metaphor", "Metonymy"]
+POLYSEMY_KINDS = ["Semantic split", "Semantic merger"]
 OTHER_KINDS = ["Leveling", "Category innovation", "Category loss", "Value innovation", "Value loss", "Fusion", "Reanalysis", "Analogy",
                "Inflection Class Merge"]
 
@@ -57,7 +58,7 @@ class CatalogTestCase(unittest.TestCase):
 class TestCatalog(CatalogTestCase):
     def test_covers_every_kind_with_a_name_and_plain_description(self):
         # catalog() gives the Sound Changes, and catalog(None) every kind.
-        self.assertEqual([entry.name for entry in catalog(None)], KINDS + SEMANTIC_KINDS + OTHER_KINDS)
+        self.assertEqual([entry.name for entry in catalog(None)], KINDS + SEMANTIC_KINDS + POLYSEMY_KINDS + OTHER_KINDS)
         entries = self.sound_entries()
         self.assertEqual([entry.name for entry in entries], KINDS)
         for entry in entries:
@@ -90,14 +91,15 @@ class TestCatalog(CatalogTestCase):
         entries = catalog()
         entries.clear()
         self.assertEqual(len(catalog()), len(KINDS))
-        self.assertEqual(len(catalog(None)), len(KINDS) + len(SemanticKind) + len(OTHER_KINDS))
+        self.assertEqual(len(catalog(None)), len(KINDS) + len(SemanticKind) + len(POLYSEMY_KINDS) + len(OTHER_KINDS))
 
     def test_every_semantic_kind_is_in_the_same_catalog(self):
         # The six named kinds of Semantic Change come after the Sound Changes, each with its technical name and plain description.
         entries = catalog(ChangeKind.SEMANTIC)
         self.assertEqual([entry.name for entry in entries], SEMANTIC_KINDS)
         self.assertEqual([entry.semantic_kind for entry in entries], list(SemanticKind))
-        self.assertEqual(catalog(None)[len(KINDS):len(KINDS) + len(SemanticKind)], entries)
+        self.assertEqual(catalog(None)[len(KINDS):len(KINDS) + len(entries)], entries)
+        self.assertEqual([entry.name for entry in catalog(None)[len(KINDS) + len(entries):][:2]], POLYSEMY_KINDS)
         for entry in entries:
             with self.subTest(entry=entry.name):
                 self.assertIs(entry.kind, ChangeKind.SEMANTIC)

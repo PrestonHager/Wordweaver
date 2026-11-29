@@ -137,6 +137,7 @@ _Avoid_: Word list, Swadesh list (that's just one Concept List)
 
 **Polysemy**:
 When one Entry has several related Definitions, like one word meaning both "river" and "road".
+A Semantic split can give some of them Entries of their own in a daughter, and a Semantic merger can make two of them one.
 _Avoid_: Multiple meanings
 
 **Homophone**:
@@ -474,7 +475,7 @@ The list of common kinds of Sound Change that ships with the app, like Lenition 
 It also has other kinds of Language Change: Leveling, which has nothing to fill in but its Scope, and Analogy and Inflection Class Merge, which ask for the parent's Inflection Classes when they're added.
 Each kind has its technical name, a plain description, and template Changes, and picking one adds those Changes to a link for the user to adjust.
 The added Changes keep the kind's name and description, but nothing else ties them to the catalog. It has Category Changes too, like Value loss.
-The same catalog lists the six kinds of Semantic Change, whose template is a new Definition the user writes, so picking one opens its editor.
+The same catalog lists the six kinds of Semantic Change, whose template is a new Definition the user writes, so picking one opens its editor, and the Semantic split and Semantic merger, which open theirs.
 _Avoid_: Preset, library, rule list
 
 **Preview**:
@@ -542,6 +543,20 @@ An Entry without that Definition is skipped and reported, like a Form a Sound Ch
 The changed Definition's Concept Reference is cleared, unless the Change keeps the old one or links a new one.
 It's added from the Change list or the catalog, where each kind shows its technical name and plain description, and is named for its kind until the user renames it.
 _Avoid_: Meaning shift, sense change
+
+**Semantic split**:
+A Semantic Change that gives some of one Polysemous Entry's Definitions Entries of their own in the daughter, so its meanings can go their own ways.
+It picks the parent Entry and the Definitions each new Entry takes, by position where the split sits on the link. The Entry keeps the rest, and its ID, so it has to keep at least one.
+Each new Entry has the same Form and an inherited Etymon to the parent Entry, and is made by the Change, which finds it again each Recalculation so it keeps its ID.
+The Changes after the split run on each new Entry on its own, and a new Entry can have an Exception, which goes at the end of the link.
+Carried Texts keep pointing at the Entry that kept the ID. A split that no longer fits, like after a merger before it, is skipped and reported, and its new Entries go.
+_Avoid_: Homonym split, sense split
+
+**Semantic merger**:
+A Semantic Change that makes two of an Entry's Definitions one, by position, so meanings collapse together.
+The merged Definition goes where the first was, with both Definitions' Glosses and terms in order without repeats and both descriptions.
+Its Concept Reference stays if the two agree or only one has one, and is cleared otherwise. An Entry with fewer Definitions is left alone, so a Regular Scope works.
+_Avoid_: Definition join
 
 **Grammatical Change**:
 A Language Change that alters Morphemes or Grammar, like a full word turning into an Affix.

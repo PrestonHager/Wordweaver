@@ -27,7 +27,10 @@ class ChangeKind(IntEnum):
     SOUND = 1
     # Semantic Changes (semantic_change.py). Which of the six named kinds it is, like Broadening, is a SemanticKind of its own.
     SEMANTIC = 2
-    # 3 to 9 are left for other kinds; Grammatical and Syntactic kinds take 10 on.
+    # A Polysemous Entry splitting into separate Entries, and two Definitions merging into one (polysemy.py).
+    SEMANTIC_SPLIT = 3
+    SEMANTIC_MERGER = 4
+    # 5 to 9 are left for other kinds; Grammatical and Syntactic kinds take 10 on.
     # Grammatical Changes that add or remove a Grammatical Category, or one of its Values (category_change.py).
     CATEGORY = 10
     VALUE = 11
@@ -191,6 +194,8 @@ class Draft:
     made_by: tuple[int, int] | None = None
     # What each of its Definitions says now, in order. The daughter's Entry keeps its own Definition IDs, matched up by position.
     definitions: tuple[DefinitionContent, ...] = None  # pyright: ignore[reportAssignmentType]  Filled in from `earlier` when it's left out.
+    # A Draft of an Entry a Change made, like one a split gives a Polysemous Entry's Definitions, is keyed by the Change's ID and which one it is.
+    made_by: tuple[int, int] | None = None
 
     def __post_init__(self):
         if self.definitions is None:
@@ -226,7 +231,8 @@ class LanguageDraft:
     Recalculation runs every Change on one of these in turn (see LanguageChange.run_language), so a Change can see and change the whole
     Language: a Sound Change works Entry by Entry, and a Grammatical Change can change the Grammar and the Entries together.
     An Intermediate Stage is one of these too, after the Changes before it.
-    `made` has Drafts of the Entries Changes made along the way, like the Morphemes a Reanalysis splits off, which the later Changes run on too.
+    `made` has Drafts of the Entries Changes made along the way, like the Morphemes a Reanalysis splits off or the Entries a split gives
+    a Polysemous Entry's Definitions, which the later Changes run on too.
     """
     entries: tuple[Draft, ...]
     grammar: GrammarDraft
@@ -263,8 +269,8 @@ class LanguageDraft:
 
     @property
     def problems(self) -> tuple[ChangeProblem, ...]:
-        """What the Changes so far couldn't do, Entry by Entry."""
-        return tuple(problem for draft in self.entries for problem in draft.problems)
+        """What the Changes so far couldn't do, Entry by Entry, then on the Entries Changes made."""
+        return tuple(problem for draft in (*self.entries, *self.made) for problem in draft.problems)
 
 class LanguageChange(ABC):
     """One Change on a Descent link that turns a parent Language's features into a daughter's.

@@ -1,5 +1,5 @@
 {
-  "about": "The Change catalog. Most entries are common kinds of historical sound change, with their technical name, a plain description, and template Changes in Sound Change notation that run in order. Classes are written by the default labels (C, V, N, S, F, L) and sounds are free IPA. The example is one made-up Form before and after the template Changes. An entry with a \"kind\" is another kind of Language Change. \"semantic\" entries are the named kinds of Semantic Change, and the name says which: their template is a new Definition you write in your own words, so they have no Changes here, and their example is a Gloss before and after. \"leveling\" needs no template, \"category\" and \"value\" are Category Changes written like +Value Number: dual (DU), and \"analogy\", \"inflection class merge\", \"fusion\", and \"reanalysis\" have a \"template\" to show what their own dialog fills in, instead of Sound Changes. Add an entry here and it shows up in the app.",
+  "about": "The Change catalog. Most entries are common kinds of historical sound change, with their technical name, a plain description, and template Changes in Sound Change notation that run in order. Classes are written by the default labels (C, V, N, S, F, L) and sounds are free IPA. The example is one made-up Form before and after the template Changes. An entry with a \"kind\" is another kind of Language Change. \"semantic\" entries are the named kinds of Semantic Change, and the name says which: their template is a new Definition you write in your own words, so they have no Changes here, and their example is a Gloss before and after. \"semantic split\" and \"semantic merger\" split a Polysemous Entry's Definitions into separate Entries or merge two of them, and their example is a word before and after. \"leveling\" needs no template, \"category\" and \"value\" are Category Changes written like +Value Number: dual (DU), and \"analogy\", \"inflection class merge\", \"fusion\", and \"reanalysis\" have a \"template\" to show what their own dialog fills in, instead of Sound Changes. Add an entry here and it shows up in the app.",
   "entries": [
     {
       "name": "Assimilation",
@@ -156,6 +156,22 @@
       "description": "a word gains a meaning by association",
       "example": ["crown", "the monarch"],
       "note": "Write the whole Definition the word ends up with. It can keep the old Gloss next to the new one."
+    },
+    {
+      "name": "Semantic split",
+      "kind": "semantic split",
+      "template": "Definitions → a new Entry each",
+      "description": "a word with several meanings becomes separate words",
+      "example": ["bank 'shore; money-changer's bench'", "bank 'shore' and bank 'money-changer's bench'"],
+      "note": "Pick a Polysemous Entry and which of its Definitions go to each new Entry. It keeps the rest, and its ID, and each new Entry has the same Form and an inherited Etymon to it."
+    },
+    {
+      "name": "Semantic merger",
+      "kind": "semantic merger",
+      "template": "Definitions 1 + 2 → one",
+      "description": "two of a word's meanings become one",
+      "example": ["'shade; shadow'", "'shade, shadow'"],
+      "note": "Pick the two Definitions by number. The merged one takes both of their Glosses, and Entries with fewer Definitions are left alone."
     },
     {
       "kind": "leveling",

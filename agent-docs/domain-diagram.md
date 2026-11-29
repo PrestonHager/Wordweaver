@@ -55,6 +55,10 @@ classDiagram
     SoundChangeCatalog ..> SemanticChange : lists the six kinds of
     SemanticChange ..> Definition : replaces one, in the user's words
     SemanticChange ..> ConceptReference : clears, keeps, or links
+    SemanticSplit --|> LanguageChange
+    SemanticMerger --|> LanguageChange
+    SemanticSplit ..> Entry : gives some Definitions new inherited Entries, made_by the split
+    SemanticMerger ..> Definition : makes two one
     Preview ..> LanguageChange : without and with
     Preview ..> Entry : lists changed
     Trace ..> Entry : follows one

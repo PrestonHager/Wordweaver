@@ -350,7 +350,8 @@ class Entry:
         self._circumfix_split = circumfix_split
         # Where the Entry came from, in order. Only the Descent module sets these.
         self._etymons = list(etymons)
-        # The Language Change that made the Entry in a daughter, like a Morpheme a Reanalysis split off: its ID and which one it is.
+        # The Language Change that made the Entry in a daughter, like a Morpheme a Reanalysis split off, or one a split gave some of a
+        # Polysemous Entry's Definitions: its ID and which one it is.
         self._made_by = made_by
 
     @property
@@ -451,7 +452,7 @@ class Entry:
 
     @property
     def made_by(self) -> tuple[int, int] | None:
-        """The Change that made the Entry, and which of its Entries it is, like (Reanalysis ID, part), or None.
+        """The Change that made the Entry, and which of its Entries it is, like (Reanalysis ID, part) or (split ID, group), or None.
 
         Recalculation remakes such an Entry from its Change each time, keeping its ID, and removes it once the Change no longer makes it.
         """

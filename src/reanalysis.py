@@ -5,12 +5,13 @@
 # parent's Morphemes any more become new Morpheme Entries in the daughter, made by the Change.
 # The Descent module adds them (Descents.add_reanalysis) and calls recalculate_made_morphemes and carry_breakdowns while Recalculating.
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from language_change import REGULAR, ChangeKind, Draft, LanguageChange, LanguageDraft, MorphemeKey, Scope
 from lexicon import AffixType, Definition, Entry, Form, Lexicon, MorphemeRole
+from polysemy import is_split_entry
 
 if TYPE_CHECKING:
     from descent import Descent, Descents
@@ -266,16 +267,19 @@ class MadeMorphemes:
     changed: tuple[Entry, ...] = ()
     removed: tuple[Entry, ...] = ()
 
-def recalculate_made_morphemes(daughter: "Language", states: "Mapping[int, LanguageDraft]") -> MadeMorphemes:
+def recalculate_made_morphemes(daughter: "Language", states: "Mapping[int, LanguageDraft]", skip: Collection[tuple[int, int]]=()) -> MadeMorphemes:
     """Make, update, or remove the daughter's Entries that Changes make, like the Morphemes a Reanalysis splits off.
 
     Each made Draft from every link's run (`states`, by link ID) gives one Entry, found again by its key, so it keeps its ID from one
     Recalculation to the next. Its Form, Definitions, and Morpheme role come from the Change each time. Anything else on it, like a Part of Speech
     or Tags, is left alone. One whose Change no longer makes it, because it was removed, turned off, or can't redraw its word, is removed,
     and words built from it lose it as a Morpheme.
+    The Entries a split makes are inherited, so polysemy.recalculate_split_entries makes them instead: their keys are in `skip`,
+    and an Entry with an inherited Etymon is never one of these.
     """
     lexicon = daughter.lexicon
-    existing = {entry.made_by: entry for entry in lexicon if entry.made_by is not None}
+    existing = {entry.made_by: entry for entry in lexicon if entry.made_by is not None and not is_split_entry(entry)}
+    skip = set(skip)
     by_key: dict[tuple[int, int], Entry] = {}
     added: list[Entry] = []
     changed: list[Entry] = []
@@ -283,7 +287,7 @@ def recalculate_made_morphemes(daughter: "Language", states: "Mapping[int, Langu
         for draft in state.made:
             key = draft.made_by
             assert key is not None
-            if key in by_key:
+            if key in by_key or key in skip:
                 continue
             source = draft.earlier
             entry = existing.pop(key, None)

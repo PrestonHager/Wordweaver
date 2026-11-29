@@ -28,12 +28,13 @@ from inherited_grammar import (CarriedGrammar, ExceptionKey, GrammarChanges, Gra
 from inherited_paradigms import carry_grammar, recalculate_irregular_forms
 from leveling import DESCRIPTION as LEVELING_DESCRIPTION, NAME as LEVELING_NAME, Leveling, cell_evolver, clear_hand_made, leveled_of
 from intermediate_stage import IntermediateStage, check_stage_name
-from language_change import ChangeProblem, Draft, LanguageChange, LanguageDraft, Scope
+from language_change import ChangeKind, ChangeProblem, Draft, LanguageChange, LanguageDraft, Scope
 from lexicon import ConceptReference, Definition, Entry, Etymon, EtymonKind, Form
 from semantic_change import SemanticChange, SemanticKind, check_semantic, new_definition
 from sound_change import SoundChange, SoundRule, parse_notation
 from loanwords import adapt
 from reanalysis import ReanalysedPart, ReanalysisChange, carry_breakdowns, default_parts, recalculate_made_morphemes
+from polysemy import MERGER_NAME, SPLIT_NAME, SemanticMerger, SemanticSplit, check_merger, evolve_part, kind_description, recalculate_split_entries
 
 # The Project module imports this one, so we only import the Language back for type checking.
 if TYPE_CHECKING:
@@ -634,6 +635,82 @@ class Descents:
         change._position = new_position
         change._keeps_concept_reference = keeps
 
+    def add_split(self, descent: Descent, entry: Entry, groups: Iterable[Iterable[int]], name: str | None=None, about: str | None=None,
+                  index: int | None=None) -> SemanticSplit:
+        """Add a split to a link: one of the parent's Polysemous Entries becomes several Entries in the daughter. See polysemy.SemanticSplit.
+
+        `groups` are the Definitions each new Entry takes, by position from 0, among the ones the Entry has where the Change goes
+        (split_definitions gives them). The Entry keeps its ID and the rest. It's named Semantic split with its plain description unless
+        `name` and `about` say otherwise, and goes on the end, or at `index` in the order. The daughter doesn't change until it's Recalculated.
+
+        :raises ValueError: If the link isn't in this Project, the Entry isn't one of the parent's, or the groups don't fit its Definitions there.
+            Nothing's added then.
+        """
+        change = SemanticSplit(self._new_id(), entry.id, groups, SPLIT_NAME if name is None else name,
+                               kind_description(ChangeKind.SEMANTIC_SPLIT) if about is None else about)
+        self.check_split(descent, entry, change, index)
+        self._insert(descent, change, index)
+        return change
+
+    def set_split(self, change: SemanticSplit, groups: Iterable[Iterable[int]], entry: Entry | None=None):
+        """Change which Definitions a split takes into new Entries, or which Entry it splits. It keeps its ID, place, name, and Scope.
+
+        A new Entry it made before keeps its ID if its group is still there, counted in order.
+
+        :raises ValueError: If the Change isn't on a link in this Project, or the groups don't fit, as in add_split. It stays as it was then.
+        """
+        descent = self.descent_of(change)
+        word = entry if entry is not None else self.parent_of(descent).lexicon.get(change.entry_id)
+        if word is None:
+            raise ValueError(f"The Entry split {change.id} splits isn't in {self.parent_of(descent).name}'s Lexicon any more, so pick another")
+        new = SemanticSplit(change.id, word.id, groups)
+        live = self.changes(descent)
+        self.check_split(descent, word, new, live.index(change) if change in live else None)
+        change._entry_id, change._groups = new.entry_id, new.groups
+
+    def split_definitions(self, descent: Descent, entry: Entry, index: int | None=None) -> tuple[DefinitionContent, ...]:
+        """A parent Entry's Definitions where a split at `index` would go (the end with None): what the enabled Changes before it make of them.
+
+        :raises ValueError: If the link isn't in this Project, or the Entry isn't one of the parent's.
+        """
+        parent = self.parent_of(descent)
+        if parent.lexicon.get(entry.id) is not entry:
+            raise ValueError(f"/{entry.form}/ isn't in {parent.name}'s Lexicon, so a split on this link can't split it")
+        return self.evolve(descent, entry, until=index).definitions
+
+    def check_split(self, descent: Descent, entry: Entry, change: SemanticSplit, index: int | None=None):
+        """Check that a split fits a parent Entry's Definitions where it would go, at `index` (the end with None).
+
+        :raises ValueError: If it doesn't, saying why.
+        """
+        problem = change.problem(Draft(entry, entry.form, definitions=self.split_definitions(descent, entry, index)))
+        if problem is not None:
+            raise ValueError(problem)
+
+    def add_merger(self, descent: Descent, first: int=0, second: int=1, name: str | None=None, about: str | None=None,
+                   index: int | None=None) -> SemanticMerger:
+        """Add a merger to a link: two of each Entry's Definitions, by position from 0, become one. See polysemy.SemanticMerger.
+
+        It starts Regular, so Entries with fewer Definitions are left alone, and you pick a Scope with set_scope. It's named Semantic merger
+        with its plain description unless `name` and `about` say otherwise, and goes on the end, or at `index`.
+
+        :raises ValueError: If the link isn't in this Project, or the positions are wrong. Nothing's added then.
+        """
+        self._check_descent(descent)
+        change = SemanticMerger(self._new_id(), first, second, MERGER_NAME if name is None else name,
+                                kind_description(ChangeKind.SEMANTIC_MERGER) if about is None else about)
+        self._insert(descent, change, index)
+        return change
+
+    def set_merger(self, change: SemanticMerger, first: int, second: int):
+        """Change which two Definitions a merger joins. It keeps its ID, place, name, and Scope.
+
+        :raises ValueError: If the Change isn't on a link in this Project, or the positions are wrong. It stays as it was then.
+        """
+        self.descent_of(change)
+        check_merger(first, second)
+        change._first, change._second = first, second
+
     def set_scope(self, change: LanguageChange, scope: Scope):
         """Change which Entries a Change applies to. See Scope for how Regular and Sporadic Scopes and their filters work.
 
@@ -1047,7 +1124,7 @@ class Descents:
             if exception.form is None or stage is None or (upto is not None and order.index(stage) > order.index(upto)):
                 continue
             entry = self._exception_entry(descent, daughter, exception.entry_id)
-            if entry is None:
+            if entry is None or entry.made_by is not None:
                 continue
             for etymon in entry.etymons:
                 if etymon.kind is EtymonKind.INHERITED and etymon.descent_id == descent.id:
@@ -1106,19 +1183,27 @@ class Descents:
         inherited, added, changed = self._recalculate_entries(daughter, states, made)
         removed = self._drop_orphans(daughter, made, changed)
         changed = [entry for entry in changed if entry not in removed]
-        # The Entries Changes made, like the Morphemes a Reanalysis splits off, keyed by their Change (reanalysis.py).
-        made_morphemes = recalculate_made_morphemes(daughter, states)
+        # The Entries splits give some of a Polysemous Entry's Definitions, found again by their split (polysemy.py). They're inherited too.
+        split = recalculate_split_entries(self, daughter, states)
+        inherited += split.inherited
+        added += split.added
+        changed += [entry for entry in split.changed if entry not in changed]
+        removed += split.removed
+        # The other Entries Changes made, like the Morphemes a Reanalysis splits off, keyed by their Change (reanalysis.py).
+        # A split's Entries are inherited, so they're left to the step above.
+        made_morphemes = recalculate_made_morphemes(daughter, states, skip=split.by_key.keys())
         added += made_morphemes.added
         changed += [entry for entry in made_morphemes.changed if entry not in changed]
         removed += made_morphemes.removed
         changed = [entry for entry in changed if entry not in made_morphemes.removed]
+        made_by = {**split.by_key, **made_morphemes.by_key}
         # Exceptions for Entries that are gone now go with them.
         for descent in self.links_into(daughter):
             descent._exceptions = {e.entry_id: e for e in self.exceptions(descent)}
         # Then the Grammar, whose rules attach the Entries just made as their Affixes, and the Entries' own Grammar from it.
         # Note each Entry's Inflection Class first, since carrying the Grammar takes Entries out of a Class that goes, like one a merge took.
         classes_before = {entry.id: daughter.grammar.inflection_class_of(entry) for _, _, entry in inherited}
-        carried, grammar = self._recalculate_grammar(daughter, states, inherited, made_morphemes.by_key)
+        carried, grammar = self._recalculate_grammar(daughter, states, inherited, made_by)
         # The Classes Changes like Analogy moved Entries into.
         moved = self._moved_classes(states)
         regrouped = self._carry_entry_grammar(daughter, inherited, carried, moved)
@@ -1127,7 +1212,7 @@ class Descents:
             if entry not in changed and entry not in added:
                 changed.append(entry)
         # Then each word's Morpheme breakdown, now that every Morpheme has its role: the parent's, or the one a Reanalysis redrew.
-        for entry in carry_breakdowns(self, daughter, states, inherited, made_morphemes.by_key):
+        for entry in carry_breakdowns(self, daughter, states, inherited, made_by):
             if entry not in changed and entry not in added:
                 changed.append(entry)
         irregular = self._recalculate_paradigms(daughter, inherited, carried, states)
@@ -1151,8 +1236,11 @@ class Descents:
 
     def _made_entries(self, daughter: "Language") -> dict[tuple[int, int], Entry]:
         # The Entries each link made last time, by the link and the parent Entry they came from.
+        # Entries a Change made, like the ones a split makes, are found again by their Change instead (see polysemy.py).
         made: dict[tuple[int, int], Entry] = {}
         for entry in daughter.lexicon:
+            if entry.made_by is not None:
+                continue
             for etymon in entry.etymons:
                 if etymon.kind is EtymonKind.INHERITED and etymon.descent_id is not None:
                     made.setdefault((etymon.descent_id, etymon.earlier_entry_id), entry)
@@ -1526,6 +1614,9 @@ class Descents:
         if form is None and definitions is None:
             raise ValueError("Give the Form, the Definitions, or both, to keep as an Exception")
         descent = self._inheriting_link(entry)
+        if entry.made_by is not None and stage is not ...:
+            # An Entry a split made only exists after its split, so its Exception goes at the end of the link.
+            stage = None
         existing = descent._exceptions.get(entry.id)
         stage_id = self._stage_id(descent, existing, stage)
         kept_definitions = tuple(definitions) if definitions is not None else None
@@ -1553,6 +1644,9 @@ class Descents:
         if found is None or entry not in self.daughter_of(found[0]).lexicon:
             return None
         descent, _ = found
+        if entry.made_by is not None and stage is not ...:
+            # An Entry a split made only exists after its split, so its Exception goes at the end of the link (see add_exception).
+            stage = None
         now = EntryContent.of(entry)
         existing = self.exception_of(entry)
         stage_id = self._stage_id(descent, existing, stage)
@@ -1633,6 +1727,11 @@ class Descents:
         until = stage.position if stage is not None and any(s is stage for s in descent._stages) else None
         if earlier is None:
             return None
+        until = stage.position if stage is not None and any(s is stage for s in descent._stages) else None
+        if entry.made_by is not None:
+            # An Entry a split made is what the Changes make of its part of the parent Entry.
+            part = evolve_part(self, descent, earlier, entry.made_by, until)
+            return EntryContent(part.form, part.definitions) if part is not None else None
         draft = self.evolve(descent, earlier, until=until)
         return EntryContent(draft.form, draft.definitions)
 
@@ -1690,6 +1789,8 @@ class Descents:
         if earlier is None:
             return None
         draft = self._evolve_inherited(descent, earlier, entry)
+        if draft is None:
+            return None
         content = EntryContent(draft.form, draft.definitions)
         return exception.apply(content) if exception is not None else content
 
@@ -1915,9 +2016,11 @@ class Descents:
             return None
         return next(((c.descent, c.earlier) for c in candidates if c.form == form), None)
 
-    def _evolve_inherited(self, descent: Descent, earlier: Entry, entry: Entry | None) -> Draft:
+    def _evolve_inherited(self, descent: Descent, earlier: Entry, entry: Entry | None) -> Draft | None:
         # What Recalculation makes of a parent Entry for the daughter's `entry`, putting on a Form its Exception keeps at a Stage.
-        # A Form kept at the end goes on later, in _rebuild.
+        # A Form kept at the end goes on later, in _rebuild. An Entry a split made is its part of the parent Entry, or None if the split doesn't make it.
+        if entry is not None and entry.made_by is not None:
+            return evolve_part(self, descent, earlier, entry.made_by)
         exception = descent._exceptions.get(entry.id) if entry is not None else None
         stage = self._stage_by_id(descent, exception.stage_id) if exception is not None else None
         if exception is None or stage is None or exception.form is None:
@@ -1942,7 +2045,7 @@ class Descents:
             if exception.form is None:
                 continue
             entry = self._exception_entry(descent, daughter, exception.entry_id)
-            if entry is None or not any(e.kind is EtymonKind.INHERITED and e.descent_id == descent.id and e.earlier_entry_id == earlier.id
+            if entry is None or entry.made_by is not None or not any(e.kind is EtymonKind.INHERITED and e.descent_id == descent.id and e.earlier_entry_id == earlier.id
                                         for e in entry.etymons):
                 continue
             stage = self._stage_by_id(descent, exception.stage_id)
