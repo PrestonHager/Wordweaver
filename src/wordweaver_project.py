@@ -2,6 +2,7 @@
 
 import os
 import re
+import uuid as uuids
 from collections.abc import Callable, Iterable
 from dataclasses import replace
 from enum import IntEnum
@@ -87,9 +88,11 @@ class LanguageKind(IntEnum):
 class Language:
     """One conlang inside a Project, with its own Phoneme Inventory, Lexicon, Grammar, Orthographies, and Texts."""
 
-    def __init__(self, id: int, name: str, new_id: Callable[[], int], kind: LanguageKind, default_class_ids_start: int, tags: Tags | None=None):
+    def __init__(self, id: int, name: str, new_id: Callable[[], int], kind: LanguageKind, default_class_ids_start: int, tags: Tags | None=None,
+                 uuid: uuids.UUID | None=None):
         # Languages are made by Project.add_language, which hands out the IDs.
         self._id = id
+        self._uuid = uuid if uuid is not None else uuids.uuid4()
         self.name = name
         self.kind = kind
         self.inventory = PhonemeInventory(new_id)
@@ -106,6 +109,15 @@ class Language:
     @property
     def id(self) -> int:
         return self._id
+
+    @property
+    def uuid(self) -> uuids.UUID:
+        """A random UUID made with the Language and saved with it, so exports can give its records IDs that are unique across every Project.
+
+        Record IDs are only unique inside one Project, so LIFT's guids are made from this and the record ID (see exports.py).
+        A Language from a file saved before it existed gets a new one when it's loaded, which stays once the Project is saved.
+        """
+        return self._uuid
 
     @property
     def orthographies(self) -> Orthographies:
@@ -587,7 +599,8 @@ class Project:
                 stress=suprasegmentals.stress, tones=[strings.index(tone) for tone in suprasegmentals.tones], length=suprasegmentals.length,
                 stress_rule=int(language.phonotactics.stress_rule),  # pyright: ignore[reportArgumentType]  StressRule has the proto enum's values.
                 word_order=int(language.grammar.word_order), morphological_type=int(language.grammar.morphological_type),  # pyright: ignore[reportArgumentType]  Same for these.
-                primary_orthography_id=language.orthographies.primary.id if language.orthographies.primary is not None else 0))
+                primary_orthography_id=language.orthographies.primary.id if language.orthographies.primary is not None else 0,
+                uuid=language.uuid.bytes))
             for position, orthography in enumerate(language.orthographies):
                 contents.add_record(ChunkType.ORTHOGRAPHIES, pb.Orthography(
                     id=orthography.id, language_id=language.id, name=strings.index(orthography.name), script_id=orthography.script.id,
@@ -774,7 +787,12 @@ class Project:
             kind = LanguageKind(record.kind) if record.kind in LanguageKind._value2member_map_ else LanguageKind.LANGUAGE
             # Files from before Phoneme Classes don't have default Class IDs yet, so give them some now.
             class_ids_start = record.default_class_ids_start or project._reserve_ids(DEFAULT_CLASS_ID_BLOCK)
-            language = Language(record.id, strings[record.name], project._new_id, kind, class_ids_start, tags=project.tags)
+            # Files from before Language UUIDs don't have one, so the Language gets a new one.
+            try:
+                language_uuid = uuids.UUID(bytes=record.uuid) if record.uuid else None
+            except ValueError as e:
+                raise CorruptFileError(f"Language {record.id}'s UUID isn't 16 bytes") from e
+            language = Language(record.id, strings[record.name], project._new_id, kind, class_ids_start, tags=project.tags, uuid=language_uuid)
             try:
                 language.suprasegmentals = Suprasegmentals(record.stress, [strings[tone] for tone in record.tones], record.length)
             except ValueError as e:

@@ -1416,3 +1416,41 @@ spelled the way the view shows them. Each Sentence is one numbered example for t
 
 Wordweaver uses ``expex`` rather than ``gb4e``, the other common glossing package, because ``expex`` takes any number of lines with the free translation inside the same example,
 and ``gb4e`` changes how ``^`` and ``_`` work, which can break other packages and IPA typed into the file.
+
+Exports
+-------
+
+The **File** menu exports the Language you're editing to files other apps can read.
+
+- **Export Lexicon to CSV…** saves a spreadsheet with one row for each Definition.
+- **Export Lexicon to LIFT…** saves a LIFT file (``.lift``), see below.
+
+Exporting a Lexicon as LIFT
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+LIFT is the format SIL FieldWorks (FLEx), Lexique Pro, The Combine and other linguistics tools read.
+Wordweaver writes LIFT 0.13, the version they all accept. In FieldWorks, use **File › Import › LIFT Lexicon**.
+
+What goes in the file:
+
+- Every Entry is one LIFT entry. Homophones stay separate entries, numbered as homographs, like *sat* 1 and *sat* 2.
+- Its headword (the **lexical unit**) is its spelling in the primary Orthography.
+  If the Language has no Orthography yet, or the Orthography can't spell the whole Form, the headword is the Form in IPA.
+  An unfinished Entry has no headword.
+- Its Form is its **pronunciation**, in IPA.
+- Each Definition is a **sense**, so a word with Polysemy is one entry with several senses.
+  Its Glosses are the sense's glosses, in the Project's Gloss Language, and its description is the sense's definition.
+- The Part of Speech is on each sense, since that's where LIFT keeps it.
+- Each Etymon is an **etymology**, with the Language it came from, the earlier Entry's Form, and its Glosses.
+  Inherited words are marked ``proto``, Loanwords ``borrowed``, and Calques ``calque``.
+  An Etymon whose earlier Entry has been removed is left out.
+- Roots and Affixes are marked with their morph type, like ``root`` or ``suffix``, and words as ``stem``.
+
+Text in your Language is tagged ``qaa-x-`` and the Language's name, like ``qaa-x-testish`` for spellings and ``qaa-fonipa-x-testish`` for IPA.
+``qaa`` is the standard code for a language without one. FieldWorks asks which writing system each tag is when you import.
+A spelling in a Script of your own is written with its Private Use code points, so install the Script's font (see `Exporting a font`_) to read it.
+
+Each entry has an ID that stays the same every time you export, so importing a newer export into FieldWorks updates the entries you imported before, instead of adding them again.
+The IDs come from the Language, so two different Projects never share them. A Project saved by an older version of Wordweaver gets its IDs the first time it's opened, so save it before you export.
+
+Tags, technical terms, and Concept References aren't in the LIFT file yet. Use the CSV export for those.
