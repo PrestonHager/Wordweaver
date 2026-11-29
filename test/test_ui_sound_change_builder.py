@@ -326,5 +326,16 @@ class TestSyllablesAndSuprasegmentals(BuilderTestCase):
         rule = self.project.descents.read_notation(self.link, "V > {tone ˩} / _b{Onset}")
         self.assertEqual(describe_rule(rule), "Any Vowel gets tone ˩ before /b/ (in an Onset).")
 
+class TestBraces(BuilderTestCase):
+    def test_editing_keeps_syllable_positions_and_suprasegmentals(self):
+        # The builder doesn't ask about them, so editing a Change with braces keeps its braces.
+        builder = self.builder("k > x / {Coda}")
+        self.assertEqual(builder.notation(), "k > x / {Coda}")
+        builder.replacement_input.set_pieces([Sound("h")])
+        self.assertEqual(builder.notation(), "k > h / {Coda}")
+        builder = self.builder("V > {long} / _s{Coda}")
+        self.assertEqual(builder.notation(), "V > {long} / _s{Coda}")
+        self.assertTrue(self.ok(builder))
+
 if __name__ == "__main__":
     unittest.main()
