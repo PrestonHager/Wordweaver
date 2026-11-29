@@ -97,6 +97,19 @@ message Language {
   bytes uuid = 55;
   // A short description of the Language, for the title page of its exports. 0 means it has none.
   uint32 description = 57;
+  // The Grammar Sketch's sections that are turned off or have notes. A section that isn't here is on with no notes,
+  // so files from before the Grammar Sketch load with every section on.
+  repeated GrammarSketchSection grammar_sketch_sections = 63;
+}
+
+// One Grammar Sketch section's choice and notes, in a Language.
+message GrammarSketchSection {
+  // The section's key, like "phoneme_inventory". It's kept even when this version doesn't know the section.
+  uint32 key = 1;
+  // Whether the section is turned off. It's off rather than on, so a section that's left out is on.
+  bool off = 2;
+  // The section's notes. 0 means it has none.
+  uint32 notes = 3;
 }
 
 // Chunk LANGUAGES.

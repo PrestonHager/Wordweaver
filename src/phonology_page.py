@@ -10,38 +10,11 @@ import pyperclip
 from allophones_card import AllophonesCard
 from classes_card import ClassesCard
 from phonology import is_valid_phoneme
-from phonology_const import PULMONIC_CONSONANTS, VOWELS
+from phonology_const import BACKNESS, HEIGHTS, MANNERS, PLACES, PULMONIC_CONSONANTS, VOWELS
 from phonology_settings import FrequencyCard, SuprasegmentalsCard
 from theme import theme
 from widgets import Button, Card, Chip, FlowLayout, PageHeader, label
 from wordweaver_project import Language
-
-# Chart rows and columns, in the order the IPA chart uses, with the names we show for them.
-MANNERS = {
-    "plosive": "Plosive",
-    "nasal": "Nasal",
-    "trill": "Trill",
-    "tap": "Tap or flap",
-    "fricative": "Fricative",
-    "lateral-fricative": "Lateral\nfricative",
-    "approximant": "Approximant",
-    "lateral-approximant": "Lateral\napproximant",
-}
-PLACES = {
-    "bi-labial": "Bilabial",
-    "labio-dental": "Labio-\ndental",
-    "dental": "Dental",
-    "alveolar": "Alveolar",
-    "post-alveolar": "Post-\nalveolar",
-    "retroflex": "Retro-\nflex",
-    "palatal": "Palatal",
-    "velar": "Velar",
-    "uvular": "Uvular",
-    "pharyngeal": "Pharyn-\ngeal",
-    "glottal": "Glottal",
-}
-HEIGHTS = ["close", "near-close", "close-mid", "mid", "open-mid", "near-open", "open"]
-BACKNESS = ["front", "central", "back"]
 
 PHONEME_SIZE = 32
 

@@ -12,8 +12,14 @@ There's one function per export type, named ``export_<type>``. Each one:
 The exports so far:
 
 - ``export_lift``: a Language's Lexicon as LIFT 0.13 XML, the format SIL's tools like FieldWorks read.
+<<<<<<< HEAD
 - ``export_dictionary_pdf``: a Language's printable dictionary as PDF, in one or both directions and filtered by Tags or Parts of
   Speech, built by dictionary_export.py and rendered by pdf_document.py.
+=======
+- ``export_dictionary_pdf``: a Language's printable dictionary as PDF, built by dictionary_export.py and rendered by pdf_document.py.
+- ``export_grammar_sketch_pdf``: a Language's Grammar Sketch as PDF, with the sections and notes kept on the Language, built by
+  grammar_sketch.py and rendered by pdf_document.py.
+>>>>>>> origin/dev
 
 The Lexicon CSV (lexicon_csv.py) and Script Font (font_export.py) exports came first and live in their own modules.
 
@@ -141,6 +147,19 @@ def export_dictionary_pdf(project: "Project", language: "Language", path: str | 
         Path(path).write_bytes(contents)
     return contents
 
+def export_grammar_sketch_pdf(project: "Project", language: "Language", path: str | Path | None=None) -> bytes:
+    """Return a Language's Grammar Sketch as a PDF, and write it to `path` too when one is given. See grammar_sketch.
+
+    Which sections it has, and their notes, are the Language's ``grammar_sketch`` settings.
+
+    :raises ValueError: If the Language isn't in the Project.
+    :raises OSError: If the file can't be written.
+    """
+    contents = project.export_grammar_sketch_pdf(language)
+    if path is not None:
+        Path(path).write_bytes(contents)
+    return contents
+
 def lift_writing_system(project: "Project", language: "Language", ipa: bool=False) -> str:
     """The BCP 47 tag LIFT marks a Language's text with, like ``qaa-x-proto`` for spellings or ``qaa-fonipa-x-proto`` for Forms.
 
@@ -215,4 +234,4 @@ def _producer() -> str:
         return "Wordweaver"
     return f"Wordweaver {version}"
 
-__all__ = ["IPA_VARIANT", "LIFT_VERSION", "UNCODED_LANGUAGE", "export_dictionary_pdf", "export_lift", "lift_writing_system"]
+__all__ = ["IPA_VARIANT", "LIFT_VERSION", "UNCODED_LANGUAGE", "export_dictionary_pdf", "export_grammar_sketch_pdf", "export_lift", "lift_writing_system"]

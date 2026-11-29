@@ -355,7 +355,7 @@ class ProjectInfo(_message.Message):
     def __init__(self, name: _Optional[int] = ..., next_id: _Optional[int] = ..., gloss_language: _Optional[int] = ..., last_private_use_code_point: _Optional[int] = ...) -> None: ...
 
 class Language(_message.Message):
-    __slots__ = ("id", "name", "kind", "default_class_ids_start", "stress", "tones", "length", "stress_rule", "word_order", "morphological_type", "primary_orthography_id", "uuid", "description")
+    __slots__ = ("id", "name", "kind", "default_class_ids_start", "stress", "tones", "length", "stress_rule", "word_order", "morphological_type", "primary_orthography_id", "uuid", "description", "grammar_sketch_sections")
     ID_FIELD_NUMBER: _ClassVar[int]
     NAME_FIELD_NUMBER: _ClassVar[int]
     KIND_FIELD_NUMBER: _ClassVar[int]
@@ -369,6 +369,7 @@ class Language(_message.Message):
     PRIMARY_ORTHOGRAPHY_ID_FIELD_NUMBER: _ClassVar[int]
     UUID_FIELD_NUMBER: _ClassVar[int]
     DESCRIPTION_FIELD_NUMBER: _ClassVar[int]
+    GRAMMAR_SKETCH_SECTIONS_FIELD_NUMBER: _ClassVar[int]
     id: int
     name: int
     kind: LanguageKind
@@ -382,7 +383,18 @@ class Language(_message.Message):
     primary_orthography_id: int
     uuid: bytes
     description: int
-    def __init__(self, id: _Optional[int] = ..., name: _Optional[int] = ..., kind: _Optional[_Union[LanguageKind, str]] = ..., default_class_ids_start: _Optional[int] = ..., stress: _Optional[bool] = ..., tones: _Optional[_Iterable[int]] = ..., length: _Optional[bool] = ..., stress_rule: _Optional[_Union[StressRule, str]] = ..., word_order: _Optional[_Union[WordOrder, str]] = ..., morphological_type: _Optional[_Union[MorphologicalType, str]] = ..., primary_orthography_id: _Optional[int] = ..., uuid: _Optional[bytes] = ..., description: _Optional[int] = ...) -> None: ...
+    grammar_sketch_sections: _containers.RepeatedCompositeFieldContainer[GrammarSketchSection]
+    def __init__(self, id: _Optional[int] = ..., name: _Optional[int] = ..., kind: _Optional[_Union[LanguageKind, str]] = ..., default_class_ids_start: _Optional[int] = ..., stress: _Optional[bool] = ..., tones: _Optional[_Iterable[int]] = ..., length: _Optional[bool] = ..., stress_rule: _Optional[_Union[StressRule, str]] = ..., word_order: _Optional[_Union[WordOrder, str]] = ..., morphological_type: _Optional[_Union[MorphologicalType, str]] = ..., primary_orthography_id: _Optional[int] = ..., uuid: _Optional[bytes] = ..., description: _Optional[int] = ..., grammar_sketch_sections: _Optional[_Iterable[_Union[GrammarSketchSection, _Mapping]]] = ...) -> None: ...
+
+class GrammarSketchSection(_message.Message):
+    __slots__ = ("key", "off", "notes")
+    KEY_FIELD_NUMBER: _ClassVar[int]
+    OFF_FIELD_NUMBER: _ClassVar[int]
+    NOTES_FIELD_NUMBER: _ClassVar[int]
+    key: int
+    off: bool
+    notes: int
+    def __init__(self, key: _Optional[int] = ..., off: _Optional[bool] = ..., notes: _Optional[int] = ...) -> None: ...
 
 class LanguageTable(_message.Message):
     __slots__ = ("records",)

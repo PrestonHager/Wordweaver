@@ -11,7 +11,7 @@ _Avoid_: Workspace, file
 
 **Language**:
 One conlang inside a Project, with its own Phoneme Inventory, Lexicon, Grammar, and Orthographies.
-It can have a short description, which goes on the title page of its exports, like the Printable Dictionary.
+It can have a short description, which goes on the title page of its exports, like the Printable Dictionary and the Grammar Sketch.
 _Avoid_: Conlang (fine in casual talk, but not as a model name), project
 
 **Descent**:
@@ -524,7 +524,11 @@ It can be exported as LaTeX, one `expex` example per Sentence, with the abbrevia
 _Avoid_: Breakdown, annotation
 
 **Grammar Sketch**:
-A readable write-up of a Language's sounds, Phonotactics, Grammar, and Orthographies, made for export.
+A readable write-up of a Language's sounds, Phonotactics, Grammar, and Orthographies, made for export as a PDF.
+It has a title page with the Language's name and description, then a fixed list of sections, grouped into parts like the Sound System.
+The Sound System's sections are the Phoneme Inventory (as IPA consonant and vowel charts), Phoneme Classes, Allophone Rules, Suprasegmentals,
+and Phonotactics with example words.
+Each section can be turned on or off, and each holds free-text notes, which go under its heading. The choices and notes are kept on the Language.
 _Avoid_: Reference grammar (that's a much bigger book), summary
 
 **Printable Dictionary**:

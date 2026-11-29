@@ -15,6 +15,7 @@ import pyperclip
 from about import About
 from detach_dialog import DetachDialog
 from dictionary_export_dialog import ExportDictionaryDialog
+from grammar_sketch_dialog import ExportGrammarSketchDialog
 from exports import export_lift
 from shared_ancestor_dialog import SharedAncestorDialog
 from grammar_page import GrammarPage
@@ -317,6 +318,7 @@ class App(QMainWindow):
             ("export_csv", "&Export Lexicon to CSV…", None, "", self.export_lexicon_csv),
             ("export_lift", "Export Lexicon to &LIFT…", None, "", self.export_lexicon_lift),
             ("export_dictionary", "Export &Dictionary as PDF…", None, "", self.export_dictionary_pdf),
+            ("export_grammar_sketch", "Export &Grammar Sketch as PDF…", None, "", self.export_grammar_sketch_pdf),
             ("seed", "Seed from &Concept List…", None, "", self.seed_from_concept_list),
             ("settings", "Project Se&ttings…", None, "", self.edit_project_settings),
             None,
@@ -354,7 +356,7 @@ class App(QMainWindow):
     def _update_main_view(self):
         # First, turn the menu actions on or off for whether a Project is open.
         has_project = self.project is not None
-        for key in ("close", "save", "save_as", "compact", "export_csv", "export_lift", "export_dictionary", "seed", "settings", "copy", "overview", "phonology", "phonotactics", "lexicon", "grammar", "scripts", "orthographies", "texts"):
+        for key in ("close", "save", "save_as", "compact", "export_csv", "export_lift", "export_dictionary", "export_grammar_sketch", "seed", "settings", "copy", "overview", "phonology", "phonotactics", "lexicon", "grammar", "scripts", "orthographies", "texts"):
             self.menu_actions[key].setEnabled(has_project)
         self.menu_actions["paste"].setEnabled(has_project and pyperclip.paste() != '')
         # Then show the welcome page or the workspace.
@@ -764,6 +766,17 @@ class App(QMainWindow):
             return
         self.status_bar.showMessage(f"Exported the dictionary to {dialog.file}", 4000)
         self.logger.info(f"Exported the dictionary of \"{self.language.name}\" to {dialog.file}")
+
+    def export_grammar_sketch_pdf(self):
+        if self.project is None or self.language is None:
+            return
+        # The dialog asks which sections to include and their notes, then where to save the PDF.
+        dialog = ExportGrammarSketchDialog(self.project, self.language, self)
+        dialog.exec()
+        if dialog.file is None:
+            return
+        self.status_bar.showMessage(f"Exported the Grammar Sketch to {dialog.file}", 4000)
+        self.logger.info(f"Exported the Grammar Sketch of \"{self.language.name}\" to {dialog.file}")
 
     def seed_from_concept_list(self):
         # The Lexicon page has the same action as a button, so this opens the page and seeds from there.
