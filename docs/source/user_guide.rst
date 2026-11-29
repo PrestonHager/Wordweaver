@@ -50,6 +50,7 @@ These make a daughter out of date:
 - adding, removing, or editing an Entry in a parent: its Form, its Definitions, its Part of Speech, Inflection Class, or Morpheme role;
 - changing a parent's Grammar in a way that changes its Paradigms, or the daughter's in a way that changes what its rules make of its inherited Entries;
 - adding, editing, moving, removing, or turning off a Sound Change on a link into it, or changing its Scope;
+- changing the parent's Syllable Structures, Stress, or tones, when one of those Sound Changes uses syllables or Suprasegmentals;
 - changing which Phonemes are in a Phoneme Class that one of those Sound Changes uses;
 - adding or removing an Exception, so the daughter shows out of date after you edit an inherited Entry, until you Recalculate it.
 
@@ -128,11 +129,13 @@ so you can fix the Form or the Syllable Structures.
 
 If the notation can't be read, the dialog says what's wrong as you type.
 
-You don't have to know the notation. The **Build** button opens a builder that asks four plain questions:
+You don't have to know the notation. The **Build** button opens a builder that asks a few plain questions:
 
 - **What changes?** Pick sounds or Phoneme Classes from the list and press **Add**. Leave it empty to add a new sound.
 - **What does it become?** Pick the sounds it becomes. Leave it empty to drop it.
 - **What comes before?** and **What comes after?** Pick *anything*, *# edge of a word*, a Phoneme Class, or a sound.
+- **Only where it's…** and **What else does it get?**, and a second list next to each side, add syllable positions and Suprasegmentals,
+  like *Coda*, *unstressed*, or *tone ˩*, which go in braces in the notation (see above). Type several with commas, like *Coda, unstressed*.
 
 You can also type an IPA sound into a list, like ``ɛ``, even if the parent doesn't have it, and press **Add**.
 Remove a piece with its **×**.
@@ -170,9 +173,9 @@ A chain shift adds several Changes, in the order that keeps the sounds from merg
 Templates use the default Class labels, like ``V`` and ``C``.
 If the parent has no Class with that label, nothing is added. The template goes in the form with what's wrong, so you can fix it and press **Add Change**.
 
-A few templates are simpler than the real thing for now.
-Dissimilation only looks at the sound right next to it, syncope can't tell which vowels are stressed,
-compensatory lengthening needs one Change for each vowel, and tonogenesis drops the sound but can't add the tone yet.
+Dissimilation is simpler than the real thing for now: it only looks at the sound right next to it.
+Syncope, compensatory lengthening, and tonogenesis use syllables and Suprasegmentals (see above),
+so they need the parent to have Syllable Structures, and syncope also needs it to use Stress.
 
 Previewing and tracing
 ^^^^^^^^^^^^^^^^^^^^^^

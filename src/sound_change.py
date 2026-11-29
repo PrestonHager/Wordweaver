@@ -355,6 +355,20 @@ def _edit(groups: list[str]) -> SuprasegmentalEdit:
                               found["long"][0] if "long" in found else None,  # pyright: ignore[reportArgumentType]
                               tone if tone_test is ToneTest.IS else "", tone_test is ToneTest.NONE)
 
+def read_conditions(text: str, where: str="It") -> SyllableConditions:
+    """Read what goes in one pair of braces for a sound or a side of the context, like Coda, unstressed. The braces are optional.
+
+    :raises NotationError: If it can't be read.
+    """
+    return _conditions([text.strip().removeprefix("{").removesuffix("}")], where) if text.strip() else ANY_SYLLABLE
+
+def read_edit(text: str) -> SuprasegmentalEdit:
+    """Read what goes in the braces after the >, like long or tone ˥. The braces are optional.
+
+    :raises NotationError: If it can't be read.
+    """
+    return _edit([text.strip().removeprefix("{").removesuffix("}")]) if text.strip() else NO_EDIT
+
 def _segments(text: str, symbols: list[str], classes: list[PhonemeClass], language: str, where: str) -> list[Sound | PhonemeClass | WordBoundary]:
     # Split one part of the notation into its sounds, Classes, and word edges. ∅ on its own is nothing.
     if text in NOTHING:
@@ -446,4 +460,4 @@ def _write_segments(parts: Sequence[Segment | WordBoundary]) -> str:
 def _write_side(side: ContextSide) -> str:
     return "" if side is None else _write_segments([side])
 
-__all__ = ["ARROWS", "NOTHING", "NotationError", "SoundChange", "SoundRule", "parse_notation", "write_notation"]
+__all__ = ["ARROWS", "NOTHING", "NotationError", "SoundChange", "SoundRule", "parse_notation", "read_conditions", "read_edit", "write_notation"]
