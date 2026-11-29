@@ -321,6 +321,7 @@ _Avoid_: Dry run, simulation
 **Trace**:
 One Entry's history along a Descent link: its Form to start with, then its Form after each enabled Language Change, in order.
 The last Form is what the Changes give the inherited Entry, before any Exception goes on top. Nothing is saved.
+Preview and Trace both show a Form a Change had to skip, like one it can't split into syllables, the same as Recalculation reports it.
 _Avoid_: Derivation (that's a word-building term), history log
 
 **Intermediate Stage**:
@@ -367,7 +368,7 @@ The Changes also run on every cell of the parent Entry's Paradigm, and a cell th
 Cells are matched across the two Grammars by their Categories' and Values' names.
 Then the Entry's Exception, if it has one, goes on top.
 It reports the inherited Entries it added, changed, and removed, with their old and new Forms, and how many Irregular Forms it added, changed, and removed.
-A daughter is **out of date** when anything a link into it reads has changed since its last Recalculation: the parent's Entries with their Grammar and Paradigms, the Changes and their Scopes, the link's Exceptions, and what the daughter's own Inflection rules make of its inherited Entries.
+A daughter is **out of date** when anything a link into it reads has changed since its last Recalculation: the parent's Entries with their Grammar and Paradigms, the Changes and their Scopes, the parent's Phonotactics when a Change needs syllables, the link's Exceptions, and what the daughter's own Inflection rules make of its inherited Entries.
 Intermediate Stages don't count, since Recalculation runs the whole link.
 _Avoid_: Refresh, sync, regenerate
 
