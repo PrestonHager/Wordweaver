@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from intermediate_stage import IntermediateStage, check_stage_name
-from language_change import Draft, LanguageChange
+from language_change import Draft, LanguageChange, Scope
 from lexicon import Entry, Etymon, EtymonKind, Form
 from loanwords import adapt
 from sound_change import SoundChange, SoundRule, parse_notation
@@ -70,6 +70,37 @@ class RecalculationReport:
     def is_empty(self) -> bool:
         """Whether the daughter was already up to date, so nothing changed."""
         return not (self.added or self.changed or self.removed)
+
+@dataclass(frozen=True)
+class PreviewRow:
+    """One parent Entry a previewed Change would change: what the link makes of its Form without the Change, and with it."""
+    entry: Entry
+    before: Form
+    after: Form
+
+@dataclass(frozen=True)
+class TraceStep:
+    """One enabled Change in a Trace, and the Form just before and just after it ran."""
+    change: LanguageChange
+    before: Form
+    after: Form
+
+    @property
+    def changed(self) -> bool:
+        """Whether this Change did anything to the Form."""
+        return self.before != self.after
+
+@dataclass(frozen=True)
+class Trace:
+    """One parent Entry's history along a Descent link: its Form to start with, then a step for each enabled Change, in order."""
+    entry: Entry
+    start: Form
+    steps: tuple[TraceStep, ...] = ()
+
+    @property
+    def end(self) -> Form:
+        """The Form after every step, which is what Recalculation gives the inherited Entry."""
+        return self.steps[-1].after if self.steps else self.start
 
 class Descents:
     """Every Descent link in a Project, and Recalculation along them.
@@ -192,6 +223,27 @@ class Descents:
         """
         change._rule = self.read_notation(self.descent_of(change), notation)
 
+    def set_scope(self, change: LanguageChange, scope: Scope):
+        """Change which Entries a Change applies to. See Scope for how Regular and Sporadic Scopes and their filters work.
+
+        A Sporadic Scope's Entries and the filters' Parts of Speech and Inflection Classes have to be the link's parent's,
+        since Changes run on the parent's Entries. The Tags have to be the Project's. The daughter doesn't change until it's Recalculated.
+
+        :raises ValueError: If the Change isn't on a link in this Project, or the Scope points at something that isn't the parent's.
+        """
+        parent = self.parent_of(self.descent_of(change))
+        grammar = parent.grammar
+        if any(parent.lexicon.get(id) is None for id in scope.entry_ids):
+            raise ValueError(f"A Sporadic Change can only pick Entries in {parent.name}'s Lexicon")
+        if any(grammar.get_part_of_speech(p.id) is not p for p in scope.parts_of_speech):
+            raise ValueError(f"A Change can only filter by {parent.name}'s Parts of Speech")
+        if any(grammar.get_inflection_class(c.id) is not c for c in scope.inflection_classes):
+            raise ValueError(f"A Change can only filter by {parent.name}'s Inflection Classes")
+        tags = parent.lexicon.tags
+        if tags is not None and any(t not in tags for t in scope.tags):
+            raise ValueError("A Change can only filter by this Project's Tags")
+        change._scope = scope
+
     def remove_change(self, change: LanguageChange):
         """Take a Change off its link. Its ID is never handed out again.
 
@@ -233,6 +285,91 @@ class Descents:
             if change.enabled:
                 draft = change.run(draft)
         return draft
+
+    def preview_change(self, change: LanguageChange, notation: str | None=None) -> "list[PreviewRow]":
+        """What a Change on a link does to the daughter: every parent Entry whose evolved Form it changes, with the Form without it and with it.
+
+        Each Form is what the whole link makes of the Entry, so the after Forms are what Recalculation then gives the daughter,
+        and a Change that a later one undoes shows nothing. A turned-off Change is previewed as if it were on.
+        `notation` previews a Sound Change as if it were rewritten like that, in its place.
+        Nothing in the Project changes.
+
+        :raises NotationError: If `notation` can't be read.
+        :raises ValueError: If the Change isn't on a link in this Project, or `notation` is given for a Change that isn't a Sound Change.
+        """
+        descent = self.descent_of(change)
+        candidate = change
+        if notation is not None:
+            if not isinstance(change, SoundChange):
+                raise ValueError(f"Change {change.id} isn't a Sound Change, so it has no notation to rewrite")
+            candidate = SoundChange(change.id, self.read_notation(descent, notation), scope=change.scope)
+        return self._preview(descent, candidate, change, replaces=True)
+
+    def preview_notation(self, descent: Descent, notation: str, index: int | None=None) -> "list[PreviewRow]":
+        """What a new Sound Change would do to the daughter, before you add it. See preview_change.
+
+        It goes on the end, or at `index` in the order, the same as add_sound_change. Nothing in the Project changes.
+
+        :raises NotationError: If the notation can't be read.
+        :raises ValueError: If the link isn't in this Project.
+        """
+        # ID 0 is never handed out, so the Change can't be mistaken for one on the link.
+        candidate = SoundChange(0, self.read_notation(descent, notation))
+        return self._preview(descent, candidate, self._at(descent, index), replaces=False)
+
+    def trace(self, descent: Descent, entry: Entry, form: Form | None=None) -> "Trace":
+        """Step one parent Entry through a link's enabled Changes, in order, keeping its Form after each one.
+
+        The last step's Form is the one Recalculation gives the inherited Entry (see evolve).
+        `form` starts from another Form, like one of its Paradigm cells. Nothing in the daughter changes.
+
+        :raises ValueError: If the link isn't in this Project.
+        """
+        self._check_descent(descent)
+        draft = Draft.of(entry, form)
+        start = draft.form
+        steps = []
+        for change in self.changes(descent):
+            if change.enabled:
+                after = change.run(draft)
+                steps.append(TraceStep(change, draft.form, after.form))
+                draft = after
+        return Trace(entry, start, tuple(steps))
+
+    def _at(self, descent: Descent, index: int | None) -> LanguageChange | None:
+        # The Change a new one put at `index` among the live ones would go just before, or None for the end.
+        live = self.changes(descent)
+        if index is None or index >= len(live):
+            return None
+        return live[max(index, 0)]
+
+    def _preview(self, descent: Descent, candidate: LanguageChange, place: LanguageChange | None, replaces: bool) -> "list[PreviewRow]":
+        # Run the link without and with `candidate`, which goes in place of `place` when it `replaces` it, or just before it otherwise,
+        # or on the end when `place` is None. Turned-off Changes are skipped, but the candidate always runs.
+        self._check_descent(descent)
+        parent = self.parent_of(descent)
+        without: list[LanguageChange] = []
+        with_candidate: list[LanguageChange] = []
+        for change in descent._changes:
+            if change is place and candidate.is_live_in(parent):
+                with_candidate.append(candidate)
+            if change is place and replaces:
+                continue
+            if change.enabled and change.is_live_in(parent):
+                without.append(change)
+                with_candidate.append(change)
+        if place is None and candidate.is_live_in(parent):
+            with_candidate.append(candidate)
+        rows = []
+        for earlier in parent.lexicon:
+            before, after = Draft.of(earlier), Draft.of(earlier)
+            for change in without:
+                before = change.run(before)
+            for change in with_candidate:
+                after = change.run(after)
+            if before.form != after.form:
+                rows.append(PreviewRow(earlier, before.form, after.form))
+        return rows
 
     def stages(self, descent: Descent) -> list[IntermediateStage]:
         """A link's Intermediate Stages, in order along it. Ones at the same place keep the order they were put there.
@@ -552,4 +689,4 @@ def calque_form(morphemes: Iterable[Entry]) -> Form:
     """
     return Form(phoneme for morpheme in morphemes for phoneme in morpheme.form.phonemes)
 
-__all__ = ["Descent", "Descents", "IntermediateStage", "RecalculationReport", "calque_form"]
+__all__ = ["Descent", "Descents", "IntermediateStage", "PreviewRow", "RecalculationReport", "Trace", "TraceStep", "calque_form"]
