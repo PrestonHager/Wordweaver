@@ -345,8 +345,6 @@ class App(QMainWindow):
         report = self.project.recalculate(daughter)
         self._update_project_view()
         message = report_summary(daughter, report)
-        if report.problems:
-            message += f" Some Changes skipped {len(report.problems)} {'Form' if len(report.problems) == 1 else 'Forms'}."
         self.status_bar.showMessage(message, 8000)
         self.logger.info(message)
         # Show what changed, without waiting on it, so you can look at the Lexicon next to it.

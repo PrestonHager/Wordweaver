@@ -108,17 +108,26 @@ class RecalculationReport:
 
 @dataclass(frozen=True)
 class PreviewRow:
-    """One parent Entry a previewed Change would change: what the link makes of its Form without the Change, and with it."""
+    """One parent Entry a previewed Change would change: what the link makes of its Form without the Change, and with it.
+
+    `problem` says why the previewed Change would skip the Form, like one it can't split into syllables (#77).
+    A row with a problem is listed even when its Form doesn't change, so a skipped Form isn't hidden.
+    """
     entry: Entry
     before: Form
     after: Form
+    problem: str | None = None
 
 @dataclass(frozen=True)
 class TraceStep:
-    """One enabled Change in a Trace, and the Form just before and just after it ran."""
+    """One enabled Change in a Trace, and the Form just before and just after it ran.
+
+    `problem` says why the Change skipped the Form, like one it couldn't split into syllables, or is None if it didn't.
+    """
     change: LanguageChange
     before: Form
     after: Form
+    problem: str | None = None
 
     @property
     def changed(self) -> bool:
@@ -131,6 +140,11 @@ class Trace:
     entry: Entry
     start: Form
     steps: tuple[TraceStep, ...] = ()
+
+    @property
+    def problems(self) -> list[str]:
+        """Why Changes skipped the Form along the way, in order, the same as Recalculation reports them."""
+        return [step.problem for step in self.steps if step.problem is not None]
 
     @property
     def end(self) -> Form:
@@ -393,7 +407,9 @@ class Descents:
         for change in self.changes(descent):
             if change.enabled:
                 after = change.run(draft)
-                steps.append(TraceStep(change, draft.form, after.form))
+                # A Change that skipped the Form adds a problem to the Draft, so the step keeps its message.
+                new = after.problems[len(draft.problems):]
+                steps.append(TraceStep(change, draft.form, after.form, new[0].message if new else None))
                 draft = after
         return Trace(entry, start, tuple(steps))
 
@@ -426,10 +442,14 @@ class Descents:
             before, after = Draft.of(earlier), Draft.of(earlier)
             for change in without:
                 before = change.run(before)
+            problem = None
             for change in with_candidate:
-                after = change.run(after)
-            if before.form != after.form:
-                rows.append(PreviewRow(earlier, before.form, after.form))
+                ran = change.run(after)
+                if change is candidate and len(ran.problems) > len(after.problems):
+                    problem = ran.problems[-1].message
+                after = ran
+            if before.form != after.form or problem is not None:
+                rows.append(PreviewRow(earlier, before.form, after.form, problem))
         return rows
 
     def stages(self, descent: Descent) -> list[IntermediateStage]:

@@ -75,10 +75,15 @@ class PreviewDialog(_ReadOnlyDialog):
         layout.setContentsMargins(0, 0, 0, 0)
 
         total = len(parent_language.lexicon)
-        if rows:
-            summary = f"{len(rows)} of {total} {'Entry' if total == 1 else 'Entries'} from {parent_language.name} would come out differently in {daughter.name}."
+        changed = sum(1 for row in rows if row.before != row.after)
+        if changed:
+            summary = f"{changed} of {total} {'Entry' if total == 1 else 'Entries'} from {parent_language.name} would come out differently in {daughter.name}."
         else:
             summary = f"No Entry from {parent_language.name} would come out differently in {daughter.name}."
+        # Forms the Change would have to skip are listed too, like ones it can't split into syllables (#77).
+        skipped = sum(1 for row in rows if row.problem is not None)
+        if skipped:
+            summary += f" It would skip {skipped} {'Form' if skipped == 1 else 'Forms'}, marked (skipped). Hover over one to see why."
         self.summary = label(summary, None, self)
         self.summary.setWordWrap(True)
         layout.addWidget(self.summary)
@@ -92,7 +97,10 @@ class PreviewDialog(_ReadOnlyDialog):
         for r, row in enumerate(rows):
             self.table.setItem(r, 0, _item(entry_text(row.entry)))
             self.table.setItem(r, 1, _item(f"/{row.before}/"))
-            self.table.setItem(r, 2, _item(f"/{row.after}/"))
+            after = _item(f"/{row.after}/" + ("  (skipped)" if row.problem is not None else ""))
+            if row.problem is not None:
+                after.setToolTip(row.problem)
+            self.table.setItem(r, 2, after)
         self.table.setVisible(bool(rows))
         layout.addWidget(self.table)
         self._finish(body, available)
@@ -166,7 +174,9 @@ class TraceDialog(_ReadOnlyDialog):
             muted = not step.changed
             change = _item(f"{step.change.notation}   {about}" if about else step.change.notation, muted)
             form = _item(f"/{step.after}/", muted)
-            if muted:
+            if step.problem is not None:
+                form.setToolTip(step.problem)
+            elif muted:
                 form.setToolTip("This Change didn't touch it")
             self.table.setItem(r, 0, change)
             self.table.setItem(r, 1, form)
@@ -174,6 +184,9 @@ class TraceDialog(_ReadOnlyDialog):
             self.outcome.setText(f"There are no Changes turned on yet, so it stays /{trace.end}/ in {self.daughter.name}.")
         else:
             self.outcome.setText(f"Recalculating gives /{trace.end}/ in {self.daughter.name}.")
+        # Say which Changes had to skip it, the same as Recalculating would report.
+        if trace.problems:
+            self.outcome.setText(self.outcome.text() + " " + " ".join(trace.problems))
 
     def forms(self) -> list[str]:
         """The Form shown in each row, from the start down. Handy for tests."""

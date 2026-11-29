@@ -16,6 +16,7 @@ from grammar import IrregularOrigin
 from language_change import Scope
 from lexicon import Form
 from phonotactics import StressRule
+from recalculation_report_dialog import report_summary
 from suprasegmentals import Suprasegmentals
 from test.test_inherited_paradigms import InheritedParadigmTestCase  # pyright: ignore[reportMissingImports]  Run from the repo root, like unittest discover.
 from wordweaver_project import Project
@@ -261,6 +262,22 @@ class TestSyllableChanges(unittest.TestCase):
         self.proto.phonotactics.stress_rule = StressRule.FINAL
         self.proto.phonotactics.add_syllable_structure("(C)V(C)(C)")
         self.assertFalse(self.descents.is_out_of_date(self.daughter))
+
+    def test_trace_preview_and_the_report_keep_skipped_forms(self):
+        change = self.descents.add_sound_change(self.link, "k > x / {Coda}")
+        report = self.project.recalculate(self.daughter)
+        [problem] = report.problems
+        self.assertIs(problem.entry, self.bad)
+        self.assertIn("Some Changes skipped 1 Form", report_summary(self.daughter, report))
+        trace = self.descents.trace(self.link, self.bad)
+        self.assertEqual(trace.problems, [problem.message])
+        self.assertEqual(trace.steps[0].problem, problem.message)
+        self.assertEqual(self.descents.trace(self.link, self.good).problems, [])
+        rows = {row.entry: row for row in self.descents.preview_change(change)}
+        self.assertEqual(str(rows[self.good].after), "pax")
+        self.assertIsNone(rows[self.good].problem)
+        self.assertEqual(rows[self.bad].before, rows[self.bad].after)
+        self.assertEqual(rows[self.bad].problem, problem.message)
 
 if __name__ == "__main__":
     unittest.main()
