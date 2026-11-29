@@ -1187,6 +1187,7 @@ The mark is used when the vowel comes right after a consonant in the same syllab
 For the inherent vowel, which the consonant letter already carries, add a Vowel mark rule with no Graphemes, like ``a`` → nothing, so /ka/ is just क.
 A Form that doesn't fit the Syllable Structures is still spelled: syllable rules don't fit anywhere in it, and a vowel mark goes on any vowel right after a consonant.
 Contexts (**Where**) work for Syllable and Vowel mark rules too. They look at the whole Form, so ``#`` is the edge of the word, not of the syllable.
+When reading an abugida back, a bare consonant and one with the inherent vowel look the same, so both Forms are offered.
 
 Entry Rules and logographies
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
