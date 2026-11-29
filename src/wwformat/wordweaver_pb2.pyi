@@ -103,6 +103,7 @@ class ChangeKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
     CHANGE_KIND_UNKNOWN: _ClassVar[ChangeKind]
     CHANGE_KIND_SOUND: _ClassVar[ChangeKind]
+    CHANGE_KIND_LEVELING: _ClassVar[ChangeKind]
     CHANGE_KIND_ANALOGY: _ClassVar[ChangeKind]
     CHANGE_KIND_INFLECTION_CLASS_MERGE: _ClassVar[ChangeKind]
 
@@ -225,6 +226,7 @@ ETYMON_KIND_LOANWORD: EtymonKind
 ETYMON_KIND_CALQUE: EtymonKind
 CHANGE_KIND_UNKNOWN: ChangeKind
 CHANGE_KIND_SOUND: ChangeKind
+CHANGE_KIND_LEVELING: ChangeKind
 CHANGE_KIND_ANALOGY: ChangeKind
 CHANGE_KIND_INFLECTION_CLASS_MERGE: ChangeKind
 SCOPE_KIND_UNKNOWN: ScopeKind

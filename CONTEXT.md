@@ -229,6 +229,7 @@ _Avoid_: Conjugation table
 A cell in an Entry's Paradigm that doesn't follow its Inflection rules, so it's stored on the Entry.
 It either comes out of Recalculation, when Changes reshape an inflected form, or is filled in by hand.
 Recalculation replaces the ones it made each time, and leaves the hand-made ones and Suppletion alone.
+A Leveling takes the ones Recalculation made off the Entries in its Scope.
 Detaching a daughter turns the ones Recalculation made into hand-made ones.
 _Avoid_: Exception (that's a hand edit on a Descent link), override
 
@@ -397,8 +398,17 @@ For those, Forms are split into syllables with the parent's Syllable Structures,
 You can type the notation or build it by answering plain questions (what changes, what it becomes, what comes before and after), which writes the same notation.
 _Avoid_: Sound rule, transformation
 
+**Leveling**:
+A Grammatical Change that makes Irregular Forms regular again, like "feet" becoming "foots".
+At its place in the link's order, every Paradigm cell of the Entries in its Scope is swapped for what the rules make at that point, and the Changes after it run on that.
+So it takes away what the Changes before it made irregular, and a Change after it can make a new Irregular Form.
+Recalculation then keeps no Irregular Form for a leveled cell unless a later Change made one. The Entry's own Form doesn't change, so Preview and Trace show nothing for it.
+Hand-made Irregular Forms and Suppletion stay, unless the Scope is Sporadic and picks the Entry, which takes those off too. An Entry whose Exception keeps its Form is left alone.
+_Avoid_: Regularization, Analogy (see Analogy for how they differ)
+
 **Sound Change Catalog**:
 The list of common kinds of Sound Change that ships with the app, like Lenition or Metathesis.
+It also has other kinds of Language Change: Leveling, which has nothing to fill in but its Scope, and Analogy and Inflection Class Merge, which ask for the parent's Inflection Classes when they're added.
 Each kind has its technical name, a plain description, and template Changes, and picking one adds those Changes to a link for the user to adjust.
 The added Changes keep the kind's name and description, but nothing else ties them to the catalog.
 _Avoid_: Preset, library, rule list
@@ -465,7 +475,8 @@ A Language Change that alters Morphemes or Grammar, like a full word turning int
 **Analogy**:
 A Grammatical Change that moves the Entries in its Scope into a model Inflection Class, so they inflect by its rules, like *dive, dived* becoming *dive, dove* after *drive, drove*.
 Only Entries of the model Class's Part of Speech move. A moved Entry's Paradigm is worked out as if the parent Entry had been in the model Class all along, so its Recalculation Irregular Forms only stay where the Changes make the new pattern irregular. The parent Entry's own Irregular Forms still evolve.
-It's the opposite of Leveling: Leveling keeps an Entry in its own Class and takes off its Recalculation Irregular Forms, while Analogy changes which Class's pattern it follows, and can spread an irregular pattern as well as a regular one.
+Leveling and Analogy both make words inflect more alike, but Leveling keeps an Entry in its own Inflection Class and makes its Paradigm regular by that Class's rules, while Analogy moves it into another Class, so it follows that Class's pattern, regular or irregular.
+A Leveling after an Analogy levels to the Class the Entry moved into.
 _Avoid_: Regularization (that's Leveling), reclassification
 
 **Inflection Class Merge**:
@@ -487,10 +498,11 @@ The first link also carries the Inherited Grammar, with its Grammar Exceptions o
 The inherited Entry takes its parent Entry's Morpheme role, and the daughter's Part of Speech and Inflection Class carried from the parent Entry's ones (or, down another link, the daughter's ones with the same names).
 An Analogy or Inflection Class Merge on the way gives it the Class it moved into instead, and its Paradigm cells are worked out by that Class's rules.
 The Changes also run on every cell of the parent Entry's Paradigm, and a cell that comes out different from what the daughter's own Inflection rules make is kept as an Irregular Form.
+A cell a Leveling leveled starts from what it made there, and only the Changes after the Leveling run on it.
 Cells are matched across the two Grammars by where the daughter's Values came from, or by their Categories' and Values' names down another link.
 Then the Entry's Exception, if it has one, goes on top. One attached at an Intermediate Stage puts its Form on there instead: the Changes before the Stage run, then the kept Form replaces what they made, then the Changes after the Stage run on it.
 It reports the inherited Entries it added, changed, and removed, with their old and new Forms, how many Irregular Forms it added, changed, and removed, and the Inherited Grammar records it added, changed, and removed.
-A daughter is **out of date** when anything a link into it reads has changed since its last Recalculation: the parent's Entries with their Grammar and Paradigms, the parent's whole Grammar for the first link, the Changes and their Scopes, the parent's Phonotactics when a Change needs syllables, the link's Exceptions and Grammar Exceptions and the Stages they're attached at, and what the daughter's own Inflection rules make of its inherited Entries.
+A daughter is **out of date** when anything a link into it reads has changed since its last Recalculation: the parent's Entries with their Grammar and Paradigms, the parent's whole Grammar for the first link, the Changes and their Scopes, the parent's Grammar when a Leveling is on another link, the parent's Phonotactics when a Change needs syllables, the link's Exceptions and Grammar Exceptions and the Stages they're attached at, and what the daughter's own Inflection rules make of its inherited Entries.
 Intermediate Stages without Exceptions don't count, and neither does a Stage's name.
 Last, it rebuilds the daughter's copies of its parents' Carried Texts, and the Carried Texts and those copies count for out of date too.
 Recalculating a Language also updates its Loanwords that follow their source, even when it has no parents.

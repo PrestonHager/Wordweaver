@@ -10,14 +10,22 @@ sys.path.append(path.abspath(path.join(path.dirname(__file__), '../src')))
 
 from lexicon import Form
 from sound_change import NotationError, SoundChange
-from sound_change_catalog import CatalogEntry, catalog, read_catalog
+from sound_change_catalog import SOUND, CatalogEntry, catalog, read_catalog
 from suprasegmentals import Suprasegmentals
 from wordweaver_project import LanguageKind, Project
 
 # Every kind of change the catalog has to cover, from the ticket.
 KINDS = ["Assimilation", "Dissimilation", "Lenition", "Fortition", "Elision", "Apocope", "Syncope", "Aphaeresis", "Epenthesis",
          "Metathesis", "Palatalization", "Merger", "Split", "Chain shift", "Monophthongization", "Diphthongization",
-         "Compensatory lengthening", "Tonogenesis"]
+         "Compensatory lengthening", "Tonogenesis",
+         # Grammatical Changes (spec #23).
+         "Leveling",
+         # Analogy and Inflection Class Merge (#121).
+         "Analogy", "Inflection Class Merge"]
+
+def sound_entries() -> list[CatalogEntry]:
+    # The other kinds, like Leveling, have no Sound Change template.
+    return [entry for entry in catalog() if entry.kind == SOUND]
 
 class CatalogTestCase(unittest.TestCase):
     def setUp(self):
@@ -54,7 +62,7 @@ class TestCatalog(CatalogTestCase):
         self.assertEqual(self.entry("Lenition").title, "Lenition: a sound softens")
 
     def test_every_template_parses_as_a_sound_change(self):
-        for entry in catalog():
+        for entry in sound_entries():
             for notation in entry.changes:
                 with self.subTest(entry=entry.name, notation=notation):
                     rule = self.descents.read_notation(self.link, notation)
@@ -62,7 +70,7 @@ class TestCatalog(CatalogTestCase):
 
     def test_every_example_comes_out_of_its_template(self):
         # Each example is a Form before and after the template's Changes, so the catalog teaches what it does.
-        for entry in catalog():
+        for entry in sound_entries():
             with self.subTest(entry=entry.name):
                 self.assertIsNotNone(entry.example)
                 assert entry.example is not None
@@ -89,6 +97,7 @@ class TestAddingFromTheCatalog(CatalogTestCase):
 
     def test_added_change_is_ready_to_edit(self):
         [change] = self.entry("Lenition").add_to(self.descents, self.link)
+        assert isinstance(change, SoundChange)
         self.descents.set_notation(change, "t > d / V_V")
         self.assertEqual((change.notation, change.name), ("t > d / V_V", "Lenition"))
         self.proto.lexicon.add("ata", ["that"])

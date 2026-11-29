@@ -24,6 +24,7 @@ from grammar_exception import KEPT_PARTS, SETTINGS, GrammarContent, GrammarExcep
 from inherited_grammar import (CarriedGrammar, ExceptionKey, GrammarChanges, GrammarRecord, carry_grammar_down, computed_contents, forget_origins,
                                snapshot_key)
 from inherited_paradigms import carry_grammar, recalculate_irregular_forms
+from leveling import DESCRIPTION as LEVELING_DESCRIPTION, NAME as LEVELING_NAME, Leveling, cell_evolver, clear_hand_made, leveled_of
 from intermediate_stage import IntermediateStage, check_stage_name
 from language_change import ChangeProblem, Draft, LanguageChange, LanguageDraft, Scope
 from lexicon import Definition, Entry, Etymon, EtymonKind, Form
@@ -335,6 +336,26 @@ class Descents:
         """
         change = SoundChange(self._new_id(), self.read_notation(descent, notation), name, description)
         self._insert(descent, change, index)
+        return change
+
+    def add_leveling(self, descent: Descent, name: str=LEVELING_NAME, description: str=LEVELING_DESCRIPTION, index: int | None=None,
+                     scope: Scope | None=None) -> Leveling:
+        """Add a Leveling to a link, which makes the Irregular Forms that Recalculation made regular again (see leveling.py).
+
+        It goes on the end, or at `index` in the order, and only levels what the Changes before it made irregular.
+        Give it a Scope here or with set_scope. The daughter doesn't change until it's Recalculated.
+
+        :raises ValueError: If the link isn't in this Project, or the Scope points at something that isn't the parent's (see set_scope).
+        """
+        self._check_descent(descent)
+        change = Leveling(self._new_id(), name, description)
+        self._insert(descent, change, index)
+        if scope is not None:
+            try:
+                self.set_scope(change, scope)
+            except ValueError:
+                self.remove_change(change)
+                raise
         return change
 
     def set_notation(self, change: SoundChange, notation: str):
@@ -804,7 +825,7 @@ class Descents:
         for entry in regrouped:
             if entry not in changed and entry not in added:
                 changed.append(entry)
-        irregular = self._recalculate_paradigms(daughter, inherited, carried, moved)
+        irregular = self._recalculate_paradigms(daughter, inherited, carried, states)
         changed += [entry for entry in follow_source.update_followed_borrowings(self, daughter) if entry not in changed]
         # Carried Texts go last, once every word they point at has its Form, Grammar, and Irregular Forms.
         texts = carry_texts(self, daughter)
@@ -926,15 +947,19 @@ class Descents:
         return changed
 
     def _recalculate_paradigms(self, daughter: "Language", inherited: "list[tuple[Descent, Entry, Entry]]", carried: CarriedGrammar | None=None,
-                               moved: Mapping[tuple[int, int], InflectionClass] | None=None) -> tuple[tuple[IrregularForm, ...], tuple[IrregularForm, ...], tuple[IrregularForm, ...]]:
+                               states: "Mapping[int, LanguageDraft] | None"=None
+                               ) -> tuple[tuple[IrregularForm, ...], tuple[IrregularForm, ...], tuple[IrregularForm, ...]]:
         # The daughter's Inflection rules attach its own inherited Affixes, so this waits until every Entry has its new Form.
         # Down the Grammar link, cells are matched up by where their Values came from (`carried`), and down any other by name.
+        # A Leveling in `states` (each link's evolved Language) starts the cells it leveled from what it made of them (see leveling.py),
+        # and an Entry an Analogy or merge moved into another Class has its parent cells made by that Class's rules (see analogy.py).
         added: list[IrregularForm] = []
         changed: list[IrregularForm] = []
         removed: list[IrregularForm] = []
         done: set[int] = set()
         grammar_link = self.grammar_link(daughter)
         values = carried.parent_values() if carried is not None else None
+        moved = self._moved_classes(states) if states is not None else {}
         for descent, earlier, entry in inherited:
             # An Entry inherited down two links takes its Paradigm from the first one, or from the one whose Form was picked.
             if entry.id in done:
@@ -953,8 +978,13 @@ class Descents:
                 evolve = lambda form: Form(())
             else:
                 evolve = lambda form, descent=descent, earlier=earlier: self.evolve(descent, earlier, form).form
+            # Leveling (#120): a Sporadic one that names the Entry takes off its hand-made ones too, and the cells start from what it made.
+            leveled = leveled_of(states, descent, earlier) if states is not None and (exception is None or exception.form is None or picked) else None
+            if leveled is not None and leveled.hand_made:
+                removed += clear_hand_made(daughter.grammar, entry)
             result = recalculate_irregular_forms(self.parent_of(descent).grammar, daughter.grammar, earlier, entry, evolve,
-                                                 values if descent is grammar_link else None, (moved or {}).get((descent.id, earlier.id)))
+                                                 values if descent is grammar_link else None, cell_evolver(self, descent, earlier, leveled),
+                                                 moved.get((descent.id, earlier.id)))
             added += result.added
             changed += result.changed
             removed += result.removed

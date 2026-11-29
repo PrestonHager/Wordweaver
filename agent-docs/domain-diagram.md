@@ -26,10 +26,17 @@ classDiagram
     SoundChange ..> Form : rewrites
     SoundChange ..> PhonemeClass : contexts from the parent
     SoundChangeCatalog ..> SoundChange : templates for
+    Leveling --|> GrammaticalChange
+    Leveling ..> IrregularForm : takes Recalculated ones off, in its Scope
+    Leveling ..> Paradigm : makes regular partway along the link
+    SoundChangeCatalog ..> Leveling : lists
     Analogy --|> GrammaticalChange
     InflectionClassMerge --|> GrammaticalChange
     Analogy ..> InflectionClass : moves Entries into the model
     InflectionClassMerge ..> InflectionClass : folds one into another
+    SoundChangeCatalog ..> Analogy : lists
+    SoundChangeCatalog ..> InflectionClassMerge : lists
+    Leveling ..> Analogy : levels to the Class it moved into
     Preview ..> LanguageChange : without and with
     Preview ..> Entry : lists changed
     Trace ..> Entry : follows one

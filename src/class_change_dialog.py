@@ -5,9 +5,10 @@
 from PyQt6.QtCore import QSize
 from PyQt6.QtWidgets import QComboBox, QDialog, QDialogButtonBox, QFormLayout, QLineEdit, QVBoxLayout, QWidget
 
-from analogy import ANALOGY_ENTRY, CLASS_MERGE_ENTRY, Analogy, InflectionClassMerge, check_merge
+from analogy import Analogy, InflectionClassMerge, check_merge
 from grammar import InflectionClass
 from language_change import ChangeKind
+from sound_change_catalog import ANALOGY, INFLECTION_CLASS_MERGE, CatalogEntry, catalog
 from widgets import DialogBody, fit_to_screen, label
 from wordweaver_project import Language
 
@@ -19,23 +20,26 @@ def class_text(inflection_class: InflectionClass, language: Language) -> str:
 class ClassChangeDialog(QDialog):
     """Picks the parent's Inflection Classes for an Analogy or an Inflection Class Merge, and its name and description.
 
-    It doesn't change anything itself. `model()`, or `merged()` and `into()`, give what's picked, for Descents.add_analogy or add_class_merge.
-    Given a Change, it starts from that one's Classes, name, and description, for editing it.
+    It doesn't change anything itself. `classes()` gives what's picked, for CatalogEntry.add_to, or `model()`, `merged()`, and `into()`.
+    It starts from the kind's catalog entry, or `entry` if it's given. Given a Change, it starts from that one's Classes, name, and description,
+    for editing it.
     """
 
     def __init__(self, language: Language, kind: ChangeKind, change: Analogy | InflectionClassMerge | None=None, parent: QWidget | None=None,
-                 available: QSize | None=None):
+                 available: QSize | None=None, entry: CatalogEntry | None=None):
         super().__init__(parent)
         self.language = language
         self.kind = kind
-        entry = ANALOGY_ENTRY if kind is ChangeKind.ANALOGY else CLASS_MERGE_ENTRY
+        if entry is None:
+            catalog_kind = ANALOGY if kind is ChangeKind.ANALOGY else INFLECTION_CLASS_MERGE
+            entry = next(e for e in catalog() if e.kind == catalog_kind)
         self.setWindowTitle(entry.name)
         grammar = language.grammar
 
         body = QWidget(self)
         layout = QVBoxLayout(body)
         layout.setContentsMargins(0, 0, 0, 0)
-        about = label(f"{entry.title}, like when {entry.example}.", "muted", self)
+        about = label(f"{entry.title}.", "muted", self)
         about.setWordWrap(True)
         layout.addWidget(about)
         form = QFormLayout()
@@ -88,6 +92,11 @@ class ClassChangeDialog(QDialog):
 
     def into(self) -> InflectionClass | None:
         return self._picked(self.into_picker) if self.kind is ChangeKind.INFLECTION_CLASS_MERGE else None
+
+    def classes(self) -> tuple[InflectionClass, ...]:
+        """The picked Classes, in the order CatalogEntry.add_to takes them: the model, or the merged Class and the one it merges into."""
+        picked = (self.model(),) if self.kind is ChangeKind.ANALOGY else (self.merged(), self.into())
+        return tuple(c for c in picked if c is not None)
 
     def name(self) -> str:
         return self.name_input.text()

@@ -1,13 +1,14 @@
 # sound_changes_dialog.py
 
+from collections.abc import Sequence
+
 from PyQt6.QtCore import QSize, Qt, pyqtSignal
-from PyQt6.QtGui import QAction, QColor, QDropEvent
+from PyQt6.QtGui import QColor, QDropEvent
 from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QLineEdit, QListWidget,
-                             QListWidgetItem, QMenu, QVBoxLayout, QWidget)
+                             QListWidgetItem, QVBoxLayout, QWidget)
 
-from analogy import ANALOGY_ENTRY, CLASS_MERGE_ENTRY, Analogy, InflectionClassMerge
+from analogy import Analogy, InflectionClassMerge
 from class_change_dialog import ClassChangeDialog
-
 from change_preview_dialog import PreviewDialog, TraceDialog
 from descent import Descent
 from grammar import InflectionClass
@@ -16,7 +17,7 @@ from scope_dialog import ScopeDialog, scope_text
 from sound_change import NotationError, SoundChange
 from sound_change_builder import SoundChangeBuilder
 from theme import theme
-from sound_change_catalog import CatalogEntry
+from sound_change_catalog import ANALOGY, CatalogEntry
 from sound_change_catalog_dialog import SoundChangeCatalogDialog
 from widgets import Button, DialogBody, fit_to_screen, label
 from wordweaver_project import Language, Project
@@ -108,19 +109,6 @@ class SoundChangesDialog(QDialog):
                                      parent=self)
         self.builder_button.clicked.connect(self.open_builder)
         notation_row.addWidget(self.builder_button)
-        # Grammatical Changes that move Entries between Inflection Classes (analogy.py), each with its technical name and plain description.
-        # They have no notation, so they sit next to Build, where the stretchy notation box leaves room.
-        self.class_button = Button("Classes", "git-merge", parent=self)
-        self.class_button.setToolTip("Add a Change that moves Entries between Inflection Classes")
-        class_menu = QMenu(self.class_button)
-        self.analogy_action = QAction(f"{ANALOGY_ENTRY.title}…", class_menu)
-        class_menu.addAction(self.analogy_action)
-        self.analogy_action.triggered.connect(lambda: self.open_class_change(ChangeKind.ANALOGY))
-        self.merge_action = QAction(f"{CLASS_MERGE_ENTRY.title}…", class_menu)
-        class_menu.addAction(self.merge_action)
-        self.merge_action.triggered.connect(lambda: self.open_class_change(ChangeKind.INFLECTION_CLASS_MERGE))
-        self.class_button.setMenu(class_menu)
-        notation_row.addWidget(self.class_button)
         layout.addLayout(notation_row)
         names = QHBoxLayout()
         self.name_input = QLineEdit(self)
@@ -157,7 +145,7 @@ class SoundChangesDialog(QDialog):
         self.add_button.clicked.connect(self.add_change)
         buttons.addWidget(self.add_button)
         self.catalog_button = Button("From Catalog", "book-open", parent=self)
-        self.catalog_button.setToolTip("Pick a common kind of sound change, like Lenition, and adjust its template")
+        self.catalog_button.setToolTip("Pick a common kind of change, like Lenition, Leveling, or Analogy, and adjust its template")
         self.catalog_button.clicked.connect(self.open_catalog)
         buttons.addWidget(self.catalog_button)
         self.save_button = Button("Save Changes", "save", parent=self)
@@ -219,9 +207,16 @@ class SoundChangesDialog(QDialog):
 
         If the template can't be read for this parent, like when it has no Class labelled V, nothing's added.
         The template goes in the form instead, with what's wrong, so you can fix it and add it yourself.
+        An Analogy or Inflection Class Merge asks for its Classes first (see ClassChangeDialog), and isn't added if that's cancelled.
         """
         link = self.link
         if link is None:
+            return
+        if entry.needs_classes:
+            kind = ChangeKind.ANALOGY if entry.kind == ANALOGY else ChangeKind.INFLECTION_CLASS_MERGE
+            dialog = ClassChangeDialog(self.project.descents.parent_of(link), kind, parent=self, entry=entry)
+            if dialog.exec() == QDialog.DialogCode.Accepted:
+                self.add_class_change(entry, dialog.classes(), dialog.name(), dialog.description())
             return
         try:
             added = entry.add_to(self.project.descents, link)
@@ -236,40 +231,24 @@ class SoundChangesDialog(QDialog):
 
     # Analogy and Inflection Class Merge.
 
-    def open_class_change(self, kind: ChangeKind):
-        """Pick the Classes for a new Analogy or Inflection Class Merge, and add it."""
-        link = self.link
-        if link is None:
-            return
-        dialog = ClassChangeDialog(self.project.descents.parent_of(link), kind, parent=self)
-        if dialog.exec() != QDialog.DialogCode.Accepted:
-            return
-        model, merged, into = dialog.model(), dialog.merged(), dialog.into()
-        if model is not None:
-            self.add_analogy(model, dialog.name(), dialog.description())
-        elif merged is not None and into is not None:
-            self.add_class_merge(merged, into, dialog.name(), dialog.description())
+    def add_class_change(self, entry: CatalogEntry, classes: Sequence[InflectionClass], name: str | None=None,
+                         description: str | None=None) -> LanguageChange | None:
+        """Add an Analogy or Inflection Class Merge from its catalog entry, with the picked Classes, and pick it, so its Scope is next.
 
-    def add_analogy(self, model: InflectionClass, name: str=ANALOGY_ENTRY.name, description: str=ANALOGY_ENTRY.description) -> Analogy | None:
-        """Add an Analogy into the parent's `model` Class to the link, and pick it, so its Scope is next."""
-        link = self.link
-        if link is None:
-            return None
-        change = self.project.descents.add_analogy(link, model, name, description)
-        self._refresh(change)
-        return change
-
-    def add_class_merge(self, merged: InflectionClass, into: InflectionClass, name: str=CLASS_MERGE_ENTRY.name,
-                        description: str=CLASS_MERGE_ENTRY.description) -> InflectionClassMerge | None:
-        """Add an Inflection Class Merge to the link, and pick it. Says what's wrong instead if the Classes can't merge."""
+        It takes the entry's name and description unless others are given. Says what's wrong instead if the Classes can't be used.
+        """
         link = self.link
         if link is None:
             return None
         try:
-            change = self.project.descents.add_class_merge(link, merged, into, name, description)
+            [change] = entry.add_to(self.project.descents, link, classes=classes)
         except ValueError as e:
             self._show_error(str(e))
             return None
+        if name is not None:
+            change.name = name
+        if description is not None:
+            change.description = description
         self._refresh(change)
         return change
 
@@ -293,11 +272,9 @@ class SoundChangesDialog(QDialog):
     def save_change(self):
         """Save the form into the picked Change, or add a new one if none is picked."""
         change = self.selected
-        if isinstance(change, (Analogy, InflectionClassMerge)):
-            # Its notation comes from its Classes, so only the name and description are saved from the form.
-            change.name = self.name_input.text()
-            change.description = self.description_input.text()
-            self._refresh(change)
+        if change is not None and not isinstance(change, SoundChange):
+            # Other kinds, like a Leveling, have no notation to write, so only the name and description are saved.
+            self._save_names(change)
             return
         if not isinstance(change, SoundChange):
             self.add_change()
@@ -307,6 +284,11 @@ class SoundChangesDialog(QDialog):
         except NotationError as e:
             self._show_error(str(e))
             return
+        change.name = self.name_input.text()
+        change.description = self.description_input.text()
+        self._refresh(change)
+
+    def _save_names(self, change: LanguageChange):
         change.name = self.name_input.text()
         change.description = self.description_input.text()
         self._refresh(change)
@@ -410,6 +392,9 @@ class SoundChangesDialog(QDialog):
                               "and ∅ (or 0) is nothing. Braces name syllable positions and Suprasegmentals, like k > x / {Coda}, "
                               "V > ə / {unstressed}, or V > {tone ˩} / _b. They run from top to bottom, each on what the ones before it made. "
                               "Drag a Change to run it earlier or later, and untick it to turn it off without removing it. "
+                              "Leveling, from the catalog, makes the Irregular Forms the Changes before it made regular again. "
+                              "Analogy and Inflection Class Merge, from the catalog too, move words between Inflection Classes. "
+                              "Double-click one to pick other Classes. "
                               f"Preview or Trace to see what they would do, and Recalculate {self.daughter.name} to make it so.")
         self._refresh(None)
 
@@ -462,12 +447,12 @@ class SoundChangesDialog(QDialog):
         self.notation_input.blockSignals(False)
         self.name_input.setText(change.name if change is not None else "")
         self.description_input.setText(change.description if change is not None else "")
-        self.save_button.setEnabled(isinstance(change, (SoundChange, Analogy, InflectionClassMerge)))
-        # A merge takes its whole Class, and its notation comes from its Classes, so neither is edited here.
-        self.notation_input.setReadOnly(isinstance(change, (Analogy, InflectionClassMerge)))
-        self.builder_button.setEnabled(not isinstance(change, (Analogy, InflectionClassMerge)))
-        # Preview shows Forms, which these don't change. Recalculate to see their Paradigms.
-        self.preview_button.setEnabled(not isinstance(change, (Analogy, InflectionClassMerge)))
+        self.save_button.setEnabled(change is not None)
+        # Only Sound Changes are written in notation. Other kinds, like a Leveling, show theirs but can't be rewritten or previewed.
+        sound = change is None or isinstance(change, SoundChange)
+        self.notation_input.setReadOnly(not sound)
+        self.builder_button.setEnabled(sound)
+        self.preview_button.setEnabled(sound)
         self.remove_button.setEnabled(change is not None)
         changes = self.changes()
         index = changes.index(change) if change in changes else -1

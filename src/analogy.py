@@ -4,13 +4,13 @@
 # Both work on which Class an Entry inflects by, which an Entry's Draft carries as `inflection_class_key` (language_change.py).
 # Recalculation then gives the daughter Entry the Class it ended up in, and works out its Paradigm by that Class's rules (descent.py).
 #
-# Analogy and Leveling (#120) are both "irregular forms become regular", but they go opposite ways:
-# Leveling keeps each Entry in its own Class and takes off the Irregular Forms Recalculation made, so it inflects by its own Class's rules.
-# Analogy moves Entries into another Class, the model, so they inflect by its rules instead, which can spread an irregular pattern
-# to new words (dived becoming dove) as well as a regular one (holp becoming helped).
+# Their catalog entries, with the technical name and plain description, are in sound_change_catalog.json like every other kind.
+#
+# Leveling (leveling.py) keeps an Entry in its own Inflection Class and makes its Paradigm regular by that Class's rules.
+# Analogy moves it into another Class and makes it follow that Class's pattern, which can spread an irregular pattern (dived becoming dove).
 
 from collections.abc import Iterator
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from grammar_draft import GrammarDraft, parent_key
@@ -19,25 +19,6 @@ from language_change import REGULAR, ChangeKind, Draft, LanguageChange, Language
 if TYPE_CHECKING:
     from grammar import InflectionClass
     from wordweaver_project import Language
-
-@dataclass(frozen=True)
-class ClassChangeEntry:
-    """One of these kinds of Change in the catalog, with its technical name, a plain description, and an example."""
-    name: str
-    description: str
-    example: str
-
-    @property
-    def title(self) -> str:
-        """The name and plain description together, like "Analogy: words take on another Inflection Class's pattern"."""
-        return f"{self.name}: {self.description}"
-
-ANALOGY_ENTRY = ClassChangeEntry("Analogy", "words take on the pattern of another Inflection Class",
-                                 "dive, dived goes by drive, drove and becomes dive, dove")
-CLASS_MERGE_ENTRY = ClassChangeEntry("Inflection Class Merge", "two Inflection Classes fall together into one",
-                                     "the weak nouns merge into the strong nouns and take their endings")
-# The catalog for these kinds, in the order the app shows them.
-CLASS_CHANGE_CATALOG = (ANALOGY_ENTRY, CLASS_MERGE_ENTRY)
 
 class Analogy(LanguageChange):
     """Analogy: the Entries in its Scope move into the model Inflection Class, so they inflect by its rules.
@@ -162,5 +143,4 @@ def fingerprint_inputs(change: LanguageChange, parent: "Language") -> Iterator[o
             continue
         yield ("moved cells", entry.id, tuple(cell.form.phonemes for cell in grammar.paradigm(entry, as_class=target)))
 
-__all__ = ["ANALOGY_ENTRY", "CLASS_CHANGE_CATALOG", "CLASS_MERGE_ENTRY", "Analogy", "ClassChangeEntry", "InflectionClassMerge", "check_merge",
-           "classes_of", "fingerprint_inputs"]
+__all__ = ["Analogy", "InflectionClassMerge", "check_merge", "classes_of", "fingerprint_inputs"]

@@ -560,6 +560,8 @@ message EtymonTable {
 enum ChangeKind {
   CHANGE_KIND_UNKNOWN = 0;
   CHANGE_KIND_SOUND = 1;
+  // A Leveling: Irregular Forms from Recalculation become regular again. It has nothing of its own past the Scope.
+  CHANGE_KIND_LEVELING = 12;
   // An Analogy and an Inflection Class Merge (analogy.py).
   CHANGE_KIND_ANALOGY = 13;
   CHANGE_KIND_INFLECTION_CLASS_MERGE = 14;
@@ -616,6 +618,8 @@ message LanguageChange {
   uint64 merged_class_id = 66;
   uint64 merged_into_class_id = 67;
   // 26 to 39 are held for Sound Changes. The other kinds start at 40.
+
+  // 60 to 64 are held for Leveling, which needs none so far.
 }
 
 // Chunk LANGUAGE_CHANGES.

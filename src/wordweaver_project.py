@@ -13,6 +13,7 @@ from descent import Descent, Descents, RecalculationReport
 from descent_exception import DefinitionContent, EntryException
 from intermediate_stage import IntermediateStage
 from language_change import REGULAR, ChangeKind, LanguageChange, Scope, ScopeKind
+from leveling import Leveling
 from grammar import DerivationRule, Grammar, GrammarOrigin, GrammaticalCategory, InflectionAction, InflectionClass, InflectionRule, IrregularForm, IrregularOrigin, MorphologicalType, Paradigm, PartOfSpeech, Value, WordOrder
 from grammar_exception import SETTINGS, GrammarException, GrammarRecordKind, RuleContent
 from lexicon import AffixType, ConceptReference, ConceptSource, Definition, Entry, Etymon, EtymonKind, Form, Lexicon, MorphemeRole
@@ -1078,6 +1079,10 @@ def _load_changes(project: "Project", contents: FileContents):
         if record.kind not in ChangeKind._value2member_map_:
             continue
         scope = _load_scope(record, project._descents.parent_of(descent), project)
+        # A Leveling only has what every Change has (#120).
+        if record.kind == ChangeKind.LEVELING:
+            project._descents._restore_change(descent, Leveling(record.id, strings[record.name], strings[record.description], not record.disabled, scope))
+            continue
         if record.kind in (ChangeKind.ANALOGY, ChangeKind.INFLECTION_CLASS_MERGE):
             project._descents._restore_change(descent, _load_class_change(record, project._descents.parent_of(descent), scope, strings))
             continue

@@ -17,6 +17,7 @@ from lexicon import Entry, Form
 # The Project module imports this one through the Descent module, so we only import the Language back for type checking.
 if TYPE_CHECKING:
     from grammar import InflectionClass, PartOfSpeech
+    from leveling import Leveled
     from tags import Tag
     from wordweaver_project import Language
 
@@ -24,6 +25,8 @@ class ChangeKind(IntEnum):
     """Which kind of Language Change it is. The values match the file format's, and 0 is never used."""
     SOUND = 1
     # SEMANTIC, GRAMMATICAL, and SYNTACTIC come with the Changes spec, from 2 on.
+    # Leveling: Irregular Forms from Recalculation become regular (leveling.py, #120).
+    LEVELING = 12
     # Grammatical Changes that move Entries between Inflection Classes (analogy.py).
     ANALOGY = 13
     INFLECTION_CLASS_MERGE = 14
@@ -151,6 +154,8 @@ class Draft:
     form: Form
     # What the Changes so far couldn't do to it, in the order they ran.
     problems: tuple[ChangeProblem, ...] = ()
+    # The Entry's Paradigm as the last Leveling in its Scope made it regular, which the Paradigm pass starts its cells from (see leveling.py).
+    leveled: "Leveled | None" = None
     # The Inflection Class it inflects by, by its key in the Grammar's draft, when a Change like Analogy moved it to another one.
     # None means the parent Entry's own Class.
     inflection_class_key: DraftKey | None = None

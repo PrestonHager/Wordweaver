@@ -9,11 +9,13 @@ from os import path
 
 sys.path.append(path.abspath(path.join(path.dirname(__file__), '../src')))
 
-from analogy import ANALOGY_ENTRY, CLASS_CHANGE_CATALOG, CLASS_MERGE_ENTRY, Analogy, InflectionClassMerge
+from analogy import Analogy, InflectionClassMerge
 from grammar import IrregularOrigin
 from grammar_draft import parent_key
 from grammar_exception import GrammarContent
 from language_change import ChangeKind, Scope
+from leveling import Leveling
+from sound_change_catalog import ANALOGY, INFLECTION_CLASS_MERGE, catalog
 from lexicon import AffixType, MorphemeRole
 from wordweaver_project import CorruptFileError, LanguageKind, Project
 from wwformat import ChunkType, FileContents
@@ -353,12 +355,49 @@ class TestSaving(AnalogyTestCase):
         self.descents.add_class_merge(self.link, self.mixed, self.strong)
         self.corrupt("merged_into_class_id", self.old.id)
 
-class TestCatalog(unittest.TestCase):
+class TestCatalog(AnalogyTestCase):
+    def entry(self, kind):
+        return next(e for e in catalog() if e.kind == kind)
+
     def test_each_kind_has_a_technical_name_and_plain_description(self):
-        self.assertEqual(CLASS_CHANGE_CATALOG, (ANALOGY_ENTRY, CLASS_MERGE_ENTRY))
-        for entry in CLASS_CHANGE_CATALOG:
-            self.assertTrue(entry.name and entry.description and entry.example)
-        self.assertEqual(ANALOGY_ENTRY.title, "Analogy: words take on the pattern of another Inflection Class")
+        analogy, merge = self.entry(ANALOGY), self.entry(INFLECTION_CLASS_MERGE)
+        self.assertEqual((analogy.name, merge.name), ("Analogy", "Inflection Class Merge"))
+        for entry in (analogy, merge):
+            self.assertTrue(entry.description and entry.note and entry.needs_classes)
+        self.assertFalse(next(e for e in catalog() if e.name == "Lenition").needs_classes)
+
+    def test_adding_from_the_catalog_needs_the_classes(self):
+        analogy, merge = self.entry(ANALOGY), self.entry(INFLECTION_CLASS_MERGE)
+        with self.assertRaises(ValueError):
+            analogy.add_to(self.descents, self.link)
+        with self.assertRaises(ValueError):
+            merge.add_to(self.descents, self.link, classes=[self.mixed])
+        [added] = analogy.add_to(self.descents, self.link, classes=[self.strong])
+        assert isinstance(added, Analogy)
+        self.assertEqual((added.model, added.name, added.description), (self.strong, analogy.name, analogy.description))
+        [merged] = merge.add_to(self.descents, self.link, index=0, classes=[self.mixed, self.strong])
+        assert isinstance(merged, InflectionClassMerge)
+        self.assertEqual(self.descents.changes(self.link)[0], merged)
+
+class TestWithLeveling(AnalogyTestCase):
+    def test_leveling_after_an_analogy_levels_to_the_new_class(self):
+        # row goes by do, and ra-ta becomes rada. A Leveling after that makes it regular by the Class it's in now.
+        row = self.word("ra", "row", self.verb, self.mixed)
+        self.descents.add_analogy(self.link, self.weak, scope=Scope.sporadic([row]), index=0)
+        self.project.recalculate(self.daughter)
+        self.assertEqual([text(f.form) for f in self.recalculated_forms(row)], ["rada"])
+        self.descents.add_leveling(self.link)
+        self.project.recalculate(self.daughter)
+        self.assertEqual(self.recalculated_forms(row), [])
+        self.assertTrue(self.class_of(row).is_default)
+        self.assertEqual(text(self.cell(row, self.past).form), "rata")
+
+    def test_leveling_keeps_the_class_and_analogy_changes_it(self):
+        self.descents.add_leveling(self.link, scope=Scope.sporadic([self.do]))
+        self.project.recalculate(self.daughter)
+        self.assertTrue(self.class_of(self.do).is_default)
+        self.assertEqual(self.recalculated_forms(self.do), [])
+        self.assertIsInstance(self.descents.changes(self.link)[-1], Leveling)
 
 if __name__ == "__main__":
     unittest.main()
