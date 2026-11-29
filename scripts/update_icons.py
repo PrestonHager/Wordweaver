@@ -26,6 +26,9 @@ ICONS = [
     "external-link",
     "file-plus",
     "folder-open",
+    "git-branch",
+    "git-merge",
+    "import",
     "info",
     "keyboard",
     "layout-dashboard",
@@ -35,10 +38,12 @@ ICONS = [
     "pen-tool",
     "pencil",
     "plus",
+    "refresh-cw",
     "save",
     "save-all",
     "sun",
     "trash-2",
+    "triangle-alert",
     "x",
 ]
 

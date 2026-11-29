@@ -5,8 +5,9 @@ from PyQt6.QtWidgets import QCheckBox, QComboBox, QDialog, QHBoxLayout, QLineEdi
 
 import logging
 
+from borrow_dialog import BorrowDialog
 from derive_dialog import DeriveDialog, derivation_text
-from entry_editor import EntryEditor, morpheme_notation
+from entry_editor import EntryEditor, etymon_text, morpheme_notation
 from grammar import InflectionClass, PartOfSpeech
 from lexicon import Entry, SearchField, SortOrder
 from paradigm_table import ParadigmTable
@@ -36,6 +37,10 @@ class LexiconPage(QWidget):
         manage_tags = Button("Manage Tags", "pencil", parent=self)
         manage_tags.clicked.connect(self.manage_tags)
         self.header.add_action(manage_tags)
+        # Loanwords come from another Language's Lexicon, with their Form adapted to this one.
+        self.borrow_button = borrow = Button("Borrow", "import", tooltip="Borrow a word from another Language as a Loanword", parent=self)
+        borrow.clicked.connect(self.borrow_entry)
+        self.header.add_action(borrow)
         add = Button("Add Entry", "plus", "primary", parent=self)
         add.clicked.connect(self.add_entry)
         self.header.add_action(add)
@@ -133,6 +138,8 @@ class LexiconPage(QWidget):
         self.paradigm_table = ParadigmTable(self.paradigm_card)
         self.paradigm_table.setMinimumHeight(90)
         self.paradigm_table.setMaximumHeight(240)
+        # The notice only shows when there are no Syllable Structures to check the cells with.
+        self.paradigm_card.content.addWidget(self.paradigm_table.notice)
         self.paradigm_card.content.addWidget(self.paradigm_table)
         self.paradigm_card.content.addWidget(label("Double-click a cell to give it an Irregular Form.", "muted", self.paradigm_card))
         layout.addWidget(self.paradigm_card)
@@ -225,6 +232,7 @@ class LexiconPage(QWidget):
         self.paradigm_title.setText(f"PARADIGM OF /{entry.form}/")
         self.paradigm_table.symbols = self.language.inventory.symbols
         self.paradigm_table.paradigm_of = self.language.paradigm
+        self.paradigm_table.phonotactics = self.language.phonotactics
         self.paradigm_table.show_paradigm(self.language.paradigm(entry), self.language.grammar)
 
     def _refresh_part_of_speech_filter(self) -> PartOfSpeech | None:
@@ -271,7 +279,8 @@ class LexiconPage(QWidget):
         entry = self._picked_entry()
         text = ""
         if entry is not None and self.language is not None:
-            lines = []
+            # First its Etymons, like the parent Entry it was inherited from.
+            lines = [etymon_text(etymon, self.project.descents if self.project is not None else None) for etymon in entry.etymons]
             derived_from = derivation_text(self.language, entry)
             if derived_from:
                 lines.append(derived_from)
@@ -309,6 +318,16 @@ class LexiconPage(QWidget):
         self._pick(dialog.derived)
         self.logger.info(f"Derived Entry: {dialog.derived}")
 
+    def borrow_entry(self):
+        if self.project is None or self.language is None:
+            return
+        dialog = BorrowDialog(self.project, self.language, parent=self)
+        if dialog.exec() != QDialog.DialogCode.Accepted or dialog.borrowed is None:
+            return
+        self._update_lexicon_list()
+        self._pick(dialog.borrowed)
+        self.logger.info(f"Borrowed Entry: {dialog.borrowed}")
+
     def show_source(self):
         entry = self._picked_entry()
         if entry is None or self.language is None:
@@ -338,7 +357,7 @@ class LexiconPage(QWidget):
         entry = self._picked_entry()
         if entry is None or self.project is None or self.language is None:
             return
-        editor = EntryEditor(self.language, entry, parent=self, gloss_language=self.project.gloss_language)
+        editor = EntryEditor(self.language, entry, parent=self, gloss_language=self.project.gloss_language, descents=self.project.descents)
         editor.exec()
         self._update_lexicon_list()
         self._check_inventory(editor)
