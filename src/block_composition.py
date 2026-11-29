@@ -7,7 +7,7 @@
 # - Orthography.spell spells each syllable on its own first, with the Spelling Rules. Then, for each syllable
 #   written with two or more Graphemes, the first rule with that many placements whose block is in the Script wins.
 #   A block is a Grapheme whose Components are the syllable's Graphemes in order, with the rule's placements.
-#   Roles don't matter, and the block needs a code point, since it can't be shown without one yet (#132 draws them).
+#   Roles don't matter. Every Grapheme has a code point since #200 (an automatic Private Use one), so every block can be used.
 # - A syllable no block matches is one gap. The gap keeps the pieces it was spelled with, so the gap report
 #   can say which block is missing.
 # - A syllable spelled with one Grapheme, or none, is left as it is, so a syllable rule can still write a whole block.

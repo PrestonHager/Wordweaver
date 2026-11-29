@@ -669,6 +669,5 @@ class Scripts:
     def __contains__(self, script: Script) -> bool:
         return self.get(script.id) is script
 
-__all__ = ["Component", "ComponentPlacement", "ComponentRole", "Grapheme", "MAX_CODE_POINT", "PRESETS", "PRIVATE_USE_AREAS", "PrivateUseAssigner",
-           "Script", "ScriptPreset", "Scripts", "WritingDirection",
+__all__ = ["Component", "ComponentPlacement", "ComponentRole", "Grapheme", "MAX_CODE_POINT", "PRESETS", "PRIVATE_USE_AREAS", "PrivateUseAssigner", "Script", "ScriptPreset", "Scripts", "WritingDirection",
            "check_code_point", "code_point_notation", "default_grapheme_name", "is_private_use", "parse_code_point"]
