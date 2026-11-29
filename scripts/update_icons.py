@@ -35,6 +35,7 @@ ICONS = [
     "import",
     "info",
     "keyboard",
+    "languages",
     "lasso",
     "layout-dashboard",
     "log-out",
