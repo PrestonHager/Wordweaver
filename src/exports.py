@@ -12,14 +12,10 @@ There's one function per export type, named ``export_<type>``. Each one:
 The exports so far:
 
 - ``export_lift``: a Language's Lexicon as LIFT 0.13 XML, the format SIL's tools like FieldWorks read.
-<<<<<<< HEAD
 - ``export_dictionary_pdf``: a Language's printable dictionary as PDF, in one or both directions and filtered by Tags or Parts of
   Speech, built by dictionary_export.py and rendered by pdf_document.py.
-=======
-- ``export_dictionary_pdf``: a Language's printable dictionary as PDF, built by dictionary_export.py and rendered by pdf_document.py.
 - ``export_grammar_sketch_pdf``: a Language's Grammar Sketch as PDF, with the sections and notes kept on the Language, built by
   grammar_sketch.py and rendered by pdf_document.py.
->>>>>>> origin/dev
 
 The Lexicon CSV (lexicon_csv.py) and Script Font (font_export.py) exports came first and live in their own modules.
 
