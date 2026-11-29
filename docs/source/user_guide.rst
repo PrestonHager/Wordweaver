@@ -296,6 +296,122 @@ You can mix strokes with closed shapes and the Pen. A closed shape or Pen shape 
 Fixing a stroke's outline with **Select** works too, but turning a dial or drawing another stroke fits the strokes again and replaces those fixes.
 Removing every point of a stroke's outline removes the strokes that made it.
 
+Keyboard Layouts
+~~~~~~~~~~~~~~~~
+
+A Keyboard Layout lets you type a Script in any app on your computer, not just in Wordweaver.
+Each Script has one, on the **Scripts** page under its Graphemes.
+
+Pick a layer at the top: **Base** for keys on their own, **Shift**, **AltGr**, or **Shift+AltGr**.
+On a Mac, AltGr is the Option key.
+Then click a key on the keyboard and pick the Grapheme it types from the list under it.
+Keys with a Grapheme are outlined. **Clear Key** puts a key back the way it was.
+
+Keys you don't map keep typing what they do on a US keyboard, so numbers, punctuation, and the space bar still work.
+On the AltGr layers, keys you don't map type nothing.
+The key labeled **ISO**, between left Shift and Z, is only on ISO keyboards, like most European ones.
+Removing a Grapheme takes it off every key it was on.
+
+The **Name** is what the layout is called once it's installed. Leave it empty to use the Script's name.
+
+Suggested layouts
+^^^^^^^^^^^^^^^^^
+
+You don't have to start from an empty keyboard. Pick an Orthography under **Suggest from** and click **Suggest Layout**.
+Wordweaver spells your Lexicon in that Orthography to see which Graphemes are most common, then puts each Grapheme on the key it looks or sounds most like:
+
+* A Grapheme that's a Latin letter goes on its own key, and one with an accent goes on the key of its plain letter, so ``š`` goes on S.
+* Otherwise it goes by the Phonemes the Orthography's Spelling Rules write with it, so a Grapheme for /θ/ goes on T and one for /ʃ/ on S.
+* Otherwise it goes by its name: Cyrillic ``ж`` ("zhe") goes on Z, and an invented Grapheme named "tinco" on T.
+* When two Graphemes want the same key, the more common one gets the base layer, and the other gets Shift, then AltGr, then Shift+AltGr.
+  A capital goes on Shift above its small letter, like on a US keyboard.
+* Graphemes that aren't like any key fill the free letter keys, the home row first, then the top and bottom rows, then the same on Shift.
+  The AltGr layers can use every key but the space bar.
+
+On Base and Shift, only the letter keys are filled, so numbers and punctuation keep working, unless a Grapheme is like one, like a glottal stop on the apostrophe key.
+The same Orthography and Lexicon always give the same layout. If there's no Orthography for the Script, pick **The Graphemes alone**, and it goes by their characters and names.
+
+If the layout already has keys, Wordweaver asks first. **Keep My Keys** leaves every key and dead key you've set alone and only fills the free keys, and Graphemes that already have a key don't get another.
+**Replace All** clears every key and dead key first. The layout's name is kept either way.
+The suggestion is a normal layout, so you can change any key afterwards.
+
+Dead keys
+^^^^^^^^^
+
+A dead key types nothing when you press it. Instead it changes what the next key types, so you can type a mark, like an abugida vowel sign, before the Grapheme it goes with.
+
+1. Pick a key and a layer, and give the key a Grapheme if you like. It doesn't need one: an unmapped key can be dead too, as long as it types something on that layer.
+2. Click **Dead Key**. The key gets a dot in its corner.
+3. Click **Following Keys**. The keyboard now shows what each key types right after the dead key.
+4. Pick a key, on any layer, and pick the Grapheme it should type after the dead key. **Clear Key** takes it away again.
+5. Click **Done** to go back.
+
+A key you don't set types the dead key's own Grapheme and then its own, the same as without the dead key, and the space bar types just the dead key's own Grapheme.
+Click **Dead Key** again to make it a normal key. That forgets what its following keys type.
+Taking a dead key's Grapheme away, with **Clear Key** or **Nothing**, makes it a normal key too.
+
+Each system handles dead keys a little differently:
+
+* **macOS** can do everything.
+* **Windows** dead keys can only use characters up to U+FFFF, so a dead key, a following key, or a result in Supplementary Private Use Area-A (U+F0000 and up) is left out.
+  Windows also goes by what a following key types, not which key it is, so two keys that type the same Grapheme get the same result.
+* **Linux** has no dead keys for any character, so they're saved in a second file, an XCompose file, next to the XKB file. It has the same "same Grapheme, same result" rule as Windows.
+
+When an export has to leave something out, Wordweaver says what after you save it.
+
+Exporting for macOS
+^^^^^^^^^^^^^^^^^^^
+
+Click **Export for macOS (.keylayout)** and pick where to save the file. Wordweaver then shows how to install it:
+
+1. Copy the ``.keylayout`` file into ``~/Library/Keyboard Layouts``. In Finder, pick **Go ▸ Go to Folder** and type that path.
+   Use ``/Library/Keyboard Layouts`` instead to install it for everyone on the Mac.
+2. Log out and back in.
+3. Open **System Settings ▸ Keyboard ▸ Text Input**, click **Edit**, then **+**, and add your layout. It's usually under **Others**.
+4. Pick it from the input menu in the menu bar to type with it.
+
+Install your Script's font too, so the characters show up.
+While you hold Command or Control, keys type the usual US letters, so shortcuts like Command-C keep working.
+Apple's own ISO keyboards send each other's codes for the key left of 1 and the ISO key, so on those keyboards what you put on those two keys comes out swapped.
+
+Exporting for Windows (.klc)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Click **Export for Windows (.klc)** and pick where to save the file.
+It's a source file for Microsoft Keyboard Layout Creator (MSKLC), a free tool from Microsoft that turns it into an installer:
+
+1. Install Microsoft Keyboard Layout Creator.
+2. Open the ``.klc`` file in it with **File ▸ Load Source File**.
+3. Pick **Project ▸ Build DLL and Setup Package**. It makes a folder with ``setup.exe`` in it.
+4. Run ``setup.exe``, then sign out and back in.
+5. Your layout shows up under **English (United States)** in **Settings ▸ Time & Language ▸ Language & Region**. Switch to it with **Windows+Space**.
+
+AltGr is the right Alt key, or Ctrl+Alt.
+While you hold Ctrl, keys still work as shortcuts, like Ctrl+C.
+A Script has no Windows language of its own, so the layout is installed as an English (United States) one.
+
+Exporting for Linux (XKB)
+^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Click **Export for Linux (XKB)** and pick where to save the file.
+It's an XKB symbols file, named after the layout in lowercase, like ``tengwar``, with no extension:
+
+1. Copy it into ``/usr/share/X11/xkb/symbols/``, for example with ``sudo cp tengwar /usr/share/X11/xkb/symbols/``.
+   On Wayland you can copy it into ``~/.config/xkb/symbols/`` instead, which doesn't need ``sudo``.
+2. To type with it right away on X11, run ``setxkbmap tengwar``. Run ``setxkbmap us`` to go back.
+3. On GNOME, add it to your input sources with
+   ``gsettings set org.gnome.desktop.input-sources sources "[('xkb', 'us'), ('xkb', 'tengwar')]"``,
+   then log out and back in. Switch layouts with **Super+Space**.
+
+AltGr is the right Alt key. The layout won't show up in your desktop's list of layouts, since that list only has the ones Linux ships with.
+
+If the layout has dead keys, Wordweaver saves them next to the XKB file as an XCompose file, like ``tengwar.XCompose``:
+
+4. Copy it to ``~/.XCompose``, or add its lines to the end of the one you have, then log out and back in.
+
+Most apps read ``~/.XCompose``, on both X11 and Wayland. An app that doesn't types a dead key's own Grapheme straight away.
+The file starts with ``include "%L"``, so the compose sequences your language already has keep working.
+
 Orthographies
 -------------
 
@@ -305,7 +421,7 @@ Two Languages can write with the same Script and still spell things their own wa
 Open the **Orthographies** page from the sidebar to edit the picked Language's Orthographies.
 
 Making an Orthography
-^^^^^^^^^^^^^^^^^^^^^
+~~~~~~~~~~~~~~~~~~~~~
 
 Type a name, pick the Script it writes with, and click **Add**. Add a Script on the **Scripts** page first if there isn't one yet.
 The first Orthography is the primary one. Pick another and click **Make Primary** to change that.
@@ -315,7 +431,7 @@ Each Orthography has a **Writing System Type**: alphabet, abjad, abugida, syllab
 It's only a label that says how the Orthography uses its Script, and it doesn't change how anything is spelled.
 
 Spelling Rules
-^^^^^^^^^^^^^^
+~~~~~~~~~~~~~~
 
 A Spelling Rule says how to write a Phoneme, or a sequence of Phonemes, with Graphemes.
 Type the Phonemes in IPA, like ``ʃ`` or ``ts``, and the Graphemes to write them with, like ``sh`` or ``c``, and click **Add**.
@@ -339,7 +455,7 @@ If you remove a Phoneme or Phoneme Class that a rule's context names, the rule i
 Give it a new context before you save, since a rule whose context is gone isn't saved, just like an Allophone Rule.
 
 Abjads
-^^^^^^
+~~~~~~
 
 An abjad writes consonants and leaves most vowels out.
 Set the Writing System Type to abjad, and click **Leave Out Vowels** to add a rule that writes nothing for each vowel that doesn't have a rule yet.
@@ -348,7 +464,7 @@ Phonemes left out like this aren't gaps. They're spelled, just with nothing.
 Add rules with a context for the places where a vowel is written after all, like /a/ → ``ا`` where # _ for a vowel at the start of a word.
 
 Gaps
-^^^^
+~~~~
 
 Under the rules, **Gaps** lists every Form in the Lexicon that the Orthography can't fully spell, and the Phonemes that had no rule.
 In a spelling, a ``?`` marks each Phoneme that couldn't be spelled.
@@ -358,7 +474,7 @@ The **Lexicon** shows each Entry's spelling in every Orthography next to its For
 Hover over an Entry to see which Orthography each spelling is from.
 
 Reading Text Back
-^^^^^^^^^^^^^^^^^
+~~~~~~~~~~~~~~~~~
 
 **Read Back** turns text written in the Orthography back into the Forms it spells.
 Type or paste the text and click **Read**. Each word is read on its own, and words are split at spaces and at punctuation the Script doesn't have.
@@ -390,7 +506,7 @@ Open the **Texts** page from the sidebar to write Texts in the picked Language.
 Type a name and click **Add** to start one. You can rename or remove it, and removing a Text with Sentences asks first.
 
 Writing Sentences
-^^^^^^^^^^^^^^^^^
+~~~~~~~~~~~~~~~~~
 
 Type a Sentence's words in the first box, and what it means in the **Free translation** box, then click **Add** or press Enter.
 Type each word in IPA, like ``ʃati``, or spelled in the Orthography you're viewing, like ``shati``.
@@ -406,7 +522,7 @@ Under the boxes, **Words** shows each word of the picked Sentence, with its Form
 If a word could be more than one Entry, like two Homophones, pick it in the table and choose which one it is.
 
 Words that aren't in the Lexicon
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 A word that doesn't match any Entry is marked with ⚠ and "Not in the Lexicon".
 Pick it in the **Words** table, check its Form, type a Gloss, and click **Coin Entry** to add it to the Lexicon.
@@ -416,14 +532,14 @@ If you remove an Entry that a Text uses, the Lexicon warns you first.
 Its words stay in the Text, marked as not in the Lexicon, so you can coin them again.
 
 Reading a Text in an Orthography
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 Use **Show in** to read the Text in IPA or in any of the Language's Orthographies. It starts on the primary one.
 Each word is spelled from its inflected Form, and a ``?`` marks each Phoneme with no Spelling Rule.
 Sentences with gaps or unknown words are shown in red, with a ⚠ line saying what's wrong.
 
 Interlinear Gloss
-^^^^^^^^^^^^^^^^^
+~~~~~~~~~~~~~~~~~
 
 Pick a Sentence to see it as an **Interlinear Gloss**, the layout linguists use for examples.
 Each word gets a column with three lines, and the free translation goes underneath in quotes:
