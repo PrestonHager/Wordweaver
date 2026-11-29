@@ -6,7 +6,7 @@ from PyQt6.QtWidgets import QCheckBox, QComboBox, QDialog, QHBoxLayout, QLineEdi
 import logging
 
 from derive_dialog import DeriveDialog, derivation_text
-from entry_editor import EntryEditor, morpheme_notation
+from entry_editor import EntryEditor, etymon_text, morpheme_notation
 from grammar import InflectionClass, PartOfSpeech
 from lexicon import Entry, SearchField, SortOrder
 from paradigm_table import ParadigmTable
@@ -271,7 +271,8 @@ class LexiconPage(QWidget):
         entry = self._picked_entry()
         text = ""
         if entry is not None and self.language is not None:
-            lines = []
+            # First its Etymons, like the parent Entry it was inherited from.
+            lines = [etymon_text(etymon, self.project.descents if self.project is not None else None) for etymon in entry.etymons]
             derived_from = derivation_text(self.language, entry)
             if derived_from:
                 lines.append(derived_from)
@@ -338,7 +339,7 @@ class LexiconPage(QWidget):
         entry = self._picked_entry()
         if entry is None or self.project is None or self.language is None:
             return
-        editor = EntryEditor(self.language, entry, parent=self, gloss_language=self.project.gloss_language)
+        editor = EntryEditor(self.language, entry, parent=self, gloss_language=self.project.gloss_language, descents=self.project.descents)
         editor.exec()
         self._update_lexicon_list()
         self._check_inventory(editor)

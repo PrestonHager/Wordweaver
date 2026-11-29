@@ -418,6 +418,49 @@ message DerivationRuleTable {
   repeated DerivationRule records = 1;
 }
 
+// A Descent link: the daughter Language evolved from the parent Language.
+// A Language can have any number of parents and daughters, but a link never makes a loop.
+// The link's Language Changes, Stages, and Exceptions come in later versions, as more fields and tables.
+message Descent {
+  uint64 id = 1;
+  uint64 parent_language_id = 2;
+  uint64 daughter_language_id = 3;
+}
+
+// Chunk DESCENTS.
+message DescentTable {
+  repeated Descent records = 1;
+}
+
+// How an Entry came from its Etymon. The values match EtymonKind in descent.py.
+// 0 is never written, so a kind of 0 or one from a newer version is read as unknown.
+enum EtymonKind {
+  ETYMON_KIND_UNKNOWN = 0;
+  ETYMON_KIND_INHERITED = 1;
+  ETYMON_KIND_LOANWORD = 2;
+  ETYMON_KIND_CALQUE = 3;
+}
+
+// One earlier Entry that an Entry came from. An Entry with none is a Coinage.
+message Etymon {
+  uint64 id = 1;
+  // The Entry that came from the earlier one.
+  uint64 entry_id = 2;
+  EtymonKind kind = 3;
+  // The earlier Entry, in another Language.
+  // It can be missing when it was removed since the last Recalculation, which then removes an inherited Entry.
+  uint64 earlier_entry_id = 4;
+  // For an inherited Etymon, the Descent link it came down. 0 for a Borrowing.
+  uint64 descent_id = 5;
+  // Where it sits in the Entry's list of Etymons.
+  uint32 position = 6;
+}
+
+// Chunk ETYMONS.
+message EtymonTable {
+  repeated Etymon records = 1;
+}
+
 // Chunk PATCH. One save's worth of changes, applied on top of everything before it.
 // Patches are generic: they replace whole messages and point at records by table and ID.
 message Patch {

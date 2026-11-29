@@ -49,8 +49,9 @@ class WelcomePage(QWidget):
 class LanguageCard(Card):
     """One Language on the Overview, with its kind, a preview of its sounds, and actions."""
 
-    def __init__(self, language: Language, current: bool, page: "OverviewPage"):
+    def __init__(self, language: Language, current: bool, page: "OverviewPage", parents: list[Language] | None=None):
         super().__init__(page, padding=16, spacing=10)
+        self.language = language
         self.setFixedWidth(300)
         # First the name, with a badge on the one being edited.
         top = QHBoxLayout()
@@ -65,6 +66,13 @@ class LanguageCard(Card):
         kind.setCurrentIndex(list(LanguageKind).index(language.kind))
         kind.currentIndexChanged.connect(lambda i: page.kind_changed.emit(language, list(LanguageKind)[i]))
         self.content.addWidget(kind)
+        # Then the Languages it descends from, if any.
+        parents = parents or []
+        self.descent_label = None
+        if parents:
+            self.descent_label = label("Descends from " + ", ".join(parent.name for parent in parents), "muted")
+            self.descent_label.setWordWrap(True)
+            self.content.addWidget(self.descent_label)
         # Now a peek at the Phoneme Inventory.
         symbols = language.inventory.symbols
         count = f"{len(symbols)} Phoneme" + ("" if len(symbols) == 1 else "s")
@@ -80,6 +88,18 @@ class LanguageCard(Card):
         phonology.clicked.connect(lambda: page.phonology_requested.emit(language))
         actions.addWidget(phonology)
         actions.addStretch()
+        daughter = Button(icon="git-branch", variant="ghost", tooltip="Add a daughter Language", parent=self)
+        daughter.clicked.connect(lambda: page.daughter_requested.emit(language))
+        actions.addWidget(daughter)
+        parent = Button(icon="git-merge", variant="ghost", tooltip="Add a parent Language", parent=self)
+        parent.clicked.connect(lambda: page.parent_requested.emit(language))
+        actions.addWidget(parent)
+        # Only a daughter has anything to Recalculate from.
+        self.recalculate_button = None
+        if parents:
+            self.recalculate_button = Button(icon="refresh-cw", variant="ghost", tooltip="Recalculate from its parents", parent=self)
+            self.recalculate_button.clicked.connect(lambda: page.recalculate_requested.emit(language))
+            actions.addWidget(self.recalculate_button)
         rename = Button(icon="pencil", variant="ghost", tooltip="Rename Language", parent=self)
         rename.clicked.connect(lambda: page.rename_requested.emit(language))
         actions.addWidget(rename)
@@ -97,6 +117,9 @@ class OverviewPage(QWidget):
     rename_requested = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
     remove_requested = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
     kind_changed = pyqtSignal(object, object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
+    daughter_requested = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
+    parent_requested = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
+    recalculate_requested = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)  # pyright: ignore[reportArgumentType]  PyQt6 stub bug, see pyproject.
@@ -134,7 +157,7 @@ class OverviewPage(QWidget):
         self.header.subtitle.setText(f"{count} Language" + ("" if count == 1 else "s") + " in this Project.")
         self.cards.clear()
         for language in project.languages:
-            self.cards.addWidget(LanguageCard(language, language is current, self))
+            self.cards.addWidget(LanguageCard(language, language is current, self, project.descents.parents(language)))
         # The last card is a big dashed button for adding another Language.
         add = Button("Add a Language", "plus", "dashed", parent=self.cards_box)
         add.setFixedSize(300, 200)

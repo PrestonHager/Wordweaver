@@ -135,7 +135,8 @@ _Avoid_: Duplicate
 
 **Etymon**:
 An earlier Entry that an Entry came from.
-Each Etymon is marked inherited (from a parent Language) or borrowed (from any other Language), and an Entry can have several.
+Each Etymon is marked inherited (from a parent Language, down one Descent link) or borrowed (from any other Language), and an Entry can have several.
+An Entry with an inherited Etymon is an **inherited Entry**: Recalculation made it, and rebuilds it from that Etymon each time.
 _Avoid_: Source, origin, ancestor
 
 **Coinage**:
@@ -325,6 +326,7 @@ A Language Change that alters sentence structure, like a shift in Word Order.
 **Recalculation**:
 Rebuilding a daughter Language's inherited Entries from its parents by running the Language Changes again.
 It only happens when the user asks for it.
+Each parent Entry gives one inherited Entry, which keeps its record ID from one Recalculation to the next, and one whose parent Entry is gone is removed.
 _Avoid_: Refresh, sync, regenerate
 
 **Exception**:
