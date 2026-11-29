@@ -283,6 +283,9 @@ Dissimilation is simpler than the real thing for now: it only looks at the sound
 Syncope, compensatory lengthening, and tonogenesis use syllables and Suprasegmentals (see above),
 so they need the parent to have Syllable Structures, and syncope also needs it to use Stress.
 
+The catalog also has the Category Changes (see `Gaining or losing a Category or Value`_): *Category innovation*, *Category loss*, *Value innovation*, and *Value loss*.
+Their templates name a Category like *Number* or *Case*. If the parent has no Category by that name, nothing is added, and the template goes in the form so you can fix the names.
+
 Previewing and tracing
 ^^^^^^^^^^^^^^^^^^^^^^
 
@@ -298,6 +301,49 @@ Pick a parent Entry at the top, and it shows its Form to start with, then its Fo
 Changes that didn't touch it are greyed out, and the last Form is what Recalculating gives the daughter.
 
 Neither one saves anything or changes the daughter.
+
+Gaining or losing a Category or Value
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+A daughter can gain or lose grammatical distinctions too, like a dual next to singular and plural, or the loss of case.
+These are **Category Changes**, a kind of Grammatical Change, and they go in the same list as the Sound Changes, in the same order,
+so you can say the dual appeared after a sound change and before another one.
+Type one in the notation box like a Sound Change:
+
+- ``+Value Number: dual (DU)`` adds the Value *dual*, abbreviated *DU*, at the end of the Category *Number*. The abbreviation is optional.
+- ``-Value Number: dual`` removes the Value *dual* from *Number*.
+- ``+Category Aspect [Verb]: perfective (PFV), imperfective (IPFV)`` adds the Category *Aspect* for verbs, with two Values.
+  The Parts of Speech in brackets and the Values after the colon are optional.
+- ``-Category Case`` removes the Category *Case* and all its Values.
+
+Or press **Category** next to the notation box, pick what happens, and pick or type the rest. It shows the notation it writes as you go.
+With a Category Change picked, **Category** opens with its parts, and saving updates it.
+
+The names are the parent's, as the Changes above this one left them, ignoring case. So a Change can remove a Value that a Change above it added.
+New names can't use ``: , [ ] ( )``, since the notation uses them.
+A Change follows its Category or Value even if you rename it in the parent later. If the parent removes it, the Change stops counting, and isn't saved.
+
+When you Recalculate:
+
+- **Adding a Value** gives the daughter's Paradigms a cell for it in every row, since a Paradigm has a cell for every combination of Values.
+  No Inflection rule marks it yet, so its cells are the bare Form until you give the daughter a rule for it, using the Affixes it has.
+- **Removing a Value** drops its Paradigm cells, and every Inflection rule that marks it.
+  That includes a fused rule that marks it along with other Values, like a past-plural rule when the plural goes, since keeping the rest of the rule would mark more cells than before.
+  The daughter's own rules that mark it go too, and so do Irregular Forms in its cells, like *feet* when the plural goes, even ones you made by hand.
+- **Removing a Category** removes all its Values that way.
+- **Adding a Category** gives the Parts of Speech it's for a cell for each of its Values, times the cells they had.
+- In a carried Text, a word keeps the Values the daughter still has. Losing a whole Category leaves the word bare, but losing one Value leaves it without one,
+  and it's marked as not fitting its Paradigm, since nothing says which Value takes the lost one's place. Pick its cell again in the daughter's copy.
+  The same goes for a word whose Part of Speech gains a Category.
+
+The daughter's new Category or Value is marked *inherited*, keeps its ID from one Recalculation to the next, and you can rename it on the Grammar page like any inherited part,
+which keeps a Grammar Exception. Turning the Change off takes it away again the next time you Recalculate.
+Only a daughter's first link carries its Grammar, so on another link a Category Change does nothing, and the dialog says so.
+
+Category Changes don't change any Entry's Form, so they have no Scope and don't show in a Trace.
+**Preview** shows the parent's Grammar just before the Change next to the Grammar just after it, and says what it adds and removes, like
+*Removes the Value plural from Number. Drops 1 Inflection rule that marked it.*
+To see it in context, put an Intermediate Stage before and after it: the Stages dialog's **Grammar** tab shows the Grammar with and without the Value.
 
 Which words a Change hits
 ^^^^^^^^^^^^^^^^^^^^^^^^^

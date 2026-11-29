@@ -560,6 +560,9 @@ message EtymonTable {
 enum ChangeKind {
   CHANGE_KIND_UNKNOWN = 0;
   CHANGE_KIND_SOUND = 1;
+  // A Grammatical Change that adds or removes a Grammatical Category, or a Value (category_change.py).
+  CHANGE_KIND_CATEGORY = 10;
+  CHANGE_KIND_VALUE = 11;
   // A Leveling: Irregular Forms from Recalculation become regular again. It has nothing of its own past the Scope.
   CHANGE_KIND_LEVELING = 12;
   // An Analogy and an Inflection Class Merge (analogy.py).
@@ -619,7 +622,40 @@ message LanguageChange {
   uint64 merged_into_class_id = 67;
   // 26 to 39 are held for Sound Changes. The other kinds start at 40.
 
+  // A Category Change (CHANGE_KIND_CATEGORY or CHANGE_KIND_VALUE): whether it removes rather than adds one.
+  bool removes = 55;
+  // The Category or Value it removes, or the Category a new Value goes in. A new Category has none.
+  GrammarTarget grammar_target = 56;
+  // What a new Category or Value is: its name, and a Value's abbreviation or a Category's Parts of Speech and Values.
+  GrammarAddition grammar_addition = 57;
+  // 58 and 59 are held for Category Changes.
   // 60 to 64 are held for Leveling, which needs none so far.
+}
+
+// A Category or Value a Category Change points at, as it is just before the Change: its draft key (see grammar_draft.py).
+// A parent's record is its own ID and part 0, and one an earlier Change on the link made is that Change's ID and its number.
+message GrammarTarget {
+  uint64 source_id = 1;
+  uint32 part = 2;
+  // Whether it's the parent's own record. The Change isn't loaded if that's gone.
+  bool from_parent = 3;
+  // What it and a Value's Category were called when the Change was written, as string indexes, for the notation.
+  uint32 name = 4;
+  uint32 category_name = 5;
+}
+
+// A Value a Category Change adds, or one of a new Category's.
+message GrammarAdditionValue {
+  uint32 name = 1;
+  uint32 abbreviation = 2;
+}
+
+message GrammarAddition {
+  uint32 name = 1;
+  uint32 abbreviation = 2;
+  // A new Category's Parts of Speech, the parent's, and its Values in order.
+  repeated uint64 part_of_speech_ids = 3;
+  repeated GrammarAdditionValue values = 4;
 }
 
 // Chunk LANGUAGE_CHANGES.

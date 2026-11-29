@@ -410,7 +410,7 @@ _Avoid_: Regularization, Analogy (that spreads a pattern from a model Inflection
 The list of common kinds of Sound Change that ships with the app, like Lenition or Metathesis.
 It also has other kinds of Language Change, like Leveling, which have nothing to fill in but their Scope.
 Each kind has its technical name, a plain description, and template Changes, and picking one adds those Changes to a link for the user to adjust.
-The added Changes keep the kind's name and description, but nothing else ties them to the catalog.
+The added Changes keep the kind's name and description, but nothing else ties them to the catalog. It has Category Changes too, like Value loss.
 _Avoid_: Preset, library, rule list
 
 **Preview**:
@@ -483,6 +483,13 @@ A Grammatical Change that folds one Inflection Class into another of the same Pa
 The merged Class and its rules are gone from the daughter. A Part of Speech's default Class can't be the one that goes, but other Classes can merge into it.
 It takes the whole Class, so it has no Scope.
 _Avoid_: Class collapse, Analogy (that moves chosen Entries, not a whole Class)
+
+**Category Change**:
+A Grammatical Change that adds or removes a Grammatical Category, or one Value of a Category, like a daughter gaining a dual or losing case.
+Its Category or Value is the parent's, or one an earlier Change on the same link made, and it follows that record even when it's renamed.
+Adding a Value gives the daughter's Paradigms cells for it. Removing one drops its cells, every Inflection rule that marks it (fused ones too), and the Irregular Forms in its cells.
+It changes only the Grammar, so it has no Scope, and it's previewed as the Grammar before and after it.
+_Avoid_: Grammar edit, feature change
 
 **Syntactic Change**:
 A Language Change that alters sentence structure, like a shift in Word Order.

@@ -17,9 +17,9 @@ from wordweaver_project import LanguageKind, Project
 # Every kind of change the catalog has to cover, from the ticket.
 KINDS = ["Assimilation", "Dissimilation", "Lenition", "Fortition", "Elision", "Apocope", "Syncope", "Aphaeresis", "Epenthesis",
          "Metathesis", "Palatalization", "Merger", "Split", "Chain shift", "Monophthongization", "Diphthongization",
-         "Compensatory lengthening", "Tonogenesis",
-         # Grammatical Changes (spec #23).
-         "Leveling"]
+         "Compensatory lengthening", "Tonogenesis"]
+# The other kinds of Change in the catalog (spec #23), after the Sound Changes.
+OTHER_KINDS = ["Leveling", "Category innovation", "Category loss", "Value innovation", "Value loss"]
 
 def sound_entries() -> list[CatalogEntry]:
     # The other kinds, like Leveling, have no Sound Change template.
@@ -53,13 +53,15 @@ class CatalogTestCase(unittest.TestCase):
 class TestCatalog(CatalogTestCase):
     def test_covers_every_kind_with_a_name_and_plain_description(self):
         entries = catalog()
-        self.assertEqual([entry.name for entry in entries], KINDS)
+        self.assertEqual([entry.name for entry in entries], KINDS + OTHER_KINDS)
+        self.assertEqual([entry.name for entry in sound_entries()], KINDS)
         for entry in entries:
             self.assertTrue(entry.description, entry.name)
             self.assertTrue(entry.changes, entry.name)
         self.assertEqual(self.entry("Lenition").title, "Lenition: a sound softens")
 
     def test_every_template_parses_as_a_sound_change(self):
+        # Category Changes are in the catalog too, and test_category_changes checks theirs.
         for entry in sound_entries():
             for notation in entry.changes:
                 with self.subTest(entry=entry.name, notation=notation):
@@ -83,7 +85,7 @@ class TestCatalog(CatalogTestCase):
     def test_catalog_is_read_once_and_copied(self):
         entries = catalog()
         entries.clear()
-        self.assertEqual(len(catalog()), len(KINDS))
+        self.assertEqual(len(sound_entries()), len(KINDS))
 
 class TestAddingFromTheCatalog(CatalogTestCase):
     def test_adds_a_sound_change_with_the_template_name_and_description(self):
@@ -159,6 +161,7 @@ class TestCatalogData(CatalogTestCase):
             {"entries": [{"name": "Lenition", "description": "a sound softens", "changes": ["p > b"], "example": "apa"}]},
             {"entries": [{"name": "Lenition", "description": "a sound softens", "changes": ["p > b"], "example": ["apa"]}]},
             {"entries": [{"name": "Lenition", "description": "a sound softens", "changes": ["p > b"], "note": 3}]},
+            {"entries": [{"name": "Lenition", "description": "a sound softens", "changes": ["p > b"], "kind": "telepathy"}]},
         ]
         for data in bad:
             with self.subTest(data=data), self.assertRaises(ValueError):

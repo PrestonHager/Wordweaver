@@ -34,6 +34,10 @@ classDiagram
     InflectionClassMerge --|> GrammaticalChange
     Analogy ..> InflectionClass : moves Entries into the model
     InflectionClassMerge ..> InflectionClass : folds one into another
+    CategoryChange --|> GrammaticalChange
+    CategoryChange ..> GrammaticalCategory : adds or removes
+    CategoryChange ..> Value : adds or removes
+    SoundChangeCatalog ..> CategoryChange : templates for
     Preview ..> LanguageChange : without and with
     Preview ..> Entry : lists changed
     Trace ..> Entry : follows one
