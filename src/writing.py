@@ -496,11 +496,13 @@ class Script:
 class Scripts:
     """The Project's Scripts. Languages share them, so they live on the Project, not on a Language."""
 
-    def __init__(self, new_id: Callable[[], int]):
+    def __init__(self, new_id: Callable[[], int], on_remove: Callable[[Script], None] | None = None):
         """
         :param new_id: Callable[[], int]: Gives out a new record ID each time it's called, so IDs are unique in the Project.
+        :param on_remove: Called with a Script just before it's removed, so the Orthographies writing with it can let go.
         """
         self._new_id = new_id
+        self._on_remove = on_remove
         self._scripts: list[Script] = []
 
     def add(self, name: str, direction: WritingDirection = WritingDirection.LEFT_TO_RIGHT, font: str = "") -> Script:
@@ -534,12 +536,14 @@ class Scripts:
         script._name = self._check_name(name, script)
 
     def remove(self, script: Script):
-        """Remove a Script and its Graphemes. Their IDs are never handed out again.
+        """Remove a Script and its Graphemes, and every Orthography that writes with it. Their IDs are never handed out again.
 
         :raises KeyError: If the Script isn't in this Project.
         """
-        # NOTE: once Orthographies exist, they'll need to let go of the Script here.
         self._check(script)
+        # The Orthographies that write with it go first, since they can't spell without it.
+        if self._on_remove is not None:
+            self._on_remove(script)
         self._scripts.remove(script)
 
     def get(self, id: int) -> Script | None:
