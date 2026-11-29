@@ -122,12 +122,20 @@ class RecalculationReport:
     grammar_settings_changed: tuple[GrammarRecordKind, ...] = ()
     # The daughter's copies of carried Texts that were made, rebuilt with changes, or made its own (see carried_texts.carry_texts).
     texts: "tuple[Text, ...]" = ()
+    # The words whose Morpheme breakdown changed, like one a Reanalysis redrew, with each one's Morpheme IDs from before, by Entry ID.
+    # Added Entries aren't in it. See old_breakdown.
+    breakdowns: tuple[Entry, ...] = ()
+    old_breakdowns: Mapping[int, tuple[int, ...]] = field(default_factory=dict, compare=False, repr=False)
 
     def old_form(self, entry: Entry) -> Form | None:
         """The Form an Entry had before Recalculation: a changed Entry's old Form, or a removed Entry's last one. None for an added Entry."""
         if entry in self.removed:
             return entry.form
         return self.old_forms.get(entry.id)
+
+    def old_breakdown(self, entry: Entry) -> tuple[int, ...] | None:
+        """The Morpheme IDs a word was built from before Recalculation, if its breakdown changed, or None. Its new ones are entry.morpheme_ids."""
+        return self.old_breakdowns.get(entry.id)
 
     def new_form(self, entry: Entry) -> Form | None:
         """The Form an Entry has after Recalculation, or None for a removed Entry."""
@@ -998,6 +1006,8 @@ class Descents:
         lexicon = daughter.lexicon
         # Each Entry's Form before this Recalculation, for the report.
         old_forms = {entry.id: entry.form for entry in lexicon}
+        # And each one's Morpheme breakdown, so the report can say which words a Reanalysis redrew (#125 uses it for carried Texts).
+        old_breakdowns = {entry.id: entry.morpheme_ids for entry in lexicon}
         # First, run each link's Changes on its whole parent, putting on the Forms Exceptions keep at Stages as it goes.
         states = {descent.id: self.evolve_language(descent, kept=self._stage_forms(descent)) for descent in self.links_into(daughter)}
         problems = [problem for state in states.values() for problem in state.problems]
@@ -1032,6 +1042,8 @@ class Descents:
                 changed.append(entry)
         irregular = self._recalculate_paradigms(daughter, inherited, carried, states, moved)
         changed += [entry for entry in follow_source.update_followed_borrowings(self, daughter) if entry not in changed]
+        # The words whose breakdown changed, from before to now, like one a Reanalysis redrew.
+        breakdowns = tuple(entry for entry in lexicon if entry.id in old_breakdowns and entry.morpheme_ids != old_breakdowns[entry.id])
         # Carried Texts go last, once every word they point at has its Form, Grammar, and Irregular Forms.
         texts = carry_texts(self, daughter)
         # The daughter's up to date with each link now. Nothing above touches the parents, so this is what it read.
@@ -1041,7 +1053,8 @@ class Descents:
         return RecalculationReport(tuple(added), tuple(changed), tuple(removed), *irregular,
                                    problems=tuple(problems), old_forms={entry.id: old_forms[entry.id] for entry in changed}, competing=competing,
                                    grammar_added=grammar.added, grammar_changed=grammar.changed, grammar_removed=grammar.removed,
-                                   grammar_settings_changed=grammar.settings_changed, texts=texts)
+                                   grammar_settings_changed=grammar.settings_changed, texts=texts,
+                                   breakdowns=breakdowns, old_breakdowns={entry.id: old_breakdowns[entry.id] for entry in breakdowns})
 
     def _made_entries(self, daughter: "Language") -> dict[tuple[int, int], Entry]:
         # The Entries each link made last time, by the link and the parent Entry they came from.
