@@ -1,6 +1,6 @@
 # test/test_ui_analogy.py
 #
-# Adding and editing Analogies and Inflection Class Merges in the Sound Changes dialog (#121).
+# Adding and editing Analogies and Inflection Class Merges on the Sound Changes page (#121).
 
 import os
 import sys
@@ -13,14 +13,14 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.append(str(Path(__file__).resolve().parent.parent / "src"))
 
 from PyQt6.QtCore import QSize
-from PyQt6.QtWidgets import QApplication, QDialog, QDialogButtonBox
+from PyQt6.QtWidgets import QApplication, QDialog, QDialogButtonBox, QWidget
 
 from analogy import Analogy, InflectionClassMerge
 from class_change_dialog import ClassChangeDialog
 from language_change import ChangeKind, Scope
 from sound_change_catalog import ANALOGY, INFLECTION_CLASS_MERGE, LEVELING, catalog
 from sound_change_catalog_dialog import SoundChangeCatalogDialog
-from sound_changes_dialog import SoundChangesDialog
+from sound_changes_page import SoundChangesPage
 from theme import theme
 from wordweaver_project import Project
 
@@ -46,14 +46,14 @@ class TestClassChangesUI(unittest.TestCase):
         grammar.set_part_of_speech(self.kit, self.verb)
         self.daughter = self.project.add_daughter(self.proto, "Test")
         self.link = self.project.descents.links_into(self.daughter)[0]
-        self.widgets: list[QDialog] = []
+        self.widgets: list[QWidget] = []
 
     def tearDown(self):
         for widget in self.widgets:
             widget.deleteLater()
 
-    def dialog(self) -> SoundChangesDialog:
-        dialog = SoundChangesDialog(self.project, self.daughter)
+    def dialog(self) -> SoundChangesPage:
+        dialog = SoundChangesPage(self.project, self.daughter)
         self.widgets.append(dialog)
         return dialog
 

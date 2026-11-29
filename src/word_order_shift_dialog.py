@@ -16,7 +16,7 @@ from wordweaver_project import Language
 class WordOrderShiftDialog(QDialog):
     """Picks a Word Order Shift's Word Orders and the parent's Parts of Speech it finds verbs and nouns by.
 
-    It doesn't change anything itself: the Sound Changes dialog reads what's picked from it. `order_there` is the Word Order
+    It doesn't change anything itself: the Sound Changes page reads what's picked from it. `order_there` is the Word Order
     the link has by where the Shift runs, so it starts from there and says when the order it shifts from doesn't match.
     """
 

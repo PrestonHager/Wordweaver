@@ -20,7 +20,7 @@ from sound_context import rewrite
 if TYPE_CHECKING:
     from descent import Descent, Descents
 
-# What the catalog and the Changes dialog call it.
+# What the catalog and the Sound Changes page call it.
 NAME = "Leveling"
 DESCRIPTION = "irregular forms in a Paradigm become regular, like feet becoming foots"
 NOTATION = "level"

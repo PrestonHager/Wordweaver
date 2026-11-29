@@ -459,7 +459,7 @@ class Project:
         """Return a Language's printable dictionary as the bytes of a PDF, from the Lexicon to the Gloss Language. See dictionary_export.
 
         It has a title page with the Language's name and description, and the Entries sorted by their primary Orthography's spelling.
-        The bundled IPA font is embedded in it.
+        The bundled IPA font is embedded in it, and so is the primary Orthography's Script's font when it has Glyphs, for the spellings.
 
         :raises ValueError: If the Language isn't in this Project.
         """
@@ -468,7 +468,7 @@ class Project:
         # ReportLab is only loaded once a PDF is exported.
         from dictionary_export import build_dictionary
         from pdf_document import render_pdf
-        return render_pdf(build_dictionary(language, self._descents))
+        return render_pdf(build_dictionary(language, self._descents, self._glyphs))
 
     def export_font(self, script: Script) -> "ExportedFont":
         """Return a Script exported as an OpenType font, with its name, version, and install instructions. See font_export.

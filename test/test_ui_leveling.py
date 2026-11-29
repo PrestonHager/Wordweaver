@@ -11,12 +11,12 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.append(str(Path(__file__).resolve().parent.parent / "src"))
 
 from PyQt6.QtCore import QSize
-from PyQt6.QtWidgets import QApplication, QDialog
+from PyQt6.QtWidgets import QApplication, QDialog, QWidget
 
 from language_change import Scope
 from leveling import DESCRIPTION, Leveling
 from sound_change_catalog_dialog import SoundChangeCatalogDialog
-from sound_changes_dialog import SoundChangesDialog, change_text
+from sound_changes_page import SoundChangesPage, change_text
 from theme import theme
 from wordweaver_project import Project
 
@@ -35,14 +35,14 @@ class TestLevelingUI(unittest.TestCase):
         self.descents = self.project.descents
         self.link = self.descents.links_into(self.daughter)[0]
         self.descents.add_sound_change(self.link, "p > b / a_a")
-        self.dialogs: list[QDialog] = []
+        self.dialogs: list[QWidget] = []
 
     def tearDown(self):
         for dialog in self.dialogs:
             dialog.deleteLater()
 
-    def changes_dialog(self) -> SoundChangesDialog:
-        dialog = SoundChangesDialog(self.project, self.daughter)
+    def changes_dialog(self) -> SoundChangesPage:
+        dialog = SoundChangesPage(self.project, self.daughter)
         self.dialogs.append(dialog)
         return dialog
 

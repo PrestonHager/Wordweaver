@@ -19,7 +19,7 @@ from lexicon_page import LexiconPage
 from reanalysis import ReanalysedPart, ReanalysisChange
 from reanalysis_dialog import ReanalysisDialog
 from sound_change_catalog import REANALYSIS, catalog
-from sound_changes_dialog import SoundChangesDialog
+from sound_changes_page import SoundChangesPage
 from theme import theme
 from wordweaver_project import Project
 
@@ -117,7 +117,7 @@ class TestReanalysisUI(unittest.TestCase):
         self.assertEqual(self.descents.changes(self.link), [change])
 
     def test_the_catalog_opens_the_editor(self):
-        dialog = self.keep(SoundChangesDialog(self.project, self.daughter))
+        dialog = self.keep(SoundChangesPage(self.project, self.daughter))
         entry = next(e for e in catalog(None) if e.kind == REANALYSIS)
         def accept(editor):
             editor.breakdown_input.setText("an+apron")
@@ -139,7 +139,7 @@ class TestReanalysisUI(unittest.TestCase):
 
     def test_edit_redraws_the_picked_reanalysis(self):
         change = self.descents.add_reanalysis(self.link, self.word, [2])
-        dialog = self.keep(SoundChangesDialog(self.project, self.daughter))
+        dialog = self.keep(SoundChangesPage(self.project, self.daughter))
         dialog.list.setCurrentRow(0)
         def redraw(editor):
             self.assertIs(editor.change, change)

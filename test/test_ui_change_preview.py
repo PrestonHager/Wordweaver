@@ -14,7 +14,7 @@ from PyQt6.QtCore import QSize
 from PyQt6.QtWidgets import QApplication, QPushButton
 
 from change_preview_dialog import PreviewDialog, TraceDialog, entry_text
-from sound_changes_dialog import SoundChangesDialog
+from sound_changes_page import SoundChangesPage
 from theme import theme
 from wordweaver_project import Project
 
@@ -46,8 +46,8 @@ class TestChangePreviewUI(unittest.TestCase):
         for dialog in self.dialogs + self.opened:
             dialog.deleteLater()
 
-    def dialog(self) -> SoundChangesDialog:
-        dialog = SoundChangesDialog(self.project, self.daughter)
+    def dialog(self) -> SoundChangesPage:
+        dialog = SoundChangesPage(self.project, self.daughter)
         self.dialogs.append(dialog)
         return dialog
 
@@ -149,16 +149,18 @@ class TestChangePreviewUI(unittest.TestCase):
     def test_entry_text(self):
         self.assertEqual(entry_text(self.kata), "/kata/ 'dog'")
 
-    def test_the_changes_dialog_fits_its_buttons_on_a_small_screen(self):
+    def test_the_changes_page_fits_its_buttons_in_the_narrowest_window(self):
         # Reorder, catalog, Scope, Preview, and Trace all added buttons, so the look-only ones share the Scope row.
-        dialog = SoundChangesDialog(self.project, self.daughter, available=QSize(660, 600))
-        dialog.show()
+        # The window is at least 900 wide and the sidebar takes 232, so the page always has 668.
+        page = SoundChangesPage(self.project, self.daughter)
+        page.resize(QSize(660, 600))
+        page.show()
         app.processEvents()
-        self.assertLessEqual(dialog.minimumSizeHint().width(), 660)
-        for button in dialog.findChildren(QPushButton):
+        self.assertLessEqual(page.card.width(), 660 - 64)
+        for button in page.findChildren(QPushButton):
             if button.isVisible() and button.text():
                 self.assertGreaterEqual(button.width(), button.sizeHint().width(), button.text())
-        dialog.close()
+        page.close()
 
 if __name__ == "__main__":
     unittest.main()
