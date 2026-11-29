@@ -102,7 +102,8 @@ If the parents' Sound Changes give the word different Forms, Wordweaver doesn't 
 
 - Until you pick, the Entry has the first parent's Form, and it's marked **⚠ Competing Forms** on the Lexicon page. **Competing Forms** lists just those.
 - Under the list, a picked Entry says what each parent gives it, like *Competing Forms: /kada/ from West; /gata/ from East*.
-- **Pick Form…** lets you choose one. The pick is kept as an Exception, so Recalculating keeps it, and the Entry is no longer marked.
+- **Pick Form…** lets you choose one. The pick is kept as an Exception at the end of the link, so Recalculating keeps it, and the Entry is no longer marked.
+  If the Entry's Exception was at a Stage, it moves to the end, and the pick replaces the Form it kept.
 - Editing the Form yourself in the Entry editor counts as a pick too.
 - **Remove Exception** unpicks it, and the Entry goes back to the first parent's Form the next time you Recalculate.
 - After you Recalculate, the status bar says how many Entries still have Competing Forms to pick from.
@@ -119,11 +120,14 @@ Wordweaver asks first, and says what will happen. With more than one parent, pic
 - The link goes, with its Sound Changes and Intermediate Stages.
 - The Entries inherited through it become ordinary Entries, with the Forms and Definitions they have now. Recalculating the daughter won't change them, so later edits to the parent don't flow down.
 - Each one's Exception is folded into it, so it keeps what the Exception kept, even if you hadn't Recalculated since.
+  A Form kept at a Stage gets the Changes after the Stage, as Recalculating would give it.
 - Irregular Forms that came from Recalculation become hand-made ones, so they stay too.
 - Their Etymons stay, marked *(detached)*, like *Inherited from Proto-Test: /kata/ 'dog' (detached)*, so you can still see where they came from.
   Nothing would put a detached Etymon back, so you can remove it in the Entry editor.
 
 A daughter with other parents keeps those links, and their Entries stay inherited.
+An Entry that came down both links stays inherited from the other one. Its Exception keeps its Definitions, but its Form goes:
+that was a pick between the two parents' Competing Forms, or a Form kept at a Stage on the link that's gone.
 Detaching can't be undone, but you can add the parent again with **Parent** and Recalculate, which adds new inherited Entries next to the old ones.
 
 Removing a parent Language detaches its daughters from it the same way, except that their Etymons now point at Entries that are gone.

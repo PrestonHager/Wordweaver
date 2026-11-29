@@ -922,10 +922,12 @@ class Descents:
 
         It sets the Entry's Form now too, so you don't have to Recalculate to see it. A pick that's one of the parents' Forms also
         takes that parent's Paradigm for its Irregular Forms. Picking again replaces the pick, and removing the Exception unpicks it.
+        The pick always goes at the end of the link, so it's the Form the Entry ends up with. If the Entry's Exception was at an
+        Intermediate Stage, it moves to the end, and the pick replaces the Form it kept there.
 
         :raises ValueError: If the Entry isn't an inherited Entry in this Project.
         """
-        exception = self.add_exception(entry, form=form)
+        exception = self.add_exception(entry, form=form, stage=None)
         self.daughter_of(self._inheriting_link(entry)).lexicon.edit(entry, form=form)
         return exception
 

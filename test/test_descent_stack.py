@@ -353,6 +353,19 @@ class TestDetachWithCompetingForms(CompetingFormsTestCase):
         self.project.recalculate(self.creole)
         self.assertEqual(str(self.dog_entry.form), "gata")
 
+class TestPickingWithAStageException(CompetingFormsTestCase):
+    def test_a_pick_wins_over_a_stage_exception(self):
+        self.project.recalculate(self.creole)
+        dog = self.entry("dog")
+        stage = self.descents.add_stage(self.west_link, "Early Creole", 0)
+        self.descents.add_exception(dog, form=self.form("kati"), stage=stage)
+        exception = self.descents.pick_form(dog, self.form("gata"))
+        # The pick goes at the end of the link, so no later Change runs on it, and it's the Form the Entry keeps.
+        self.assertIsNone(exception.stage_id)
+        self.project.recalculate(self.creole)
+        self.assertEqual(str(dog.form), "gata")
+        self.assertFalse(self.descents.is_unpicked(dog))
+
 class TestDetachAndFollowSource(unittest.TestCase):
     """#88 Detach with #92's Loanwords that follow their source."""
 
