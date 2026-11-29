@@ -142,14 +142,13 @@ class GlyphMetricsPanel(QWidget):
         drawing = self.canvas.drawing
         # Moving the shape needs it closed first, like switching tools does.
         drawing.finish()
+        from freehand_editor import FreehandGlyphDrawing
         before = drawing.outline()
         try:
             outline, width = with_side_bearings(before, self.advance_width, left, right)
-            # A freehand drawing moves with the shape, so turning a dial later fits it in the same place (see freehand_editor.py).
-            shift = side_bearings(outline, width)[0] - side_bearings(before, self.advance_width)[0]
-            shift_freehand = getattr(drawing, "shift_freehand", None)
-            if shift and shift_freehand is not None:
-                shift_freehand(shift, 0)
+            if isinstance(drawing, FreehandGlyphDrawing):
+                # The raw freehand shapes move with the contours, so turning Smoothness refits them where they are now.
+                drawing.shift_freehand(side_bearings(outline, width)[0] - side_bearings(before, self.advance_width)[0], 0)
         except ValueError:
             # It would go off the em grid or make the width less than 0, so put the numbers back.
             self.refresh()

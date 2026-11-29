@@ -232,14 +232,14 @@ class TestScriptsPagePreview(unittest.TestCase):
         self.assertEqual(preview._glyphs[1][1], 400)
         self.assertTrue(self.project.is_dirty)
 
-    def test_drawn_graphemes_are_left_out_of_the_text_preview(self):
-        # Every Grapheme has a code point now (#134), but a drawn one is shown from its Glyph, like in the table.
+    def test_only_drawn_graphemes_hide_the_empty_text_preview(self):
+        self.script.remove_grapheme(self.script.graphemes[2])
         self.project.glyphs.set_outline(self.tinco, square())
         self.card.refresh()
-        self.assertEqual(self.card.preview.text(), self.script.text([self.parma, self.script.graphemes[2]]))
-        self.assertNotIn(self.tinco.text or "", self.card.preview.text())
-        # With every Grapheme drawn, the empty text preview is hidden.
-        self.script.remove_grapheme(self.script.graphemes[2])
+        # parma isn't drawn, so its automatic Private Use code point (#134) still shows as text.
+        self.assertFalse(self.card.preview.isHidden())
+        self.assertEqual(self.card.preview.text(), "\ue001")
+        # Drawn Graphemes are only in the Glyph preview, so with every Grapheme drawn the text preview goes.
         self.project.glyphs.set_outline(self.parma, square())
         self.card.refresh()
         self.assertTrue(self.card.preview.isHidden())
