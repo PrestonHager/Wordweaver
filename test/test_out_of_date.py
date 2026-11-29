@@ -8,6 +8,7 @@ from os import path
 sys.path.append(path.abspath(path.join(path.dirname(__file__), '../src')))
 
 from descent_fingerprint import link_inputs
+from language_change import Scope
 from lexicon import ConceptReference, ConceptSource, Form
 from wordweaver_project import LanguageKind, Project
 from wwformat import ChunkType, FileContents
@@ -125,7 +126,31 @@ class TestOutOfDate(unittest.TestCase):
         # V is on both sides, but its Phonemes only go in once.
         self.descents.add_sound_change(self.link, "p > b / V_V")
         kinds = [part[0] for part in link_inputs(self.descents, self.link)]  # pyright: ignore[reportIndexIssue]  Every part is a tuple.
-        self.assertEqual(kinds, ["change", "class", "entry", "definition", "entry", "definition"])
+        self.assertEqual(kinds, ["change", "scope", "class", "entry", "definition", "entry", "definition"])
+
+    def test_scope_edits_mark_the_daughter_out_of_date(self):
+        voicing = self.descents.add_sound_change(self.link, "p > b / V_V")
+        self.recalculated()
+        self.descents.set_scope(voicing, Scope.sporadic([self.wolf]))
+        self.assertTrue(self.descents.is_out_of_date(self.daughter))
+        self.recalculated()
+        self.descents.set_scope(voicing, Scope.regular(tags=[self.project.tags.add("old")]))
+        self.assertTrue(self.descents.is_out_of_date(self.daughter))
+
+    def test_with_a_filtered_scope_the_entries_tags_count(self):
+        old = self.project.tags.add("old")
+        voicing = self.descents.add_sound_change(self.link, "p > b / V_V")
+        self.descents.set_scope(voicing, Scope.regular(tags=[old]))
+        self.recalculated()
+        # Now a Tag decides whether the Change gets a turn, so tagging a parent Entry counts.
+        self.lexicon.tag(self.wolf, old)
+        self.assertTrue(self.descents.is_out_of_date(self.daughter))
+        report = self.project.recalculate(self.daughter)
+        wolf = report.changed[0]
+        self.assertEqual((str(report.old_form(wolf)), str(report.new_form(wolf))), ("lupu", "lubu"))
+        # And it's still up to date after a round trip, since the Scope is written by IDs.
+        loaded = Project.load(self.round_trip_file())
+        self.assertFalse(loaded.descents.is_out_of_date(loaded.languages[1]))
 
     def test_report_lists_the_right_entries_with_old_and_new_forms(self):
         self.project.recalculate(self.daughter)

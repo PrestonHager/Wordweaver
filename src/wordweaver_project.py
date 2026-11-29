@@ -634,7 +634,7 @@ class Project:
                                                                 fingerprint=descent.fingerprint or b""))
             # Only the Changes that still count are saved, like Allophone Rules.
             for position, change in enumerate(self._descents.changes(descent)):
-                contents.add_record(ChunkType.LANGUAGE_CHANGES, _change_to_record(change, descent, position, strings))
+                contents.add_record(ChunkType.LANGUAGE_CHANGES, _change_to_record(change, descent, self._descents, position, strings))
         contents.unknown_chunks = list(self._unknown_chunks)
         return contents
 
@@ -934,9 +934,15 @@ def _load_etymons(project: "Project", contents: FileContents):
         assert entry is not None
         lexicon._set_etymons(entry, entry_etymons)
 
-def _change_to_record(change: LanguageChange, descent: Descent, position: int, strings: StringTable) -> pb.LanguageChange:
+def _change_to_record(change: LanguageChange, descent: Descent, descents: Descents, position: int, strings: StringTable) -> pb.LanguageChange:
     record = pb.LanguageChange(id=change.id, descent_id=descent.id, position=position, kind=int(change.kind), disabled=not change.enabled,  # pyright: ignore[reportArgumentType]  ChangeKind has the proto enum's values.
                                name=strings.index(change.name), description=strings.index(change.description), scope=int(change.scope.kind))  # pyright: ignore[reportArgumentType]  Same for ScopeKind.
+    # Only what's still in the parent is saved. Changes whose filters lost every value aren't saved at all (see Scope.is_live_in).
+    scope, parent = change.scope, descents.parent_of(descent)
+    record.scope_entry_ids.extend(scope.live_entry_ids(parent))
+    record.scope_part_of_speech_ids.extend(p.id for p in scope.live_parts_of_speech(parent))
+    record.scope_inflection_class_ids.extend(c.id for c in scope.live_inflection_classes(parent))
+    record.scope_tag_ids.extend(t.id for t in scope.live_tags(parent))
     if isinstance(change, SoundChange):
         rule = change.rule
         record.target.extend(_change_side_to_record(part, strings) for part in rule.target)
@@ -961,8 +967,7 @@ def _load_changes(project: "Project", contents: FileContents):
         # NOTE: a kind from a newer version that we don't know about is dropped, like an unknown Etymon kind.
         if record.kind not in ChangeKind._value2member_map_:
             continue
-        # A Scope from a newer version falls back to Regular.
-        scope = Scope(ScopeKind(record.scope)) if record.scope in ScopeKind._value2member_map_ else REGULAR
+        scope = _load_scope(record, project._descents.parent_of(descent), project)
         classes = {c.id: c for c in project._descents.parent_of(descent).classes}
         owner = f"Sound Change {record.id}"
         target = tuple(_load_change_side(side, strings, classes, owner, target=True) for side in record.target)
@@ -973,6 +978,29 @@ def _load_changes(project: "Project", contents: FileContents):
         rule = SoundRule(target, replacement, context)  # pyright: ignore[reportArgumentType]  The target sides are checked to be Sounds or Classes.
         change = SoundChange(record.id, rule, strings[record.name], strings[record.description], not record.disabled, scope)
         project._descents._restore_change(descent, change)
+
+def _load_scope(record: pb.LanguageChange, parent: "Language", project: "Project") -> Scope:
+    # A Change's Scope. What it points at has to be in the parent, or the Project for Tags, since only those are saved.
+    owner = f"Language Change {record.id}"
+    grammar = parent.grammar
+    parts_of_speech = [grammar.get_part_of_speech(id) for id in record.scope_part_of_speech_ids]
+    inflection_classes = [grammar.get_inflection_class(id) for id in record.scope_inflection_class_ids]
+    tags = [project.tags.get(id) for id in record.scope_tag_ids]
+    if None in parts_of_speech or None in inflection_classes:
+        raise CorruptFileError(f"{owner} filters by a Part of Speech or Inflection Class that isn't in its parent Language")
+    if None in tags:
+        raise CorruptFileError(f"{owner} filters by a Tag that isn't in the file")
+    filters = (parts_of_speech, inflection_classes, tags)
+    if record.scope == pb.SCOPE_KIND_SPORADIC:
+        if any(parent.lexicon.get(id) is None for id in record.scope_entry_ids):
+            raise CorruptFileError(f"{owner} picks an Entry that isn't in its parent Language")
+        return Scope.sporadic(record.scope_entry_ids, *filters)  # pyright: ignore[reportArgumentType]  None was ruled out above.
+    if record.scope_entry_ids and record.scope in ScopeKind._value2member_map_:
+        raise CorruptFileError(f"{owner} is Regular but picks Entries")
+    # A Scope from a newer version falls back to Regular, keeping its filters.
+    if not any(filters):
+        return REGULAR
+    return Scope.regular(*filters)  # pyright: ignore[reportArgumentType]  None was ruled out above.
 
 def _load_change_side(record: pb.ContextSide, strings: StringTable, classes: dict[int, PhonemeClass], owner: str, target: bool=False) -> ContextSide:
     # A target sound has to be a Sound or a Class. A context side can also be the word edge or nothing.
