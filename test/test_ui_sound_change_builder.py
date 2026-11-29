@@ -12,11 +12,11 @@ from unittest import mock
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.append(str(Path(__file__).resolve().parent.parent / "src"))
 
-from PyQt6.QtWidgets import QApplication, QDialog, QDialogButtonBox
+from PyQt6.QtWidgets import QApplication, QDialog, QDialogButtonBox, QWidget
 
 from sound_change import parse_notation
 from sound_change_builder import SoundChangeBuilder, describe_rule, side_options
-from sound_changes_dialog import SoundChangesDialog
+from sound_changes_page import SoundChangesPage
 from sound_context import WORD_BOUNDARY, Sound
 from suprasegmentals import Suprasegmentals
 from wordweaver_project import Project
@@ -33,7 +33,7 @@ class BuilderTestCase(unittest.TestCase):
         self.link = self.project.descents.links_into(self.daughter)[0]
         self.vowel = next(c for c in self.proto.classes if c.label == "V")
         self.consonant = next(c for c in self.proto.classes if c.label == "C")
-        self.widgets: list[QDialog] = []
+        self.widgets: list[QWidget] = []
 
     def tearDown(self):
         for widget in self.widgets:
@@ -224,12 +224,12 @@ class TestOpening(BuilderTestCase):
         self.assertIsNone(builder.before_picker.piece())
 
 class TestFromTheDialog(BuilderTestCase):
-    def dialog(self) -> SoundChangesDialog:
-        dialog = SoundChangesDialog(self.project, self.daughter)
+    def dialog(self) -> SoundChangesPage:
+        dialog = SoundChangesPage(self.project, self.daughter)
         self.widgets.append(dialog)
         return dialog
 
-    def build(self, dialog: SoundChangesDialog, notation: str | None):
+    def build(self, dialog: SoundChangesPage, notation: str | None):
         # Stand in for the user: answer the builder's questions with `notation`'s parts and press OK, or Cancel for None.
         opened: list[str] = []
 

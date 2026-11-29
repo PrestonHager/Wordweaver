@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     from descent import Descent, Descents
     from wordweaver_project import Language
 
-# What the catalog and the Changes dialog call them, so you learn the term next to what it means. The catalog has the plain descriptions too.
+# What the catalog and the Sound Changes page call them, so you learn the term next to what it means. The catalog has the plain descriptions too.
 SPLIT_NAME = "Semantic split"
 MERGER_NAME = "Semantic merger"
 

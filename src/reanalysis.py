@@ -18,11 +18,11 @@ if TYPE_CHECKING:
     from descent import Descent, Descents
     from wordweaver_project import Language
 
-# What the catalog and the Changes dialog call it, so you learn the term next to what it means.
+# What the catalog and the Sound Changes page call it, so you learn the term next to what it means.
 NAME = "Reanalysis"
 DESCRIPTION = "a word's parts get reinterpreted, like a napron becoming an apron"
 
-# How the Changes dialog and the notation mark a boundary inside a Form.
+# How the Sound Changes page and the notation mark a boundary inside a Form.
 BOUNDARY = "+"
 
 @dataclass(frozen=True)
@@ -218,7 +218,7 @@ def old_boundaries(lexicon: Lexicon, word: Entry, form: Form) -> tuple[int, ...]
     return tuple(boundaries)
 
 def default_parts(lexicon: Lexicon, word: Entry, form: Form, boundaries: Sequence[int]) -> list[ReanalysedPart]:
-    """A first guess at what each new part is, which the Changes dialog fills in for you to adjust.
+    """A first guess at what each new part is, which the Sound Changes page fills in for you to adjust.
 
     A part that lines up with one of the word's own Morphemes keeps it. Any other part becomes a new Morpheme with the role and affix type
     of the old Morpheme it overlaps most. It takes the first Glosses of the old Morphemes it covers at least half of, joined with a period

@@ -461,7 +461,7 @@ class Project:
 
         It has a title page with the Language's name and description, then the directions asked for: the Entries sorted by
         their primary Orthography's spelling, in its Collation Order, and the native-language index sorted by Gloss.
-        The bundled IPA font is embedded in it.
+        The bundled IPA font is embedded in it, and so is the primary Orthography's Script's font when it has Glyphs, for the spellings.
 
         :param tags: Only Entries with at least one of these Tags go in. Empty lets every Entry in.
         :param parts_of_speech: Only Entries with one of these Parts of Speech go in. Empty lets every Entry in.
@@ -474,7 +474,7 @@ class Project:
         from pdf_document import render_pdf
         options = DictionaryOptions(conlang_to_native, native_to_conlang, frozenset(tag.id for tag in tags),
                                     frozenset(part_of_speech.id for part_of_speech in parts_of_speech))
-        return render_pdf(build_dictionary(language, self._descents, options, self.gloss_language))
+        return render_pdf(build_dictionary(language, self._descents, self._glyphs, options, self.gloss_language))
 
     def export_font(self, script: Script) -> "ExportedFont":
         """Return a Script exported as an OpenType font, with its name, version, and install instructions. See font_export.

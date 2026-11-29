@@ -18,6 +18,10 @@ each starting on a new page:
   letter, with the Entries it glosses after it, like "**dog** xa /ka/ noun; xata /kata/ noun".
 
 Spellings sort in the primary Orthography's Collation Order, or in its Script's Grapheme order when it doesn't set one.
+
+When the primary Orthography's Script has Glyphs, the headwords and letter headings are set in the Script's own font,
+which is embedded in the PDF, so they show its Glyphs. Graphemes without a Glyph fall back to the IPA font.
+
 A Language without an Orthography uses each Form as its headword and is sorted by it.
 Unfinished Entries, which don't have a Form yet, are left out, since there's no word to print.
 
@@ -36,6 +40,7 @@ from senses import OMW_LANGUAGES
 if TYPE_CHECKING:
     # The Project imports this module when it exports, so these are only for type checking.
     from descent import Descents
+    from glyphs import Glyphs
     from wordweaver_project import Language
 
 @dataclass(frozen=True)
@@ -68,13 +73,17 @@ class DictionaryEntry:
     # The heading the Entry goes under, like "Sh" for a digraph Grapheme.
     letter: str
     # Sorts it among the others: its spelling's Collation Order key, or its Form without an Orthography.
-    sort_key: tuple
+    sort_key: tuple = ()
+    # Whether the headword is a spelling in the primary Orthography, so it's set in its Script's font, rather than the Form.
+    spelled: bool = False
 
 @dataclass(frozen=True)
 class IndexLine:
     """One Gloss in the native-language index, with the Entries it glosses, in dictionary order."""
     gloss: str
     entries: tuple[DictionaryEntry, ...]
+    # The heading is a letter of the Gloss Language, so it's never set in the Script's font.
+    spelled = False
 
     @property
     def letter(self) -> str:
@@ -82,8 +91,10 @@ class IndexLine:
         first = _plain(self.gloss)[:1]
         return first.upper()
 
-def headword_text(orthography: Orthography, entry: Entry) -> tuple[str, str, tuple]:
-    """Spell an Entry in an Orthography for the dictionary, as (headword, first Grapheme, sort key).
+def headword_text(orthography: Orthography, entry: Entry) -> tuple[str, str, tuple, bool]:
+    """Spell an Entry in an Orthography for the dictionary, as (headword, first Grapheme, sort key, spelled).
+
+    `spelled` is False when the headword falls back to the Form, so it's set in the IPA font rather than the Script's.
 
     This is the one place dictionary spellings are set, so the headwords can change how they're written in one spot.
     """
@@ -94,8 +105,8 @@ def headword_text(orthography: Orthography, entry: Entry) -> tuple[str, str, tup
     first = graphemes[0] if graphemes else headword[:1]
     if not headword:
         # Rules that write nothing, like an abjad's vowels on a word of only vowels, still need a headword.
-        headword = first = str(entry.form)
-    return headword, first, orthography.collation_key(spelling)
+        return str(entry.form), str(entry.form), orthography.collation_key(spelling), False
+    return headword, first, orthography.collation_key(spelling), True
 
 def dictionary_entries(language: "Language", options: DictionaryOptions = DictionaryOptions()) -> list[DictionaryEntry]:
     """Every Entry with a Form that passes the filters, with its headword, in the order the dictionary lists them.
@@ -112,9 +123,10 @@ def dictionary_entries(language: "Language", options: DictionaryOptions = Dictio
             headword = str(entry.form)
             first = entry.form.phonemes[0] if entry.form.phonemes else headword[:1]
             key: tuple = ()
+            spelled = False
         else:
-            headword, first, key = headword_text(orthography, entry)
-        entries.append(DictionaryEntry(entry, headword, first[:1].upper() + first[1:], key))
+            headword, first, key, spelled = headword_text(orthography, entry)
+        entries.append(DictionaryEntry(entry, headword, first[:1].upper() + first[1:], key, spelled))
     entries.sort(key=lambda e: (e.sort_key, e.headword.casefold(), str(e.entry.form), e.entry.id))
     return entries
 
@@ -146,15 +158,19 @@ def gloss_language_name(code: str) -> str:
     found = OMW_LANGUAGES.get(code) or OMW_LANGUAGES.get(code.split("-")[0])
     return found[0] if found is not None else code
 
-def build_dictionary(language: "Language", descents: "Descents | None" = None, options: DictionaryOptions = DictionaryOptions(),
-                     gloss_language: str = "en") -> Document:
+def build_dictionary(language: "Language", descents: "Descents | None" = None, glyphs: "Glyphs | None" = None,
+                     options: DictionaryOptions = DictionaryOptions(), gloss_language: str = "en") -> Document:
     """Build a Language's dictionary as a Document, ready for pdf_document.render_pdf.
 
     :param descents: "Descents | None": The Project's Descents, to look up each Etymon's earlier Entry. Without them, Etymons are left out.
+    :param glyphs: "Glyphs | None": The Project's Glyphs, to set spellings in the primary Orthography's Script's font.
+        Without them, or when the Script has no Glyphs, spellings are set in the IPA font.
     :param options: DictionaryOptions: Which directions go in, and which Entries.
     :param gloss_language: str: The Project's Gloss Language, which names the native-language side, like "Testish–English".
     """
     document = Document(f"{language.name} Dictionary", author="")
+    orthography = language.orthographies.primary
+    font = document.add_script_font(glyphs, orthography.script) if glyphs is not None and orthography is not None else ""
     document.add(Heading(language.name, 0), Paragraph.plain("Dictionary", centred=True))
     if language.description:
         document.add(Paragraph.plain(language.description, centred=True))
@@ -168,27 +184,31 @@ def build_dictionary(language: "Language", descents: "Descents | None" = None, o
     native = gloss_language_name(gloss_language)
     if options.conlang_to_native:
         document.add(Heading(f"{language.name}–{native}", 1))
-        _add_lettered(document, entries, lambda item: entry_paragraph(language, item, descents))
+        _add_lettered(document, entries, lambda item: entry_paragraph(language, item, descents, font), font)
     if options.native_to_conlang:
         if options.conlang_to_native:
             document.add(PageBreak())
         document.add(Heading(f"{native}–{language.name}", 1))
-        _add_lettered(document, index_lines(entries), lambda line: index_paragraph(language, line))
+        _add_lettered(document, index_lines(entries), lambda line: index_paragraph(language, line, font), font)
     return document
 
-def _add_lettered(document: Document, items, paragraph):
+def _add_lettered(document: Document, items, paragraph, font: str = ""):
     # Each item's paragraph, with a heading whenever the first letter changes.
     letter = None
     for item in items:
         if item.letter.casefold() != (letter or "").casefold():
             letter = item.letter
-            document.add(Heading(letter, 2))
+            # Only spelled headwords' letters are in the Script's font. The index's letters are the Gloss Language's.
+            document.add(Heading(letter, 2, font=font if item.spelled else ""))
         document.add(paragraph(item))
 
-def entry_paragraph(language: "Language", item: DictionaryEntry, descents: "Descents | None" = None) -> Paragraph:
-    """One Entry as a dictionary paragraph, with a hanging indent so the headword stands out."""
+def entry_paragraph(language: "Language", item: DictionaryEntry, descents: "Descents | None" = None, font: str = "") -> Paragraph:
+    """One Entry as a dictionary paragraph, with a hanging indent so the headword stands out.
+
+    :param font: str: The Document's font for the primary Orthography's Script, which a spelled headword is set in.
+    """
     entry = item.entry
-    runs = [Run(item.headword, bold=True)]
+    runs = [Run(item.headword, bold=True, font=font if item.spelled else "")]
     # Without an Orthography the headword is the Form already, so it isn't repeated.
     if language.orthographies.primary is not None:
         runs.append(Run(f" /{entry.form}/"))
@@ -214,13 +234,17 @@ def entry_paragraph(language: "Language", item: DictionaryEntry, descents: "Desc
             runs.append(Run(f" {how} {source.name} /{earlier.form}/" + (f" ‘{glosses}’" if glosses else "") + "."))
     return Paragraph(tuple(run for run in runs if run.text), hanging_indent=True)
 
-def index_paragraph(language: "Language", line: IndexLine) -> Paragraph:
-    """One Gloss of the native-language index, like "dog xa /ka/ noun; xata /kata/ noun"."""
+def index_paragraph(language: "Language", line: IndexLine, font: str = "") -> Paragraph:
+    """One Gloss of the native-language index, like "dog xa /ka/ noun; xata /kata/ noun".
+
+    :param font: str: The Document's font for the primary Orthography's Script, which spelled headwords are set in.
+    """
     runs = [Run(line.gloss, bold=True)]
     spelled = language.orthographies.primary is not None
     for number, item in enumerate(line.entries):
         runs.append(Run(";" if number else ""))
-        runs.append(Run(f" {item.headword}"))
+        runs.append(Run(" "))
+        runs.append(Run(item.headword, font=font if item.spelled else ""))
         if spelled:
             runs.append(Run(f" /{item.entry.form}/"))
         label = _label(language, item.entry)

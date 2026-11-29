@@ -331,7 +331,7 @@ class PiecesInput(QWidget):
 class SoundChangeBuilder(QDialog):
     """Builds a Sound Change for a link from plain questions, and shows the notation it's making as you go.
 
-    Open it with a Change's notation to see that Change's parts. `notation()` is what it made, ready for the Sound Changes dialog.
+    Open it with a Change's notation to see that Change's parts. `notation()` is what it made, ready for the Sound Changes page.
     """
 
     def __init__(self, project: Project, link: Descent, notation: str="", parent: QWidget | None=None, available: QSize | None=None):

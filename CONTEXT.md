@@ -533,6 +533,7 @@ It has one or both directions. Conlang to native language lists the Entries sort
 Collation Order, under a heading for each first Grapheme, and each shows its spelling, its Form in IPA, its Part of Speech,
 its numbered Definitions, and its Etymons. The **native-language index** lists each Gloss once, sorted alphabetically, with the Entries it glosses.
 Tag and Part of Speech filters limit the Entries in both directions, for a themed word list. Unfinished Entries are left out.
+Spellings in a Script with Glyphs are set in its exported Script Font, which is embedded in the PDF.
 _Avoid_: Lexicon (that's the Entries themselves), word list
 
 ## Change

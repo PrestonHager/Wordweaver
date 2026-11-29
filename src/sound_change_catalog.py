@@ -68,7 +68,7 @@ class CatalogEntry:
     `kind` is the ChangeKind of what it adds: SOUND for Sound Changes, LEVELING (whose `changes` is its notation),
     CATEGORY or VALUE for Category Changes, whose `changes` are in Category notation, or a kind that's FILLED_IN by its own dialog,
     like FUSION or SEMANTIC. Those have no `changes`: their `parameters` is text that shows what to fill in,
-    and the Sound Changes dialog opens their dialog to add or edit one.
+    and the Sound Changes page opens their dialog to add or edit one.
     A Semantic Change's entry has a `semantic_kind` too, and its example is a Gloss before and after.
     A split's or merger's example is a word before and after.
     """

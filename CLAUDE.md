@@ -23,3 +23,4 @@ The UI is PyQt6 with a sidebar and pages, our own theme in `src/theme.py`, and L
 Reuse the widgets in `src/widgets.py` and the theme tokens for new UI.
 To add an icon, add its name to `scripts/update_icons.py` and run it.
 See `agent-docs/adr/0004-ui-stays-on-pyqt6-with-lucide-icons.md`.
+The sidebar's Project, Language and Family sections follow who owns a page's data, so put new pages in the matching section. See `agent-docs/adr/0006-sidebar-sections-follow-who-owns-the-data.md`.
