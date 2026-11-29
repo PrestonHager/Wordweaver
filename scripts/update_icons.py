@@ -28,6 +28,7 @@ ICONS = [
     "funnel",
     "git-branch",
     "git-merge",
+    "import",
     "info",
     "layout-dashboard",
     "log-out",
