@@ -164,6 +164,32 @@ class TestFreehandGlyphEditor(unittest.TestCase):
         self.assertEqual(glyph.outline, editor.drawing.outline())
         self.assertEqual(len(glyph.drawing.shapes), 1)  # pyright: ignore[reportOptionalMemberAccess]  None would fail the test anyway.
 
+    def test_left_side_bearing_moves_the_drawing_too(self):
+        # #129's side bearings move every contour, and the freehand shapes as drawn have to move with them (#130),
+        # so a refit after a save and a load lands where the contours are.
+        self.project.glyphs.fit_drawing(self.grapheme, FreehandDrawing((tuple(circle()),), 50))
+        editor = self.editor()
+        left = editor.metrics.left_input.value()
+        before = editor.drawing.outline()
+        editor.metrics.left_input.setValue(left + 120)
+        self.assertEqual(editor.drawing.outline(), before.moved(120, 0))
+        self.assertEqual(editor.freehand_drawing.freehand, FreehandDrawing((tuple(circle(620)),), 50))
+        editor.buttons.button(editor.buttons.StandardButton.Save).click()  # pyright: ignore[reportOptionalMemberAccess]  It's there.
+        glyph = self.project.glyphs.get(self.grapheme)
+        assert glyph is not None
+        # metrics.save() still runs under the freehand editor's accept, so the width moved along with the shape.
+        self.assertEqual(glyph.left_side_bearing, left + 120)
+        self.assertEqual(glyph.advance_width, 1000 + 120)
+        self.assertEqual(glyph.drawing, FreehandDrawing((tuple(circle(620)),), 50))
+        with tempfile.TemporaryDirectory() as folder:
+            file = os.path.join(folder, "test.wwproj")
+            self.project.save(file)
+            loaded = Project.load(file)
+        grapheme = loaded.scripts.grapheme(self.grapheme.id)
+        assert grapheme is not None
+        self.assertEqual(loaded.glyphs.get(grapheme).advance_width, 1120)  # pyright: ignore[reportOptionalMemberAccess]  None would fail the test anyway.
+        self.assertEqual(loaded.glyphs.refit(grapheme, 50).outline, before.moved(120, 0))
+
     def test_smoothness_dial_updates_live(self):
         editor = self.editor()
         editor.set_tool(Tool.FREEHAND)

@@ -423,7 +423,13 @@ class Glyphs:
         """
         glyph = self._glyph_of(grapheme)
         outline, width = with_side_bearings(glyph.outline, glyph.advance_width, left, right)
-        glyph._outline, glyph._advance_width = outline, width
+        drawing = glyph._drawing
+        if drawing is not None:
+            # A Freehand Glyph's drawing moves with its contours, so refitting puts the shapes where they are now.
+            dx = side_bearings(outline, width)[0] - glyph.left_side_bearing
+            if dx:
+                drawing = drawing.moved(dx, 0)
+        glyph._outline, glyph._advance_width, glyph._drawing = outline, width, drawing
         return glyph
 
     def _glyph_of(self, grapheme: Grapheme) -> Glyph:

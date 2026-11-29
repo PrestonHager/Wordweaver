@@ -192,6 +192,18 @@ class TestFreehandDrawings(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.glyphs.refit(self.tinco, 101)
 
+    def test_side_bearings_move_the_drawing(self):
+        # Setting the left side bearing moves the shapes (#129), and the drawing goes with them, so refitting stays put.
+        glyph = self.glyphs.fit_drawing(self.tinco, self.drawing)
+        fitted, left = glyph.outline, glyph.left_side_bearing
+        self.glyphs.set_side_bearings(self.tinco, left=left - 40)
+        self.assertEqual(glyph.outline, fitted.moved(-40, 0))
+        self.assertEqual(glyph.drawing, self.drawing.moved(-40, 0))
+        self.assertEqual(self.glyphs.refit(self.tinco, 30).outline, fitted.moved(-40, 0))
+        # Changing only the right side bearing doesn't move anything.
+        self.glyphs.set_side_bearings(self.tinco, right=10)
+        self.assertEqual(glyph.drawing, self.drawing.moved(-40, 0))
+
     def test_fixed_up_outline_keeps_its_drawing(self):
         glyph = self.glyphs.fit_drawing(self.tinco, self.drawing)
         # Fix one point by hand, and draw one more contour with the Bézier tools.
