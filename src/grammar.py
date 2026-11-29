@@ -16,7 +16,7 @@ from lexicon import AffixType, Entry, Form, InfixEdge, InfixPosition, Lexicon, M
 from phoneme_classes import PhonemeClass, PhonemeClasses
 from phonology import Phoneme, PhonemeInventory
 from phonotactics import Violation
-from sound_context import ANYWHERE, Context, check_context, check_phoneme, context_exists, side_exists
+from sound_context import ANYWHERE, Context, check_context, check_phoneme, context_exists, rewrite, side_exists
 
 # The name a Part of Speech's default Inflection Class gets.
 DEFAULT_CLASS_NAME = "Default"
@@ -1215,15 +1215,12 @@ class Grammar:
         """
         if action.change_from is None:
             return None
-        sounds = stem.form.phonemes
-        # First, find every spot in the Root that has X with the context around it.
-        spots = {i for i in range(stem.root_start, stem.root_end)
-                 if sounds[i] == action.change_from.symbol and action.condition.matches(sounds, i, i + 1)}
+        # This is the same rewrite step Sound Changes run, held to the Root's sounds.
+        replacement = () if action.change_to is None else (action.change_to.symbol,)
+        changed, spots = rewrite(stem.form.phonemes, (action.change_from,), replacement, action.condition, stem.root_start, stem.root_end)
         if not spots:
             return None
-        # Then swap each one for Y, or drop it if Y is nothing, which makes the Root shorter.
-        target = () if action.change_to is None else (action.change_to.symbol,)
-        changed = [s for i, sound in enumerate(sounds) for s in (target if i in spots else (sound,))]
+        # Dropping X makes the Root shorter by one for each match.
         return _Stem(Form(changed), stem.root_start, stem.root_end - (len(spots) if action.change_to is None else 0))
 
     def _add_default_class(self, part_of_speech_id: int) -> InflectionClass:
