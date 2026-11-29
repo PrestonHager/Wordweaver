@@ -827,7 +827,8 @@ class ScriptsPage(QWidget):
         self.changed.emit()
 
     def _on_script_changed(self):
-        # The list shows how many Graphemes each Script has, the picked Grapheme may have been renamed, and the keyboard shows them.
+        # The list shows how many Graphemes each Script has, the picked Grapheme may have been renamed,
+        # and the keyboard shows them.
         self.list_card.refresh()
         self.components_card.refresh()
         self.keyboard_card.refresh()
