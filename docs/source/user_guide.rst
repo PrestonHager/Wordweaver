@@ -65,6 +65,7 @@ Recalculating a daughter can make its own daughters out of date in turn.
 
 After you Recalculate, a report lists the Entries that were added, changed, and removed, with each one's Form before and after,
 and the parts of the inherited Grammar that were added, changed, and removed, like *Value dual (DU)* or *Word Order, now SVO*.
+Entries that mean something new, like after a Semantic Change, are listed under **Meaning changed**, with their Glosses before and after.
 If nothing changed, the status bar just says the daughter was already up to date.
 
 Exceptions
@@ -271,6 +272,9 @@ Pick one to see its template, an example, and anything the template can't do yet
 
 The catalog covers assimilation, dissimilation, lenition, fortition, elision (with apocope, syncope, and aphaeresis), epenthesis,
 metathesis, palatalization, merger, split, chain shift, monophthongization, diphthongization, compensatory lengthening, and tonogenesis.
+It also has Grammatical Changes: Leveling, which makes irregular forms regular again (see *Leveling*, below),
+Analogy and Inflection Class Merge, which move words between Inflection Classes (see *Moving words between Inflection Classes*),
+the Category Changes, Fusion, which merges Affixes (see `Fusion: Affixes that merge`_), and Reanalysis (see `Reanalysis`_).
 
 Adding one puts its template Changes on the end of the link, like ``p > b / V_V`` for lenition, with the catalog's name and description,
 and picks the first one so you can adjust it to your Language right away.
@@ -284,8 +288,64 @@ so they need the parent to have Syllable Structures, and syncope also needs it t
 
 The catalog also has the Category Changes (see `Gaining or losing a Category or Value`_): *Category innovation*, *Category loss*, *Value innovation*, and *Value loss*.
 Their templates name a Category like *Number* or *Case*. If the parent has no Category by that name, nothing is added, and the template goes in the form so you can fix the names.
-It also has *Grammaticalization* (see `Turning a word into an Affix`_). Its template names a word, *ɡoɪŋ*, which your parent most likely doesn't have,
-so it usually goes in the form for you to write one of the parent's own words.
+It also has *Grammaticalization* (see `Turning a word into an Affix`_), which names one of the parent's words, so picking it opens its builder.
+
+Fusion: Affixes that merge
+^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Not every change is to sounds. A **Fusion** is a Grammatical Change: two Affixes that are used together merge into one,
+which is how an agglutinative language, with one Affix per meaning, becomes fusional.
+Say the parent's verbs take a past suffix *-ta* and then a plural suffix *-pi*, so *kata-ta-pi* is "cut" in the past plural.
+After a Fusion, the daughter has one Affix, *-tapi*, that marks past and plural at once, glossed *PST.PL*, so the word is *kata-tapi*.
+
+To add one, press **From Catalog**, pick **Fusion**, and press **Add**.
+Pick the two Affixes, in the order they're written in a word. **Used together** lists the pairs the parent's Inflection rules already stack,
+so the usual pick is one click. Only two prefixes or two suffixes can fuse.
+Leave **Fused Form** blank to join the two Forms, as the Changes before the Fusion left them, or type the Form the Affix should have.
+Leave **Gloss** blank to use the Values' abbreviations, like *PST.PL*.
+The Fusion shows in the list like ``-ta + -pi > -tapi``. Pick it and press **Edit** (or double-click it) to change its Affixes.
+**Scope** picks which Inflection Classes it fuses in, by Part of Speech or Inflection Class.
+
+When you Recalculate:
+
+- The daughter gets a new Affix Entry, *-tapi*. Its Etymon says which Fusion made it. You can edit it like any inherited Entry, and the edit is kept as an Exception.
+- In each Inflection Class that uses both, the cell with both Values gets one rule that attaches *-tapi*. The two old Affixes still come down,
+  but each one only marks the cells without the other's Value: *-ta* marks past singular and *-pi* present plural.
+  So every Affix in the Paradigm now marks a tense and a number together.
+- Changes after the Fusion run on the fused Affix like on any other Entry.
+- The Morphological Type label isn't changed for you, since it's yours to set.
+
+A Fusion changes the Grammar, not any Entry's Form, so **Preview** has nothing to show for it. Look at the daughter's Grammar page after Recalculating.
+If no Inflection Class uses the two Affixes together, nothing fuses. If you remove one of the Affixes from the parent, or it stops being a prefix or suffix, the Fusion is dropped.
+
+Reanalysis
+^^^^^^^^^^
+
+Sometimes speakers cut a word into different pieces than it was built from.
+English *a napron* became *an apron*, and *hamburger*, from *Hamburg* + *-er*, came apart as *ham* + *burger*.
+That's **Reanalysis**: the word sounds the same, but its Morpheme breakdown is redrawn.
+
+Daughters inherit each word's breakdown, made of the daughter's own copies of the parent's Roots and Affixes.
+To redraw one, press **From Catalog** in the Changes dialog and pick **Reanalysis**. It opens its own editor:
+
+- **Word** picks one of the parent's words. **Now** shows its breakdown and its Form at this point on the link, after the Changes above it.
+- **New breakdown** is the Form with ``+`` where each boundary goes. Move a ``+`` to move a boundary, like ``a+napron`` to ``an+apron``,
+  add one to split a Morpheme, like ``ham+burger``, or take one out to join two. Only the ``+`` marks can change, not the sounds.
+- Each part then gets a row. A part can keep one of the parent's Roots or Affixes, or be a **New Root**, **New prefix**, or **New suffix** with a Gloss.
+  The rows start with a guess: a part that lines up with an old Morpheme keeps it, and a new one takes the role and Gloss of the old Morpheme it overlaps most,
+  so *an* starts as a prefix glossed *INDEF* and *apron* as a Root glossed *apron*. Change them to what you mean.
+
+After you Recalculate, the daughter's word is built from the new parts. Its Form and Definitions don't change.
+Each new part is a new Root or Affix in the daughter, marked *made by Reanalysis* in the Lexicon.
+Recalculating remakes its Form, Gloss, and role from the Change, so edit the Change to change those. A Part of Speech or Tags you give it stay.
+The Changes after the Reanalysis run on the new parts too, so a later ``p > b`` makes *abron*.
+The old Morphemes stay in the daughter, since other words may still use them.
+
+The boundaries are drawn on the word's Form where the Change sits. If you later add a Change before it that makes the Form longer or shorter,
+the boundaries no longer fit: the Reanalysis skips the word, Recalculating says so, and **Preview** lists it. Pick the Change and press **Edit** to draw them again.
+Turning the Change off or removing it puts the parent's breakdown back and removes the new parts the next time you Recalculate.
+An Exception on the word, keeping its Form or Definitions, still works, and the breakdown stays redrawn.
+If you detach the daughter, the new parts become its own Entries.
 
 Previewing and tracing
 ^^^^^^^^^^^^^^^^^^^^^^
@@ -317,8 +377,8 @@ Type one in the notation box like a Sound Change:
   The Parts of Speech in brackets and the Values after the colon are optional.
 - ``-Category Case`` removes the Category *Case* and all its Values.
 
-Or press **Category** next to the notation box, pick what happens, and pick or type the rest. It shows the notation it writes as you go.
-With a Category Change picked, **Category** opens with its parts, and saving updates it.
+Or press **Add** next to the notation box, then **Category Change**, pick what happens, and pick or type the rest. It shows the notation it writes as you go.
+With a Category Change picked, **Edit** opens it with its parts, and saving updates it.
 
 The names are the parent's, as the Changes above this one left them, ignoring case. So a Change can remove a Value that a Change above it added.
 New names can't use ``: , [ ] ( )``, since the notation uses them.
@@ -357,8 +417,9 @@ This is **Grammaticalization**, another Grammatical Change in the same list. Typ
   gives the Affix its own shape *nə*, and adds a new Value *future*, abbreviated *FUT*, to *Tense*. Plain ``'go'`` quotes work too.
 - ``Grammaticalize ba > prefix = Tense: past, Aspect: perfective`` makes a prefix that marks two Values together, one from each Category.
 
-Or press **Affix** next to the notation box, pick the word, how it attaches, an optional shape, and the Value it marks (or **New Value…**), and it writes the notation for you.
-With a Grammaticalization picked, **Affix** opens with its parts. Values after the first one are kept as they are.
+Or pick **Add ▾ › Grammaticalization…** (or *Grammaticalization* in the catalog), pick the word, how it attaches, an optional shape,
+and the Value it marks (or **New Value…**), and it writes the notation for you.
+With a Grammaticalization picked, **Edit** (or a double-click) opens the builder with its parts. Values after the first one are kept as they are.
 
 When you Recalculate:
 
@@ -370,11 +431,12 @@ When you Recalculate:
   If a Class already has a rule for exactly those Values, the new one goes just before it and takes its place, like a new future replacing an old one.
   The parent's cells for those Values aren't kept as Irregular Forms, since the new rule makes them now.
 - The Affix, a new Value, and the rules keep their IDs from one Recalculation to the next. Rename the Value or edit or remove the rule on the Grammar page
-  and it's kept as a Grammar Exception. The Affix Entry itself is rebuilt each time, so change its shape in the Change instead of in the Lexicon.
+  and it's kept as a Grammar Exception. Edit the Affix Entry itself in the Lexicon, like its Form, and that's kept as an Exception, like on any inherited Entry.
 - Turning the Change off, removing it, or removing the word from the parent takes the Affix, its rule, and any new Value away again.
 
 Only a daughter's first link carries its Grammar, so on another link a Grammaticalization makes the Affix but no rule, and the dialog says so.
-It has no Scope. **Preview** shows the Grammar before and after it with a line like *Makes the suffix /nə/ ‘future’ from the word ɡoɪŋ ‘go’, which stays too.*
+It has no Scope. For the Changes after it, the Affix is an Affix with no Part of Speech, so only a Regular Change with no filters reaches it.
+**Preview** shows the Grammar before and after it with a line like *Makes the suffix /nə/ ‘future’ from the word ɡoɪŋ ‘go’, which stays too.*
 The Stages dialog's **Grammar** tab shows the rule with the Affix's Form at each Stage.
 If you Detach the daughter, the Affix becomes its own Entry.
 
@@ -397,6 +459,71 @@ If you remove a ticked Entry from the parent, it just drops out.
 If you remove every Part of Speech, Inflection Class, or Tag ticked in one of a Change's lists, the Change could no longer hit anything, so it's dropped,
 like a Change whose Phoneme Class you remove.
 
+Moving words between Inflection Classes
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Words don't only change their sounds. They can also start inflecting like other words.
+Two kinds of Grammatical Change do this. Press **Add** next to the notation box in the Changes dialog, or **From Catalog**, and pick one: they're listed with their technical name and a plain description like every other kind.
+Before it's added, it asks for the parent's Inflection Classes it works on, and its name and description, which start as the catalog's.
+They go in the same list as the Sound Changes and run in the same order.
+
+- **Analogy: words take on the pattern of another Inflection Class.**
+  Pick the parent's *model* Class, then pick the Change in the list and press **Scope** to choose which words move, like a Sporadic Scope with just *dive*.
+  After Recalculating, those words are in the model Class in the daughter and inflect by its rules.
+  So if *drive, drove* is Strong and *dive, dived* is regular, an Analogy into Strong gives *dive, dove*.
+  It works the other way too: an Analogy into the regular Class makes Strong verbs regular.
+  Only words of the model Class's Part of Speech move, whatever the Scope says.
+- **Inflection Class Merge: two Inflection Classes fall together into one.**
+  Pick the Class that goes and the one it merges into, of the same Part of Speech.
+  Every word in the first Class moves into the second, and the first Class and its rules are gone from the daughter.
+  It takes the whole Class, so it has no Scope.
+  A Part of Speech's default Class can't go, but you can merge other Classes into it.
+
+Double-click one in the list, or pick it and press **Edit**, to pick other Classes, or edit its name and description in the form and press **Save Changes**.
+Preview only shows Forms and meanings, which these don't change, so Recalculate to see what they do.
+
+A word that moved has its Paradigm worked out as if it had always been in its new Class, and the Sound Changes run on that.
+So Irregular Forms that came from Recalculating its old pattern go away, and new ones only come where the Sound Changes make the new pattern irregular.
+Irregular Forms the parent word itself has still come down.
+
+Analogy and Leveling both make words inflect more alike, but differently.
+Leveling keeps a word in its own Inflection Class and makes its Paradigm regular by that Class's rules.
+Analogy moves it into another Class, so it follows that Class's pattern, and the pattern can be irregular, like *dove*.
+A Leveling after an Analogy levels the word to the Class it moved into.
+
+Order matters here too. An Analogy into a Class that a merge before it already took away does nothing,
+and words moved into a Class that later merges move on into the Class that survives.
+An Analogy or merge whose Class you remove from the parent is dropped, like a Change whose Phoneme Class you remove.
+
+Semantic Changes
+~~~~~~~~~~~~~~~~
+
+Meanings drift too: English *nice* once meant "foolish", and *dog* once meant one strong breed of dog.
+A **Semantic Change** gives words a new meaning in the daughter. It sits in the same list as the Sound Changes,
+runs in the same order, and works with Scopes, Intermediate Stages, and Exceptions the same way.
+
+Press **Add** next to the notation box, then **Semantic Change**, and pick a kind. Each one shows its technical name next to a plain description:
+
+- **Broadening**: a word's meaning gets wider, and **Narrowing**: it gets narrower.
+- **Amelioration**: a word's meaning gets nicer, and **Pejoration**: it gets worse.
+- **Metaphor**: a word gains a meaning by likeness, like *the foot of a hill*, and **Metonymy**: by association, like *the crown* for the monarch.
+
+The kinds are also in the catalog (**From Catalog**), after the Sound Changes, with an example of each.
+
+Then write the new Definition in your own words: its Glosses (separated by ``;``), and any technical terms and description.
+The kind is the label that teaches the term. What the daughter's Entry ends up meaning is exactly what you write, whatever the kind.
+**Changes** picks which of each Entry's Definitions it replaces, the first by default. The others stay as they are.
+An Entry that doesn't have that Definition is skipped, and Recalculating says so.
+
+A changed meaning usually doesn't match its dictionary sense any more, so the Definition's Concept Reference is cleared.
+Pick **Keep it** to keep the old one, or **Link to** and type a new one, like ``oewn:oewn-02084071-n``.
+
+A new Semantic Change hits every Entry, so pick it in the list and press **Scope** to make it Sporadic for one word, or narrow it to a Tag.
+To change its kind or Definition later, pick it and press **Edit**, or double-click it.
+**Preview** and **Trace** show the meanings next to the Forms, and so does an Intermediate Stage, so a Stage before the Change shows the old meaning and one after it the new one.
+
+If you edit an inherited Entry's Definitions by hand, the edit is kept as an Exception and wins over every Semantic Change, wherever the Exception is attached.
+
 Irregular Forms from history
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -414,7 +541,8 @@ A word like *kat*, *kati* has no *o* to change, so its plural comes out *kat*, j
 - Cells are matched by the names of their Categories and Values, so renaming one in the daughter's Grammar loses the match.
 - The status bar says how many Irregular Forms were added, changed, and removed.
 - In the Paradigm table, hover over an irregular cell to see whether it's *from Recalculating* or *made by hand*, and what it replaces.
-- Recalculating again replaces the Irregular Forms it made before. Ones you made yourself, and Suppletion, are never touched.
+- Recalculating again replaces the Irregular Forms it made before. Ones you made yourself, and Suppletion, are never touched,
+  unless a Sporadic Leveling picks the Entry (see *Leveling*).
   Editing one that came from Recalculating makes it yours, so it's kept from then on.
 - Until you give the daughter its own Inflection rules, it has nothing to inflect with, so every inflected cell is kept as an Irregular Form.
   Add the rules, using the inherited Affixes, then Recalculate, and only the real irregulars are left.
@@ -422,6 +550,28 @@ A word like *kat*, *kati* has no *o* to change, so its plural comes out *kat*, j
 - An Entry whose Form you've edited, so an Exception keeps it, inflects by the daughter's rules, and Recalculating keeps no Irregular Forms for it.
   The ones you made by hand stay. Remove the Exception and Recalculate to get the Irregular Forms back.
   Picking one of two parents' Competing Forms is different: the Entry takes that parent's Irregular Forms (see Competing Forms).
+
+Leveling
+^^^^^^^^
+
+Over time, languages often get rid of irregular forms, like English *foots* for *feet* in children's speech, or *helped* for the old *holp*.
+A **Leveling** Change does this. (To make a word follow another Inflection Class's pattern instead, use Analogy: see *Moving words between Inflection Classes*.)
+Press **From Catalog** in the Changes dialog and pick **Leveling**, or Analogical leveling, *irregular forms in a Paradigm become regular*.
+It goes on the end of the link, shown as ``level``, and you can rename it, give it a Scope, move it, and turn it off like any other Change.
+Its notation can't be rewritten, and Preview has nothing to show for it, since it doesn't change any Entry's Form.
+
+Where it goes in the list matters, just like with Sound Changes.
+At its place, every cell of each Entry's Paradigm goes back to what the rules make at that point, and the Changes after it run on that.
+
+- After the Changes that made *føt*, it takes *føt* away, so the plural is *fot*, just what the daughter's rules make.
+- Before them, there's nothing irregular yet, so it does nothing, and *føt* still comes out.
+- A Change after it can make a new irregular plural, which is kept as usual.
+
+Give it a Scope to level only some words, like one Inflection Class or the Entries with a Tag.
+Irregular Forms you made yourself and Suppletion are left alone,
+unless the Scope is **Sporadic** and picks that Entry: then they're taken off too, for as long as the Change is there.
+An Entry whose Form you've edited is left alone, since it already inflects by the daughter's rules.
+The status bar counts the Irregular Forms a Leveling takes off as removed. Turn it off and Recalculate to get them back.
 
 Intermediate Stages
 ~~~~~~~~~~~~~~~~~~~
@@ -867,6 +1017,7 @@ Each word gets a column with three lines, and the free translation goes undernea
 - A Value with no Affix of its own, like an unmarked singular, goes on the Root's Gloss with a period, like ``cat.SG``.
   An Irregular Form isn't split, so all its Values go there too, like ``go.PST``.
 - A Value made by a Root change goes on with a backslash, like ``sing\PST``, and an infix goes in angle brackets, like ``s<um>ulat`` over ``write<AV>``.
+- A circumfix goes around the stem, with its Gloss on both sides, like ``ge-spil-t`` over ``PTCP-play-PTCP``. One that isn't split into its two parts yet leaves the word whole.
 - A word built from Morphemes is split into them, like ``u-sol`` over ``not-sun``, as long as their Forms still add up to the word's Form.
 - A word that isn't in the Lexicon shows as typed, with ``?`` for its Gloss, in red.
 

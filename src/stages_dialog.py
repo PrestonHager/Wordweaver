@@ -64,7 +64,7 @@ def _stage_rule_text(rule: RuleDraft, language: LanguageDraft) -> str:
         before = rule.change_from.symbol if rule.change_from is not None else "?"
         after = rule.change_to.symbol if rule.change_to is not None else "∅"
         return f"{values} {before} → {after}"
-    affix = language.affix(rule.affix_id)
+    affix = language.entry(rule.affix_id)
     return f"{values} +/{affix.form}/" if affix is not None else f"{values} + (no Affix)"
 # What to do with the Exceptions attached at a Stage that's being removed.
 MOVE_TO_END, DROP = "end", "drop"
@@ -376,8 +376,13 @@ class StagesDialog(QDialog):
         self.table.setRowCount(len(drafts))
         kept = self._kept_here(link, stage)
         for row, draft in enumerate(drafts):
-            glosses = ", ".join(draft.earlier.glosses) or "(no Gloss)"
-            self.table.setItem(row, 0, QTableWidgetItem(glosses))
+            # The Glosses are the ones at the Stage, so a Semantic Change before it shows, with what they were in the parent.
+            glosses = ", ".join(g for d in draft.definitions for g in d.glosses) or "(no Gloss)"
+            before = ", ".join(draft.earlier.glosses) or "(no Gloss)"
+            gloss_item = QTableWidgetItem(glosses if glosses == before else f"{glosses}  (was {before})")
+            if glosses != before:
+                gloss_item.setToolTip(f"A Semantic Change before {stage.name} changed what it means. In {parent.name} it's {before}.")
+            self.table.setItem(row, 0, gloss_item)
             self.table.setItem(row, 1, QTableWidgetItem(f"/{draft.earlier.form}/" if draft.earlier.form else "(no Form yet)"))
             item = QTableWidgetItem(f"/{draft.form}/" if draft.form else "(no Form yet)")
             # A Form kept by an Exception at this Stage or an earlier one is marked, since the Changes didn't make it.

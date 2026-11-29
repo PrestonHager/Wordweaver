@@ -147,16 +147,43 @@ class TestBuilder(GrammaticalizationUITestCase):
         self.assertEqual((builder.value.currentText(), builder.name_input.text(), builder.abbreviation_input.text()), (NEW_VALUE, "future", "FUT"))
         self.assertEqual(builder.notation(), notation)
 
-    def test_the_dialogs_affix_button_adds_what_it_builds(self):
+    def test_the_add_menu_opens_the_builder_and_adds_what_it_builds(self):
         dialog = self.dialog()
+        [action] = [a for a in dialog.add_menu.actions() if a.text() == "Grammaticalization…"]
 
         def build(builder: GrammaticalizationBuilder):
             builder.value.setCurrentText(NEW_VALUE)
             builder.name_input.setText("future")
             return QDialog.DialogCode.Accepted
         with mock.patch.object(GrammaticalizationBuilder, "exec", new=build):
-            dialog.affix_button.click()
-        self.assertEqual([c.notation for c in self.descents.changes(self.link)], ["Grammaticalize kot ‘go’ > suffix = Tense: +future"])
+            action.trigger()
+        [change] = self.descents.changes(self.link)
+        self.assertEqual(change.notation, "Grammaticalize kot ‘go’ > suffix = Tense: +future")
+        # It takes the catalog's technical name and plain description.
+        entry = catalog(ChangeKind.GRAMMATICALIZATION)[0]
+        self.assertEqual((change.name, change.description), (entry.name, entry.description))
+        self.assertIs(dialog.selected, change)
+        self.assertEqual(dialog.builder_button.text(), "Edit")
+
+    def test_edit_opens_the_builder_on_the_picked_one(self):
+        change = self.descents.add_grammaticalization(self.link, "Grammaticalize kot > suffix = Tense: +future")
+        dialog = self.dialog()
+        dialog.list.setCurrentRow(0)
+
+        def build(builder: GrammaticalizationBuilder):
+            self.assertEqual(builder.name_input.text(), "future")
+            builder.side.setCurrentText("prefix")
+            return QDialog.DialogCode.Accepted
+        with mock.patch.object(GrammaticalizationBuilder, "exec", new=build):
+            dialog.builder_button.click()
+        self.assertEqual(self.descents.changes(self.link), [change])
+        self.assertEqual(change.notation, "Grammaticalize kot ‘go’ > prefix = Tense: +future")
+
+    def test_cancelling_the_builder_adds_nothing(self):
+        dialog = self.dialog()
+        with mock.patch.object(GrammaticalizationBuilder, "exec", return_value=QDialog.DialogCode.Rejected):
+            dialog.add_from_catalog(catalog(ChangeKind.GRAMMATICALIZATION)[0])
+        self.assertEqual(self.descents.changes(self.link), [])
 
 class TestRecalculating(GrammaticalizationUITestCase):
     def test_the_stages_grammar_shows_the_affix(self):
@@ -165,16 +192,8 @@ class TestRecalculating(GrammaticalizationUITestCase):
         rows = dict(stage_grammar_rows(self.descents.stage_language(stage)))
         self.assertTrue(any("future +/kot/" in line for line in rows["Inflection Classes and rules"]))
 
-    def test_adding_from_the_catalog_puts_a_template_it_cant_read_in_the_form(self):
-        entry = next(e for e in catalog() if e.kind == "grammaticalization")
-        dialog = self.dialog()
-        dialog.add_from_catalog(entry)
-        self.assertEqual(self.descents.changes(self.link), [])
-        self.assertEqual(dialog.notation_input.text(), entry.changes[0])
-        self.assertFalse(dialog.error.isHidden())
-        dialog.notation_input.setText("Grammaticalize kot > suffix = Tense: +future (FUT)")
-        dialog.add_button.click()
-        self.assertEqual(len(self.descents.changes(self.link)), 1)
+    def test_the_catalog_dialog_lists_it(self):
+        self.assertIn("Grammaticalization", [entry.name for entry in catalog(None)])
 
 if __name__ == "__main__":
     unittest.main()

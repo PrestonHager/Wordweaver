@@ -38,7 +38,8 @@ class EntryException:
     It's attached to the Descent link that made the Entry, at the end of it or at one of its Intermediate Stages (`stage_id`).
     At the end, Recalculation runs the link's Changes and then puts it on.
     At a Stage, Recalculation runs the Changes before the Stage, puts the kept Form on there, and then runs the later Changes on it,
-    so a kept Form is the Form at the Stage and can still change. The Definitions are the same at any point, since no Change edits them.
+    so a kept Form is the Form at the Stage and can still change. Kept Definitions always go on at the end of the link, wherever it's attached,
+    so a hand-written meaning is the one the Entry ends up with, even after a Semantic Change that comes after the Stage.
     It keeps the Form, the Definitions, or both. A part it doesn't keep (None) still comes from the parent Entry.
     It keeps its ID when it's edited again, and Descents is what makes, changes, and removes one.
     """

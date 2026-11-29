@@ -18,13 +18,12 @@ from typing import TYPE_CHECKING
 
 from category_change import GrammarTarget, NewValue
 from grammar_draft import CategoryDraft, DraftKey, GrammarDraft, RuleDraft, ValueDraft
-from language_change import REGULAR, ChangeKind, Draft, LanguageChange, LanguageDraft, MadeDraft, Scope
+from language_change import REGULAR, ChangeKind, Draft, LanguageChange, LanguageDraft, Scope
 from lexicon import AffixType, Definition, Entry, Form, MorphemeRole
 from sound_change import NotationError
 
 if TYPE_CHECKING:
     from grammar import Grammar
-    from lexicon import Lexicon
     from wordweaver_project import Language
 
 _NOTATION = re.compile(r"^\s*grammaticali[sz]e\b(.*)$", re.IGNORECASE | re.DOTALL)
@@ -86,12 +85,14 @@ class GrammaticalizationChange(LanguageChange):
     """A Grammatical Change that turns one of the parent's words into an Affix in the daughter (see GrammaticalizationEdit).
 
     The daughter gets a new Affix Entry made from the word, and the word stays too. Its Form is the word's as the Changes before it left it,
-    or the edit's shape, and the Changes after it run on it like any other Entry. It counts as the word for their Scopes, since it shares its history.
+    or the edit's shape, and the Changes after it run on it like any other Entry. Like a Fusion's fused Affix, its Draft stands in for a parent Entry
+    with the Change's ID (see affix_entry), so Recalculation keeps the daughter's Affix by it, with an inherited Etymon naming the Change.
+    For later Changes' Scopes it's an Affix with no Part of Speech, so only a Regular Scope with no filters takes it.
     On the link that carries the Grammar, it also adds an Inflection rule to each of its Classes that attaches the Affix for the Values it marks,
     adding a new Value first if it says so. The rule goes just before any rule that marks the same Values, so it takes their place in the Paradigm,
     and otherwise on the end, outside the Affixes before it. The Entry, the Value, and the rules come from the Change, so they keep their IDs
     across Recalculations, and hand edits to the Value and rules are kept as Grammar Exceptions.
-    The Affix Entry is rebuilt each time, like the rest of what Recalculation makes, so change its shape here rather than in the Lexicon.
+    Hand edits to the Affix Entry are kept as an Exception, like on any inherited Entry.
     Previews and Traces of Entries don't show it. Preview it with Descents.preview_grammar, or look at a Stage after it.
     """
 
@@ -110,10 +111,11 @@ class GrammaticalizationChange(LanguageChange):
         """The parent's Entry that becomes an Affix."""
         return self.edit.source
 
-    @property
-    def affix_key(self) -> tuple[int, int]:
-        """The key of the Affix Entry it makes (see lexicon.Entry.made_by)."""
-        return (self.id, 0)
+    def affix_entry(self, form: Form) -> Entry:
+        """The stand-in parent Entry the Affix's Draft starts from, like a Fusion's. It has the Change's ID, which is never an Entry's,
+        so Recalculation keys the daughter's Affix by the link and this Change and keeps its ID. It's never in any Lexicon."""
+        glosses, description = _definition(self.edit)
+        return Entry(self.id, form, [Definition(0, glosses, (), description)], morpheme_role=MorphemeRole.AFFIX, affix_type=self.edit.affix_type)
 
     def is_live_in(self, parent: "Language") -> bool:
         """Whether the parent still has the word, and the Values and Categories it points at that are the parent's."""
@@ -144,10 +146,10 @@ class GrammaticalizationChange(LanguageChange):
         source = draft.entry(self.edit.source)
         if source is None:
             return draft
-        made = MadeDraft(self.affix_key, Draft(source.earlier, self.edit.shape if self.edit.shape is not None else source.form),
-                         self.edit.affix_type, *_definition(self.edit))
-        # The word itself doesn't change, and the Affix is only made now, so the Changes before it don't run on it again.
-        return replace(draft, grammar=self._apply_grammar(draft.grammar), made=(*draft.made, made))
+        affix = Draft.of(self.affix_entry(self.edit.shape if self.edit.shape is not None else source.form))
+        # The word itself doesn't change. The Affix goes right after it, and is only made now, so the Changes before it don't run on it again.
+        at = draft.entries.index(source) + 1
+        return replace(draft, entries=(*draft.entries[:at], affix, *draft.entries[at:]), grammar=self._apply_grammar(draft.grammar))
 
     def _apply_grammar(self, grammar: GrammarDraft) -> GrammarDraft:
         # Add any new Values, then the rule in each Class. A Value or Class that's gone by then leaves the rules out, but the Affix is still made.
@@ -312,61 +314,5 @@ def renewed_cells(grammar: GrammarDraft, changes: Iterable[LanguageChange], pare
             renewed.append(frozenset(k[0] for k in rule.value_keys))
     return renewed
 
-@dataclass(frozen=True)
-class MadeEntries:
-    """What one Recalculation did to the Entries Changes make in a daughter (see carry_made_entries)."""
-    added: tuple[Entry, ...] = ()
-    changed: tuple[Entry, ...] = ()
-    removed: tuple[Entry, ...] = ()
-    # The daughter's Entry for each Change's Affix, by the Change's ID, which is what the drafted rules name as their Affix.
-    by_change: dict[int, Entry] | None = None
-
-def carry_made_entries(lexicon: "Lexicon", made: Iterable[MadeDraft], new_id) -> MadeEntries:
-    """Make, rebuild, or remove the daughter's Entries that Changes make, like Grammaticalization's Affixes, from what its links' Changes made.
-
-    Each one keeps its Entry, and its ID, from one Recalculation to the next by its key (lexicon.Entry.made_by).
-    One whose Change doesn't make it any more, because the Change was removed or turned off, or its word is gone, is removed.
-    """
-    existing = {entry.made_by: entry for entry in lexicon if entry.made_by is not None}
-    added: list[Entry] = []
-    changed: list[Entry] = []
-    by_change: dict[int, Entry] = {}
-    for draft in made:
-        entry = existing.pop(draft.key, None)
-        if entry is None:
-            entry = Entry(new_id(), draft.draft.form, [Definition(new_id(), draft.glosses, (), draft.description)],
-                          morpheme_role=MorphemeRole.AFFIX, affix_type=draft.affix_type)
-            entry._made_by = draft.key
-            lexicon._restore(entry)
-            added.append(entry)
-        elif _rebuild(entry, draft):
-            changed.append(entry)
-        by_change[draft.key[0]] = entry
-    removed = []
-    for entry in existing.values():
-        lexicon.remove(entry, unlink=True)
-        removed.append(entry)
-    return MadeEntries(tuple(added), tuple(changed), tuple(removed), by_change)
-
-def _rebuild(entry: Entry, draft: MadeDraft) -> bool:
-    # Put the Form, role, and Definition back to what the Change makes, keeping the Definition's ID. Say whether anything changed.
-    before = (entry.form, entry.morpheme_role, entry.affix_type, entry.part_of_speech_id, entry.morpheme_ids,
-              [(d.glosses, d.terms, d.description, d.concept_reference) for d in entry.definitions])
-    entry._form = draft.draft.form
-    entry._morpheme_role = MorphemeRole.AFFIX
-    entry._affix_type = draft.affix_type
-    entry._part_of_speech_id = None
-    entry._inflection_class_id = None
-    entry._morpheme_ids = []
-    definition = entry._definitions[0] if entry._definitions else Definition(0, ())
-    definition._glosses = draft.glosses
-    definition._terms = ()
-    definition._description = draft.description
-    definition._concept_reference = None
-    entry._definitions = [definition]
-    after = (entry.form, entry.morpheme_role, entry.affix_type, entry.part_of_speech_id, entry.morpheme_ids,
-             [(d.glosses, d.terms, d.description, d.concept_reference) for d in entry.definitions])
-    return after != before
-
-__all__ = ["RULE_PART", "SIDES", "GrammaticalizationChange", "GrammaticalizationEdit", "MadeEntries", "Mark", "carry_made_entries",
+__all__ = ["RULE_PART", "SIDES", "GrammaticalizationChange", "GrammaticalizationEdit", "Mark",
            "grammaticalization_preview", "is_grammaticalization_notation", "read_grammaticalization_notation", "renewed_cells"]

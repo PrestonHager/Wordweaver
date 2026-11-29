@@ -171,6 +171,26 @@ class TestInterlinearGloss(unittest.TestCase):
         sentence = self.text.add_sentence([WordToken(wrote.id)])
         self.assertEqual(interlinear_gloss(self.language, sentence).lines()[1:3], ("s<um>ulat", "write<AV>"))
 
+    def test_circumfix_goes_around_with_its_gloss_on_both_sides(self):
+        # An Inflection rule with a split circumfix (#184): lo-…-n marks the past singular, like ge-spiel-t.
+        circumfix = self.affix("lon", "PST.SG", AffixType.CIRCUMFIX)
+        self.lexicon.set_circumfix_split(circumfix, 2)
+        self.grammar.add_inflection_rule(self.grammar.default_inflection_class(self.verb), [self.past, self.verb_singular], circumfix)
+        sentence = self.text.add_sentence([WordToken(self.see.id, (self.past.id, self.verb_singular.id))])
+        self.assertEqual(interlinear_gloss(self.language, sentence).lines()[:3], ("lomiran", "lo-mira-n", "PST.SG-see-PST.SG"))
+        # A word built from Morphemes with a circumfix is split around its stem too.
+        sun = self.lexicon.add("sol", ["sun"])
+        self.lexicon.set_morpheme_role(sun, MorphemeRole.ROOT)
+        made = self.affix("ue", "MADE", AffixType.CIRCUMFIX)
+        self.lexicon.set_circumfix_split(made, 1)
+        sunny = self.lexicon.add("usole", ["sunny"])
+        self.lexicon.set_morphemes(sunny, [sun, made])
+        word = self.text.add_sentence([WordToken(sunny.id)])
+        self.assertEqual(interlinear_gloss(self.language, word).lines()[1:3], ("u-sol-e", "MADE-sun-MADE"))
+        # Until a circumfix is split, it can't be placed, so the word stays whole.
+        self.lexicon.set_circumfix_split(made, None)
+        self.assertEqual(interlinear_gloss(self.language, word).lines()[1:3], ("usole", "sunny"))
+
     def test_unknown_words_and_punctuation(self):
         sentence = self.text.add_sentence([PunctuationToken("¿"), UnknownWordToken("Blorp"), WordToken(self.see.id, (self.present.id, self.verb_singular.id)),
                                            PunctuationToken("?"), PunctuationToken("!")])

@@ -15,9 +15,10 @@ from grammar_exception import GrammarContent
 from grammaticalization import GrammaticalizationChange, GrammaticalizationEdit, Mark, is_grammaticalization_notation
 from category_change import GrammarTarget
 from language_change import ChangeKind
-from lexicon import AffixType, MorphemeRole
+from lexicon import AffixType, EtymonKind, MorphemeRole
 from sound_change import NotationError
-from sound_change_catalog import catalog
+from sound_change_catalog import FILLED_IN, KIND_NAMES, catalog
+from descent_exception import EntryContent
 from stages_dialog import stage_grammar_rows
 from wordweaver_project import CorruptFileError, LanguageKind, Project
 from wwformat import ChunkType, FileContents
@@ -67,8 +68,10 @@ class GrammaticalizationTestCase(unittest.TestCase):
         daughter = daughter or self.daughter
         return next(e for e in daughter.lexicon if any(t.earlier_entry_id == earlier.id for t in e.etymons))
 
-    def made(self, daughter=None):
-        return [e for e in (daughter or self.daughter).lexicon if e.made_by is not None]
+    def made(self, daughter=None, project=None):
+        # The daughter's Affixes a Grammaticalization made: their inherited Etymon names the Change instead of a parent Entry.
+        descents = (project or self.project).descents
+        return [e for e in (daughter or self.daughter).lexicon if any(isinstance(descents.made_by(t), GrammaticalizationChange) for t in e.etymons)]
 
     def cells(self, earlier) -> dict[str, str]:
         grammar = self.daughter.grammar
@@ -85,8 +88,9 @@ class TestAVerbBecomesAFutureSuffix(GrammaticalizationTestCase):
         [affix] = self.made()
         self.assertIn(affix, report.added)
         self.assertEqual((str(affix.form), affix.morpheme_role, affix.affix_type, affix.glosses), ("kot", MorphemeRole.AFFIX, AffixType.SUFFIX, ("future",)))
-        self.assertEqual(affix.made_by, (change.id, 0))
-        self.assertEqual(affix.etymons, ())
+        [etymon] = affix.etymons
+        self.assertEqual((etymon.kind, etymon.earlier_entry_id, etymon.descent_id), (EtymonKind.INHERITED, change.id, self.link.id))
+        self.assertIs(self.descents.made_by(etymon), change)
         self.assertIn("kot ‘go’", affix.definitions[0].description)
         # The word stays a word, the way "going" lives on next to "gonna".
         word = self.inherited(self.go)
@@ -208,12 +212,20 @@ class TestRecalculation(GrammaticalizationTestCase):
         self.assertEqual(str(affix.form), "kat")
         self.assertEqual(self.cells(self.eat)["future"], "edkat")
 
-    def test_a_hand_edit_to_the_affix_is_rebuilt(self):
-        # The Affix is what the Change makes, like any inherited Entry without an Exception, so its shape is set on the Change.
+    def test_a_hand_edit_to_the_affix_is_kept_as_an_exception(self):
         self.add("Grammaticalize kot > suffix = Tense: +future")
         self.project.recalculate(self.daughter)
         [affix] = self.made()
+        before = EntryContent.of(affix)
         self.daughter.lexicon.edit(affix, form="su")
+        self.assertIsNotNone(self.descents.keep_edits(affix, before))
+        self.project.recalculate(self.daughter)
+        self.assertEqual(str(affix.form), "su")
+        self.assertEqual(self.cells(self.eat)["future"], "edsu")
+        # Edited back to what the Change makes, the Exception goes.
+        before = EntryContent.of(affix)
+        self.daughter.lexicon.edit(affix, form="kot")
+        self.assertIsNone(self.descents.keep_edits(affix, before))
         self.project.recalculate(self.daughter)
         self.assertEqual(str(affix.form), "kot")
 
@@ -289,18 +301,20 @@ class TestStages(GrammaticalizationTestCase):
         early = self.descents.add_stage(self.link, "Early", 0)
         middle = self.descents.add_stage(self.link, "Middle", 1)
         late = self.descents.add_stage(self.link, "Late")
-        self.assertEqual(self.descents.stage_language(early).made, ())
+        # The Affix's Draft stands in for a parent Entry with the Change's ID.
+        self.assertIsNone(self.descents.stage_language(early).entry(change.id))
         self.assertEqual(len(self.descents.stage_grammar(early).rules), 1)
-        [made] = self.descents.stage_language(middle).made
-        self.assertEqual((made.key, str(made.draft.form)), ((change.id, 0), "kot"))
-        self.assertEqual(str(self.descents.stage_language(late).made[0].draft.form), "kut")
+        made = self.descents.stage_language(middle).entry(change.id)
+        assert made is not None
+        self.assertEqual((made.earlier.is_affix, str(made.form)), (True, "kot"))
+        self.assertEqual(str(self.descents.stage_language(late).entry(change.id).form), "kut")  # pyright: ignore[reportOptionalMemberAccess]
         rows = dict(stage_grammar_rows(self.descents.stage_language(late)))
         self.assertTrue(any("future +/kut/" in line for line in rows["Inflection Classes and rules"]))
 
     def test_preview_grammar(self):
         change = GrammaticalizationChange(-1, self.descents.read_grammaticalization_notation(self.link, "Grammaticalize kot > suffix = Tense: +future"))
         before, after = self.descents.preview_grammar(self.link, change)
-        self.assertEqual((before.made, len(after.made)), ((), 1))
+        self.assertEqual((before.entry(-1), len(after.entries)), (None, len(before.entries) + 1))
         self.assertEqual(len(after.grammar.rules), len(before.grammar.rules) + 1)
 
 class TestLinks(GrammaticalizationTestCase):
@@ -324,7 +338,7 @@ class TestLinks(GrammaticalizationTestCase):
         [affix] = self.made()
         self.descents.detach(self.link)
         self.assertIn(affix, self.daughter.lexicon)
-        self.assertIsNone(affix.made_by)
+        self.assertTrue(all(t.is_detached for t in affix.etymons))
         self.assertEqual(self.cells(self.eat)["future"], "edkot")
 
 class TestNotation(GrammaticalizationTestCase):
@@ -422,7 +436,7 @@ class TestSaving(GrammaticalizationTestCase):
                          [(c.id, c.kind, c.notation, c.name, c.description, c.enabled) for c in mine])
         self.assertEqual([c.fingerprint_inputs() for c in theirs if isinstance(c, GrammaticalizationChange)],
                          [c.fingerprint_inputs() for c in mine if isinstance(c, GrammaticalizationChange)])
-        self.assertEqual([(e.id, e.made_by, str(e.form)) for e in self.made(daughter)], [(e.id, e.made_by, str(e.form)) for e in self.made()])
+        self.assertEqual([(e.id, str(e.form)) for e in self.made(daughter, loaded)], [(e.id, str(e.form)) for e in self.made()])
         self.assertFalse(loaded.descents.is_link_out_of_date(link))
         self.assertTrue(loaded.recalculate(daughter).is_empty)
 
@@ -449,28 +463,26 @@ class TestSaving(GrammaticalizationTestCase):
     def test_an_affix_whose_change_is_gone_goes_at_the_next_recalculation(self):
         change = self.add("Grammaticalize kot > suffix = Tense: +future")
         self.project.recalculate(self.daughter)
+        [affix] = self.made()
         self.descents.remove_change(change)
         loaded = self.round_trip()
         daughter = loaded.languages[1]
-        self.assertEqual(len(self.made(daughter)), 1)
+        self.assertIsNotNone(daughter.lexicon.get(affix.id))
         loaded.recalculate(daughter)
-        self.assertEqual(self.made(daughter), [])
+        self.assertIsNone(daughter.lexicon.get(affix.id))
 
 class TestCatalog(GrammaticalizationTestCase):
     def test_the_catalog_has_grammaticalization(self):
-        [entry] = [e for e in catalog() if e.kind == "grammaticalization"]
-        self.assertEqual(entry.name, "Grammaticalization")
+        [entry] = catalog(ChangeKind.GRAMMATICALIZATION)
+        self.assertEqual((entry.name, KIND_NAMES[entry.kind]), ("Grammaticalization", "grammaticalization"))
         self.assertTrue(entry.description)
-
-    def test_adding_from_the_catalog_names_the_parent_s_own_word(self):
-        entry = next(e for e in catalog() if e.kind == "grammaticalization")
-        with self.assertRaises(NotationError):
+        # It names one of the parent's words, so its builder fills it in, and its template only shows what to fill in.
+        self.assertIn(entry.kind, FILLED_IN)
+        self.assertEqual(entry.template, "word > suffix = Category: Value")
+        self.assertEqual(entry.read(self.descents, self.link), [])
+        with self.assertRaises(ValueError):
             entry.add_to(self.descents, self.link)
         self.assertEqual(self.descents.changes(self.link), [])
-        self.word("ɡoɪŋ", "go", self.verb)
-        [change] = entry.add_to(self.descents, self.link)
-        self.assertIsInstance(change, GrammaticalizationChange)
-        self.assertEqual((change.name, change.description), (entry.name, entry.description))
 
 if __name__ == "__main__":
     unittest.main()

@@ -191,11 +191,11 @@ class GrammaticalizationBuilder(QDialog):
 
 def grammaticalization_summary(change: GrammaticalizationChange, before: LanguageDraft, after: LanguageDraft) -> str:
     """What a Grammaticalization does at its place, in a line, like "Makes the suffix /kot/ ‘future’ from kot ‘go’. Adds 1 Inflection rule …"."""
-    made = next((m for m in after.made if m.key == change.affix_key), None)
+    made = after.entry(change.id)
     if made is None:
         return f"{word_text(change.source)} isn't there by then, so it doesn't make an Affix."
     side = change.edit.affix_type.name.lower()
-    parts = [f"Makes the {side} /{made.draft.form}/ ‘{'; '.join(made.glosses)}’ from the word {word_text(change.source)}, which stays too."]
+    parts = [f"Makes the {side} /{made.form}/ ‘{'; '.join(made.earlier.glosses)}’ from the word {word_text(change.source)}, which stays too."]
     difference = grammar_difference(before.grammar, after.grammar)
     if not difference.startswith("It doesn't"):
         parts.append(difference)

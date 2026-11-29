@@ -1,7 +1,7 @@
 # language_change.py
 #
 # The Language Change framework: what every kind of Change on a Descent link has, whatever it changes.
-# Only Sound Changes are built so far (sound_change.py). Semantic, Grammatical, and Syntactic Changes subclass LanguageChange the same way.
+# Sound Changes (sound_change.py) and Semantic Changes (semantic_change.py) subclass LanguageChange, and Grammatical and Syntactic Changes do the same.
 # Ordering, Scope, Stages, and Exceptions only ever go through what's here, so they work for every kind.
 # A link's Changes run on a whole Language at once (LanguageDraft): each Entry's Draft and the Grammar's draft (ADR 0005).
 
@@ -11,23 +11,36 @@ from dataclasses import dataclass, field, replace
 from enum import IntEnum
 from typing import TYPE_CHECKING
 
-from grammar_draft import GrammarDraft
-from lexicon import AffixType, Entry, Form
+from descent_exception import DefinitionContent
+from grammar_draft import DraftKey, GrammarDraft
+from lexicon import Entry, Form
 
 # The Project module imports this one through the Descent module, so we only import the Language back for type checking.
 if TYPE_CHECKING:
     from grammar import InflectionClass, PartOfSpeech
+    from leveling import Leveled
     from tags import Tag
     from wordweaver_project import Language
 
 class ChangeKind(IntEnum):
     """Which kind of Language Change it is. The values match the file format's, and 0 is never used."""
     SOUND = 1
-    # SEMANTIC, GRAMMATICAL, and SYNTACTIC come with the Changes spec, from 2 on.
+    # Semantic Changes (semantic_change.py). Which of the six named kinds it is, like Broadening, is a SemanticKind of its own.
+    SEMANTIC = 2
+    # 3 to 9 are left for other kinds; Grammatical and Syntactic kinds take 10 on.
     # Grammatical Changes that add or remove a Grammatical Category, or one of its Values (category_change.py).
     CATEGORY = 10
     VALUE = 11
-    # A Grammatical Change that turns a word into an Affix (grammaticalization.py).
+    # Leveling: Irregular Forms from Recalculation become regular (leveling.py, #120).
+    LEVELING = 12
+    # Grammatical Changes that move Entries between Inflection Classes (analogy.py).
+    ANALOGY = 13
+    INFLECTION_CLASS_MERGE = 14
+    # Reanalysis redraws a word's Morpheme boundaries (reanalysis.py).
+    REANALYSIS = 15
+    # Fusion merges two Affixes into one (fusion.py).
+    FUSION = 16
+    # Grammaticalization turns a word into an Affix (grammaticalization.py).
     GRAMMATICALIZATION = 17
 
 class ScopeKind(IntEnum):
@@ -143,16 +156,49 @@ class ChangeProblem:
     message: str
 
 @dataclass(frozen=True)
+class MorphemeKey:
+    """One Morpheme in a Draft's breakdown: a parent Entry, by ID, or an Entry a Change makes, by the Change's ID and which one it is.
+
+    Recalculation turns it into the daughter's Entry: the one inherited from that parent Entry down the same link, or the one the Change made.
+    """
+    earlier_id: int | None = None
+    made_by: tuple[int, int] | None = None
+
+    def __post_init__(self):
+        if (self.earlier_id is None) == (self.made_by is None):
+            raise ValueError("A Morpheme in a breakdown is either a parent Entry or one a Change makes")
+
+@dataclass(frozen=True)
 class Draft:
     """An inherited Entry partway along a Descent link: what the Changes so far have made of the parent Entry.
 
     `earlier` is the parent Entry it starts from, which Scopes check. Each Change gives back a new Draft.
-    Only the Form changes for now. The Definitions and Paradigm join it when Changes that alter them come.
+    Sound Changes change its Form, and Semantic Changes its Definitions, which start as the parent Entry's, in order.
+    Left out, the Definitions are the parent Entry's. The Inflection Class it inflects by can change too (see analogy.py),
+    and a Reanalysis can redraw its Morpheme breakdown.
     """
     earlier: Entry
     form: Form
     # What the Changes so far couldn't do to it, in the order they ran.
     problems: tuple[ChangeProblem, ...] = ()
+    # The Entry's Paradigm as the last Leveling in its Scope made it regular, which the Paradigm pass starts its cells from (see leveling.py).
+    leveled: "Leveled | None" = None
+    # The Inflection Class it inflects by, by its key in the Grammar's draft, when a Change like Analogy moved it to another one.
+    # None means the parent Entry's own Class.
+    inflection_class_key: DraftKey | None = None
+    # The word's Morpheme breakdown, once a Change has redrawn it. None keeps the parent Entry's.
+    morphemes: tuple[MorphemeKey, ...] | None = None
+    # A Draft of an Entry a Change made, like a Morpheme a Reanalysis split off, is keyed by the Change's ID and which one it is.
+    # Its `earlier` is a stand-in that's in no Lexicon, with ID 0, holding the Definitions and Morpheme role the Change gave it.
+    made_by: tuple[int, int] | None = None
+    # What each of its Definitions says now, in order. The daughter's Entry keeps its own Definition IDs, matched up by position.
+    definitions: tuple[DefinitionContent, ...] = None  # pyright: ignore[reportAssignmentType]  Filled in from `earlier` when it's left out.
+
+    def __post_init__(self):
+        if self.definitions is None:
+            object.__setattr__(self, "definitions", tuple(DefinitionContent.of(d) for d in self.earlier.definitions))
+        else:
+            object.__setattr__(self, "definitions", tuple(self.definitions))
 
     @classmethod
     def of(cls, earlier: Entry, form: Form | None=None) -> "Draft":
@@ -162,26 +208,18 @@ class Draft:
     def with_form(self, form: Form) -> "Draft":
         return replace(self, form=form)
 
+    def with_inflection_class(self, key: DraftKey) -> "Draft":
+        """The same Draft, inflecting by the Class with this key in the Grammar's draft."""
+        return replace(self, inflection_class_key=key)
+    def with_definitions(self, definitions: Iterable[DefinitionContent]) -> "Draft":
+        return replace(self, definitions=tuple(definitions))
+
     def with_problem(self, change: "LanguageChange", message: str) -> "Draft":
         """The same Draft, noting that `change` skipped it and why."""
         return replace(self, problems=(*self.problems, ChangeProblem(self.earlier, change, message)))
 
-@dataclass(frozen=True)
-class MadeDraft:
-    """An Entry a Change makes partway along a link, like the Affix a Grammaticalization makes of a word (#119).
-
-    `key` is the Change's ID and which of its Entries it is, so the daughter keeps the same Entry for it (see lexicon.Entry.made_by).
-    `draft` is its Form so far. Its `earlier` is the parent Entry it was made from, which later Changes' Scopes check, so it shares that Entry's history.
-    The Entry is an Affix of `affix_type`, glossed with `glosses` and described by `description`.
-    """
-    key: tuple[int, int]
-    draft: Draft
-    affix_type: AffixType
-    glosses: tuple[str, ...] = ()
-    description: str = ""
-
-    def with_draft(self, draft: Draft) -> "MadeDraft":
-        return replace(self, draft=draft)
+    def with_morphemes(self, morphemes: Iterable[MorphemeKey]) -> "Draft":
+        return replace(self, morphemes=tuple(morphemes))
 
 @dataclass(frozen=True)
 class LanguageDraft:
@@ -190,11 +228,11 @@ class LanguageDraft:
     Recalculation runs every Change on one of these in turn (see LanguageChange.run_language), so a Change can see and change the whole
     Language: a Sound Change works Entry by Entry, and a Grammatical Change can change the Grammar and the Entries together.
     An Intermediate Stage is one of these too, after the Changes before it.
+    `made` has Drafts of the Entries Changes made along the way, like the Morphemes a Reanalysis splits off, which the later Changes run on too.
     """
     entries: tuple[Draft, ...]
     grammar: GrammarDraft
-    # Entries Changes made along the link, in the order they were made. Later Changes run on them too.
-    made: tuple[MadeDraft, ...] = ()
+    made: tuple[Draft, ...] = ()
 
     @classmethod
     def of(cls, parent: "Language") -> "LanguageDraft":
@@ -206,20 +244,19 @@ class LanguageDraft:
         id = earlier if isinstance(earlier, int) else earlier.id
         return next((draft for draft in self.entries if draft.earlier.id == id), None)
 
-    def affix(self, id: int) -> Draft | None:
-        """The Draft a rule's `affix_id` names: a parent Entry's, or the Entry a Change made, by the Change's ID. None if neither is there."""
-        return self.entry(id) or next((m.draft for m in self.made if m.key == (id, 0)), None)
-
     def with_entries(self, entries: Iterable[Draft]) -> "LanguageDraft":
         return replace(self, entries=tuple(entries))
 
     def with_grammar(self, grammar: GrammarDraft) -> "LanguageDraft":
         return replace(self, grammar=grammar)
 
+    def with_made(self, made: Iterable[Draft]) -> "LanguageDraft":
+        return replace(self, made=tuple(made))
+
     @property
     def problems(self) -> tuple[ChangeProblem, ...]:
         """What the Changes so far couldn't do, Entry by Entry."""
-        return tuple(problem for draft in (*self.entries, *(m.draft for m in self.made)) for problem in draft.problems)
+        return tuple(problem for draft in self.entries for problem in draft.problems)
 
 class LanguageChange(ABC):
     """One Change on a Descent link that turns a parent Language's features into a daughter's.
@@ -296,12 +333,12 @@ class LanguageChange(ABC):
     def run_language(self, draft: LanguageDraft) -> LanguageDraft:
         """Run the Change on a whole Language, which is how Recalculation and Stages run it.
 
-        It runs `run` on every Entry's Draft, then `_apply_grammar` on the Grammar's draft. A kind that has to see the Entries and the Grammar
-        together, like Grammaticalization turning a word into an Affix, overrides this instead.
-        Being turned off is up to the caller, so this runs it anyway. Entries earlier Changes made get a turn too.
+        It runs `run` on every Entry's Draft, and on the Entries earlier Changes made, then `_apply_grammar` on the Grammar's draft.
+        A kind that has to see the Entries and the Grammar together, like Grammaticalization turning a word into an Affix, overrides this instead.
+        Being turned off is up to the caller, so this runs it anyway.
         """
-        return replace(draft, entries=tuple(self.run(entry) for entry in draft.entries), grammar=self._apply_grammar(draft.grammar),
-                       made=tuple(made.with_draft(self.run(made.draft)) for made in draft.made))
+        return replace(draft, entries=tuple(self.run(entry) for entry in draft.entries), made=tuple(self.run(made) for made in draft.made),
+                       grammar=self._apply_grammar(draft.grammar))
 
     @abstractmethod
     def _apply(self, draft: Draft) -> Draft:
@@ -322,4 +359,4 @@ class LanguageChange(ABC):
     def __repr__(self) -> str:
         return f"<{type(self).__name__} {self.id} {self.notation}>"
 
-__all__ = ["REGULAR", "ChangeKind", "ChangeProblem", "Draft", "LanguageChange", "LanguageDraft", "MadeDraft", "Scope", "ScopeKind"]
+__all__ = ["REGULAR", "ChangeKind", "ChangeProblem", "Draft", "LanguageChange", "LanguageDraft", "MorphemeKey", "Scope", "ScopeKind"]
