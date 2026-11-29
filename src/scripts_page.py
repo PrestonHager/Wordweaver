@@ -312,7 +312,8 @@ class ScriptCard(Card):
         self.remove_button.clicked.connect(self.remove_grapheme)
         row.addWidget(self.remove_button)
         self.content.addLayout(row)
-        hint = label("Leave the code point empty for a Grapheme you'll draw later. It can't be shown until you draw its Glyph.", "muted", self)
+        hint = label("Leave the code point empty for a symbol of your own. It gets the next free Private Use Area code point, "
+                     "which never changes, so text you've typed keeps working.", "muted", self)
         hint.setWordWrap(True)
         self.content.addWidget(hint)
         self.error = label("", "error", self)
@@ -341,7 +342,9 @@ class ScriptCard(Card):
         # The preview runs the way the Script does. Top to bottom puts each Grapheme on its own line.
         font = script_font(script)
         self.preview.setFont(font)
-        text = script.text()
+        # Drawn Graphemes are left out, since the Glyph preview below shows them and their automatic
+        # Private Use code points are rarely in the font.
+        text = script.text([g for g in script.graphemes if not g.has_glyph])
         if script.direction is WritingDirection.TOP_TO_BOTTOM:
             text = "\n".join(text)
         self.preview.setText(text or "No Graphemes to show yet")

@@ -220,6 +220,12 @@ class TestScriptsPagePreview(unittest.TestCase):
         self.script.remove_grapheme(self.script.graphemes[2])
         self.project.glyphs.set_outline(self.tinco, square())
         self.card.refresh()
+        # parma isn't drawn, so its automatic Private Use code point (#134) still shows as text.
+        self.assertFalse(self.card.preview.isHidden())
+        self.assertEqual(self.card.preview.text(), "\ue001")
+        # Drawn Graphemes are only in the Glyph preview, so with every Grapheme drawn the text preview goes.
+        self.project.glyphs.set_outline(self.parma, square())
+        self.card.refresh()
         self.assertTrue(self.card.preview.isHidden())
         self.assertFalse(self.card.glyph_preview.isHidden())
 

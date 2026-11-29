@@ -13,7 +13,6 @@ from unittest import mock
 from PyQt6.QtWidgets import QApplication, QMessageBox
 
 from main import App
-from scripts_page import NOT_DISPLAYABLE
 from theme import theme
 from wordweaver_project import Project, WritingDirection
 
@@ -143,10 +142,10 @@ class TestScriptsPage(unittest.TestCase):
         table = self.card.table
         self.assertEqual(table.item(0, 0).text(), "")  # pyright: ignore[reportOptionalMemberAccess]  None would fail the test anyway.
         self.assertIn("Private Use", table.item(0, 2).text())  # pyright: ignore[reportOptionalMemberAccess]  None would fail the test anyway.
-        # One without a code point shows as not displayable.
-        self.assertEqual(table.item(2, 0).text(), NOT_DISPLAYABLE)  # pyright: ignore[reportOptionalMemberAccess]  None would fail the test anyway.
-        self.assertIn("not displayable", table.item(2, 2).text())  # pyright: ignore[reportOptionalMemberAccess]  None would fail the test anyway.
-        self.assertEqual(self.card.preview.text(), "a")
+        # One without a code point gets the next free Private Use one, after the hand-set U+E000.
+        self.assertEqual(script.graphemes[2].code_point, 0xE001)
+        self.assertIn("U+E001  Private Use", table.item(2, 2).text())  # pyright: ignore[reportOptionalMemberAccess]  None would fail the test anyway.
+        self.assertEqual(self.card.preview.text(), "\ue000a\ue001")
         # Bad input shows an error and adds nothing.
         self.add_grapheme("U+0061")
         self.assertFalse(self.card.error.isHidden())
@@ -155,12 +154,17 @@ class TestScriptsPage(unittest.TestCase):
         # Picking a row fills the boxes, ready to update it.
         self.pick_grapheme(2)
         self.assertEqual(self.card.name_input.text(), "unwritten")
-        self.assertEqual(self.card.code_point_input.text(), "")
-        self.card.code_point_input.setText("U+E001")
+        self.assertEqual(self.card.code_point_input.text(), "U+E001")
+        # Emptying the code point keeps the automatic one.
+        self.card.code_point_input.setText("")
         self.card.name_input.setText("parma")
         self.card.update_button.click()
         self.assertTrue(self.card.error.isHidden())
         self.assertEqual((script.graphemes[2].name, script.graphemes[2].code_point), ("parma", 0xE001))
+        self.pick_grapheme(2)
+        self.card.code_point_input.setText("U+E005")
+        self.card.update_button.click()
+        self.assertEqual(script.graphemes[2].code_point, 0xE005)
         # A blank name changes nothing.
         self.pick_grapheme(1)
         self.card.code_point_input.setText("b")

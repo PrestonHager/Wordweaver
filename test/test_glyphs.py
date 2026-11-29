@@ -113,16 +113,18 @@ class TestGlyphs(unittest.TestCase):
     def test_set_and_get_an_outline(self):
         self.assertIsNone(self.glyphs.outline(self.tinco))
         self.assertFalse(self.tinco.has_glyph)
-        self.assertFalse(self.tinco.is_displayable)
+        # It was added without a code point, so it got an automatic one (#134) and can already be shown.
+        self.assertEqual(self.tinco.code_point, 0xE000)
+        self.assertTrue(self.tinco.is_displayable)
         outline = Outline((square(),))
         glyph = self.glyphs.set_outline(self.tinco, outline)
         self.assertEqual(self.glyphs.outline(self.tinco), outline)
         self.assertIs(self.glyphs.get(self.tinco), glyph)
         self.assertEqual(glyph.grapheme_id, self.tinco.id)
-        # Drawing it makes a Grapheme without a code point displayable.
+        # Drawing it keeps its code point, and it's still displayable.
         self.assertTrue(self.tinco.has_glyph)
         self.assertTrue(self.tinco.is_displayable)
-        self.assertIsNone(self.tinco.text)
+        self.assertEqual(self.tinco.code_point, 0xE000)
         # Setting a new outline keeps the Glyph and its ID.
         again = self.glyphs.set_outline(self.tinco, Outline((drop(),)))
         self.assertIs(again, glyph)
@@ -206,7 +208,7 @@ class TestGlyphs(unittest.TestCase):
         self.assertEqual(FileContents.read(self.file).records(ChunkType.GLYPHS), [])
         loaded = Project.load(self.file)
         self.assertEqual(len(loaded.glyphs), 0)
-        self.assertFalse(loaded.scripts.grapheme(self.tinco.id).is_displayable)  # pyright: ignore[reportOptionalMemberAccess]  None would fail the test anyway.
+        self.assertFalse(loaded.scripts.grapheme(self.tinco.id).has_glyph)  # pyright: ignore[reportOptionalMemberAccess]  None would fail the test anyway.
 
     def corrupt(self, change):
         # Save a Glyph, break the file with `change`, and check it won't load.

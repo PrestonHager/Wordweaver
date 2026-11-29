@@ -228,12 +228,14 @@ _Avoid_: Alphabet (that's only one kind), font
 
 **Grapheme**:
 One written symbol in a Script.
-It usually has a Unicode code point, and one without a code point can't be shown until it has a Glyph.
+It has a Unicode code point.
+One added without a code point gets the next free Private Use Area code point automatically, which never changes and isn't handed out again after the Grapheme is removed.
 _Avoid_: Letter, character, glyph
 
 **Glyph**:
 The drawn shape of a Grapheme, made of closed outlines of straight lines and Bézier curves on a 1000-unit em grid.
 A Grapheme has at most one.
+A Grapheme with a Glyph still has its code point, so text and fonts can refer to it, but it's drawn from its Glyph wherever the app shows it.
 _Avoid_: Grapheme, icon
 
 **Glyph Metrics**:

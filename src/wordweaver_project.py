@@ -20,7 +20,7 @@ from tags import Tag, Tags
 from glyphs import DEFAULT_ADVANCE_WIDTH, Glyph, Glyphs, Outline, check_advance_width, outline_from_deltas, outline_to_deltas
 from guide_lines import DEFAULT_GUIDE_LINES, GuideLines
 from freehand import FreehandDrawing, drawing_from_deltas, drawing_to_deltas
-from writing import Component, ComponentPlacement, ComponentRole, Grapheme, Script, Scripts, WritingDirection, check_code_point
+from writing import Component, ComponentPlacement, ComponentRole, Grapheme, Script, Scripts, WritingDirection, check_code_point, is_private_use
 from wwformat import ChunkType, CorruptFileError, FileContents, NewerVersionError, ProjectFileError, StringTable, UnknownChunkError, pb
 
 DEFAULT_GLOSS_LANGUAGE = "en"
@@ -370,6 +370,7 @@ class Project:
         info.name = strings.index(self.name)
         info.next_id = self._next_id
         info.gloss_language = strings.index(self.gloss_language)
+        info.last_private_use_code_point = self._scripts.last_private_use or 0
         for tag in self.tags:
             contents.add_record(ChunkType.TAGS, pb.Tag(id=tag.id, name=strings.index(tag.name)))
         for script in self._scripts:
@@ -820,6 +821,15 @@ def _load_scripts(project: "Project", contents: FileContents):
         for grapheme in script:
             if script.contains(grapheme, grapheme):
                 raise CorruptFileError(f"Grapheme {grapheme.id} is built from itself")
+    # Then carry on handing out automatic code points after the last one, which gives the Graphemes
+    # from older files that don't have a code point theirs.
+    last = contents.get(ChunkType.PROJECT).last_private_use_code_point or None
+    if last is not None and not is_private_use(last):
+        raise CorruptFileError("The last automatic code point isn't in a Private Use Area")
+    try:
+        project.scripts._restore_private_use(last)
+    except ValueError as e:
+        raise CorruptFileError("There aren't enough Private Use Area code points for the Graphemes without one") from e
     _load_glyphs(project, contents)
 
 def _load_glyphs(project: "Project", contents: FileContents):
