@@ -165,6 +165,12 @@ class GlyphMetricsPanel(QWidget):
             return
         self._changed()
 
+    def show_metrics(self, advance_width: int, guide_lines: GuideLines):
+        """Show this width and these guide lines, like after an undo, without sending changed."""
+        self.advance_width, self.guide_lines = advance_width, guide_lines
+        self._show_on_canvas()
+        self.refresh()
+
     def _changed(self):
         self._show_on_canvas()
         self.refresh()

@@ -869,6 +869,12 @@ Draw each shape as a closed outline:
 Shapes inside other shapes are cut out as holes, like the middle of an "o".
 Click **Save** to keep the Glyph. Saving an empty drawing takes the Glyph away.
 
+Made a mistake? Click **Undo** in the toolbar, or press Ctrl+Z, to take back the last change, and **Redo**, Ctrl+Shift+Z or Ctrl+Y, to put it back.
+Every change is a step: adding, moving, or removing points, changing a segment, drawing a freehand shape or stroke,
+turning a dial, and changing the spacing or guide lines. A whole drag is one step, so one wrong drag is one undo.
+Undoing while the Pen is partway through a shape takes off its last point.
+The history lasts until you close the editor. **Cancel** still throws away every change, and **Save** keeps the drawing as it is now.
+
 Drawing freehand
 ^^^^^^^^^^^^^^^^
 
@@ -964,6 +970,7 @@ To adjust it, pick the composed Grapheme and click **Compose Glyph**, or double-
 Pick a Component in the list or on the canvas, then drag it, or change **Move right**, **Move up**, **Width**, and **Height**.
 The dotted box is the spot its placement gives it, and **Reset** puts it back.
 **Glyph width** sets how far along the next Glyph starts.
+**Undo** and **Redo** work here too, with the same keys as in the Glyph editor, and a whole drag is one step.
 
 If a composed Glyph needs a touch that moving and scaling can't give it, click **Draw by hand**.
 The Glyph editor opens with the composed Glyph to start from, and once you save, that drawing is used instead.
@@ -1224,6 +1231,26 @@ Otherwise it's spelled by its sound.
 An Entry without an Entry Rule falls back to the Spelling Rules. In a logography with no Spelling Rules at all, it's listed under **Gaps**, so you can see which words still need a logogram.
 Removing an Entry from the Lexicon also removes its Entry Rules. If you remove a Grapheme an Entry Rule writes, the rule is shown in red and the Entry is spelled by its sound until you fix it.
 
+Seeding a logography from the Lexicon
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Writing an Entry Rule for every word by hand is slow, so a logography can seed itself from the Lexicon.
+Set the Orthography's Writing System Type to logography, then click **Seed from Unused Words…** under Entry Rules.
+Each Entry that doesn't have an Entry Rule in this Orthography yet gets a new Grapheme in the Script, named after its first Gloss,
+with an automatic Private Use code point, and an Entry Rule that writes the Entry with it. These are its **Logograms**.
+The dialog says how many it will add and lists them. Pick a **Tag** or a **Part of Speech** to seed only those Entries.
+Entries without a Form yet are left out, and seeding again only adds the Entries that are still missing, so it never adds the same word twice.
+
+Next, click **Draw Logograms** to draw their Glyphs. The button says how many Logograms still have no Glyph.
+The Glyph editor opens on the first one and shows the Entry's Gloss and Form above the canvas, so you know what you're drawing.
+Draw it, then click **Next Undrawn**, or press Ctrl+Enter, to save it and go straight to the next one, in the order of the Entry Rules.
+Click **Save** to save and stop, or **Cancel** to stop without saving. You never have to pick the Grapheme or the Entry Rule yourself: the link stays as it was.
+Saving a Logogram empty skips it for now, and **Draw Logograms** comes back to it next time.
+
+Seeding is one action, so if you seeded the wrong words, click **Undo Seed** to remove its Graphemes and their Entry Rules together.
+A Logogram you've drawn, or that's used somewhere else by then, like as a Component, by a Spelling Rule, or on the keyboard, is kept.
+**Undo Seed** is there until you pick another Orthography or close the app.
+
 Blocks and featural scripts
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -1310,6 +1337,26 @@ Texts
 A Text is a story, a poem, or a set of examples written in one Language.
 Open the **Texts** page from the sidebar to write Texts in the picked Language.
 Type a name and click **Add** to start one. You can rename or remove it, and removing a Text with Sentences asks first.
+
+Starting from a seed text
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+If you'd rather not make up a text, click **New Text from Seed…** next to **Add** and pick one of the passages that come with Wordweaver.
+Each one shows how many Sentences it has, and the dialog says where it's from and why it's free to use:
+
+- **First Sentences**: ten short everyday sentences, like "I see a dog.", for a brand new language. Written for Wordweaver, and released under CC0.
+- **The North Wind and the Sun**: Aesop's fable in the English that the International Phonetic Association has used since 1912. Public domain.
+- **The Sheep and the Horses**: Schleicher's fable from 1868, translated into English from his German. Public domain.
+- **The Tower of Babel**: Genesis 11:1–9 in the King James Version, one Sentence per verse. Public domain, outside the United Kingdom.
+
+Click **Add Text** to add a Text with that name, or with a number after it if you already have one.
+Each Sentence starts with its English as the free translation and no words yet, so it shows as "(no words yet)".
+Pick a Sentence, type its words in your Language, and click **Update**.
+
+Then **Words You Need** lists the content words of the passage, like ``wind`` or ``cloak``, that no Entry has a Gloss for yet.
+A Gloss matches whatever its case, and ignoring a note in brackets, so an Entry glossed ``warm (hot)`` from the Swadesh 100 counts for ``warm``.
+Untick any you don't want, and click **Add** to add the rest as unfinished Entries, the same way seeding from a Concept List does,
+then fill in their Forms on the **Lexicon** page. Click **Skip** to leave the Lexicon as it is.
 
 Writing Sentences
 ~~~~~~~~~~~~~~~~~
@@ -1437,6 +1484,23 @@ spelled the way the view shows them. Each Sentence is one numbered example for t
 
 Wordweaver uses ``expex`` rather than ``gb4e``, the other common glossing package, because ``expex`` takes any number of lines with the free translation inside the same example,
 and ``gb4e`` changes how ``^`` and ``_`` work, which can break other packages and IPA typed into the file.
+
+Concept Lists and Concept References
+------------------------------------
+
+A Definition can link to one exact sense in an open dictionary, called its Concept Reference.
+In the Entry editor, pick a Definition and use **Link Sense…** to search the wordnet for your Gloss Language, or **Link Concept…** to search Concepticon.
+**Unlink** takes the link off the Definition you picked, and every Definition of an Entry has its own link.
+
+**File › Seed from Concept List…** adds an unfinished Entry for each concept in a list like the Swadesh 100, with a Gloss and a link to the concept, so you only need to fill in the Forms.
+Concepts that a Definition in the Language already links to are skipped, so seeding twice, or seeding two lists that share concepts, doesn't make duplicates.
+When a list has the same concept twice under different words, like *desk* and *table*, both words go on one Entry as Glosses.
+
+The Lexicon shows each linked Definition's concept after its Glosses, like *water ⇢ WATER*, and the Entry editor shows the concept's gloss and definition.
+The concepts in the lists that come with Wordweaver are always named.
+Any other Concepticon concept is named once Concepticon is downloaded, which happens the first time you search it. Until then, only its ID shows, like ``concepticon:3362``, and the editor says why.
+Concepticon has retired some concepts in favor of others, like *THIGH* in favor of *UPPER LEG (THIGH)*.
+Searching gives the one that replaces it, and the editor tells you when a Definition still links to a retired one, so you can link it again.
 
 Exports
 -------

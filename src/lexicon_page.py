@@ -7,14 +7,16 @@ import logging
 
 from borrow_dialog import BorrowDialog
 from calque_dialog import CalqueDialog
+from concepticon import concepticon_lookup
 from derive_dialog import DeriveDialog, derivation_text
 from entry_editor import EntryEditor, etymon_text, exception_text, morpheme_notation
 from grammar import InflectionClass, PartOfSpeech
 from descent_exception import EntryException
-from lexicon import Entry, SearchField, SortOrder
+from lexicon import ConceptSource, Definition, Entry, SearchField, SortOrder
 from paradigm_table import ParadigmTable
 from pick_form_dialog import PickFormDialog, competing_text
 from reanalysis import made_by_text
+from senses import LinkedSense, SenseLookup, look_up_reference
 from script_text import ScriptWriter, WrittenText, WrittenTextDelegate, set_written
 from tag_widgets import TagFilter, TagManager
 from widgets import Button, Card, EmptyState, FlowLayout, PageHeader, label
@@ -32,6 +34,8 @@ class LexiconPage(QWidget):
         self.logger = logging.getLogger(__name__ + "." + self.__class__.__name__)
         self.project: Project | None = None
         self.language: Language | None = None
+        # Where linked Concepticon concepts get their names. Tests swap in a small table.
+        self.concepts: SenseLookup = concepticon_lookup()
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(32, 28, 32, 32)
@@ -227,7 +231,9 @@ class LexiconPage(QWidget):
         self.lexicon_list.blockSignals(True)
         self.lexicon_list.clear()
         for entry in entries:
-            meanings = ["; ".join(d.glosses) for d in entry.definitions]
+            # A Definition linked to a concept names it after its Glosses, so you can see the link is there.
+            linked = [self._linked(d) for d in entry.definitions]
+            meanings = ["; ".join(d.glosses) + (f"  ⇢ {link.name}" if link is not None else "") for d, link in zip(entry.definitions, linked)]
             if len(meanings) > 1:
                 meanings = [f"{number}. {meaning}" for number, meaning in enumerate(meanings, start=1)]
             form = "(no Form yet)" if entry.is_unfinished else f"/{entry.form}/"
@@ -276,6 +282,8 @@ class LexiconPage(QWidget):
             # The tooltip names each Orthography, and any Phonemes it can't spell.
             tips = [f"{orthography.name}: ⟨{spelling.text()}⟩" + (f", no rule for {', '.join(spelling.missing)}" if spelling.missing else "")
                     for orthography, spelling in spellings]
+            # It also says what each linked Definition links to, or why it only has the ID.
+            tips += [_reference_tip(number, link, len(linked)) for number, link in enumerate(linked, start=1) if link is not None]
             if tips or violations:
                 item.setToolTip("\n".join(tips + violations))
             self.lexicon_list.addItem(item)
@@ -287,6 +295,13 @@ class LexiconPage(QWidget):
         self.list_card.setVisible(has_entries)
         self.empty.setVisible(not has_entries)
         self._update_buttons()
+
+    def _linked(self, definition: Definition) -> LinkedSense | None:
+        # Only Concepticon is looked up here, since it's small. A wordnet takes a while to open, so those show their ID.
+        reference = definition.concept_reference
+        if reference is None:
+            return None
+        return look_up_reference(reference, self.concepts if reference.source is ConceptSource.CONCEPTICON else None)
 
     def _update_paradigm(self):
         # Rules can change on the Grammar page, so the Paradigm is worked out fresh each time.
@@ -465,7 +480,7 @@ class LexiconPage(QWidget):
     def add_entry(self):
         if self.project is None or self.language is None:
             return
-        editor = EntryEditor(self.language, parent=self, gloss_language=self.project.gloss_language, descents=self.project.descents)
+        editor = EntryEditor(self.language, parent=self, gloss_language=self.project.gloss_language, concepts=self.concepts, descents=self.project.descents)
         accepted = editor.exec() == QDialog.DialogCode.Accepted
         # Refresh either way, since the Homophone warning can open and change another Entry.
         self._update_lexicon_list()
@@ -477,7 +492,7 @@ class LexiconPage(QWidget):
         entry = self._picked_entry()
         if entry is None or self.project is None or self.language is None:
             return
-        editor = EntryEditor(self.language, entry, parent=self, gloss_language=self.project.gloss_language, descents=self.project.descents)
+        editor = EntryEditor(self.language, entry, parent=self, gloss_language=self.project.gloss_language, concepts=self.concepts, descents=self.project.descents)
         editor.exec()
         self._update_lexicon_list()
         self._check_inventory(editor)
@@ -527,5 +542,11 @@ class LexiconPage(QWidget):
             return
         TagManager(self.project, parent=self).exec()
         self._update_lexicon_list()
+
+def _reference_tip(number: int, link: LinkedSense, definitions: int) -> str:
+    # One line per linked Definition, numbered when there's Polysemy, like "Concept Reference: WATER (concepticon:948)".
+    name = "Concept Reference" if definitions == 1 else f"Definition {number}'s Concept Reference"
+    tip = f"{name}: {link.name} ({link.reference})" if link.sense is not None else f"{name}: {link.reference}"
+    return f"{tip}. {link.note}" if link.note else tip
 
 __all__ = ["LexiconPage"]
