@@ -22,7 +22,8 @@ from sound_context import Context, ContextSide
 GrammarRecord = PartOfSpeech | GrammaticalCategory | Value | InflectionClass | InflectionRule
 
 # The daughter's inherited Entry for one of the parent's Entries, by the parent Entry's ID, or None if it doesn't have one.
-AffixLookup = Callable[[int], Entry | None]
+# The daughter's Entry for a drafted rule's Affix: the one inherited from the parent's Affix, or the one a Change made (RuleDraft.affix_made_by).
+AffixLookup = Callable[[RuleDraft], Entry | None]
 
 # A Grammar Exception's key: the kind, and what the record is computed from.
 ExceptionKey = tuple[GrammarRecordKind, int, int]
@@ -159,8 +160,8 @@ def _rule_content(draft: RuleDraft, values: Mapping[DraftKey, Value], affix_of: 
     if any(key not in values for key in draft.value_keys):
         return None
     affix_id = 0
-    if draft.affix_id:
-        affix = affix_of(draft.affix_id)
+    if draft.has_affix:
+        affix = affix_of(draft)
         if affix is None:
             return None
         affix_id = affix.id

@@ -12,7 +12,7 @@ from enum import IntEnum
 from typing import TYPE_CHECKING
 
 from descent_exception import DefinitionContent
-from grammar_draft import DraftKey, GrammarDraft
+from grammar_draft import DraftKey, GrammarDraft, RuleDraft
 from lexicon import Entry, Form
 
 # The Project module imports this one through the Descent module, so we only import the Language back for type checking.
@@ -241,6 +241,16 @@ class LanguageDraft:
         """The Draft of one parent Entry, or its ID, or None if it isn't in the draft."""
         id = earlier if isinstance(earlier, int) else earlier.id
         return next((draft for draft in self.entries if draft.earlier.id == id), None)
+
+    def made_entry(self, made_by: tuple[int, int]) -> Draft | None:
+        """The Draft of an Entry a Change made, by its key (see Draft.made_by), or None if it isn't in the draft."""
+        return next((draft for draft in self.made if draft.made_by == made_by), None)
+
+    def affix_of(self, rule: RuleDraft) -> Draft | None:
+        """The Draft of the Affix a drafted rule attaches: the parent Entry's, or the one a Change made. None for a Root change."""
+        if rule.affix_made_by is not None:
+            return self.made_entry(rule.affix_made_by)
+        return self.entry(rule.affix_id) if rule.affix_id else None
 
     def with_entries(self, entries: Iterable[Draft]) -> "LanguageDraft":
         return replace(self, entries=tuple(entries))

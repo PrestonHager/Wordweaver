@@ -64,8 +64,8 @@ class FusionTestCase(unittest.TestCase):
         return next(e for e in self.daughter.lexicon if any(t.earlier_entry_id == earlier.id for t in e.etymons))
 
     def fused_affix(self, change: FusionChange):
-        # The daughter's Affix the Fusion made, found by the Change's ID on its inherited Etymon.
-        return next(e for e in self.daughter.lexicon if any(t.earlier_entry_id == change.id for t in e.etymons))
+        # The daughter's Affix the Fusion made, found by its key (see Entry.made_by).
+        return next(e for e in self.daughter.lexicon if e.made_by == change.made_by)
 
     def cells(self, entry):
         # Each cell by its Values' abbreviations, with its Form and the Forms of the Affixes its rules attached.
@@ -98,7 +98,9 @@ class TestFusion(FusionTestCase):
         self.assertEqual(str(fused.form), "tapi")
         self.assertEqual((fused.morpheme_role, fused.affix_type), (MorphemeRole.AFFIX, AffixType.SUFFIX))
         self.assertEqual(fused.glosses, ("PST.PL",))
-        self.assertIs(self.descents.made_by(fused.etymons[0]), change)
+        # It's made by the Change, like a Morpheme a Reanalysis splits off, so it has no Etymon of its own.
+        self.assertEqual((fused.made_by, fused.etymons), ((change.id, 1), ()))
+        self.assertIs(self.descents.made_by(fused), change)
         # One rule marks past and plural together with the fused Affix. -ta and -pi only mark the cells without the other's Value.
         self.assertEqual(self.rule_values(), [(("PST", "PL"), "tapi"), (("PST", "SG"), "ta"), (("PRS", "PL"), "pi")])
         # The two Affixes still come down, since the cells with only one of the Values use them.
@@ -205,7 +207,7 @@ class TestFusion(FusionTestCase):
         other = self.affix("ki", "DIM")
         change = self.descents.add_fusion(self.link, self.ta, other)
         self.descents.recalculate(self.daughter)
-        self.assertFalse(any(any(t.earlier_entry_id == change.id for t in e.etymons) for e in self.daughter.lexicon))
+        self.assertFalse(any(e.made_by is not None for e in self.daughter.lexicon))
         self.assertEqual(self.rule_values(), [(("PST",), "ta"), (("PL",), "pi")])
 
     def test_ids_stay_the_same_over_two_recalculations(self):
@@ -299,31 +301,53 @@ class TestFusion(FusionTestCase):
         self.descents.recalculate(self.daughter)
         self.assertEqual(self.rule_values(), [(("PST", "SG"), "ta"), (("PRS", "PL"), "pi")])
 
-    def test_an_exception_on_the_fused_affix_survives(self):
+    def test_the_fused_affix_follows_its_change(self):
         change = self.fuse()
         self.descents.recalculate(self.daughter)
         fused = self.fused_affix(change)
-        # What Recalculation makes of the fused Affix comes from the whole link, since it has no parent Entry.
-        self.assertEqual(str(self.descents.computed(fused).form), "tapi")
+        # Like any Entry a Change makes, it isn't inherited from a parent Entry, so it has no Exception.
+        # Recalculating makes it again from the Change, which is where its Form and Gloss are edited.
+        self.assertIsNone(self.descents.computed(fused))
         before = EntryContent.of(fused)
         self.daughter.lexicon.edit(fused, form=Form.parse("tapu"))
-        exception = self.descents.keep_edits(fused, before)
-        self.assertIsNotNone(exception)
-        self.descents.recalculate(self.daughter)
-        self.assertEqual(str(fused.form), "tapu")
-        self.assertEqual(str(self.descents.recalculated(fused).form), "tapu")
-        # Editing it back drops the Exception.
-        before = EntryContent.of(fused)
-        self.daughter.lexicon.edit(fused, form=Form.parse("tapi"))
         self.assertIsNone(self.descents.keep_edits(fused, before))
+        self.descents.recalculate(self.daughter)
+        self.assertEqual(str(fused.form), "tapi")
+        self.descents.set_fusion(change, self.ta, self.pi, "tapu", "PST.PL")
+        self.descents.recalculate(self.daughter)
+        self.assertIs(self.fused_affix(change), fused)
+        self.assertEqual(str(fused.form), "tapu")
+
+    def test_words_built_from_both_affixes_are_built_from_the_fused_one(self):
+        # A Root and a word built from it with both Affixes in written order, and another with only one of them, or the other way round.
+        lexicon = self.proto.lexicon
+        root = lexicon.add("kat", ["cut"])
+        lexicon.set_morpheme_role(root, MorphemeRole.ROOT)
+        both = lexicon.add("kattapi", ["cuts"])
+        lexicon.set_morphemes(both, [root, self.ta, self.pi])
+        reversed_ = lexicon.add("katpita", ["cut off"])
+        lexicon.set_morphemes(reversed_, [root, self.pi, self.ta])
+        self.descents.recalculate(self.daughter)
+        change = self.fuse()
+        report = self.descents.recalculate(self.daughter)
+        fused = self.fused_affix(change)
+        root_down, ta_down, pi_down = self.inherited(root), self.inherited(self.ta), self.inherited(self.pi)
+        self.assertEqual(self.inherited(both).morpheme_ids, (root_down.id, fused.id))
+        self.assertEqual(self.inherited(reversed_).morpheme_ids, (root_down.id, pi_down.id, ta_down.id))
+        # The report has the parent's breakdown for each word whose breakdown isn't the parent's any more (#125 uses it).
+        self.assertEqual(report.old_breakdown(self.inherited(both)), (root_down.id, ta_down.id, pi_down.id))
+        # Turning the Fusion off puts the old breakdown back.
+        change.enabled = False
+        self.descents.recalculate(self.daughter)
+        self.assertEqual(self.inherited(both).morpheme_ids, (root_down.id, ta_down.id, pi_down.id))
 
     def test_a_stage_after_it_has_the_fused_affix(self):
         self.descents.add_sound_change(self.link, "p > f")
         early = self.descents.add_stage(self.link, "Early", 1)
         self.fuse()
         late = self.descents.add_stage(self.link, "Late")
-        self.assertIsNone(next((d for d in self.descents.stage_lexicon(early) if d.earlier.id not in {e.id for e in self.proto.lexicon}), None))
-        [made] = [d for d in self.descents.stage_lexicon(late) if d.earlier.id not in {e.id for e in self.proto.lexicon}]
+        self.assertIsNone(next((d for d in self.descents.stage_lexicon(early) if d.made_by is not None), None))
+        [made] = [d for d in self.descents.stage_lexicon(late) if d.made_by is not None]
         self.assertEqual(str(made.form), "tafi")
         stage_grammar = self.descents.stage_grammar(late)
         self.assertEqual([len(r.value_keys) for r in stage_grammar.rules], [2, 2, 2])

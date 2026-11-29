@@ -344,13 +344,12 @@ def carry_breakdowns(descents: "Descents", daughter: "Language", states: "Mappin
 
 def made_by_text(descents: "Descents", entry: Entry) -> str | None:
     """Which Change made an Entry, like "made by Reanalysis from Proto-Test", or None for one no Change on a link made."""
-    if entry.made_by is None:
+    change = descents.made_by(entry)
+    if change is None:
         return None
-    for descent in descents:
-        for change in descents.changes(descent):
-            if change.id == entry.made_by[0]:
-                return f"made by {change.name or 'a Change'} from {descents.parent_of(descent).name}"
-    return None
+    # A Change without a name goes by its kind, like Fusion.
+    name = change.name or change.kind.name.replace("_", " ").capitalize()
+    return f"made by {name} from {descents.parent_of(descents.descent_of(change)).name}"
 
 def forget_made(daughter: "Language", change_ids: Iterable[int]):
     """Make the Entries these Changes made into the daughter's own, when their link goes, so Recalculation leaves them alone."""

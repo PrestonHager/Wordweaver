@@ -307,14 +307,16 @@ The Fusion shows in the list like ``-ta + -pi > -tapi``. Pick it and press **Edi
 
 When you Recalculate:
 
-- The daughter gets a new Affix Entry, *-tapi*. Its Etymon says which Fusion made it. You can edit it like any inherited Entry, and the edit is kept as an Exception.
+- The daughter gets a new Affix Entry, *-tapi*, which says which Fusion made it. It belongs to the Fusion, so Recalculating makes it again each time:
+  change its Form or Gloss on the Fusion (**Edit**), not in the Entry editor.
 - In each Inflection Class that uses both, the cell with both Values gets one rule that attaches *-tapi*. The two old Affixes still come down,
   but each one only marks the cells without the other's Value: *-ta* marks past singular and *-pi* present plural.
   So every Affix in the Paradigm now marks a tense and a number together.
+- A word built from *-ta* right before *-pi*, like *kat-ta-pi*, is built from *-tapi* instead.
 - Changes after the Fusion run on the fused Affix like on any other Entry.
 - The Morphological Type label isn't changed for you, since it's yours to set.
 
-A Fusion changes the Grammar, not any Entry's Form, so **Preview** has nothing to show for it. Look at the daughter's Grammar page after Recalculating.
+A Fusion changes the Grammar, not any Entry's Form, so **Preview** shows the daughter's Grammar before and after it, with how many Inflection rules it adds and drops.
 If no Inflection Class uses the two Affixes together, nothing fuses. If you remove one of the Affixes from the parent, or it stops being a prefix or suffix, the Fusion is dropped.
 
 Reanalysis

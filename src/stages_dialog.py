@@ -64,7 +64,7 @@ def _stage_rule_text(rule: RuleDraft, language: LanguageDraft) -> str:
         before = rule.change_from.symbol if rule.change_from is not None else "?"
         after = rule.change_to.symbol if rule.change_to is not None else "∅"
         return f"{values} {before} → {after}"
-    affix = language.entry(rule.affix_id)
+    affix = language.affix_of(rule)
     return f"{values} +/{affix.form}/" if affix is not None else f"{values} + (no Affix)"
 # What to do with the Exceptions attached at a Stage that's being removed.
 MOVE_TO_END, DROP = "end", "drop"

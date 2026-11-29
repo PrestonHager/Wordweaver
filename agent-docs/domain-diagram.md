@@ -26,14 +26,14 @@ classDiagram
     Fusion --|> GrammaticalChange
     Fusion ..> Affix : merges two of the parent's into one new
     Fusion ..> InflectionClass : one rule for both Values in each that uses them together
-    Etymon ..> Fusion : names it for the fused Affix
+    Fusion ..> MadeMorpheme : makes the fused Affix as
     SoundChangeCatalog ..> Fusion : lists
     Reanalysis --|> GrammaticalChange
     Reanalysis ..> Entry : redraws a word's Morpheme boundaries
     Reanalysis ..> MadeMorpheme : makes the new parts
     Recalculation ..> MadeMorpheme : remakes from its Change
     Detach ..> MadeMorpheme : makes the daughter's own
-    class MadeMorpheme["made Morpheme"]
+    class MadeMorpheme["made Entry"]
     SoundChange ..> Form : rewrites
     SoundChange ..> PhonemeClass : contexts from the parent
     SoundChangeCatalog ..> SoundChange : templates for

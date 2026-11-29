@@ -116,7 +116,7 @@ def stage_paradigm(draft: LanguageDraft, earlier: Entry) -> dict[frozenset[Draft
                 root_end -= len(spots) if rule.change_to is None else 0
                 filled.add(slot)
                 continue
-            affix = draft.entry(rule.affix_id)
+            affix = draft.affix_of(rule)
             if affix is None or not affix.earlier.is_affix or affix.earlier.affix_type not in (AffixType.PREFIX, AffixType.SUFFIX):
                 continue
             prefix = affix.earlier.affix_type is AffixType.PREFIX

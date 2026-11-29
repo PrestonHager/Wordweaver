@@ -2,8 +2,8 @@
 #
 # Fusion, a Grammatical Change: two Affixes that are used together, like a past -ta and a plural -pi, merge into one portmanteau Affix, -tapi,
 # that marks both Values at once (PST.PL). It's how agglutinative grammar becomes fusional.
-# The fused Affix is a new Entry in the daughter. It has no parent Entry of its own, so its Draft stands in for one with the Change's ID,
-# and Recalculation finds it again by that, the way it finds an inherited Entry by its parent Entry (see FusionChange.affix_entry).
+# The fused Affix is a new Entry in the daughter that the Change makes, like the Morphemes a Reanalysis splits off: its Draft is one of the
+# LanguageDraft's made ones, keyed by the Change's ID and 1 (see Draft.made_by and Entry.made_by), and Recalculation finds it again by that.
 
 import itertools
 from collections.abc import Iterable
@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 from grammar import InflectionAction
 from grammar_draft import DraftKey, GrammarDraft, InflectionClassDraft, RuleDraft, parent_key
-from language_change import REGULAR, ChangeKind, Draft, LanguageChange, LanguageDraft, Scope
+from language_change import REGULAR, ChangeKind, Draft, LanguageChange, LanguageDraft, MorphemeKey, Scope
 from lexicon import AffixType, Definition, Entry, Form, MorphemeRole
 
 if TYPE_CHECKING:
@@ -94,18 +94,23 @@ class FusionChange(LanguageChange):
         lexicon = parent.lexicon
         return super().is_live_in(parent) and self._first in lexicon and self._second in lexicon and fusion_problem(self._first, self._second) is None
 
+    @property
+    def made_by(self) -> tuple[int, int]:
+        """The key of the fused Affix it makes (see Entry.made_by): its ID, and 1, since it makes one."""
+        return (self.id, 1)
+
     def affix_entry(self, form: Form, gloss: str) -> Entry:
-        """The stand-in parent Entry the fused Affix's Draft starts from. It has the Change's ID, which is never an Entry's,
-        so Recalculation keys the daughter's Affix by the link and this Change and keeps its ID. It's never in any Lexicon."""
-        return Entry(self.id, form, [Definition(0, (gloss,) if gloss else ())], morpheme_role=MorphemeRole.AFFIX, affix_type=self.affix_type)
+        """The stand-in the fused Affix's made Draft starts from, with ID 0, like any Entry a Change makes. It's never in any Lexicon."""
+        return Entry(0, form, [Definition(0, (gloss,) if gloss else ())], morpheme_role=MorphemeRole.AFFIX, affix_type=self.affix_type)
 
     def _apply(self, draft: Draft) -> Draft:
         # A Fusion doesn't change any Entry's Form, only the Grammar and its own new Affix.
         return draft
 
     def run_language(self, draft: LanguageDraft) -> LanguageDraft:
-        """Fuse the rules in the Grammar's draft, and add the fused Affix's Draft right after the second Affix's.
+        """Fuse the rules in the Grammar's draft, add the fused Affix's Draft to the made ones, and fuse the two Affixes in word breakdowns.
 
+        A word built from the first Affix right before the second, like kata+ta+pi, is built from the fused one instead, kata+tapi.
         Nothing changes when either Affix's Draft is gone, or no Inflection Class uses the two together.
         """
         first, second = draft.entry(self._first), draft.entry(self._second)
@@ -116,10 +121,27 @@ class FusionChange(LanguageChange):
             return draft
         form = self._form if self._form is not None else Form((*first.form.phonemes, *second.form.phonemes))
         gloss = self._gloss or ".".join(v.abbreviation for key in values if (v := draft.grammar.value(key)) is not None and v.abbreviation)
-        affix = Draft.of(self.affix_entry(form, gloss))
-        at = max(draft.entries.index(first), draft.entries.index(second)) + 1
-        entries = (*draft.entries[:at], affix, *draft.entries[at:])
-        return LanguageDraft(entries, grammar)
+        affix_entry = self.affix_entry(form, gloss)
+        affix = Draft(affix_entry, form, made_by=self.made_by)
+        entries = tuple(self._fuse_breakdown(entry) for entry in draft.entries)
+        made = tuple(self._fuse_breakdown(entry) for entry in draft.made)
+        # The rest of the draft, like the Entries earlier Changes made, goes on as it was.
+        return replace(draft, entries=entries, grammar=grammar, made=(*made, affix))
+
+    def _fuse_breakdown(self, draft: Draft) -> Draft:
+        # A word's breakdown with each first Affix right before the second one taken together as the fused Affix.
+        keys = draft.morphemes if draft.morphemes is not None else tuple(MorphemeKey(earlier_id=id) for id in draft.earlier.morpheme_ids)
+        pair = (MorphemeKey(earlier_id=self._first.id), MorphemeKey(earlier_id=self._second.id))
+        fused: list[MorphemeKey] = []
+        i = 0
+        while i < len(keys):
+            if tuple(keys[i:i + 2]) == pair:
+                fused.append(MorphemeKey(made_by=self.made_by))
+                i += 2
+            else:
+                fused.append(keys[i])
+                i += 1
+        return draft.with_morphemes(fused) if len(fused) != len(keys) else draft
 
     def fuse_rules(self, grammar: GrammarDraft) -> tuple[GrammarDraft, tuple[DraftKey, ...]]:
         """The Grammar with the two Affixes' rules fused, and the Values of the first fused rule, or () if nothing fused.
@@ -164,7 +186,7 @@ class FusionChange(LanguageChange):
         result: list[RuleDraft] = []
         for rule in rules:
             for a, b in fused_at.get(id(rule), []):
-                result.append(RuleDraft((self.id, next(counter)), (*a.value_keys, *b.value_keys), self.id, rule.condition))
+                result.append(RuleDraft((self.id, next(counter)), (*a.value_keys, *b.value_keys), 0, rule.condition, affix_made_by=self.made_by))
             if id(rule) in partners:
                 result += [replace(rule, key=(self.id, next(counter)), value_keys=keys) for keys in _without(rule, partners[id(rule)], grammar)]
             else:
