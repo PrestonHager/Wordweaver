@@ -9,8 +9,8 @@ from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.append(str(Path(__file__).resolve().parent.parent / "src"))
 
-from PyQt6.QtCore import QSize
-from PyQt6.QtWidgets import QApplication
+from PyQt6.QtCore import QRect, QSize, Qt
+from PyQt6.QtWidgets import QApplication, QPushButton
 
 from main import App
 from pages import LanguageCard
@@ -109,6 +109,31 @@ class TestOutOfDateUI(unittest.TestCase):
         assert row is not None
         self.assertEqual([row.text(i) for i in range(3)], ["wolf", "/lupu/", "/lubu/"])
         dialog.deleteLater()
+
+    def test_the_card_fits_its_buttons_and_a_long_name(self):
+        # A daughter with two parents, being edited and out of date, has the most on its card. A long name wraps instead of being cut off.
+        self.daughter.name = "Late Middle Testian"
+        self.project.descents.link(self.project.add_language("Substrate"), self.daughter)
+        for mode in ("light", "dark"):
+            with self.subTest(mode=mode):
+                theme.mode = mode
+                theme.apply(app)
+                self.window._open_page("overview", self.daughter)
+                self.window.show()
+                app.processEvents()
+                card = self.card("Late Middle Testian")
+                self.assertIsNotNone(card.out_of_date_badge)
+                title = card.title
+                wrapped = title.fontMetrics().boundingRect(QRect(0, 0, title.contentsRect().width(), 1000), Qt.TextFlag.TextWordWrap, title.text())
+                self.assertLessEqual(wrapped.width(), title.contentsRect().width())
+                self.assertLessEqual(wrapped.height(), title.contentsRect().height())
+                for button in card.findChildren(QPushButton):
+                    if button.isVisible():
+                        self.assertLessEqual(button.mapTo(card, button.rect().topRight()).x(), card.width(), button.text())
+                        # Buttons with only an icon have a fixed size, smaller than their hint.
+                        if button.text():
+                            self.assertGreaterEqual(button.width(), button.sizeHint().width(), button.text())
+        self.window.hide()
 
 if __name__ == "__main__":
     unittest.main()

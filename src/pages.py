@@ -56,10 +56,13 @@ class LanguageCard(Card):
         self.language = language
         self.setFixedWidth(300)
         # First the name, with a badge on the one being edited.
+        # A long name wraps, so the badges next to it don't cut it off.
         top = QHBoxLayout()
-        top.addWidget(label(language.name, "cardTitle"), 1)
+        self.title = label(language.name, "cardTitle")
+        self.title.setWordWrap(True)
+        top.addWidget(self.title, 1)
         if current:
-            top.addWidget(label("Editing", "badge"))
+            top.addWidget(label("Editing", "badge"), 0, Qt.AlignmentFlag.AlignTop)
         # A daughter whose parents or Changes moved on since it was last Recalculated says so, naming those parents.
         out_of_date = out_of_date or []
         self.out_of_date_badge = None
@@ -67,7 +70,7 @@ class LanguageCard(Card):
             self.out_of_date_badge = label("Out of date", "badge")
             self.out_of_date_badge.setProperty("tone", "warning")
             self.out_of_date_badge.setToolTip("Changed since it was last Recalculated: " + ", ".join(parent.name for parent in out_of_date))
-            top.addWidget(self.out_of_date_badge)
+            top.addWidget(self.out_of_date_badge, 0, Qt.AlignmentFlag.AlignTop)
         self.content.addLayout(top)
         # Then the Language Kind picker.
         kind = QComboBox(self)
