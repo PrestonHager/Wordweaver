@@ -192,6 +192,33 @@ class TestFreehandDrawings(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.glyphs.refit(self.tinco, 101)
 
+    def test_side_bearings_move_the_drawing(self):
+        # Setting the left side bearing moves the shapes (#129), and the drawing goes with them, so refitting stays put.
+        glyph = self.glyphs.fit_drawing(self.tinco, self.drawing)
+        fitted, left = glyph.outline, glyph.left_side_bearing
+        self.glyphs.set_side_bearings(self.tinco, left=left - 40)
+        self.assertEqual(glyph.outline, fitted.moved(-40, 0))
+        self.assertEqual(glyph.drawing, self.drawing.moved(-40, 0))
+        self.assertEqual(self.glyphs.refit(self.tinco, 30).outline, fitted.moved(-40, 0))
+        # Changing only the right side bearing doesn't move anything.
+        self.glyphs.set_side_bearings(self.tinco, right=10)
+        self.assertEqual(glyph.drawing, self.drawing.moved(-40, 0))
+
+    def test_side_bearings_move_strokes_and_keep_the_fitted_count(self):
+        # #131's pen strokes move with the contours too, and the count of fitted contours stays the same.
+        drawing = self.drawing.with_stroke([(100, 100), (300, 400), (500, 100)], 40).with_stroke([(100, 300), (500, 300)], 40)
+        glyph = self.glyphs.fit_drawing(self.tinco, drawing)
+        fitted, count, left = glyph.outline, glyph.fitted_count, glyph.left_side_bearing
+        self.assertGreater(count, len(drawing.shapes))
+        self.glyphs.set_side_bearings(self.tinco, left=left + 25)
+        self.assertEqual(glyph.fitted_count, count)
+        self.assertEqual(glyph.drawing, drawing.moved(25, 0))
+        loaded = self.round_trip()
+        tinco = loaded.scripts.grapheme(self.tinco.id)
+        assert tinco is not None
+        self.assertEqual(loaded.glyphs.get(tinco).fitted_count, count)  # pyright: ignore[reportOptionalMemberAccess]  None would fail the test anyway.
+        self.assertEqual(loaded.glyphs.refit(tinco).outline, fitted.moved(25, 0))
+
     def test_fixed_up_outline_keeps_its_drawing(self):
         glyph = self.glyphs.fit_drawing(self.tinco, self.drawing)
         # Fix one point by hand, and draw one more contour with the Bézier tools.
