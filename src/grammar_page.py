@@ -518,7 +518,7 @@ class CategoriesCard(Card):
 class InflectionRulesCard(Card):
     """Lists the Inflection rules of one of a Part of Speech's Inflection Classes in order, with a box to add and edit them.
 
-    Each rule marks one or more Values and attaches a prefix, suffix, or infix Affix Entry, or changes a sound in the Root.
+    Each rule marks one or more Values and attaches an Affix Entry, or changes a sound in the Root.
     """
 
     # Sent whenever a rule changes, so the Paradigms can be shown again.
@@ -535,7 +535,7 @@ class InflectionRulesCard(Card):
         title_row.addWidget(self.count)
         title_row.addStretch()
         self.content.addLayout(title_row)
-        how_to = label("Pick the Values a rule marks and the prefix, suffix, or infix Affix it attaches, or the sound it changes in the Root, like i → a for sing and sang. "
+        how_to = label("Pick the Values a rule marks and the Affix it attaches, or the sound it changes in the Root, like i → a for sing and sang. "
                        "Rules run from the top down, so suffixes stack in this order. Tick two Values for a fusional ending. "
                        "Rules that mark the same Values are alternatives, and the first whose condition fits is used.", "muted", self)
         how_to.setWordWrap(True)
@@ -1032,7 +1032,7 @@ class InflectionClassesCard(Card):
 class DerivationRulesCard(Card):
     """Lists a Language's Derivation rules, with a box to add, edit, and remove them.
 
-    Each rule takes an Entry of one Part of Speech and makes a new one of another by attaching a prefix, suffix, or infix Affix,
+    Each rule takes an Entry of one Part of Speech and makes a new one of another by attaching an Affix,
     or by changing a sound, with an optional condition, the same way an Inflection rule does.
     """
 

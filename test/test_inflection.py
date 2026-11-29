@@ -150,14 +150,17 @@ class TestInflection(unittest.TestCase):
             self.grammar.add_inflection_rule(noun_class, [self.past], suffix)
         self.assertEqual(noun_class.rules, ())
 
-    def test_rules_only_attach_affixes_that_have_a_place(self):
+    def test_rules_only_attach_affixes(self):
         noun_class = self.grammar.default_inflection_class(self.noun)
         root = self.lexicon.add("ler", ["PL"])
         self.lexicon.set_morpheme_role(root, MorphemeRole.ROOT)
-        for entry in (self.house, root, self.affix("ge", "CIRC", AffixType.CIRCUMFIX)):
+        for entry in (self.house, root):
             with self.assertRaises(ValueError):
                 self.grammar.add_inflection_rule(noun_class, [self.plural], entry)
         self.assertEqual(noun_class.rules, ())
+        # Every Affix type can be attached, circumfixes included.
+        for affix_type in AffixType:
+            self.assertTrue(self.grammar.can_attach(self.affix("ge", "X", affix_type)))
 
     def test_edit_and_remove_rules(self):
         noun_class = self.grammar.default_inflection_class(self.noun)

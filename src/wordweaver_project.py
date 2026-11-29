@@ -424,7 +424,8 @@ class Project:
                     morpheme_ids=entry.morpheme_ids, inflection_class_id=entry.inflection_class_id or 0,
                     derived_from_id=entry.derived_from_id or 0, derivation_rule_id=derivation_rule_id,
                     infix_edge=infix_edge,  # pyright: ignore[reportArgumentType]  InfixEdge has the proto enum's values.
-                    infix_class_id=infix_class.id if infix_edge and infix_class is not None else 0))
+                    infix_class_id=infix_class.id if infix_edge and infix_class is not None else 0,
+                    circumfix_split=entry.circumfix_split or 0))
                 for position, definition in enumerate(entry.definitions):
                     record = pb.Definition(
                         id=definition.id,
@@ -608,7 +609,8 @@ class Project:
                           morpheme_role=role, affix_type=affix_type, morpheme_ids=record.morpheme_ids,
                           inflection_class_id=_load_inflection_class_id(record, language.grammar, part_of_speech_id),
                           derived_from_id=record.derived_from_id or None, derivation_rule_id=record.derivation_rule_id or None,
-                          infix_position=_load_infix_position(record, language, affix_type))
+                          infix_position=_load_infix_position(record, language, affix_type),
+                          circumfix_split=_load_circumfix_split(record, form, affix_type))
             language.lexicon._restore(entry)
             entry_ids.add(record.id)
         if not definitions.keys() <= entry_ids:
@@ -796,6 +798,14 @@ def _load_infix_position(record, language: Language, affix_type: AffixType | Non
     if not any(c.id == record.infix_class_id for c in language.classes):
         raise CorruptFileError(f"Entry {record.id} is an infix that goes by a Phoneme Class that isn't in its Language")
     return InfixPosition(InfixEdge(record.infix_edge), record.infix_class_id)
+
+def _load_circumfix_split(record, form: Form, affix_type: AffixType | None) -> int | None:
+    # Only circumfixes are split. Files from before circumfix parts leave it out, so their circumfixes load unsplit, for you to split by hand.
+    if affix_type is not AffixType.CIRCUMFIX or not record.circumfix_split:
+        return None
+    if record.circumfix_split >= len(form.phonemes):
+        raise CorruptFileError(f"Entry {record.id} is a circumfix split after {record.circumfix_split} of its {len(form.phonemes)} Phonemes")
+    return record.circumfix_split
 
 def _load_inflection_class_id(record, grammar: Grammar, part_of_speech_id: int | None) -> int | None:
     # 0 means the Entry uses the default, and so do files from before Entries could pick a Class.

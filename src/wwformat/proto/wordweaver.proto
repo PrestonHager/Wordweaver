@@ -179,6 +179,10 @@ message Entry {
   InfixEdge infix_edge = 12;
   // The ID of the Phoneme Class the infix goes by, in the same Language.
   uint64 infix_class_id = 13;
+  // How many of a circumfix's Form Phonemes are its front part, like 2 for /get/ as ge-…-t. The rest are its back part.
+  // Only set on circumfixes, and it leaves at least one Phoneme in each part.
+  // 0 means it isn't split yet, and so do files from before circumfix parts.
+  uint32 circumfix_split = 14;
 }
 
 // Chunk ENTRIES.
@@ -366,7 +370,7 @@ message InflectionRule {
   uint64 inflection_class_id = 2;
   // The Values it marks. More than one makes it a fusional ending.
   repeated uint64 value_ids = 3;
-  // The prefix or suffix Affix Entry it attaches, in the same Language.
+  // The Affix Entry it attaches, in the same Language.
   uint64 affix_id = 4;
   // Where the rule goes among its Class's rules, starting at 0.
   uint32 position = 5;
@@ -425,7 +429,7 @@ message DerivationRule {
   uint64 id = 1;
   uint64 source_part_of_speech_id = 2;
   uint64 target_part_of_speech_id = 3;
-  // The prefix or suffix Affix Entry it attaches, or 0 for a Root change.
+  // The Affix Entry it attaches, or 0 for a Root change.
   uint64 affix_id = 4;
   // The condition, written before _ after, like an InflectionRule's. Both left out means it always applies.
   ContextSide condition_before = 5;

@@ -28,7 +28,7 @@ def action_text(grammar: Grammar, rule: InflectionRule | DerivationRule, gloss: 
 def action_is_usable(grammar: Grammar, rule: InflectionRule | DerivationRule) -> bool:
     """Check a rule's Morpheme action can run, so its Phonemes and Classes are still there, and its Affix can still be attached.
 
-    The Affix can be made a Root or a circumfix after the rule was made, and then the rule can't be used.
+    The Affix can be made a Root or a word after the rule was made, and then the rule can't be used.
     """
     return grammar.rule_is_live(rule) and (rule.is_root_change or grammar.can_attach(grammar.affix_of(rule)))
 
@@ -57,7 +57,7 @@ class MorphemeActionFields(QWidget):
         layout.addWidget(self.attaches_label)
         self.affix_picker = QComboBox(self)
         layout.addWidget(self.affix_picker)
-        self.no_affixes = label("Make a prefix, suffix, or infix Affix Entry in the Lexicon first.", "muted", self)
+        self.no_affixes = label("Make an Affix Entry in the Lexicon first.", "muted", self)
         self.no_affixes.setWordWrap(True)
         layout.addWidget(self.no_affixes)
 
@@ -89,6 +89,7 @@ class MorphemeActionFields(QWidget):
         row.addWidget(self.after_picker, 1)
         layout.addLayout(row)
         hint = label("The _ is where the Affix goes, or the sound that changes. For an infix it's the spot in the Root it goes into. "
+                     "For a circumfix, what comes before is the end its back part goes after, and what comes after is the start its front part goes before. "
                      "Leave both on anything to always use it.", "muted", self)
         hint.setWordWrap(True)
         layout.addWidget(hint)
@@ -128,7 +129,7 @@ class MorphemeActionFields(QWidget):
     def problem(self) -> str | None:
         """Say what's missing from the picked action, so a card can stop before it changes anything. None means it's fine."""
         if not self.is_root_change():
-            return "Pick a prefix, suffix, or infix Affix to attach." if self.picked_affix() is None else None
+            return "Pick an Affix to attach." if self.picked_affix() is None else None
         change_from, change_to = self.picked_change()
         if change_from is None:
             return "Pick the sound to change."

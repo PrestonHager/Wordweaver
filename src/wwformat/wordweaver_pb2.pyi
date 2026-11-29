@@ -219,7 +219,7 @@ class PhonemeClassTable(_message.Message):
     def __init__(self, records: _Optional[_Iterable[_Union[PhonemeClass, _Mapping]]] = ...) -> None: ...
 
 class Entry(_message.Message):
-    __slots__ = ("id", "language_id", "form", "tag_ids", "part_of_speech_id", "morpheme_role", "affix_type", "morpheme_ids", "inflection_class_id", "derived_from_id", "derivation_rule_id", "infix_edge", "infix_class_id")
+    __slots__ = ("id", "language_id", "form", "tag_ids", "part_of_speech_id", "morpheme_role", "affix_type", "morpheme_ids", "inflection_class_id", "derived_from_id", "derivation_rule_id", "infix_edge", "infix_class_id", "circumfix_split")
     ID_FIELD_NUMBER: _ClassVar[int]
     LANGUAGE_ID_FIELD_NUMBER: _ClassVar[int]
     FORM_FIELD_NUMBER: _ClassVar[int]
@@ -233,6 +233,7 @@ class Entry(_message.Message):
     DERIVATION_RULE_ID_FIELD_NUMBER: _ClassVar[int]
     INFIX_EDGE_FIELD_NUMBER: _ClassVar[int]
     INFIX_CLASS_ID_FIELD_NUMBER: _ClassVar[int]
+    CIRCUMFIX_SPLIT_FIELD_NUMBER: _ClassVar[int]
     id: int
     language_id: int
     form: _containers.RepeatedScalarFieldContainer[int]
@@ -246,7 +247,8 @@ class Entry(_message.Message):
     derivation_rule_id: int
     infix_edge: InfixEdge
     infix_class_id: int
-    def __init__(self, id: _Optional[int] = ..., language_id: _Optional[int] = ..., form: _Optional[_Iterable[int]] = ..., tag_ids: _Optional[_Iterable[int]] = ..., part_of_speech_id: _Optional[int] = ..., morpheme_role: _Optional[_Union[MorphemeRole, str]] = ..., affix_type: _Optional[_Union[AffixType, str]] = ..., morpheme_ids: _Optional[_Iterable[int]] = ..., inflection_class_id: _Optional[int] = ..., derived_from_id: _Optional[int] = ..., derivation_rule_id: _Optional[int] = ..., infix_edge: _Optional[_Union[InfixEdge, str]] = ..., infix_class_id: _Optional[int] = ...) -> None: ...
+    circumfix_split: int
+    def __init__(self, id: _Optional[int] = ..., language_id: _Optional[int] = ..., form: _Optional[_Iterable[int]] = ..., tag_ids: _Optional[_Iterable[int]] = ..., part_of_speech_id: _Optional[int] = ..., morpheme_role: _Optional[_Union[MorphemeRole, str]] = ..., affix_type: _Optional[_Union[AffixType, str]] = ..., morpheme_ids: _Optional[_Iterable[int]] = ..., inflection_class_id: _Optional[int] = ..., derived_from_id: _Optional[int] = ..., derivation_rule_id: _Optional[int] = ..., infix_edge: _Optional[_Union[InfixEdge, str]] = ..., infix_class_id: _Optional[int] = ..., circumfix_split: _Optional[int] = ...) -> None: ...
 
 class EntryTable(_message.Message):
     __slots__ = ("records",)

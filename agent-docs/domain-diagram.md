@@ -97,6 +97,7 @@ classDiagram
     Affix --|> Morpheme
     Affix "1" --> "0..1" InfixPosition : an infix has one
     InfixPosition ..> PhonemeClass : goes next to the first or last of
+    Affix "1" --> "0..1" CircumfixParts : a circumfix splits into
     Entry "*" --> "0..1" PartOfSpeech
     Entry "*" --> "0..1" InflectionClass
     Entry "*" --> "*" Tag

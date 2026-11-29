@@ -177,6 +177,12 @@ Where an infix Affix goes into the Root, said as before or after the first or la
 A Form with no sound in that Class has nowhere to put the infix, so a rule attaching it doesn't apply.
 _Avoid_: Insertion point, slot
 
+**Circumfix Parts**:
+The front and back parts a circumfix Affix splits its Form into, like *ge-* and *-t* in German *gespielt*, written `ge-…-t`.
+A rule attaching it puts the front part before the Form and the back part after it, and each part needs at least one sound.
+A circumfix that isn't split yet, like one from a file made before Circumfix Parts, can't be attached until you split it.
+_Avoid_: Split point, halves
+
 **Part of Speech**:
 The grammatical role of an Entry, like noun or verb.
 _Avoid_: Word class, word type

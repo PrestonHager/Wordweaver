@@ -21,10 +21,6 @@ from sound_context import ANYWHERE, Context, check_context, check_phoneme, conte
 # The name a Part of Speech's default Inflection Class gets.
 DEFAULT_CLASS_NAME = "Default"
 
-# The Affix types a Morpheme action can attach for now, in Inflection and Derivation rules alike.
-# TODO: circumfixes need a split point in their Form, which they don't have yet. See Grammar._place_affix.
-_ATTACHABLE = (AffixType.PREFIX, AffixType.SUFFIX, AffixType.INFIX)
-
 class PartOfSpeech:
     """The grammatical role of an Entry, like noun or verb. Each Language has its own."""
 
@@ -118,7 +114,7 @@ class GrammaticalCategory:
 
 class InflectionAction(IntEnum):
     """What a Morpheme action does to a Form. Inflection and Derivation rules both use it, and the values match the file format's."""
-    # Attach a prefix, suffix, or infix Affix Entry, like -ta or <um>.
+    # Attach an Affix Entry of any type, like -ta, <um>, or ge-…-t.
     AFFIX = 0
     # Change a sound in the Root, like i → a for sing and sang.
     ROOT_CHANGE = 1
@@ -858,7 +854,7 @@ class Grammar:
 
         :raises KeyError: If the Class or a Value isn't in this Grammar, or the Affix isn't in the Lexicon.
         :raises ValueError: If there are no Values, two from the same Category, or one whose Category doesn't apply to the Class's Part of Speech,
-            if `affix` isn't a prefix, suffix, or infix Affix, or if the condition names a Phoneme or Class that isn't in this Language.
+            if `affix` isn't an Affix, or if the condition names a Phoneme or Class that isn't in this Language.
         """
         self._check_inflection_class(inflection_class)
         value_ids = self._check_rule_values(inflection_class, values)
@@ -997,11 +993,11 @@ class Grammar:
     # How an Affix attaches and how a Root change applies only live here, so new kinds of Affix only change this part.
 
     def can_attach(self, affix: Entry | None) -> bool:
-        """Check a Morpheme action can attach an Entry right now. For now that's prefix, suffix, and infix Affixes.
+        """Check a Morpheme action can attach an Entry right now, which is any Affix.
 
-        An infix can be attached even without an infix position, but then it never fits a Form. See _place_affix.
+        An infix can be attached even without an infix position, and a circumfix without a split, but then they never fit a Form. See _place_affix.
         """
-        return affix is not None and affix.is_affix and affix.affix_type in _ATTACHABLE
+        return affix is not None and affix.is_affix
 
     def affix_of(self, rule: InflectionRule | DerivationRule) -> Entry | None:
         """Get the Affix Entry a rule attaches, or None if it isn't in the Lexicon or the rule is a Root change."""
@@ -1013,7 +1009,7 @@ class Grammar:
         """Make a rule attach `affix`, keeping its condition. A Root change turns into an Affix rule.
 
         :raises KeyError: If the rule isn't in this Grammar, or the Affix isn't in the Lexicon.
-        :raises ValueError: If `affix` isn't a prefix, suffix, or infix Affix. The rule isn't changed then.
+        :raises ValueError: If `affix` isn't an Affix. The rule isn't changed then.
         """
         kind = self._check_morpheme_rule(rule)
         self._check_affix(affix, kind)
@@ -1090,7 +1086,7 @@ class Grammar:
             return None
         if action.is_root_change:
             return self._change_root(action, stem)
-        # NOTE: the Affix can be made a Root or a circumfix in the Entry editor after the rule was made, so we skip it then.
+        # NOTE: the Affix can be made a Root or a word in the Entry editor after the rule was made, so we skip it then.
         affix = self._lexicon.get(action.affix_id)
         if affix is None or not self.can_attach(affix):
             return None
@@ -1102,6 +1098,9 @@ class Grammar:
         Affix types only differ in where they go, so each one is a case here, and the rest is shared.
         """
         sounds = stem.form.phonemes
+        # A circumfix goes on both ends, so it's two Affixes at once. See _place_circumfix.
+        if affix.affix_type is AffixType.CIRCUMFIX:
+            return self._place_circumfix(affix, condition, stem)
         # First, find the spot the Affix goes, which is the _ of its condition.
         # A prefix goes on the front, a suffix on the end, and an infix inside the Root, by its infix position.
         match affix.affix_type:
@@ -1126,6 +1125,24 @@ class Grammar:
         if spot < stem.root_end:
             return _Stem(form, stem.root_start, stem.root_end + added)
         return _Stem(form, stem.root_start, stem.root_end)
+
+    def _place_circumfix(self, affix: Entry, condition: Context, stem: "_Stem") -> "_Stem | None":
+        """Wrap the Form built so far in a circumfix's two parts, like ge- and -t around spiel. None if it isn't split or its condition doesn't match.
+
+        The condition is checked at both edges, each side at the part it's next to inside the Form:
+        the before side just before the back part, so on the Form's last sounds, and the after side just after the front part, on its first sounds.
+        So t _ only wraps Forms that end in /t/, and _ Vowel only ones that start with a vowel.
+        The other side of each part is the edge of the word, so checking the condition there would never say anything useful.
+        """
+        parts = affix.circumfix_parts
+        if parts is None:
+            return None
+        front, back = parts[0].phonemes, parts[1].phonemes
+        sounds = stem.form.phonemes
+        if not Context(condition.before, None).matches(sounds, len(sounds)) or not Context(None, condition.after).matches(sounds, 0):
+            return None
+        # The front part pushes the Root along, the same as a prefix, and the back part goes after it, like a suffix.
+        return _Stem(Form(front + sounds + back), stem.root_start + len(front), stem.root_end + len(front))
 
     def _infix_spot(self, affix: Entry, stem: "_Stem") -> int | None:
         # Find where an infix goes in the Root, like after its first Consonant. It's None with no position or no sound to go by.
@@ -1239,9 +1256,6 @@ class Grammar:
         self._lexicon._check(affix)
         if not affix.is_affix:
             raise ValueError(f"/{affix.form}/ isn't an Affix, so a {kind} rule can't attach it")
-        # Circumfixes are refused, since we don't know where their Form splits yet.
-        if not self.can_attach(affix):
-            raise ValueError(f"{kind} rules can only attach prefixes, suffixes, and infixes for now, and /{affix.form}/ is a {str(affix.affix_type).lower()}")
 
     def _remove_rules_marking(self, value: Value):
         for inflection_class in self._inflection_classes.values():
@@ -1276,7 +1290,7 @@ class Grammar:
         With a `condition`, the rule only fits Entries whose Form has those sounds next to where the Affix goes, like Vowel _.
 
         :raises KeyError: If a Part of Speech isn't in this Grammar, or the Affix isn't in the Lexicon.
-        :raises ValueError: If `affix` isn't a prefix, suffix, or infix Affix, or the condition names a Phoneme or Class that isn't in this Language.
+        :raises ValueError: If `affix` isn't an Affix, or the condition names a Phoneme or Class that isn't in this Language.
         """
         self._check(source)
         self._check(target)
@@ -1378,6 +1392,7 @@ class Grammar:
         if not stem or affix is None:
             return stem
         # An infix goes after the Morphemes it's put into, which is how a Morpheme breakdown lists it, like sulat + <um>.
+        # A circumfix goes after the Morphemes it wraps the same way, like spiel + ge-…-t.
         return [affix, *stem] if affix.affix_type is AffixType.PREFIX else [*stem, affix]
 
     def derive(self, entry: Entry, rule: DerivationRule, glosses: Iterable[str] | None=None) -> Entry:
@@ -1396,7 +1411,7 @@ class Grammar:
 
         :raises KeyError: If the Entry or the rule isn't there.
         :raises ValueError: If the Entry doesn't have the rule's source Part of Speech, has no Form yet,
-            or the Affix isn't a prefix, suffix, or infix anymore, if the rule's condition doesn't fit the Entry's Form, or a Root change
+            or the Affix was made a Root or word since, if the rule's condition doesn't fit the Entry's Form, or a Root change
             finds nothing to change, if the rule names a Phoneme or Class that's gone, or if `glosses` is given but has no Gloss in it.
         """
         # First, work out the Form and Morphemes, which checks everything before anything is added.
@@ -1447,7 +1462,7 @@ class Grammar:
             raise ValueError("This rule names a Phoneme or Phoneme Class that isn't in the Language anymore, so it can't be used")
         affix = self.affix_of(rule)
         if not rule.is_root_change:
-            # The Affix can't be missing, since removing it removes the rule, but it can have been made a Root or circumfix since.
+            # The Affix can't be missing, since removing it removes the rule, but it can have been made a Root or word since.
             assert affix is not None
             self._check_affix(affix, "Derivation")
         # Now run the action. Unlike Inflection there's no later rule to fall back on, since the user picked this one,
@@ -1464,6 +1479,8 @@ class Grammar:
             where = self.infix_position_text(affix)
             why = f"which goes {where}" if where else "since it has no infix position yet"
             raise ValueError(f"/{entry.form}/ has nowhere to put the infix <{affix.form}>, {why}")
+        if affix.affix_type is AffixType.CIRCUMFIX and affix.circumfix_split is None:
+            raise ValueError(f"The circumfix /{affix.form}/ isn't split into a front and back part yet, so it can't be attached")
         raise ValueError(f"/{entry.form}/ doesn't fit this rule's condition, {rule.condition}, so it can't derive from it")
 
     def _remove_derivation_rules_for(self, part_of_speech: PartOfSpeech):

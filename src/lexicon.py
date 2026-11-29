@@ -293,7 +293,7 @@ class Entry:
     def __init__(self, id: int, form: Form, definitions: Iterable[Definition], tag_ids: Iterable[int]=(), part_of_speech_id: int | None=None,
                  morpheme_role: MorphemeRole=MorphemeRole.WORD, affix_type: AffixType | None=None, morpheme_ids: Iterable[int]=(),
                  inflection_class_id: int | None=None, derived_from_id: int | None=None, derivation_rule_id: int | None=None,
-                 infix_position: InfixPosition | None=None):
+                 infix_position: InfixPosition | None=None, circumfix_split: int | None=None):
         # Entries are made and changed by the Lexicon, which hands out the ID.
         self._id = id
         self._form = form
@@ -313,6 +313,8 @@ class Entry:
         self._derivation_rule_id = derivation_rule_id
         # Only an infix has a position. Only the Grammar sets it, since it's the one that knows the Phoneme Classes.
         self._infix_position = infix_position
+        # Only a circumfix has a split: how many of its Form's Phonemes are the front part. The rest are the back part.
+        self._circumfix_split = circumfix_split
 
     @property
     def id(self) -> int:
@@ -359,6 +361,19 @@ class Entry:
     def infix_position(self) -> InfixPosition | None:
         """Where an infix goes into the Root, or None if the Entry isn't an infix or doesn't have one yet."""
         return self._infix_position
+
+    @property
+    def circumfix_split(self) -> int | None:
+        """How many of a circumfix's Phonemes are its front part, like 2 for ge-…-t, or None if it isn't a circumfix or isn't split yet."""
+        return self._circumfix_split
+
+    @property
+    def circumfix_parts(self) -> tuple[Form, Form] | None:
+        """A circumfix's front and back parts, like ge and t, or None if it isn't a circumfix or isn't split yet."""
+        if self._circumfix_split is None:
+            return None
+        sounds = self._form.phonemes
+        return Form(sounds[:self._circumfix_split]), Form(sounds[self._circumfix_split:])
 
     @property
     def morpheme_ids(self) -> tuple[int, ...]:
@@ -492,6 +507,9 @@ class Lexicon:
             entry._definitions[0]._glosses = _clean_glosses(glosses)
         if form is not None:
             entry._form = _to_form(form)
+            # A circumfix keeps its split if it still leaves sounds on both sides, and needs splitting again otherwise.
+            if entry._circumfix_split is not None and not _splits(entry._form, entry._circumfix_split):
+                entry._circumfix_split = None
 
     def remove(self, entry: Entry, unlink: bool=False):
         """Remove an Entry and its Definitions. Their IDs are never handed out again.
@@ -541,6 +559,44 @@ class Lexicon:
         # Only an infix has a position, so anything else drops it.
         if affix_type is not AffixType.INFIX:
             entry._infix_position = None
+        # And only a circumfix has a split.
+        if affix_type is not AffixType.CIRCUMFIX:
+            entry._circumfix_split = None
+
+    def set_circumfix_split(self, entry: Entry, split: int | None):
+        """Say where a circumfix's Form splits, as how many of its Phonemes are the front part, like 2 for /get/ as ge-…-t. None takes it off.
+
+        Both parts need at least one sound, since a circumfix with an empty part is just a prefix or suffix.
+        A circumfix with no split never fits a Form, so a rule attaching it doesn't apply.
+
+        :raises KeyError: If the Entry isn't in this Lexicon.
+        :raises ValueError: If the Entry isn't a circumfix Affix, or the split leaves a part empty. The Entry isn't changed then.
+        """
+        self._check(entry)
+        if split is None:
+            entry._circumfix_split = None
+            return
+        if entry.affix_type is not AffixType.CIRCUMFIX:
+            raise ValueError(f"/{entry.form}/ isn't a circumfix, so it can't be split")
+        if not _splits(entry.form, split):
+            raise ValueError(f"A circumfix needs a sound in both its front and back parts, and /{entry.form}/ can't split after {split}")
+        entry._circumfix_split = split
+
+    def set_circumfix_parts(self, entry: Entry, front: Form | str, back: Form | str):
+        """Give a circumfix its front and back parts, like ge and t. Its Form becomes the two together, like /get/.
+
+        :raises KeyError: If the Entry isn't in this Lexicon.
+        :raises ValueError: If the Entry isn't a circumfix Affix, or either part is empty. The Entry isn't changed then.
+        """
+        self._check(entry)
+        front, back = _to_form(front), _to_form(back)
+        form = Form(front.phonemes + back.phonemes)
+        if entry.affix_type is not AffixType.CIRCUMFIX:
+            raise ValueError(f"/{entry.form}/ isn't a circumfix, so it can't be split")
+        if not _splits(form, len(front.phonemes)):
+            raise ValueError("A circumfix needs a sound in both its front and back parts")
+        entry._form = form
+        entry._circumfix_split = len(front.phonemes)
 
     def set_morphemes(self, entry: Entry, morphemes: Iterable[Entry]):
         """Set the Roots and Affixes a word is built from, in order, replacing what it had.
@@ -831,6 +887,10 @@ def _in_class(entry: Entry, inflection_class: "InflectionClass") -> bool:
     if entry._inflection_class_id is None:
         return inflection_class.is_default
     return entry._inflection_class_id == inflection_class.id
+
+def _splits(form: Form, split: int) -> bool:
+    # A split has to leave at least one sound on each side.
+    return 0 < split < len(form.phonemes)
 
 def _to_form(form: Form | str) -> Form:
     return form if isinstance(form, Form) else Form.parse(form)

@@ -159,7 +159,7 @@ class TestDerivationActions(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.grammar.set_root_change(rule, "i", "x")
         with self.assertRaises(ValueError):
-            self.grammar.add_derivation_rule(self.verb, self.noun, self.affix("ge", "X", AffixType.CIRCUMFIX))
+            self.grammar.set_affix(rule, self.lexicon.add("ni", ["X"]))
         self.assertFalse(rule.is_root_change)
         # A rule from another Language isn't in this Grammar.
         other = self.project.add_language("Other")
