@@ -287,6 +287,7 @@ Each word gets a column with three lines, and the free translation goes undernea
 - A Value with no Affix of its own, like an unmarked singular, goes on the Root's Gloss with a period, like ``cat.SG``.
   An Irregular Form isn't split, so all its Values go there too, like ``go.PST``.
 - A Value made by a Root change goes on with a backslash, like ``sing\PST``, and an infix goes in angle brackets, like ``s<um>ulat`` over ``write<AV>``.
+- A circumfix goes around the stem, with its Gloss on both sides, like ``ge-spil-t`` over ``PTCP-play-PTCP``. One that isn't split into its two parts yet leaves the word whole.
 - A word built from Morphemes is split into them, like ``u-sol`` over ``not-sun``, as long as their Forms still add up to the word's Form.
 - A word that isn't in the Lexicon shows as typed, with ``?`` for its Gloss, in red.
 

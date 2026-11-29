@@ -192,8 +192,15 @@ def word_breakdown(lexicon: Lexicon, grammar: Grammar, resolved: ResolvedToken) 
             root_changes.append(label)
             continue
         affix = lexicon.get(rule.affix_id)
+        if affix is not None and affix.affix_type is AffixType.CIRCUMFIX and affix.circumfix_parts is not None:
+            # A circumfix wraps what's built so far, so it peels off like a prefix and a suffix with the same Gloss,
+            # like ge-spil-t over PTCP-play-PTCP.
+            front, back = affix.circumfix_parts
+            prefixes.insert(0, (front.phonemes, label))
+            suffixes.append((back.phonemes, label))
+            continue
         if affix is None or affix.affix_type not in (AffixType.PREFIX, AffixType.SUFFIX):
-            # NOTE: infix and circumfix rules come later. Until then, a rule we can't split off gets glossed on the word.
+            # NOTE: infix rules can't be peeled off yet, so a rule we can't split off gets glossed on the word.
             root_changes.append(label)
             continue
         piece = (affix.form.phonemes, label)
@@ -315,8 +322,16 @@ def _layouts(morphemes: list[Entry], pieces: tuple[tuple[int, str], ...] = (), g
             inside = pieces[:spot] + ((_MARK, "<"),) + sounds + ((_MARK, ">"),) + pieces[spot:]
             yield from _layouts(rest, inside, f"{gloss}<{first_gloss(morpheme)}>", joined)
     elif morpheme.affix_type is AffixType.CIRCUMFIX:
-        # NOTE: a circumfix can't be split around the others until it knows where it splits (#184), so the word stays whole.
-        return
+        # A circumfix goes around the Morphemes before it, split by hyphens, with its Gloss on both sides, like ge-spil-t
+        # over PTCP-play-PTCP. One that isn't split yet (#184) can't be placed, so the word stays whole.
+        parts = morpheme.circumfix_parts
+        if parts is None or not joined:
+            return
+        front = tuple((_SOUND, p) for p in parts[0].phonemes)
+        back = tuple((_SOUND, p) for p in parts[1].phonemes)
+        mark = first_gloss(morpheme)
+        around = front + ((_MARK, "-"),) + pieces + ((_MARK, "-"),) + back
+        yield from _layouts(rest, around, f"{mark}-{gloss}-{mark}", True)
     else:
         hyphen = ((_MARK, "-"),) if joined else ()
         yield from _layouts(rest, pieces + hyphen + sounds, f"{gloss}-{first_gloss(morpheme)}" if joined else first_gloss(morpheme), True)
