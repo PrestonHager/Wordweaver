@@ -101,6 +101,7 @@ classDiagram
     Calque --|> Borrowing
     Loanword ..> Phonotactics : Form adapted to
     Loanword ..> PhonemeInventory : sounds swapped into
+    Calque ..> Morpheme : built from the borrower's
     WordGenerator ..> Form : coins
     Entry "*" --> "*" Tag
     ConceptList ..> Lexicon : seeds unfinished Entries
