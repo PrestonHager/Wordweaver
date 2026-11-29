@@ -112,7 +112,9 @@ class TestScopes(ScopeTestCase):
         self.assertEqual(self.forms(), ["brid", "tita", "ketas", "sita"])
 
     def test_scopes_check_the_parent_entry(self):
-        # The daughter's own Entries have no Part of Speech, but the parent's do.
+        # The daughter's copy of the Grammar has no noun any more, so its Entries have no Part of Speech, but the parent's do.
+        for part_of_speech in list(self.daughter.grammar.parts_of_speech):
+            self.daughter.grammar.remove_part_of_speech(part_of_speech)
         self.scoped("i > e", Scope.regular(parts_of_speech=[self.noun]))
         self.forms()
         self.assertTrue(all(entry.part_of_speech_id is None for entry in self.daughter.lexicon))
@@ -239,7 +241,8 @@ class TestScopeFiles(ScopeTestCase):
     def test_corrupt_scopes(self):
         self.build()
         own = self.daughter.lexicon.add("mine", ["mine"])
-        other_pos = self.daughter.grammar.add_part_of_speech("verb")
+        # The daughter has its own copy of the parent's Parts of Speech (#82), which aren't the parent's.
+        other_pos = self.daughter.grammar.add_part_of_speech("adverb")
         self.project.save(self.file)
         cases = [
             (1, {"scope_entry_ids": [own.id]}),
