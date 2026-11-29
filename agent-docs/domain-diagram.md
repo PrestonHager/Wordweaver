@@ -25,6 +25,7 @@ classDiagram
     SyntacticChange --|> LanguageChange
     SoundChange ..> Form : rewrites
     SoundChange ..> PhonemeClass : contexts from the parent
+    SoundChangeCatalog ..> SoundChange : templates for
     LanguageChange "1" --> "1" Scope
     RegularChange ..> Scope : all matching Entries
     SporadicChange ..> Scope : chosen Entries
