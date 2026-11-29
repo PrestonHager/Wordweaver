@@ -335,7 +335,8 @@ class ScriptCard(Card):
         # The preview runs the way the Script does. Top to bottom puts each Grapheme on its own line.
         font = script_font(script)
         self.preview.setFont(font)
-        text = script.text()
+        # A Glyph wins over a code point, like in the table, so drawn Graphemes are left to the drawn preview below.
+        text = script.text([grapheme for grapheme in script if not grapheme.has_glyph])
         if script.direction is WritingDirection.TOP_TO_BOTTOM:
             text = "\n".join(text)
         self.preview.setText(text or "No Graphemes to show yet")
