@@ -1,9 +1,19 @@
 # exports.py
 
-"""The Project's exports, one function for each kind.
+"""Export a Language, or a Text, to files other apps can read (spec #25).
 
-Each takes the Project and what to export, plus its options, and returns the file's contents, or also writes them to a path.
-They read the domain through the same public interfaces the UI uses, never the file format.
+There's one function per export type, named ``export_<type>``. Each one:
+
+- takes the Project, then what's exported (a Language or a Text), then its options as keyword arguments,
+- reads the domain only through the public interfaces the UI uses, never the file format,
+- returns the file's bytes, and also writes them to ``path`` when one is given,
+- raises ValueError if what's exported isn't in the Project, and OSError if ``path`` can't be written.
+
+The exports so far:
+
+- ``export_dictionary_pdf``: a Language's printable dictionary as PDF, built by dictionary_export.py and rendered by pdf_document.py.
+
+This module doesn't use Qt, so it can be tested and used without the app.
 """
 
 from pathlib import Path
