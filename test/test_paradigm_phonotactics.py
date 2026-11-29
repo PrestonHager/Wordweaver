@@ -40,7 +40,7 @@ class TestParadigmPhonotactics(unittest.TestCase):
         grammar.add_inflection_rule(grammar.default_inflection_class(self.noun), [self.plural], suffix)
 
     def test_bad_inflected_form_gets_a_warning(self):
-        # The plural ending makes /pakt/, which can't be split into (C)V(C) syllables.
+        # The plural Affix makes /pakt/, which can't be split into (C)V(C) syllables.
         self.add_plural("kt")
         paradigm = self.language.paradigm(self.house)
         singular = paradigm.cell([self.singular])
