@@ -99,14 +99,15 @@ def add_shared_ancestor(project: "Project", suggestion: SharedAncestor, name: st
     """Accept a suggested shared ancestor, and give back the new Language.
 
     The new Language goes between the parent and every daughter in the suggestion. It's made the way Promotion makes one
-    (see promote.split_link): it gets a copy of the parent's sounds and Grammar outline, it has the parent's Language Kind unless `kind`
-    is given, and it's Recalculated straight away.
+    (see promote.split_link): it gets a copy of the parent's sounds, it has the parent's Language Kind unless `kind` is given,
+    and it's Recalculated straight away, so its Lexicon and Grammar come down the link into it.
     - **The link into it** gets the shared Changes, from the first daughter's link, and the Stages before them from every daughter's link.
       A Stage with the same name at the same place as one already there is left out.
     - **Each daughter's link** keeps its ID and now starts at the new Language. It keeps its Changes after the shared ones,
       read against the new Language, and its Stages after them, moved back. The other daughters' copies of the shared Changes are removed.
     - **Exceptions** stay with their daughters: the shared Changes stop before any Stage with Exceptions (see shareable).
-    - **The daughters' inherited Etymons** down those links point at the new Language's Entries.
+    - **The daughters' inherited Etymons** down those links point at the new Language's Entries,
+      and their Inherited Grammar at its Grammar records (see Descents.rebase_grammar).
 
     The daughters' Forms aren't touched. Each shows out of date, and Recalculating it gives the same Forms.
 

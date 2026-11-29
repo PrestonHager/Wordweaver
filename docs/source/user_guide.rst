@@ -402,7 +402,8 @@ If you've attached an Exception at a Stage partway through the shared Changes, t
 Nothing changes until you press **Add ancestor**. Type a name for the new Language first, or keep the suggested one, like *Proto-Alpha-Beta*.
 Adding it works like promoting a Stage:
 
-- The new Language goes between the parent and the daughters, with copies of the parent's sounds and Grammar outline.
+- The new Language goes between the parent and the daughters, with copies of the parent's sounds, and it inherits the parent's Grammar.
+  The daughters' Grammar now comes from the new Language's.
 - The link from the parent to the new Language gets the shared Changes. Each daughter's link keeps the Changes after them, in the same order.
 - Stages within the shared Changes move to the link into the new Language. A Stage with the same name in the same place on two daughters is kept once.
 - Exceptions stay with their daughters.

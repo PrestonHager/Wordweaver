@@ -135,6 +135,15 @@ class SharedAncestorTestCase(unittest.TestCase):
     def snapshots(self, *languages: Language):
         return [self.snapshot(language) for language in languages]
 
+    def grammar_snapshot(self, language: Language):
+        # A Language's whole Grammar by record ID: names, Values, Classes, rules, and its settings (#115).
+        grammar = language.grammar
+        return (tuple((p.id, p.name) for p in grammar.parts_of_speech),
+                tuple((c.id, c.name, tuple((v.id, v.name, v.abbreviation) for v in c.values)) for c in grammar.categories),
+                tuple((c.id, c.name) for c in grammar.inflection_classes),
+                tuple((r.id, r.inflection_class_id, tuple(sorted(r.value_ids)), r.affix_id) for r in grammar.inflection_rules),
+                grammar.word_order, grammar.morphological_type)
+
     def accept(self, name: str="Proto-Alpha-Beta") -> Language:
         [suggestion] = shared_ancestors(self.descents, self.proto)
         return self.project.add_shared_ancestor(suggestion, name)
@@ -147,9 +156,9 @@ class TestSuggestion(SharedAncestorTestCase):
         forms = {e.glosses[0]: str(e.form) for e in self.beta.lexicon}
         self.assertEqual(forms, {"PL": "e", "foot": "fut", "dog": "kapa", "pot": "fot", "sand": "sak", "fish": "pihu", "water": "tapa", "go": "tubu",
                                  "sun": "solo"})
-        # pot's plural cell comes out with an umlaut the daughters' rules can't make, like foot and feet.
-        irregular = self.alpha.grammar.irregular_forms_of(self.inherited(self.pot, self.alpha))
-        self.assertEqual([f.origin for f in irregular], [IrregularOrigin.RECALCULATION])
+        # In Beta, pot's plural cell comes out føti, which its rules can't make, like foot and feet.
+        irregular = self.beta.grammar.irregular_forms_of(self.inherited(self.pot, self.beta))
+        self.assertEqual([(str(f.form), f.origin) for f in irregular], [("føti", IrregularOrigin.RECALCULATION)])
 
     def test_it_finds_the_daughters_that_start_with_the_same_changes(self):
         [suggestion] = shared_ancestors(self.descents)
@@ -216,16 +225,21 @@ class TestSuggestion(SharedAncestorTestCase):
 class TestAccepting(SharedAncestorTestCase):
     def test_both_daughters_forms_are_the_same_after_accepting(self):
         before = self.snapshots(self.alpha, self.beta)
+        grammar_before = [self.grammar_snapshot(language) for language in (self.alpha, self.beta)]
         middle = self.accept()
         self.assertFalse(self.descents.is_out_of_date(middle))
         for language in (self.alpha, self.beta):
             self.assertTrue(self.descents.is_out_of_date(language))
             report = self.project.recalculate(language)
             self.assertEqual((report.changed, report.added, report.removed), ((), (), ()))
+            # Each daughter's Inherited Grammar keeps every record and ID (#115).
+            self.assertEqual((report.grammar_added, report.grammar_changed, report.grammar_removed, report.grammar_settings_changed),
+                             ((), (), (), ()))
             self.assertEqual((report.irregular_added, report.irregular_changed, report.irregular_removed), ((), (), ()))
             self.assertEqual(report.problems, ())
             self.assertFalse(self.descents.is_out_of_date(language))
         self.assertEqual(self.snapshots(self.alpha, self.beta), before)
+        self.assertEqual([self.grammar_snapshot(language) for language in (self.alpha, self.beta)], grammar_before)
 
     def test_a_language_goes_between_the_parent_and_both_daughters(self):
         middle = self.accept()
