@@ -6,6 +6,7 @@ from PyQt6.QtCore import QSize
 from PyQt6.QtWidgets import QComboBox, QDialog, QDialogButtonBox, QFormLayout, QGridLayout, QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
 
 from descent import Descent
+from ipa_input import IpaLineEdit
 from lexicon import AffixType, Entry, Form, MorphemeRole
 from reanalysis import (BOUNDARY, DESCRIPTION, NAME, ReanalysedPart, ReanalysisChange, breakdown_text, cut, default_parts, old_boundaries,
                         read_breakdown)
@@ -109,7 +110,7 @@ class ReanalysisDialog(QDialog):
         self.old_label = label("", "muted", self)
         self.old_label.setWordWrap(True)
         form.addRow("Now:", self.old_label)
-        self.breakdown_input = QLineEdit(self)
+        self.breakdown_input = IpaLineEdit(self)
         self.breakdown_input.setObjectName("IpaInput")
         self.breakdown_input.setPlaceholderText(f"Like an{BOUNDARY}apron")
         self.breakdown_input.textChanged.connect(self._on_breakdown_changed)

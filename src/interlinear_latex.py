@@ -20,15 +20,15 @@
 #
 # - Grammatical glosses, the all-capital pieces like PST and the Language's Value abbreviations, are set in small caps with
 #   \textsc, lowercased the way the Leipzig rules print them. A person number in front, like the 3 in 3SG, stays as it is.
+#   The rule is gloss_pieces in interlinear.py, which the PDF export uses too.
 # - LaTeX's special characters in Forms, Glosses, and the translation are escaped, so the output always compiles.
 # - Graphemes at Private Use code points, the usual case for an invented Script, are written as \symbol{"E000}, since
 #   they'd be invisible in an editor, and a comment at the top says to load the Script's exported font for the first line.
 # - The IPA lines need a Unicode engine, so the comment at the top says to use XeLaTeX or LuaLaTeX.
 
-import re
 from typing import TYPE_CHECKING
 
-from interlinear import PRIMARY, InterlinearGloss, OrthographyChoice, abbreviation, interlinear_gloss
+from interlinear import PRIMARY, InterlinearGloss, OrthographyChoice, gloss_pieces, interlinear_gloss, value_abbreviations
 from orthography import Orthography
 from texts import Sentence, Text
 from writing import Script, is_private_use
@@ -51,11 +51,6 @@ _ESCAPES = {
     "<": r"\textless{}",
     ">": r"\textgreater{}",
 }
-# What splits a Gloss into pieces: hyphens between Morphemes, periods between fused Values, a backslash before a Root change,
-# angle brackets around an infix, and = for a clitic.
-_GLOSS_SEPARATORS = re.compile(r"([-.=\\<>])")
-# A grammatical gloss: capitals and digits, with at least one capital, like PST or 3SG.
-_GRAMMATICAL = re.compile(r"(\d*)([A-Z][A-Z0-9]*)")
 
 def escape(text: str) -> str:
     """Write text so LaTeX prints it as it is: special characters escaped, and Private Use code points as \\symbol{"E000}."""
@@ -74,16 +69,7 @@ def gloss_latex(gloss: str, abbreviations: frozenset[str] = frozenset()) -> str:
 
     :param abbreviations: More pieces to set in small caps, like the Language's Value abbreviations that aren't all capitals.
     """
-    out = []
-    for piece in _GLOSS_SEPARATORS.split(gloss):
-        match = _GRAMMATICAL.fullmatch(piece)
-        if piece in abbreviations:
-            out.append(f"\\textsc{{{escape(piece.lower())}}}")
-        elif match is not None:
-            out.append(f"{match.group(1)}\\textsc{{{match.group(2).lower()}}}")
-        else:
-            out.append(escape(piece))
-    return "".join(out)
+    return "".join(f"\\textsc{{{escape(text.lower())}}}" if small_caps else escape(text) for text, small_caps in gloss_pieces(gloss, abbreviations))
 
 def example_latex(gloss: InterlinearGloss, abbreviations: frozenset[str] = frozenset()) -> str:
     """One Sentence's Interlinear Gloss as an expex example, from \\ex to \\xe."""
@@ -113,10 +99,6 @@ def text_latex(language: "Language", text: Text, orthography: Orthography | Orth
     """
     glosses = [interlinear_gloss(language, sentence, orthography) for sentence in text]
     return _document(language, glosses, f"Interlinear Glosses of {text.name} in {language.name}")
-
-def value_abbreviations(language: "Language") -> frozenset[str]:
-    """Every Value's abbreviation as a Gloss shows it, so even ones that aren't all capitals are set in small caps."""
-    return frozenset(abbreviation(v) for category in language.grammar.categories for v in category.values)
 
 def font_command(script: Script) -> str:
     """The name of the fontspec command the comment suggests for a Script's font, like \\tengwarfont."""

@@ -3,6 +3,7 @@
 import io
 import tempfile
 import unittest
+from unittest import mock
 from os import path
 
 # Add the parent directory to the path so we can import the module we want to test
@@ -12,12 +13,14 @@ sys.path.append(path.abspath(path.join(path.dirname(__file__), '../src')))
 from pypdf import PdfReader
 from pypdf.generic import DictionaryObject
 
-from dictionary_export import dictionary_entries
+from dictionary_export import DictionaryOptions, dictionary_entries, gloss_language_name, index_lines
 from exports import export_dictionary_pdf
 from glyphs import Contour, Outline, Point
 from lexicon import AffixType, Form, MorphemeRole
+from orthography import Orthography
 from pdf_document import Document, Heading, InterlinearBlock, PageBreak, Paragraph, Run, Table, render_pdf
-from wordweaver_project import Project
+from wordweaver_project import CorruptFileError, Project
+from wwformat import wordweaver_pb2 as pb
 
 def page_texts(pdf: bytes) -> list[str]:
     # Read the PDF back the way a PDF viewer would, one page at a time.
@@ -133,8 +136,8 @@ class TestDictionaryExport(unittest.TestCase):
         self.lexicon.add(self.form("ti"), ["stone"])
         self.assertEqual([item.letter for item in dictionary_entries(self.language)], ["B", "B", "X"])
         lines = self.body().splitlines()
-        # The page number is a line of its own too, so only letters count.
-        self.assertEqual([line for line in lines if len(line) == 1 and line.isalpha()], ["B", "X"])
+        # The page number is a line of its own too, so only letters count. The index has its own, by Gloss.
+        self.assertEqual([line for line in lines if len(line) == 1 and line.isalpha()], ["B", "X", "D", "S", "W"])
 
     def test_another_primary_orthography(self):
         latin = self.orthography.script
@@ -215,6 +218,185 @@ class TestDictionaryExport(unittest.TestCase):
     def test_empty_lexicon(self):
         pages = page_texts(self.export())
         self.assertIn("doesn't have any words", pages[-1])
+
+    def headwords(self, **options) -> list[str]:
+        return [item.headword for item in dictionary_entries(self.language, DictionaryOptions(**options))]
+
+    def sections(self, **options) -> tuple[str, str]:
+        # The conlang-to-native side and the native-language index, each starting on a page of its own.
+        pages = page_texts(self.project.export_dictionary_pdf(self.language, **options))[1:]
+        start = next(i for i, page in enumerate(pages) if "English–Testish" in page)
+        return "\n".join(pages[:start]), "\n".join(pages[start:])
+
+    def test_both_directions(self):
+        self.lexicon.add(self.form("ka"), ["dog"])
+        self.lexicon.add(self.form("ta"), ["water"])
+        self.lexicon.add(self.form("ʃa"), ["fish"])
+        conlang, native = self.sections()
+        self.assertIn("Testish–English", conlang)
+        self.assertNotIn("English–Testish", conlang)
+        self.assertNotIn(-1, positions(conlang, ["ba", "water", "sha", "fish", "xa", "dog"]), conlang)
+        # The index is sorted by Gloss, with each Gloss's Entry after it.
+        self.assertNotIn(-1, positions(" ".join(native.split()), ["dog xa /ka/", "fish sha /ʃa/", "water ba /ta/"]), native)
+
+    def test_one_direction(self):
+        self.lexicon.add(self.form("ka"), ["dog"])
+        only_conlang = "\n".join(page_texts(self.project.export_dictionary_pdf(self.language, native_to_conlang=False))[1:])
+        self.assertIn("Testish–English", only_conlang)
+        self.assertNotIn("English–Testish", only_conlang)
+        only_native = "\n".join(page_texts(self.project.export_dictionary_pdf(self.language, conlang_to_native=False))[1:])
+        self.assertNotIn("Testish–English", only_native)
+        self.assertIn("English–Testish", only_native)
+        self.assertIn("dog xa /ka/", " ".join(only_native.split()))
+        with self.assertRaises(ValueError):
+            self.project.export_dictionary_pdf(self.language, conlang_to_native=False, native_to_conlang=False)
+
+    def test_index_sorted_by_gloss(self):
+        dog = self.lexicon.add(self.form("ka"), ["dog", "hound"])
+        self.grammar.set_part_of_speech(dog, self.noun)
+        self.lexicon.add(self.form("ta"), ["éclair"])
+        self.lexicon.add(self.form("ti"), ["apple"])
+        # The same Gloss on two Entries is one line, with both in dictionary order. Case doesn't matter.
+        hound = self.lexicon.add(self.form("ʃa"), ["dog"])
+        self.lexicon.add_definition(hound, ["dog", "hunter"])
+        lines = index_lines(dictionary_entries(self.language))
+        self.assertEqual([line.gloss for line in lines], ["apple", "dog", "éclair", "hound", "hunter"])
+        self.assertEqual([item.headword for item in lines[1].entries], ["sha", "xa"])
+        self.assertEqual([line.letter for line in lines], ["A", "D", "E", "H", "H"])
+        _, native = self.sections()
+        flat = " ".join(native.split())
+        self.assertNotIn(-1, positions(flat, ["apple bi /ti/", "dog sha /ʃa/; xa /ka/ noun", "éclair ba /ta/", "hound xa /ka/ noun"]), flat)
+        # Accents sort as their plain letter, so éclair goes under E.
+        self.assertEqual([line for line in native.splitlines() if len(line) == 1 and line.isalpha()], ["A", "D", "E", "H"])
+
+    def test_gloss_language_names_the_sides(self):
+        self.lexicon.add(self.form("ka"), ["chien"])
+        self.project.gloss_language = "fr"
+        self.assertEqual(gloss_language_name("fr"), "French")
+        self.assertEqual(gloss_language_name("tlh"), "tlh")
+        text = "\n".join(page_texts(self.export()))
+        self.assertIn("Testish–French", text)
+        self.assertIn("French–Testish", text)
+
+    def test_collation_order(self):
+        for form in ("ka", "ta", "ʃa", "ti"):
+            self.lexicon.add(self.form(form), [form])
+        x, s_, b = self.orthography.parse_graphemes("xsb")
+        self.orthography.set_collation([x, s_, b])
+        self.assertEqual(self.orthography.collation, [x, s_, b])
+        # The listed Graphemes come first, in order. The rest come after, in the Script's order, so a sorts after b.
+        self.assertEqual(self.headwords(), ["xa", "sha", "ba", "bi"])
+        conlang, _ = self.sections()
+        self.assertNotIn(-1, positions(conlang, ["xa", "sha", "ba", "bi"]), conlang)
+        self.assertEqual([line for line in conlang.splitlines() if len(line) == 1 and line.isalpha()], ["X", "S", "B"])
+        # The index follows it too, for Entries with the same Gloss.
+        for form in ("ka", "ta"):
+            self.lexicon.add(self.form(form + "i"), ["same"])
+        same = next(line for line in index_lines(dictionary_entries(self.language)) if line.gloss == "same")
+        self.assertEqual([item.headword for item in same.entries], ["xai", "bai"])
+        # Back to the Script's Grapheme order.
+        self.orthography.set_collation([])
+        self.assertEqual(self.orthography.collation, [])
+        self.assertEqual(self.headwords()[:4], ["ba", "bai", "bi", "sha"])
+
+    def test_collation_falls_back_to_grapheme_order(self):
+        # A Script whose Graphemes aren't in Unicode order: z, then a, then m.
+        script = self.project.scripts.add("Backwards")
+        script.add_graphemes([ord("z"), ord("a"), ord("m"), ord("Z")])
+        orthography = self.language.orthographies.add("Backwards", script)
+        self.language.orthographies.primary = orthography
+        for phonemes, text in (("k", "z"), ("t", "m"), ("a", "a")):
+            orthography.add_rule(phonemes, orthography.parse_graphemes(text))
+        self.lexicon.add(self.form("ta"), ["one"])
+        self.lexicon.add(self.form("ak"), ["two"])
+        self.lexicon.add(self.form("ka"), ["three"])
+        self.assertEqual(self.headwords(), ["za", "az", "ma"])
+        # A capital sorts with its small letter, even though it's last in the Script.
+        capital = self.lexicon.add(self.form("ki"), ["four"])
+        orthography.add_entry_rule(capital, orthography.parse_graphemes("Z"))
+        self.assertEqual(self.headwords(), ["Z", "za", "az", "ma"])
+
+    def test_collation_checks(self):
+        other = self.project.scripts.add("Other")
+        stranger = other.add_grapheme("q")
+        a = self.orthography.parse_graphemes("a")[0]
+        with self.assertRaises(ValueError):
+            self.orthography.set_collation([stranger])
+        with self.assertRaises(ValueError):
+            self.orthography.set_collation([a, a])
+        self.assertEqual(self.orthography.collation, [])
+        # A removed Grapheme drops out of the order.
+        self.orthography.set_collation(self.orthography.parse_graphemes("xa"))
+        self.orthography.script.remove_grapheme(self.orthography.parse_graphemes("x")[0])
+        self.assertEqual(self.orthography.collation, [a])
+
+    def test_collation_round_trips(self):
+        self.orthography.set_collation(self.orthography.parse_graphemes("xsb"))
+        file = path.join(self.temp_dir.name, "collation.wwproj")
+        self.project.save(file)
+        loaded = Project.load(file)
+        orthography = loaded.languages[0].orthographies.primary
+        assert orthography is not None
+        self.assertEqual("".join(g.text or "" for g in orthography.collation), "xsb")
+        self.assertFalse(loaded.is_dirty)
+        orthography.set_collation([])
+        self.assertTrue(loaded.is_dirty)
+
+    def test_file_without_a_collation_order_uses_grapheme_order(self):
+        # A file from before Collation Orders has no collation_ids, which is the same as an empty one.
+        self.assertEqual(list(pb.Orthography().collation_ids), [])
+        file = path.join(self.temp_dir.name, "plain.wwproj")
+        self.project.save(file)
+        orthography = Project.load(file).languages[0].orthographies.primary
+        assert orthography is not None
+        self.assertEqual(orthography.collation, [])
+
+    def test_collation_from_another_script_is_corrupt(self):
+        other = self.project.scripts.add("Other")
+        stranger = other.add_grapheme("q")
+        file = path.join(self.temp_dir.name, "bad.wwproj")
+        # The Orthography can't hold one, so it's slipped into the save.
+        with mock.patch.object(Orthography, "collation", new=property(lambda orthography: [stranger])):
+            self.project.save(file)
+        with self.assertRaises(CorruptFileError):
+            Project.load(file)
+
+    def test_filters(self):
+        animals = self.project.tags.add("animals")
+        food = self.project.tags.add("food")
+        dog = self.lexicon.add(self.form("ka"), ["dog"])
+        fish = self.lexicon.add(self.form("ʃa"), ["fish"])
+        run = self.lexicon.add(self.form("ta"), ["run"])
+        bread = self.lexicon.add(self.form("ti"), ["bread"])
+        self.lexicon.tag(dog, animals)
+        self.lexicon.tag(fish, animals)
+        self.lexicon.tag(fish, food)
+        self.lexicon.tag(bread, food)
+        for entry, part_of_speech in ((dog, self.noun), (fish, self.noun), (run, self.verb), (bread, self.noun)):
+            self.grammar.set_part_of_speech(entry, part_of_speech)
+        self.assertEqual(self.headwords(tag_ids=frozenset({animals.id})), ["sha", "xa"])
+        # Any of the Tags lets an Entry in.
+        self.assertEqual(self.headwords(tag_ids=frozenset({animals.id, food.id})), ["bi", "sha", "xa"])
+        self.assertEqual(self.headwords(part_of_speech_ids=frozenset({self.verb.id})), ["ba"])
+        # With both, an Entry needs to pass both.
+        self.assertEqual(self.headwords(tag_ids=frozenset({food.id}), part_of_speech_ids=frozenset({self.noun.id})), ["bi", "sha"])
+        # They limit both directions of the PDF.
+        conlang, native = self.sections(tags=[food], parts_of_speech=[self.noun])
+        for side in (conlang, native):
+            self.assertIn("bread", side)
+            self.assertIn("fish", side)
+            self.assertNotIn("dog", side)
+            self.assertNotIn("run", side)
+        contents = export_dictionary_pdf(self.project, self.language, tags=[animals], native_to_conlang=False)
+        body = "\n".join(page_texts(contents)[1:])
+        self.assertIn("dog", body)
+        self.assertNotIn("bread", body)
+
+    def test_filters_that_match_nothing(self):
+        self.lexicon.add(self.form("ka"), ["dog"])
+        tag = self.project.tags.add("empty")
+        pages = page_texts(self.project.export_dictionary_pdf(self.language, tags=[tag]))
+        self.assertIn("No Entries with a Form match the filters.", pages[-1])
 
     def test_ipa_font_is_embedded(self):
         self.lexicon.add(self.form("ʃaŋ"), ["fish"])
@@ -356,7 +538,8 @@ class TestScriptGlyphs(unittest.TestCase):
         self.lexicon.add(self.form("kat"), ["sword"])
         latin.export_font_name = "Tengwar"
         found = text_by_font(self.export())
-        self.assertEqual(found[self.script_font(found)].replace(" ", ""), "a")
+        # Once for the headword in each direction: the Entries, and the index under "sword".
+        self.assertEqual(found[self.script_font(found)].replace(" ", ""), "aa")
         self.assertIn("/kat/", self.ipa_text(found))
 
     def test_same_bytes_each_time(self):

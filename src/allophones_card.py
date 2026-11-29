@@ -3,10 +3,11 @@
 from typing import Any
 
 from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtWidgets import QComboBox, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QWidget
+from PyQt6.QtWidgets import QComboBox, QHBoxLayout, QListWidget, QListWidgetItem, QWidget
 
 from allophones import AllophoneRule, ContextSide
 from context_picker import ContextSidePicker
+from ipa_input import IpaLineEdit
 from widgets import Button, Card, label
 from wordweaver_project import Language
 
@@ -49,7 +50,7 @@ class AllophonesCard(Card):
         self.phoneme_picker.setToolTip("The Phoneme")
         form.addWidget(self.phoneme_picker)
         form.addWidget(label("→", parent=self))
-        self.allophone_input = QLineEdit(self)
+        self.allophone_input = IpaLineEdit(self)
         self.allophone_input.setObjectName("IpaInput")
         self.allophone_input.setPlaceholderText("Allophone, like ɾ")
         self.allophone_input.returnPressed.connect(self.save_rule)

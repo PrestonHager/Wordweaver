@@ -23,6 +23,57 @@ The sidebar on the left of the window has a section for each thing a page can be
 When you pick another Language, you stay on the same page. If it's the Sound Changes page and the new Language has no parents, you go to the Overview instead.
 The **View** menu opens the pages too, with **Ctrl+1** to **Ctrl+9** in the sidebar's order.
 
+Typing IPA
+----------
+
+Every field that takes IPA, like an Entry's Form, an Allophone, a Sound Change, or an Irregular Form, has an **Ω** button at its right end.
+It opens the **IPA palette** under the field:
+
+- First come the Language's own Phonemes, so the sounds you use most are one click away.
+- Then the symbols you used last, under **Recent**. They're remembered between runs.
+- Then the whole IPA chart in tabs: Consonants, Non-pulmonic, Other, Vowels, Diacritics, Suprasegmentals, and Tones.
+  Diacritics are drawn on a dotted circle, like ◌̃, and go on the sound before the cursor.
+
+Hover over a symbol to see its IPA name, like *voiceless glottal plosive*, and its typing shortcut.
+Clicking a symbol puts it in the field at the cursor, replacing any selected text, and you carry on typing in the field.
+The palette closes after one symbol. To add a few in a row, click the pin button to keep it open; it then follows you to the next IPA field you click into.
+Press Escape or click the close button to put it away.
+
+Typing shortcuts
+~~~~~~~~~~~~~~~~
+
+You can also type IPA from the keyboard. Tick **Typing shortcuts** at the bottom of the palette to turn them on; the setting is kept for the app, not the Project.
+A shortcut is a backslash followed by the symbol's `X-SAMPA <https://en.wikipedia.org/wiki/X-SAMPA>`_ code, and it turns into the symbol as soon as you finish typing it.
+A plain ``?`` or ``@`` without the backslash stays itself, and shortcuts are off until you turn them on.
+Undo turns a symbol back into the shortcut you typed.
+
+==============  ======  ==============  ======
+Type            Gets    Type            Gets
+==============  ======  ==============  ======
+``\?``          ʔ       ``\@``          ə
+``\E``          ɛ       ``\O``          ɔ
+``\{``          æ       ``\A``          ɑ
+``\1``          ɨ       ``\M``          ɯ
+``\I``          ɪ       ``\U``          ʊ
+``\S``          ʃ       ``\Z``          ʒ
+``\T``          θ       ``\D``          ð
+``\N``          ŋ       ``\J``          ɲ
+``\4``          ɾ       ``\G``          ɣ
+``\:``          ː       ``\"``          ˈ
+``\%``          ˌ       ``\_h``         ʰ
+``\~``          ◌̃       ``\'``          ʲ
+==============  ======  ==============  ======
+
+Some X-SAMPA codes have a backslash of their own, like ``?\`` for ʕ.
+For those, leave that backslash out and type two at the front instead: ``\\?`` is ʕ, ``\\r`` is ɹ, and ``\\:`` is ˑ.
+That way a backslash always starts a new shortcut, so ``\?\@`` gives ʔə.
+When a longer shortcut starts with a shorter one, you get the short one's symbol first, and it changes when you type the rest:
+``\@`` gives ə, and a backtick right after it makes it ɚ.
+
+X-SAMPA has no codes for a few symbols, so Wordweaver adds its own: ``\\V`` for the labiodental flap ⱱ, ``\__`` for the tie bar ◌͡ (as in t͡s),
+and ``\_5``, ``\_4``, ``\_3``, ``\_2``, and ``\_1`` for the tone letters ˥ ˦ ˧ ˨ ˩.
+The palette's tooltips list the shortcut for every symbol.
+
 Language families
 -----------------
 
@@ -1294,6 +1345,22 @@ Under the table, the first Sentence of the Language's Texts is written out with 
 You still type Sentences with spaces between words and the marks as you usually type them.
 If you remove a Grapheme the conventions use, the separator falls back to a space and the mark is written as typed until you fix it.
 
+Collation Order
+~~~~~~~~~~~~~~~
+
+**Collation Order** says the order the Orthography's spellings are sorted in, like in the printable dictionary.
+Without one, spellings sort in the Script's Grapheme order, the order on the **Scripts** page.
+
+Type the Graphemes in the order you want, with spaces between them, like ``a e i o u k t``, and click **Set**.
+Type Private Use Graphemes as their code points, like ``U+E000``.
+
+- Graphemes you leave out come after the ones you list, in the Script's order.
+- A capital sorts with its small letter, so *Ka* and *ka* sit together, unless you list the capital too.
+- Spellings are compared Grapheme by Grapheme, so a digraph like ⟨sh⟩ sorts as ⟨s⟩ then ⟨h⟩.
+  To sort it as one letter, add it to the Script as a Grapheme of its own and spell with that.
+
+Click **Use Script Order** to go back to the Script's order. A Grapheme you remove from the Script drops out of the order.
+
 Gaps
 ~~~~
 
@@ -1485,6 +1552,29 @@ spelled the way the view shows them. Each Sentence is one numbered example for t
 Wordweaver uses ``expex`` rather than ``gb4e``, the other common glossing package, because ``expex`` takes any number of lines with the free translation inside the same example,
 and ``gb4e`` changes how ``^`` and ``_`` work, which can break other packages and IPA typed into the file.
 
+Interlinear Glosses as PDF
+^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+To print or share examples, click **Save PDF…**. Every Sentence of the Text is ticked; untick the ones to leave out,
+or click **None** and tick the few you want, then click **Export…** and pick where to save the PDF.
+It's spelled the way the view shows the Sentences. Each Sentence is one numbered example:
+
+.. code-block:: text
+
+    (1)  shati    miranu.
+         /ʃati/   /miranu/
+         ʃat-i    mira-nu
+         cat-PL   see-PST.PL
+    ‘The cats saw.’
+
+- The lines are the spelling, the word's whole Form in IPA, its Morphemes, and their Glosses, lined up word by word, with the free translation under them.
+  When the Sentences are shown in IPA, the spelling already is the Form, so that line is left out.
+- Abbreviations like ``PST`` are in small caps, by the same rule as the LaTeX export.
+- Examples keep their number in the Text, so if you only export Sentences 1 and 3, they're still (1) and (3).
+- A long Sentence wraps onto more rows, keeping each word's lines together.
+- The PDF is set in Charis SIL, saved inside the PDF, like the printable dictionary.
+  A first line in a Script you made up is set in the Script's own font, made from its Glyphs the way **Export Font** makes it, and saved inside the PDF too.
+
 Concept Lists and Concept References
 ------------------------------------
 
@@ -1511,6 +1601,8 @@ The **File** menu exports the Language you're editing to files other apps can re
 - **Export Lexicon to LIFT…** saves a LIFT file (``.lift``), see below.
 - **Export Dictionary as PDF…** saves a printable dictionary, see below.
 - **Export Grammar Sketch as PDF…** saves a readable write-up of the Language, see below.
+
+Interlinear Glosses are exported from the **Texts** page instead, as LaTeX or PDF. See `Interlinear Glosses as LaTeX`_ and `Interlinear Glosses as PDF`_.
 
 Exporting a Lexicon as LIFT
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1546,21 +1638,39 @@ Printable dictionary
 ~~~~~~~~~~~~~~~~~~~~
 
 To print or share a Language's Lexicon, open the Language and click **File** → **Export Dictionary as PDF…**.
-Write a short description of the Language for the title page, like who speaks it and where, then click **Export…** and pick where to save the PDF.
+Write a short description of the Language for the title page, like who speaks it and where, pick what goes in, then click **Export…** and pick where to save the PDF.
 Wordweaver keeps the description with the Language, so it's filled in next time.
 
-The dictionary starts with a title page with the Language's name and description. After it, every Entry gets a paragraph like this one:
+The dictionary starts with a title page with the Language's name and description. It can have two directions, and each starts on a new page.
+Under **Directions**, check either one or both:
 
-.. code-block:: text
+- **Testish to English** lists every Entry by its spelling. Each one gets a paragraph like this one:
 
-    shati /ʃati/ noun 1. cat. 2. small wild animal. From Proto-Testish /ʃata/ ‘cat’.
+  .. code-block:: text
 
-- The headword is the Entry's spelling in the primary Orthography, in bold. Without an Orthography, it's the Form.
-- Then the Form in IPA, between slashes, and the Part of Speech in italics. An Affix without a Part of Speech shows its kind, like *suffix*.
-- Then the Definitions, numbered when there's more than one. Each has its Glosses, its technical terms in brackets, and its description.
-- Last, where the word came from: *From* a parent Language for an inherited Entry, or *Loanword from* and *Calque from* for a borrowed one.
+      shati /ʃati/ noun 1. cat. 2. small wild animal. From Proto-Testish /ʃata/ ‘cat’.
 
-Entries are sorted by their spelling, ignoring capitals, with a heading for each first letter. Homophones each get their own paragraph.
+  - The headword is the Entry's spelling in the primary Orthography, in bold. Without an Orthography, it's the Form.
+  - Then the Form in IPA, between slashes, and the Part of Speech in italics. An Affix without a Part of Speech shows its kind, like *suffix*.
+  - Then the Definitions, numbered when there's more than one. Each has its Glosses, its technical terms in brackets, and its description.
+  - Last, where the word came from: *From* a parent Language for an inherited Entry, or *Loanword from* and *Calque from* for a borrowed one.
+
+  Entries are sorted by their spelling in the primary Orthography's Collation Order (see `Collation Order`_), or in the Script's
+  Grapheme order when it doesn't set one, with a heading for each first letter. Homophones each get their own paragraph.
+
+- **English to Testish** is the index, for looking up a word in your own language.
+  Every Gloss is listed once, sorted alphabetically, ignoring capitals and accents, with the Entries it glosses after it:
+
+  .. code-block:: text
+
+      cat shati /ʃati/ noun; mau /mau/ noun
+
+The sides are named after the Project's Gloss Language.
+
+To make a themed word list, check Tags or Parts of Speech under the directions.
+With Tags checked, only Entries with at least one of them go in. With Parts of Speech checked, only Entries with one of them go in.
+With both, an Entry needs to pass both, like nouns tagged *animals*. The filters apply to both directions, and with nothing checked, every Entry goes in.
+The dialog says how many Entries will go in.
 Entries that don't have a Form yet, like ones seeded from a Concept List, are left out.
 
 The PDF is set in Charis SIL, a font made for IPA, and the font is saved inside the PDF, so it looks the same on any computer and prints as it shows.
