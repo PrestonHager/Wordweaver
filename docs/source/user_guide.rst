@@ -168,6 +168,8 @@ Once a Grapheme has a code point, it keeps it through every save and export, so 
 A removed Grapheme's code point isn't given to a new Grapheme, and two Scripts in a Project never get the same one, so their fonts can be installed side by side.
 Code points you type yourself are never changed. Clearing the code point of a Private Use Grapheme keeps the one it has, and clearing any other gives it the next free one.
 
+Removing a Script also removes every Orthography that writes with it. Wordweaver asks first and names them.
+
 Drawing Glyphs
 ~~~~~~~~~~~~~~
 
@@ -255,3 +257,156 @@ Click **Export for macOS (.keylayout)** and pick where to save the file. Wordwea
 Install your Script's font too, so the characters show up.
 While you hold Command or Control, keys type the usual US letters, so shortcuts like Command-C keep working.
 Apple's own ISO keyboards send each other's codes for the key left of 1 and the ISO key, so on those keyboards what you put on those two keys comes out swapped.
+
+Orthographies
+-------------
+
+An Orthography is how one Language writes its Forms in one of the Project's Scripts.
+A Language can have several, like a native script and a romanization, and one of them is marked as primary.
+Two Languages can write with the same Script and still spell things their own way.
+Open the **Orthographies** page from the sidebar to edit the picked Language's Orthographies.
+
+Making an Orthography
+^^^^^^^^^^^^^^^^^^^^^
+
+Type a name, pick the Script it writes with, and click **Add**. Add a Script on the **Scripts** page first if there isn't one yet.
+The first Orthography is the primary one. Pick another and click **Make Primary** to change that.
+The primary Orthography's spelling is shown first everywhere.
+
+Each Orthography has a **Writing System Type**: alphabet, abjad, abugida, syllabary, logography, or featural.
+It's only a label that says how the Orthography uses its Script, and it doesn't change how anything is spelled.
+
+Spelling Rules
+^^^^^^^^^^^^^^
+
+A Spelling Rule says how to write a Phoneme, or a sequence of Phonemes, with Graphemes.
+Type the Phonemes in IPA, like ``ʃ`` or ``ts``, and the Graphemes to write them with, like ``sh`` or ``c``, and click **Add**.
+Type Graphemes as the characters themselves, or as code points like ``U+E000`` for an invented script.
+Leave the Graphemes empty for Phonemes that aren't written at all.
+
+To spell a Form, Wordweaver goes through its Phonemes and uses the longest rule that fits at each point.
+That's how digraphs work: with rules for ``t``, ``s``, and ``ts``, the Form /tsa/ is spelled with the ``ts`` rule, not ``t`` then ``s``.
+If two rules spell the same Phonemes, the higher one in the table wins. Use the arrow buttons to move a rule up or down.
+
+A rule can also say **Where** it applies, so one Phoneme can be spelled differently in different places.
+Pick what has to come right before the Phonemes and right after them: anything, the word edge (``#``), a Phoneme Class, or a Phoneme.
+This is the same notation as Allophone Rules. For example, with a rule /s/ → ``s`` and a rule /s/ → ``ss`` where Vowel _ Vowel,
+the Form /asa/ is spelled ``assa`` and /sat/ is spelled ``sat``.
+The longest rule still wins first. Among rules for the same Phonemes that fit, the one that says more about where it applies wins,
+so a rule with both sides set beats a rule with one side, which beats a rule for anywhere. Only then does the order in the table matter.
+If no rule fits a Phoneme in some place, like when its only rule is for between vowels, that spot is a gap.
+
+If you remove a Grapheme from its Script, the rules that write it are kept but shown in red, and they spell nothing until you fix them.
+If you remove a Phoneme or Phoneme Class that a rule's context names, the rule is shown in red and spells nothing too.
+Give it a new context before you save, since a rule whose context is gone isn't saved, just like an Allophone Rule.
+
+Abjads
+^^^^^^
+
+An abjad writes consonants and leaves most vowels out.
+Set the Writing System Type to abjad, and click **Leave Out Vowels** to add a rule that writes nothing for each vowel that doesn't have a rule yet.
+You can also add one by hand: type the Phoneme and leave the Graphemes empty.
+Phonemes left out like this aren't gaps. They're spelled, just with nothing.
+Add rules with a context for the places where a vowel is written after all, like /a/ → ``ا`` where # _ for a vowel at the start of a word.
+
+Gaps
+^^^^
+
+Under the rules, **Gaps** lists every Form in the Lexicon that the Orthography can't fully spell, and the Phonemes that had no rule.
+In a spelling, a ``?`` marks each Phoneme that couldn't be spelled.
+Add rules for those Phonemes to fill the gaps.
+
+The **Lexicon** shows each Entry's spelling in every Orthography next to its Form, written like ⟨shala⟩, with the primary one first.
+Hover over an Entry to see which Orthography each spelling is from.
+
+Reading Text Back
+^^^^^^^^^^^^^^^^^
+
+**Read Back** turns text written in the Orthography back into the Forms it spells.
+Type or paste the text and click **Read**. Each word is read on its own, and words are split at spaces and at punctuation the Script doesn't have.
+Type Graphemes as the characters themselves, or as code points like ``U+E000``.
+
+Reading back isn't always one-to-one, so each word lists every Form that spells it:
+
+- With rules /ʃ/ → ``sh``, /s/ → ``s``, and /h/ → ``h``, the word ``shak`` could be /ʃak/ or /shak/.
+- In an abjad, the vowels aren't written, so ``kt`` could be /kt/, /kata/, /kit/, and many more.
+- If two rules write the same Graphemes, either Phoneme could be behind them.
+
+Under the Forms, Read Back says where the word is ambiguous, like "⟨sh⟩ can be read as /ʃ/ or /sh/".
+Forms that an Entry in the Lexicon has come first, with the Entry's Gloss. Then come Forms that fit the Phonotactics,
+if the Language has Syllable Structures, then the Forms that leave the fewest Phonemes unwritten.
+A Form is only listed if spelling it gives back exactly the same text, so contexts are respected:
+with a rule that writes /s/ as ``ss`` between vowels, ``assa`` reads as /asa/ (or /assa/), but ``asa`` can't be read.
+
+An abjad word can have thousands of readings, so Read Back stops after the first 200, starting with the ones that leave the fewest Phonemes out.
+Lexicon Entries are always found, however many readings there are.
+
+When a word can't be read, Read Back says where it stopped: a character that isn't a Grapheme in the Script,
+a Grapheme no Spelling Rule writes, or a spot where the rules that write it don't fit.
+
+Texts
+-----
+
+A Text is a story, a poem, or a set of examples written in one Language.
+Open the **Texts** page from the sidebar to write Texts in the picked Language.
+Type a name and click **Add** to start one. You can rename or remove it, and removing a Text with Sentences asks first.
+
+Writing Sentences
+^^^^^^^^^^^^^^^^^
+
+Type a Sentence's words in the first box, and what it means in the **Free translation** box, then click **Add** or press Enter.
+Type each word in IPA, like ``ʃati``, or spelled in the Orthography you're viewing, like ``shati``.
+Wordweaver links each word to an Entry in the Lexicon, or to one of its inflected forms from its Paradigm.
+So ``ʃati`` can be the plural of the Entry /ʃat/, and the Sentence shows it as a plural even if you later change the Grammar's rules.
+Punctuation, like ``.``, ``,``, ``¿``, or ``«``, is kept as it is.
+
+Pick a Sentence to change it. Its words and translation go back in the boxes, and **Update** saves your changes.
+Use the arrow buttons to move it up or down, and **Remove** to take it out.
+**New Sentence** clears the boxes so you can type another.
+
+Under the boxes, **Words** shows each word of the picked Sentence, with its Form, its Entry's Glosses, and the Values of the inflected form, like ``PL``.
+If a word could be more than one Entry, like two Homophones, pick it in the table and choose which one it is.
+
+Words that aren't in the Lexicon
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+A word that doesn't match any Entry is marked with ⚠ and "Not in the Lexicon".
+Pick it in the **Words** table, check its Form, type a Gloss, and click **Coin Entry** to add it to the Lexicon.
+Every place you typed that word, in any Text, then uses the new Entry.
+
+If you remove an Entry that a Text uses, the Lexicon warns you first.
+Its words stay in the Text, marked as not in the Lexicon, so you can coin them again.
+
+Reading a Text in an Orthography
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Use **Show in** to read the Text in IPA or in any of the Language's Orthographies. It starts on the primary one.
+Each word is spelled from its inflected Form, and a ``?`` marks each Phoneme with no Spelling Rule.
+Sentences with gaps or unknown words are shown in red, with a ⚠ line saying what's wrong.
+
+Interlinear Gloss
+^^^^^^^^^^^^^^^^^
+
+Pick a Sentence to see it as an **Interlinear Gloss**, the layout linguists use for examples.
+Each word gets a column with three lines, and the free translation goes underneath in quotes:
+
+.. code-block:: text
+
+    shati   miranu.
+    ʃat-i   mira-nu
+    cat-PL  see-PST.PL
+    ‘The cats saw.’
+
+- The first line is the Sentence spelled in the Orthography picked in **Show in**, or in IPA.
+- The second line splits each word into its Morphemes, in IPA, with a hyphen between them.
+- The third line glosses each Morpheme. A Root uses its first Definition's first Gloss, and an inflectional Affix uses the
+  abbreviations of the Values it marks, like ``PL``. When one Affix marks several Values, they're joined with a period, like ``PST.PL``.
+  You can change a Value's abbreviation on the **Grammar** page.
+- A Value with no Affix of its own, like an unmarked singular, goes on the Root's Gloss with a period, like ``cat.SG``.
+  An Irregular Form isn't split, so all its Values go there too, like ``go.PST``.
+- A Value made by a Root change goes on with a backslash, like ``sing\PST``, and an infix goes in angle brackets, like ``s<um>ulat`` over ``write<AV>``.
+- A circumfix is glossed on both sides of what it wraps, like ``ge-spil-t`` over ``PTCP-play-PTCP``.
+- A word built from Morphemes is split into them, like ``u-sol`` over ``not-sun``, as long as their Forms still add up to the word's Form.
+- A word that isn't in the Lexicon shows as typed, with ``?`` for its Gloss, in red.
+
+Click **Copy** to copy the Interlinear Gloss as plain text, with the columns lined up for a fixed-width font.
