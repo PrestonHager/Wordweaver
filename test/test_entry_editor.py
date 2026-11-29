@@ -14,11 +14,23 @@ sys.path.append(str(Path(__file__).resolve().parent.parent / "src"))
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QApplication, QDialog
 
+from concepticon import ConceptList, ConcepticonSenses
 from entry_editor import EntryEditor, HomophoneWarning, MorphemeFields, MorphemePicker
-from lexicon import AffixType, Form, MorphemeRole
+from lexicon import AffixType, ConceptReference, ConceptSource, Form, MorphemeRole
+from sense_picker import SensePicker
 from wordweaver_project import Project
 
 app = QApplication.instance() or QApplication([])
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+def concepticon(id: str) -> ConceptReference:
+    return ConceptReference(ConceptSource.CONCEPTICON, id)
+
+def pick_first(picker: SensePicker) -> QDialog.DialogCode:
+    # Stands in for the picker's exec, picking the first sense the search found.
+    picker.accept()
+    return QDialog.DialogCode.Accepted
 
 class TestEntryEditorFormCheck(unittest.TestCase):
     def setUp(self):
@@ -260,6 +272,73 @@ class TestEntryEditorMorphemes(unittest.TestCase):
         warning.assert_called_once()
         self.assertNotEqual(editor.result(), QDialog.DialogCode.Accepted)
         self.assertTrue(self.sun.is_root)
+
+class TestEntryEditorConceptReferences(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.project = Project("Test Project")
+        self.language = self.project.add_language("Testish")
+        self.lexicon = self.language.lexicon
+        # A new user hasn't downloaded the Concepticon table, so this one has no file yet.
+        self.not_downloaded = ConcepticonSenses(Path(self.temp_dir.name) / "concepticon.tsv")
+        self.table = ConcepticonSenses(FIXTURES / "concepticon_concepts.tsv")
+
+    def tearDown(self):
+        self.temp_dir.cleanup()
+
+    def test_seeded_definition_names_its_concept_without_the_table(self):
+        self.lexicon.seed_from_concept_list(ConceptList.load(FIXTURES / "concept_list.json"))
+        water = self.lexicon.unfinished()[-1]
+        editor = EntryEditor(self.language, water, concepts=self.not_downloaded)
+        self.assertEqual(editor.reference_label.text().splitlines()[1:], ["concepticon:948"])
+        self.assertTrue(editor.reference_label.text().startswith("WATER: Common liquid"))
+        self.assertFalse(self.not_downloaded.is_downloaded())
+        # Once the table is there, it names the concept from that, with its category.
+        editor = EntryEditor(self.language, water, concepts=self.table)
+        self.assertTrue(editor.reference_label.text().startswith("WATER (person/thing): Common liquid"))
+
+    def test_unknown_concept_shows_its_id_and_says_why(self):
+        entry = self.lexicon.add("ta", ["boiled water"])
+        self.lexicon.set_concept_reference(entry, entry.definitions[0], concepticon("3362"))
+        editor = EntryEditor(self.language, entry, concepts=self.not_downloaded)
+        self.assertEqual(editor.reference_label.text(), "concepticon:3362\nConcepticon isn't downloaded, so only the ID is shown.")
+        self.assertTrue(editor.unlink_button.isEnabled())
+
+    def test_retired_concept_says_what_replaces_it(self):
+        entry = self.lexicon.add("ta", ["thigh"])
+        self.lexicon.set_concept_reference(entry, entry.definitions[0], concepticon("800"))
+        editor = EntryEditor(self.language, entry, concepts=self.table)
+        self.assertIn("THIGH (person/thing)", editor.reference_label.text())
+        self.assertIn("replaced it with UPPER LEG (THIGH)", editor.reference_label.text())
+
+    def test_link_and_unlink_by_hand_on_any_definition(self):
+        entry = self.lexicon.add("ta", ["water"])
+        self.lexicon.set_concept_reference(entry, entry.definitions[0], concepticon("948"))
+        self.lexicon.add_definition(entry, ["thigh"])
+        editor = EntryEditor(self.language, entry, concepts=self.table)
+        # Link the second Definition. The search starts from its Gloss and finds the concept that replaces THIGH.
+        editor.definition_list.setCurrentRow(1)
+        with mock.patch.object(SensePicker, "exec", pick_first):
+            editor.link_concept()
+        self.assertTrue(editor.reference_label.text().startswith("UPPER LEG (THIGH) (person/thing)"))
+        # Then unlink the first, and the second keeps its link.
+        editor.definition_list.setCurrentRow(0)
+        self.assertIn("concepticon:948", editor.reference_label.text())
+        editor.unlink_sense()
+        self.assertEqual(editor.reference_label.text(), "None linked")
+        editor.definition_list.setCurrentRow(1)
+        self.assertIn("concepticon:471", editor.reference_label.text())
+        editor.accept()
+        self.assertEqual([d.concept_reference for d in entry.definitions], [None, concepticon("471")])
+        # The links come back after a save and load, on the same Definitions.
+        file = Path(self.temp_dir.name) / "linked.wwproj"
+        self.project.save(file)
+        loaded = Project.load(file).languages[0]
+        self.assertEqual([(d.glosses, d.concept_reference) for d in loaded.lexicon.get(entry.id).definitions],
+                         [(("water",), None), (("thigh",), concepticon("471"))])
+        editor = EntryEditor(loaded, loaded.lexicon.get(entry.id), concepts=self.not_downloaded)
+        editor.definition_list.setCurrentRow(1)
+        self.assertTrue(editor.reference_label.text().startswith("UPPER LEG (THIGH): The part of the leg"))
 
 if __name__ == "__main__":
     unittest.main()

@@ -786,6 +786,7 @@ class OrthographyPage(QWidget):
         glyphs = project.glyphs if project is not None else None
         for card in (self.orthography_card, self.entry_rules_card, self.conventions_card, self.gap_card, self.read_card):
             card.glyphs = glyphs
+        self.entry_rules_card.project = project
         self.list_card.set_language(project, language)
         self._update_header()
         # Start on the primary Orthography, so there's something to look at.
@@ -841,6 +842,8 @@ class OrthographyPage(QWidget):
     def _on_orthography_changed(self):
         # The list shows each one's Writing System Type, and the gaps follow the rules.
         self.list_card.refresh()
+        # Only a logography offers to seed itself from the Lexicon, so that follows the Writing System Type.
+        self.entry_rules_card.refresh()
         self.gap_card.show_gaps(self.language, self.orthography_card.orthography)
         self.read_card.set_orthography(self.language, self.orthography_card.orthography)
         # The preview of how a Sentence is written follows the Spelling Rules too.

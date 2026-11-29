@@ -11,13 +11,14 @@ import sys
 from os import path
 sys.path.append(path.abspath(path.join(path.dirname(__file__), '../src')))
 
-from concepticon import LISTS_DIR, ConceptList, ConcepticonSenses, concept_lists
+from concepticon import LISTS_DIR, Concept, ConceptList, ConcepticonSenses, concept_lists, listed_concepts
 from lexicon import ConceptReference, ConceptSource, Form
 from lexicon_csv import split_values
-from senses import NotDownloadedError
+from senses import NotDownloadedError, look_up_reference
 from wordweaver_project import Project
 
-# Six real concepts from the Swadesh 100 and ten rows of the real Concepticon table, so tests never need the network.
+# Six real concepts from the Swadesh 100 and twelve rows of the real Concepticon table, so tests never need the network.
+# THIGH (800) is retired in favor of UPPER LEG (THIGH) (471), which the Swadesh 100 links to.
 FIXTURES = Path(__file__).parent / "fixtures"
 CONCEPT_LIST = FIXTURES / "concept_list.json"
 CONCEPT_TABLE = FIXTURES / "concepticon_concepts.tsv"
@@ -92,6 +93,22 @@ class TestSeeding(unittest.TestCase):
         # Seeding the loaded Lexicon still knows what's already there.
         self.assertEqual(loaded.seed_from_concept_list(self.concepts), [])
 
+    def test_concept_twice_in_a_list_is_one_entry_with_both_words(self):
+        # Baroni's list has TABLE twice, as "desk" and "table". Neither word should get lost.
+        table = Concept("1775", "TABLE", english="desk")
+        added = self.lexicon.seed_from_concept_list([table, Concept("1775", "TABLE", english="table"), Concept("1775", "TABLE", english="desk")])
+        self.assertEqual(len(added), 1)
+        self.assertEqual(added[0].definitions[0].glosses, ("desk", "table"))
+        self.assertEqual(added[0].definitions[0].concept_reference, concepticon("1775"))
+        self.assertEqual(self.lexicon.seed_from_concept_list([table]), [])
+
+    def test_seed_gloss_lowers_capitals(self):
+        # Some lists write their English words in capitals, which would make every seeded Gloss shout.
+        self.assertEqual(Concept("1", "GREY", english="GREY").seed_gloss, "grey")
+        self.assertEqual(Concept("1", "ASK", english="ASK (about)").seed_gloss, "ask (about)")
+        self.assertEqual(Concept("1209", "I", english="I").seed_gloss, "I")
+        self.assertEqual(Concept("98", "ALL").seed_gloss, "all")
+
     def test_seeded_entries_export_to_csv(self):
         self.lexicon.seed_from_concept_list(self.concepts)
         rows = list(csv.reader(io.StringIO(self.project.export_lexicon_csv(self.language)[1:], newline="")))[1:]
@@ -113,6 +130,34 @@ class TestShippedLists(unittest.TestCase):
         self.assertEqual(swadesh.license, "CC-BY-4.0")
         self.assertIn("Concepticon v3.4.0", swadesh.attribution)
         self.assertIn("v3.4.0", swadesh.source)
+
+    def test_every_list_seeds_linked_entries_that_round_trip(self):
+        for concept_list in concept_lists():
+            with self.subTest(concept_list.id):
+                project = Project("Test Project")
+                lexicon = project.add_language("Test").lexicon
+                added = lexicon.seed_from_concept_list(concept_list)
+                # Each concept is linked by exactly one seeded Definition, with the list's word as a Gloss, and nothing shouts.
+                linked = {entry.definitions[0].concept_reference: entry for entry in added}
+                self.assertEqual(len(linked), len(added))
+                self.assertEqual(set(linked), {concepticon(concept.id) for concept in concept_list})
+                for concept in concept_list:
+                    self.assertTrue(concept.id.isdigit())
+                    self.assertIn(concept.seed_gloss, linked[concepticon(concept.id)].glosses)
+                    self.assertNotRegex(concept.seed_gloss, r"\b[A-Z]{2,}\b")
+                with tempfile.TemporaryDirectory() as folder:
+                    file = Path(folder) / "seeded.wwproj"
+                    project.save(file)
+                    loaded = Project.load(file).languages[0].lexicon
+                self.assertEqual([(e.id, e.glosses, [d.concept_reference for d in e.definitions]) for e in loaded],
+                                 [(e.id, e.glosses, [d.concept_reference for d in e.definitions]) for e in added])
+                self.assertEqual(loaded.seed_from_concept_list(concept_list), [])
+
+    def test_listed_concepts_name_every_seeded_concept(self):
+        concepts = listed_concepts()
+        for concept_list in concept_lists():
+            for concept in concept_list:
+                self.assertEqual(concepts[concept.id].gloss, concept.gloss)
 
     def test_lists_ship_with_the_app(self):
         spec = (Path(__file__).parent.parent / "Wordweaver.spec").read_text(encoding="utf-8")
@@ -140,6 +185,29 @@ class TestConcepticonSenses(unittest.TestCase):
         self.assertEqual(water.pos_name, "person/thing")
         self.assertTrue(water.gloss.startswith("Common liquid (H₂O)"))
         self.assertIsNone(self.senses.get("99999"))
+
+    def test_search_links_the_concept_that_replaces_a_retired_one(self):
+        # Searching "thigh" used to link THIGH, which Concepticon retired, so seeding the Swadesh 100 added "thigh" again.
+        self.assertEqual([s.id for s in self.senses.search("thigh")], ["471"])
+        self.assertEqual(self.senses.get("800").lemmas, ("THIGH",))
+        self.assertEqual(self.senses.replacement("800").id, "471")
+        self.assertIsNone(self.senses.replacement("471"))
+        self.assertIsNone(self.senses.replacement("99999"))
+
+    def test_get_knows_listed_concepts_before_downloading(self):
+        with tempfile.TemporaryDirectory() as folder:
+            senses = ConcepticonSenses(Path(folder) / "concepticon.tsv")
+            water = senses.get("948")
+            self.assertEqual((water.reference, water.lemmas, water.label()[:7]), (concepticon("948"), ("WATER",), "WATER: "))
+            self.assertIsNone(senses.replacement("800"))
+            # BOILED WATER isn't in any list, so it has to wait for the download.
+            with self.assertRaises(NotDownloadedError):
+                senses.get("3362")
+            self.assertEqual(look_up_reference(concepticon("948"), senses).name, "WATER")
+            unknown = look_up_reference(concepticon("3362"), senses)
+            self.assertEqual((unknown.sense, unknown.name), (None, "concepticon:3362"))
+            self.assertEqual(unknown.note, "Concepticon isn't downloaded, so only the ID is shown.")
+        self.assertEqual(look_up_reference(concepticon("99999"), self.senses).note, "It isn't in Concepticon.")
 
     def test_download(self):
         with tempfile.TemporaryDirectory() as folder:

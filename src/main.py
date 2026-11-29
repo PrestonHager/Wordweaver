@@ -704,7 +704,9 @@ class App(QMainWindow):
         concept_list = lists[names.index(name)]
         # Then seed it, and open the Lexicon on just the new unfinished Entries so you can start filling in Forms.
         added = self.language.lexicon.seed_from_concept_list(concept_list)
-        skipped = len(concept_list) - len(added)
+        # A list can name a concept twice, which seeds one Entry, so only the other concepts were already linked.
+        concepts = len({concept.id for concept in concept_list})
+        skipped = concepts - len(added)
         if added:
             self.lexicon_page.unfinished_filter.setChecked(True)
         self.lexicon_page.refresh(self.project, self.language)
@@ -715,6 +717,9 @@ class App(QMainWindow):
             message = f"Added {len(added)} Entr{'y' if len(added) == 1 else 'ies'} from {concept_list.name}."
             if skipped:
                 message += f" Skipped {skipped} that {'was' if skipped == 1 else 'were'} already linked."
+            twice = len(concept_list) - concepts
+            if twice:
+                message += f" {twice} concept{' is' if twice == 1 else 's are'} in the list twice, so both words went on one Entry."
         message += f"\n\nConcepts from Concepticon ({concept_list.license}): {concept_list.attribution}"
         QMessageBox.information(self, "Seeded Lexicon", message)
         self.logger.info(f"Seeded {len(added)} Entries in \"{self.language.name}\" from {concept_list.id}")
