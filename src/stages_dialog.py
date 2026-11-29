@@ -8,6 +8,7 @@ from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QDialogButto
 from descent import Descent
 from icons import icon, pixmap
 from intermediate_stage import IntermediateStage
+from promote import PromotionPlan, promotion_plan
 from sound_changes_dialog import change_text
 from theme import theme
 from widgets import Button, DialogBody, fit_to_screen, label
@@ -46,6 +47,30 @@ def ask_about_exceptions(parent: QWidget, stage: IntermediateStage, count: int) 
     box.deleteLater()
     return MOVE_TO_END if clicked is move else DROP if clicked is drop else None
 
+def _count(count: int, one: str, many: str) -> str:
+    return f"{count} {one if count == 1 else many}"
+
+def promotion_text(stage: IntermediateStage, plan: PromotionPlan) -> str:
+    """What promoting a Stage does, for asking first."""
+    parent, daughter = plan.parent.name, plan.daughter.name
+    text = (f"{stage.name} becomes a Language between {parent} and {daughter}, with {parent}'s Lexicon as it is at the Stage. "
+            f"The {_count(plan.before, 'Change', 'Changes')} before it go on the link from {parent} to {stage.name}, "
+            f"and the {_count(plan.after, 'Change', 'Changes')} after it on the link from {stage.name} to {daughter}, in the same order.")
+    if plan.moved:
+        text += f" {_count(plan.moved, 'Exception', 'Exceptions')} at or before the Stage move into {stage.name} as hand edits."
+    return text + f" {daughter} then shows out of date. Recalculating it gives the same Forms."
+
+def ask_to_promote(parent: QWidget, stage: IntermediateStage, plan: PromotionPlan) -> bool:
+    """Ask before promoting a Stage to a Language, saying what it does. True to go ahead."""
+    box = QMessageBox(QMessageBox.Icon.Question, "Promote Stage", f"Promote {stage.name} to a Language?", QMessageBox.StandardButton.Cancel, parent)
+    box.setInformativeText(promotion_text(stage, plan))
+    promote = box.addButton("Promote", QMessageBox.ButtonRole.AcceptRole)
+    box.setDefaultButton(promote)
+    box.exec()
+    clicked = box.clickedButton()
+    box.deleteLater()
+    return clicked is promote
+
 class StagesDialog(QDialog):
     """Lists the Intermediate Stages on the links into a daughter Language, between its Changes, and shows the Lexicon at each.
 
@@ -59,6 +84,8 @@ class StagesDialog(QDialog):
         self.daughter = daughter
         self.links = project.descents.links_into(daughter)
         self.selected: IntermediateStage | None = None
+        # The Languages made by promoting Stages, so the window can say so when this closes.
+        self.promoted: list[Language] = []
         self.setWindowTitle(f"Stages into {daughter.name}")
 
         # The fields go in a body that scrolls on a short screen, so the buttons below it always show.
@@ -112,9 +139,16 @@ class StagesDialog(QDialog):
         layout.addLayout(buttons)
 
         # Last, the picked Stage's Lexicon: each parent Entry's Form, and what it was at the Stage.
+        # The Stage can become a full Language with that Lexicon, so the button for that goes next to it.
+        title_row = QHBoxLayout()
         self.lexicon_title = label("", "muted", self)
         self.lexicon_title.setWordWrap(True)
-        layout.addWidget(self.lexicon_title)
+        title_row.addWidget(self.lexicon_title, 1)
+        self.promote_button = Button("Promote", "git-commit-vertical", tooltip="Turn the picked Stage into a full Language, "
+                                     "splitting the link in two there", parent=self)
+        self.promote_button.clicked.connect(self.promote_stage)
+        title_row.addWidget(self.promote_button, 0, Qt.AlignmentFlag.AlignBottom)
+        layout.addLayout(title_row)
         self.table = QTableWidget(self)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
@@ -201,6 +235,24 @@ class StagesDialog(QDialog):
         self.project.descents.remove_stage(stage, drop_exceptions=drop)
         self._refresh(None)
 
+    def promote_stage(self):
+        """Promote the picked Stage to a full Language between the parent and the daughter, after asking first."""
+        stage = self.selected
+        if stage is None:
+            return
+        if not ask_to_promote(self, stage, promotion_plan(self.project.descents, stage)):
+            return
+        try:
+            language = self.project.promote_stage(stage)
+        except ValueError as e:
+            self._show_error(str(e))
+            return
+        self.promoted.append(language)
+        # The link now starts at the new Language, so its name in the picker changes.
+        for index, descent in enumerate(self.links):
+            self.link_picker.setItemText(index, f"From {self.project.descents.parent_of(descent).name}")
+        self._on_link_picked()
+
     def _on_link_picked(self):
         link = self.link
         if link is not None:
@@ -247,6 +299,7 @@ class StagesDialog(QDialog):
         self.name_input.setText(stage.name if stage is not None else "")
         self.save_button.setEnabled(stage is not None)
         self.remove_button.setEnabled(stage is not None)
+        self.promote_button.setEnabled(stage is not None)
         count = len(self.project.descents.changes(self.link)) if self.link is not None else 0
         self.up_button.setEnabled(stage is not None and stage.position > 0)
         self.down_button.setEnabled(stage is not None and stage.position < count)
@@ -298,4 +351,4 @@ class StagesDialog(QDialog):
         self.error.setText(message)
         self.error.setVisible(bool(message))
 
-__all__ = ["DROP", "MOVE_TO_END", "StagesDialog", "ask_about_exceptions", "stage_place_text"]
+__all__ = ["DROP", "MOVE_TO_END", "StagesDialog", "ask_about_exceptions", "ask_to_promote", "promotion_text", "stage_place_text"]

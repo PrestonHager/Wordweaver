@@ -28,6 +28,7 @@ ICONS = [
     "folder-open",
     "funnel",
     "git-branch",
+    "git-commit-vertical",
     "git-merge",
     "history",
     "import",

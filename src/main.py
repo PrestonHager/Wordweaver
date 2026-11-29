@@ -380,7 +380,15 @@ class App(QMainWindow):
         daughter = daughter or self.language
         if self.project is None or daughter is None or not self.project.descents.links_into(daughter):
             return
-        StagesDialog(self.project, daughter, self).exec()
+        dialog = StagesDialog(self.project, daughter, self)
+        dialog.exec()
+        for language in dialog.promoted:
+            parent = self.project.descents.parents(language)
+            message = (f"Promoted {language.name} to a Language between {parent[0].name if parent else 'its parent'} and {daughter.name}. "
+                       f"Recalculate {daughter.name}: its Forms come out the same.")
+            self.status_bar.showMessage(message, 8000)
+            self.logger.info(message)
+        dialog.deleteLater()
         self._update_project_view()
 
     def detach(self, daughter: Language | None = None):

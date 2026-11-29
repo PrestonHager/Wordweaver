@@ -288,6 +288,7 @@ A word like *kat*, *kati* has no *o* to change, so its plural comes out *kat*, j
 - A cell that evolves into nothing is left regular.
 - An Entry whose Form you've edited, so an Exception keeps it, inflects by the daughter's rules, and Recalculating keeps no Irregular Forms for it.
   The ones you made by hand stay. Remove the Exception and Recalculate to get the Irregular Forms back.
+  The same goes for the words that come down from it into the daughter's own daughters, since its Paradigm isn't history any more.
   Picking one of two parents' Competing Forms is different: the Entry takes that parent's Irregular Forms (see Competing Forms).
 
 Intermediate Stages
@@ -313,6 +314,28 @@ A Stage keeps only its name and its place, so it always shows the Changes as the
 It has no Lexicon, Grammar, or Texts of its own.
 Moving Changes around doesn't move a Stage, so it stays after the same number of Changes.
 Adding or removing a Change above a Stage moves the Stage along with it, so the Changes above it stay the same.
+
+Promoting a Stage
+^^^^^^^^^^^^^^^^^
+
+When a Stage needs to be a Language of its own, with its own Lexicon you can edit and its own daughters, pick it and press **Promote**.
+Wordweaver says what will happen and asks first. Promoting *Middle Test* on the link from Proto-Test to Test:
+
+- Makes a new Language called *Middle Test*, between Proto-Test and Test. Rename it like any other Language.
+  It starts with copies of Proto-Test's sounds (its Phonemes, Phoneme Classes, Syllable Structures, Phonotactic Constraints, and Suprasegmentals)
+  and the outline of its Grammar, the same as a new daughter.
+- Splits the link in two at the Stage. The Changes above the Stage go on the link from Proto-Test to Middle Test, and the ones below it
+  on the link from Middle Test to Test, in the same order. Turned-off Changes stay turned off, and Scopes pick the same words.
+- Gives Middle Test the Stage's Lexicon: each of Proto-Test's words as the Changes above the Stage made it.
+- Moves the Exceptions attached at the Stage, or at a Stage above it, into Middle Test, where they're hand edits on its words.
+  The ones at the end of the link, or at a Stage below it, stay with Test.
+- Keeps the other Stages on their side of the split. The Stage you promoted goes, since Middle Test takes its place.
+
+Test's words now come from Middle Test's, so Test shows **Out of date**. Recalculating it gives every word the same Form as before.
+Loanwords that follow their source aren't on the link, so they're left as they are.
+
+Middle Test has no Inflection rules of its own yet, the same as a new daughter.
+Words whose Form you edited by hand in Middle Test inflect by Test's own rules, the same as when the edit was an Exception on Test.
 
 Loanwords
 ~~~~~~~~~

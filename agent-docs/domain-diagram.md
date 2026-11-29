@@ -40,6 +40,8 @@ classDiagram
     Scope ..> InflectionClass : filters by
     Scope ..> Tag : filters by
     Promotion ..> IntermediateStage : turns into Language
+    Promotion ..> Descent : splits in two at the Stage
+    Promotion ..> ChangeException : moves ones at or before the Stage into the new Language
     Recalculation ..> Descent : reruns Changes
     Recalculation ..> Entry : rebuilds inherited
     Recalculation ..> Etymon : follows inherited
@@ -51,7 +53,7 @@ classDiagram
     ChangeException ..> IntermediateStage : attached at
     Descent "1" *-- "*" ChangeException : attached at the end or a Stage
     Recalculation ..> ChangeException : puts back at its Stage or after the Changes
-    ChangeException ..> IrregularForm : a kept Form stops Recalculated ones
+    ChangeException ..> IrregularForm : a kept Form stops Recalculated ones, down the family too
     Recalculation ..> CompetingForms : joins Entries that share an ancestor
     CompetingForms ..> Entry : two inherited Etymons, different Forms
     CompetingForms ..> ChangeException : the pick is kept as

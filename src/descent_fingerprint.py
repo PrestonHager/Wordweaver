@@ -60,6 +60,10 @@ def link_inputs(descents: "Descents", descent: "Descent") -> Iterator[object]:
         yield from paradigm_inputs(parent.grammar, entry, tagged)
         if joins:
             yield ("ancestors", entry.id, tuple(sorted(ancestor_ids(descents, entry))))
+        # A parent Entry whose own Form is kept by an Exception gives the daughter no Irregular Forms (see Descents.inflects_by_rules).
+        # It only goes in when it's so, so links whose parent has none keep the fingerprint they had.
+        if descents.inflects_by_rules(entry):
+            yield ("rules only", entry.id)
     for exception in descents.exceptions(descent):
         yield from exception_inputs(exception, descents.exception_stage(exception))
     yield from daughter_inputs(descents, descent)

@@ -163,6 +163,22 @@ class TestTwoParents(DetachTestCase):
         assert moved is not None
         self.assertEqual((moved.id, moved.descent_id, str(moved.form)), (exception.id, self.second.id, "gada"))
 
+    def test_an_exception_at_a_stage_moves_to_the_end_of_the_other_link(self):
+        # The other link doesn't have the Stage, so it goes at the end there, and the Project still saves and loads (#87).
+        dog = self.inherited(self.dog)
+        mother_etymon = self.inherited(self.mother).etymons[0]
+        self.daughter.lexicon._set_etymons(dog, [*dog.etymons, mother_etymon.__class__(999_001, EtymonKind.INHERITED, self.mother.id, self.second.id)])
+        [stage] = self.descents.stages(self.link)
+        exception = self.descents.add_exception(dog, form=Form.parse("gada", self.daughter.inventory.symbols), stage=stage)
+        self.descents.detach(self.link)
+        moved = self.descents.exception_of(dog)
+        assert moved is not None
+        self.assertEqual((moved.id, moved.descent_id, moved.stage_id), (exception.id, self.second.id, None))
+        self.project.save(self.file)
+        loaded = Project.load(self.file)
+        self.assertEqual([e.stage_id for e in loaded.descents.exceptions_into(next(l for l in loaded.languages if l.id == self.daughter.id))],
+                         [None])
+
 class TestRemovingTheParent(DetachTestCase):
     def test_removing_the_parent_detaches_the_same_way(self):
         dog = self.inherited(self.dog)

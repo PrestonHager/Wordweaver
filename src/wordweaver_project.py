@@ -18,6 +18,7 @@ from lexicon import AffixType, ConceptReference, ConceptSource, Definition, Entr
 from lexicon_csv import export_csv
 from phoneme_classes import DEFAULT_CLASS_ID_BLOCK, PhonemeClass, PhonemeClasses
 from phonology import Phoneme, PhonemeInventory
+import promote
 from sound_change import NotationError, SoundChange, SoundRule
 from sound_context import WORD_BOUNDARY, Context, ContextSide, Sound
 from syllable_context import SuprasegmentalEdit, SyllableConditions, ToneTest
@@ -251,6 +252,16 @@ class Project:
         copy_grammar_outline(parent.grammar, daughter.grammar)
         self._descents.link(parent, daughter)
         return daughter
+
+    def promote_stage(self, stage: IntermediateStage, name: str | None=None, kind: LanguageKind | None=None) -> Language:
+        """Turn an Intermediate Stage into a full Language between its link's parent and daughter, and give back the new Language.
+
+        It's named after the Stage unless `name` is given. Its link is split in two at the Stage, and the Exceptions attached at or before
+        the Stage move into the new Language as hand edits. See promote.promote_stage and promote.split_link.
+
+        :raises ValueError: If the Stage isn't on a link in this Project, or a Change after it can't be read against the new Language.
+        """
+        return promote.promote_stage(self, stage, name, kind)
 
     def recalculate(self, daughter: Language) -> RecalculationReport:
         """Rebuild a daughter's inherited Entries from its parents. See Descents.recalculate.

@@ -349,6 +349,10 @@ _Avoid_: Checkpoint, snapshot, sub-language
 
 **Promotion**:
 Turning an Intermediate Stage into a full Language, which splits its Descent link in two at that point.
+The new Language goes between the parent and the daughter, with copies of the parent's sounds and Grammar outline, and the Stage's Lexicon.
+The Changes before the Stage go on the link into it and the ones after on the link out of it, in order, with Scopes that pick the same Entries.
+The Exceptions attached at or before the Stage move into it as hand edits, and the later ones stay on the daughter.
+The daughter's inherited Etymons then point at the new Language's Entries, and Recalculating the daughter gives every Form it had before.
 _Avoid_: Conversion, upgrade
 
 **Scope**:
@@ -399,6 +403,7 @@ It keeps the Form, the Definitions, or both, and the parts it doesn't keep still
 Removing it brings back what the Changes make the next time the daughter is Recalculated.
 Detaching the daughter from the link folds it into its Entry.
 An Exception that keeps the Form, wherever it's attached, also stops Recalculation from making Irregular Forms for the Entry, since its Form no longer comes from the parent's, so it inflects by the daughter's own rules. Hand-made Irregular Forms stay.
+The Entries inherited from it further down the family get none either, since its Paradigm is only its own Language's rules, not history.
 A pick of one of the parents' Competing Forms is different: it takes that parent's Paradigm instead.
 _Avoid_: Override, irregular (that's a grammar term)
 
