@@ -156,6 +156,20 @@
       "description": "a word gains a meaning by association",
       "example": ["crown", "the monarch"],
       "note": "Write the whole Definition the word ends up with. It can keep the old Gloss next to the new one."
+    },
+    {
+      "name": "Semantic split",
+      "kind": "semantic",
+      "description": "a word with several meanings becomes separate words",
+      "example": ["bank 'shore; money-changer's bench'", "bank 'shore' and bank 'money-changer's bench'"],
+      "note": "Pick a Polysemous Entry and which of its Definitions go to each new Entry. It keeps the rest, and its ID, and each new Entry has the same Form and an inherited Etymon to it."
+    },
+    {
+      "name": "Semantic merger",
+      "kind": "semantic",
+      "description": "two of a word's meanings become one",
+      "example": ["'shade; shadow'", "'shade, shadow'"],
+      "note": "Pick the two Definitions by number. The merged one takes both of their Glosses, and Entries with fewer Definitions are left alone."
     }
   ]
 }

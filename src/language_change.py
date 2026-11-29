@@ -26,6 +26,9 @@ class ChangeKind(IntEnum):
     SOUND = 1
     # Semantic Changes (semantic_change.py). Which of the six named kinds it is, like Broadening, is a SemanticKind of its own.
     SEMANTIC = 2
+    # A Polysemous Entry splitting into separate Entries, and two Definitions merging into one (polysemy.py).
+    SEMANTIC_SPLIT = 3
+    SEMANTIC_MERGER = 4
     # GRAMMATICAL and SYNTACTIC kinds come with the Changes spec too.
 
 class ScopeKind(IntEnum):
@@ -154,6 +157,8 @@ class Draft:
     problems: tuple[ChangeProblem, ...] = ()
     # What each of its Definitions says now, in order. The daughter's Entry keeps its own Definition IDs, matched up by position.
     definitions: tuple[DefinitionContent, ...] = None  # pyright: ignore[reportAssignmentType]  Filled in from `earlier` when it's left out.
+    # A Draft of an Entry a Change made, like one a split gives a Polysemous Entry's Definitions, is keyed by the Change's ID and which one it is.
+    made_by: tuple[int, int] | None = None
 
     def __post_init__(self):
         if self.definitions is None:
@@ -183,9 +188,12 @@ class LanguageDraft:
     Recalculation runs every Change on one of these in turn (see LanguageChange.run_language), so a Change can see and change the whole
     Language: a Sound Change works Entry by Entry, and a Grammatical Change can change the Grammar and the Entries together.
     An Intermediate Stage is one of these too, after the Changes before it.
+    `made` has Drafts of the Entries Changes made along the way, like the Entries a split gives a Polysemous Entry's Definitions,
+    which the later Changes run on too.
     """
     entries: tuple[Draft, ...]
     grammar: GrammarDraft
+    made: tuple[Draft, ...] = ()
 
     @classmethod
     def of(cls, parent: "Language") -> "LanguageDraft":
@@ -203,10 +211,13 @@ class LanguageDraft:
     def with_grammar(self, grammar: GrammarDraft) -> "LanguageDraft":
         return replace(self, grammar=grammar)
 
+    def with_made(self, made: Iterable[Draft]) -> "LanguageDraft":
+        return replace(self, made=tuple(made))
+
     @property
     def problems(self) -> tuple[ChangeProblem, ...]:
-        """What the Changes so far couldn't do, Entry by Entry."""
-        return tuple(problem for draft in self.entries for problem in draft.problems)
+        """What the Changes so far couldn't do, Entry by Entry, then on the Entries Changes made."""
+        return tuple(problem for draft in (*self.entries, *self.made) for problem in draft.problems)
 
 class LanguageChange(ABC):
     """One Change on a Descent link that turns a parent Language's features into a daughter's.
@@ -283,11 +294,12 @@ class LanguageChange(ABC):
     def run_language(self, draft: LanguageDraft) -> LanguageDraft:
         """Run the Change on a whole Language, which is how Recalculation and Stages run it.
 
-        It runs `run` on every Entry's Draft, then `_apply_grammar` on the Grammar's draft. A kind that has to see the Entries and the Grammar
-        together, like Grammaticalization turning a word into an Affix, overrides this instead.
+        It runs `run` on every Entry's Draft, and on the Entries earlier Changes made, then `_apply_grammar` on the Grammar's draft.
+        A kind that has to see the Entries and the Grammar together, like Grammaticalization turning a word into an Affix, overrides this instead.
         Being turned off is up to the caller, so this runs it anyway.
         """
-        return LanguageDraft(tuple(self.run(entry) for entry in draft.entries), self._apply_grammar(draft.grammar))
+        return replace(draft, entries=tuple(self.run(entry) for entry in draft.entries), made=tuple(self.run(made) for made in draft.made),
+                       grammar=self._apply_grammar(draft.grammar))
 
     @abstractmethod
     def _apply(self, draft: Draft) -> Draft:

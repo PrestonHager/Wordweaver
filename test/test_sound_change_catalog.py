@@ -20,6 +20,8 @@ from wordweaver_project import LanguageKind, Project
 KINDS = ["Assimilation", "Dissimilation", "Lenition", "Fortition", "Elision", "Apocope", "Syncope", "Aphaeresis", "Epenthesis",
          "Metathesis", "Palatalization", "Merger", "Split", "Chain shift", "Monophthongization", "Diphthongization",
          "Compensatory lengthening", "Tonogenesis"]
+# The Semantic Changes for Polysemy, which come after the six named kinds (#117).
+POLYSEMY_KINDS = ["Semantic split", "Semantic merger"]
 
 class CatalogTestCase(unittest.TestCase):
     def setUp(self):
@@ -82,14 +84,15 @@ class TestCatalog(CatalogTestCase):
     def test_catalog_is_read_once_and_copied(self):
         entries = catalog()
         entries.clear()
-        self.assertEqual(len(catalog()), len(KINDS) + len(SemanticKind))
+        self.assertEqual(len(catalog()), len(KINDS) + len(SemanticKind) + len(POLYSEMY_KINDS))
 
     def test_every_semantic_kind_is_in_the_same_catalog(self):
         # The six named kinds of Semantic Change come after the Sound Changes, each with its technical name and plain description.
         entries = catalog(ChangeKind.SEMANTIC)
         self.assertEqual([entry.name for entry in entries], ["Broadening", "Narrowing", "Amelioration", "Pejoration", "Metaphor", "Metonymy"])
         self.assertEqual([entry.semantic_kind for entry in entries], list(SemanticKind))
-        self.assertEqual(catalog()[len(KINDS):], entries)
+        self.assertEqual(catalog()[len(KINDS):len(KINDS) + len(entries)], entries)
+        self.assertEqual([entry.name for entry in catalog()[len(KINDS) + len(entries):]], POLYSEMY_KINDS)
         for entry in entries:
             with self.subTest(entry=entry.name):
                 self.assertIs(entry.kind, ChangeKind.SEMANTIC)

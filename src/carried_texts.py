@@ -132,9 +132,15 @@ def value_origins(descents: "Descents", descent: "Descent") -> dict[int, Value] 
     return CarriedGrammar.of(daughter.grammar, descent.id).parent_values()
 
 def inherited_entries(descents: "Descents", descent: "Descent") -> dict[int, Entry]:
-    """The daughter's Entries inherited down a link, by the ID of the parent Entry each came from."""
+    """The daughter's Entries inherited down a link, by the ID of the parent Entry each came from.
+
+    When a split gave the parent Entry's Definitions several Entries, it's the one that kept the parent's ID, not one the split made,
+    since a word in a Text doesn't say which Definition it means.
+    """
     inherited: dict[int, Entry] = {}
     for entry in descents.daughter_of(descent).lexicon:
+        if entry.made_by is not None:
+            continue
         for etymon in entry.etymons:
             if etymon.kind is EtymonKind.INHERITED and etymon.descent_id == descent.id:
                 inherited.setdefault(etymon.earlier_entry_id, entry)

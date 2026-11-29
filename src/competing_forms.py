@@ -53,7 +53,8 @@ class SharedAncestors:
         self._daughter = daughter
         self._by_ancestor: dict[int, list[Entry]] = {}
         for entry in daughter.lexicon:
-            if _is_inherited(entry):
+            # An Entry a Change made, like a split's, isn't one another parent's Entry joins: it's found by its Change.
+            if _is_inherited(entry) and entry.made_by is None:
                 self.add(entry, ancestor_ids(descents, entry))
 
     def add(self, entry: Entry, ancestors: Iterable[int]):

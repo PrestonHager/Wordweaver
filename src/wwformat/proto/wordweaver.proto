@@ -167,6 +167,11 @@ message Entry {
   uint64 derived_from_id = 10;
   // The Derivation rule this Entry was made with. 0 means it wasn't, or the rule was removed.
   uint64 derivation_rule_id = 11;
+  // An Entry a Language Change made in a daughter, like one a Semantic split gave some of a Polysemous Entry's Definitions:
+  // the Change's ID, and which of its Entries it is. 0 means a Change didn't make it. Recalculation finds it again by these, so it keeps its ID.
+  // The same fields as #122's Reanalysis uses for its Morphemes.
+  uint64 made_by_change_id = 42;
+  uint32 made_part = 43;
 }
 
 // Chunk ENTRIES.
@@ -561,6 +566,9 @@ enum ChangeKind {
   CHANGE_KIND_UNKNOWN = 0;
   CHANGE_KIND_SOUND = 1;
   CHANGE_KIND_SEMANTIC = 2;
+  // A Polysemous Entry splitting into separate Entries, and two Definitions merging into one (polysemy.py).
+  CHANGE_KIND_SEMANTIC_SPLIT = 3;
+  CHANGE_KIND_SEMANTIC_MERGER = 4;
 }
 
 // Which named kind a Semantic Change is. The values match SemanticKind in semantic_change.py.
@@ -629,7 +637,19 @@ message LanguageChange {
   uint32 semantic_position = 47;
   // Whether the changed Definition keeps the Concept Reference it had, in place of semantic_definition's.
   bool keeps_concept_reference = 48;
-  // 49 to 54 are held for Semantic Changes.
+
+  // A Semantic split: the parent Entry it splits, and the Definitions each new Entry takes, by position from 0. The Entry keeps the rest.
+  uint64 split_entry_id = 49;
+  repeated DefinitionGroup split_groups = 50;
+  // A Semantic merger: the two Definitions it joins, by position from 0. The second comes after the first.
+  uint32 merger_first = 51;
+  uint32 merger_second = 52;
+  // 53 and 54 are held for Semantic Changes.
+}
+
+// The Definitions one new Entry from a Semantic split takes, by position from 0.
+message DefinitionGroup {
+  repeated uint32 positions = 1;
 }
 
 // Chunk LANGUAGE_CHANGES.

@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from language_change import ChangeKind
+from polysemy import MERGER_NAME, SPLIT_NAME
 from semantic_change import SemanticKind
 from sound_change import SoundChange, SoundRule
 
@@ -19,6 +20,8 @@ if TYPE_CHECKING:
     from descent import Descent, Descents
 
 CATALOG_PATH = Path(__file__).parent / "sound_change_catalog.json"
+# The Semantic Changes that aren't one of the named kinds, by their name in the catalog.
+POLYSEMY_KINDS = {SPLIT_NAME.casefold(): ChangeKind.SEMANTIC_SPLIT, MERGER_NAME.casefold(): ChangeKind.SEMANTIC_MERGER}
 
 @dataclass(frozen=True)
 class CatalogEntry:
@@ -28,7 +31,8 @@ class CatalogEntry:
     Classes in it are written by the default labels, like V and C, so they're the parent Language's own once it's added.
     `example` is a Form before and after the template, and `note` says anything the template can't do yet.
     A Semantic Change's entry has a `semantic_kind` and no `changes`, since its template is a new Definition you write,
-    and its example is a Gloss before and after.
+    and its example is a Gloss before and after. A split's or merger's entry (polysemy.py) has its `change_kind` instead, since they aren't
+    one of the named kinds, and its example is a word before and after.
     """
     name: str
     description: str
@@ -36,10 +40,13 @@ class CatalogEntry:
     example: tuple[str, str] | None = None
     note: str = ""
     semantic_kind: SemanticKind | None = None
+    change_kind: ChangeKind | None = None
 
     @property
     def kind(self) -> ChangeKind:
         """Which kind of Language Change the entry adds."""
+        if self.change_kind is not None:
+            return self.change_kind
         return ChangeKind.SEMANTIC if self.semantic_kind is not None else ChangeKind.SOUND
 
     @property
@@ -52,6 +59,10 @@ class CatalogEntry:
         """The template Changes on one line, in order, like "e > i, ɛ > e". A Semantic Change's says what you write."""
         if self.semantic_kind is not None:
             return "Definition → the new meaning, in your words"
+        if self.change_kind is ChangeKind.SEMANTIC_SPLIT:
+            return "Definitions → a new Entry each"
+        if self.change_kind is ChangeKind.SEMANTIC_MERGER:
+            return "Definitions 1 + 2 → one"
         return ", ".join(self.changes)
 
     @property
@@ -60,6 +71,8 @@ class CatalogEntry:
         if self.example is None:
             return ""
         before, after = self.example
+        if self.change_kind is not None:
+            return f"For example, {before} becomes {after}"
         if self.semantic_kind is not None:
             return f"For example, '{before}' comes to mean '{after}'"
         return f"For example, /{before}/ becomes /{after}/"
@@ -84,6 +97,8 @@ class CatalogEntry:
         """
         if self.semantic_kind is not None:
             raise ValueError(f"{self.name} needs its new Definition, so add it with Descents.add_semantic_change")
+        if self.change_kind is not None:
+            raise ValueError(f"{self.name} needs its Definitions picked, so add it with Descents.add_split or add_merger")
         self.read(descents, descent)
         added = []
         for i, notation in enumerate(self.changes):
@@ -138,18 +153,22 @@ def _entry(item: Any, path: str | Path) -> CatalogEntry:
 
 def _semantic_entry(item: dict, name: str, description: str, path: str | Path) -> CatalogEntry:
     # A Semantic Change's entry is named for its kind, and its example is a Gloss before and after.
+    # A split or merger isn't one of the named kinds, but a Change kind of its own (polysemy.py).
+    change_kind = POLYSEMY_KINDS.get(name.casefold())
+    kind = None
     try:
-        kind = SemanticKind.from_title(name)
+        if change_kind is None:
+            kind = SemanticKind.from_title(name)
     except ValueError:
         raise ValueError(f"{name} in {path} is a Semantic Change, but isn't one of the kinds: "
-                         f"{', '.join(k.title for k in SemanticKind)}") from None
+                         f"{', '.join([*(k.title for k in SemanticKind), SPLIT_NAME, MERGER_NAME])}") from None
     example = item.get("example")
     if example is not None and not _is_pair(example):
         raise ValueError(f"{name} in {path} has an example that isn't a Gloss before and after")
     note = item.get("note", "")
     if not isinstance(note, str):
         raise ValueError(f"{name} in {path} has a note that isn't text")
-    return CatalogEntry(name, description, (), (example[0], example[1]) if example is not None else None, note.strip(), kind)
+    return CatalogEntry(name, description, (), (example[0], example[1]) if example is not None else None, note.strip(), kind, change_kind)
 
 def _is_pair(value: Any) -> bool:
     return isinstance(value, Sequence) and not isinstance(value, str) and len(value) == 2 and all(isinstance(v, str) for v in value)

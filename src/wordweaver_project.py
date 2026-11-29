@@ -22,6 +22,7 @@ from phoneme_classes import DEFAULT_CLASS_ID_BLOCK, PhonemeClass, PhonemeClasses
 from phonology import Phoneme, PhonemeInventory
 import promote
 import shared_ancestor
+from polysemy import SemanticMerger, SemanticSplit
 from semantic_change import SemanticChange, SemanticKind
 from sound_change import NotationError, SoundChange, SoundRule
 from sound_context import WORD_BOUNDARY, Context, ContextSide, Sound
@@ -605,7 +606,9 @@ class Project:
                     morpheme_role=int(entry.morpheme_role),  # pyright: ignore[reportArgumentType]  MorphemeRole has the proto enum's values.
                     affix_type=int(entry.affix_type or 0),  # pyright: ignore[reportArgumentType]  AffixType has the proto enum's values.
                     morpheme_ids=entry.morpheme_ids, inflection_class_id=entry.inflection_class_id or 0,
-                    derived_from_id=entry.derived_from_id or 0, derivation_rule_id=entry.derivation_rule_id or 0))
+                    derived_from_id=entry.derived_from_id or 0, derivation_rule_id=entry.derivation_rule_id or 0,
+                    made_by_change_id=entry.made_by[0] if entry.made_by is not None else 0,
+                    made_part=entry.made_by[1] if entry.made_by is not None else 0))
                 for position, definition in enumerate(entry.definitions):
                     record = pb.Definition(
                         id=definition.id,
@@ -809,7 +812,9 @@ class Project:
             entry = Entry(record.id, form, definitions[record.id], record.tag_ids, part_of_speech_id,
                           morpheme_role=role, affix_type=affix_type, morpheme_ids=record.morpheme_ids,
                           inflection_class_id=_load_inflection_class_id(record, language.grammar, part_of_speech_id),
-                          derived_from_id=record.derived_from_id or None, derivation_rule_id=record.derivation_rule_id or None)
+                          derived_from_id=record.derived_from_id or None, derivation_rule_id=record.derivation_rule_id or None,
+                          # Recalculation removes a made Entry whose Change no longer makes it, so its Change isn't checked here.
+                          made_by=(record.made_by_change_id, record.made_part) if record.made_by_change_id else None)
             language.lexicon._restore(entry)
             entry_ids.add(record.id)
         if not definitions.keys() <= entry_ids:
@@ -1037,6 +1042,12 @@ def _change_to_record(change: LanguageChange, descent: Descent, descents: Descen
         record.semantic_definition.CopyFrom(_definition_content_to_record(change.definition, strings))
         record.semantic_position = change.position
         record.keeps_concept_reference = change.keeps_concept_reference
+    if isinstance(change, SemanticSplit):
+        record.split_entry_id = change.entry_id
+        record.split_groups.extend(pb.DefinitionGroup(positions=group) for group in change.groups)
+    if isinstance(change, SemanticMerger):
+        record.merger_first = change.first
+        record.merger_second = change.second
     return record
 
 def _definition_content_to_record(definition: DefinitionContent, strings: StringTable) -> pb.ExceptionDefinition:
@@ -1086,6 +1097,9 @@ def _load_changes(project: "Project", contents: FileContents):
         if record.kind not in ChangeKind._value2member_map_:
             continue
         scope = _load_scope(record, project._descents.parent_of(descent), project)
+        if record.kind in (ChangeKind.SEMANTIC_SPLIT, ChangeKind.SEMANTIC_MERGER):
+            project._descents._restore_change(descent, _load_polysemy_change(record, project._descents.parent_of(descent), strings, scope))
+            continue
         if record.kind == ChangeKind.SEMANTIC:
             semantic = _load_semantic_change(record, strings, scope)
             if semantic is not None:
@@ -1130,6 +1144,21 @@ def _load_semantic_change(record: pb.LanguageChange, strings: StringTable, scope
     definition = DefinitionContent(glosses, tuple(strings[term] for term in kept.terms), strings[kept.description], reference)
     return SemanticChange(record.id, SemanticKind(record.semantic_kind), definition, record.semantic_position, record.keeps_concept_reference,
                           strings[record.name], strings[record.description], not record.disabled, scope)
+
+def _load_polysemy_change(record: pb.LanguageChange, parent: "Language", strings: StringTable, scope: Scope) -> SemanticSplit | SemanticMerger:
+    # A Semantic split or merger. Only live Changes are saved, so a split's Entry has to be the parent's.
+    name, description, enabled = strings[record.name], strings[record.description], not record.disabled
+    if record.kind == ChangeKind.SEMANTIC_MERGER:
+        try:
+            return SemanticMerger(record.id, record.merger_first, record.merger_second, name, description, enabled, scope)
+        except ValueError as e:
+            raise CorruptFileError(f"Semantic merger {record.id} doesn't join two Definitions: {e}") from e
+    if parent.lexicon.get(record.split_entry_id) is None:
+        raise CorruptFileError(f"Semantic split {record.id} splits an Entry that isn't in its parent Language")
+    try:
+        return SemanticSplit(record.id, record.split_entry_id, (group.positions for group in record.split_groups), name, description, enabled, scope)
+    except ValueError as e:
+        raise CorruptFileError(f"Semantic split {record.id} has groups that don't fit: {e}") from e
 
 def _load_scope(record: pb.LanguageChange, parent: "Language", project: "Project") -> Scope:
     # A Change's Scope. What it points at has to be in the parent, or the Project for Tags, since only those are saved.
