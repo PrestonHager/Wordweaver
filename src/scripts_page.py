@@ -1,0 +1,569 @@
+# scripts_page.py
+#
+# The Scripts page: the Project's Scripts and their Graphemes. Scripts belong to the Project, not one Language.
+
+from PyQt6.QtCore import QSize, Qt, pyqtSignal
+from PyQt6.QtGui import QBrush, QColor, QFont, QFontDatabase, QIcon
+from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QFrame, QHBoxLayout, QHeaderView, QLineEdit, QListWidget, QListWidgetItem,
+                             QMessageBox, QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+
+from freehand_editor import FreehandGlyphEditor
+from glyph_editor import glyph_pixmap
+from theme import theme
+from widgets import Button, Card, EmptyState, PageHeader, label
+from wordweaver_project import Project
+from writing import PRESETS, Grapheme, Script, WritingDirection
+
+# What a Grapheme without a code point shows instead of itself.
+NOT_DISPLAYABLE = "—"
+NOT_DISPLAYABLE_TIP = "Not displayable yet. Give this Grapheme a code point, or draw its Glyph."
+GLYPH_TIP = "Drawn from its Glyph. Double-click it, or click Draw Glyph, to change it."
+# How big Graphemes are drawn in the table and the preview.
+GRAPHEME_POINT_SIZE = 18
+# How big a Glyph's em square is drawn in the table, in pixels.
+GLYPH_ICON_SIZE = 32
+
+def script_font(script: Script, point_size: int = GRAPHEME_POINT_SIZE) -> QFont:
+    """The font a Script's Graphemes are shown in, which is the app's own if it doesn't pick one."""
+    font = QFont(script.font) if script.font else QFont()
+    font.setPointSize(point_size)
+    return font
+
+def _plural(count: int, noun: str) -> str:
+    return f"{count} {noun}{'' if count == 1 else 's'}"
+
+class ScriptListCard(Card):
+    """Lists the Project's Scripts, with a box to add, rename, and remove them, and the presets to start one from."""
+
+    changed = pyqtSignal()  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
+    # Sent with the picked Script, or None.
+    script_picked = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.project: Project | None = None
+
+        # First, the title and a short how-to.
+        title_row = QHBoxLayout()
+        title_row.addWidget(label("SCRIPTS", "section"))
+        self.count = label("0", "badge")
+        title_row.addWidget(self.count)
+        title_row.addStretch()
+        self.content.addLayout(title_row)
+        how_to = label("A Script is a set of Graphemes that any Language in the Project can write with. "
+                       "Start from a Unicode script like Latin, or make your own.", "muted", self)
+        how_to.setWordWrap(True)
+        self.content.addWidget(how_to)
+
+        # Then the list.
+        self.list = QListWidget(self)
+        self.list.setObjectName("EntryList")
+        self.list.setMinimumHeight(80)
+        self.list.setMaximumHeight(200)
+        self.list.currentItemChanged.connect(self._on_picked)
+        self.content.addWidget(self.list)
+
+        # Now the name box and the buttons.
+        row = QHBoxLayout()
+        self.name_input = QLineEdit(self)
+        self.name_input.setPlaceholderText("Name, like Runes")
+        self.name_input.returnPressed.connect(self.add_script)
+        row.addWidget(self.name_input, 1)
+        self.add_button = Button("Add", "plus", "primary", parent=self)
+        self.add_button.clicked.connect(self.add_script)
+        row.addWidget(self.add_button)
+        self.rename_button = Button("Rename", "pencil", parent=self)
+        self.rename_button.clicked.connect(self.rename_script)
+        row.addWidget(self.rename_button)
+        self.remove_button = Button("Remove", "trash-2", "danger", parent=self)
+        self.remove_button.clicked.connect(self.remove_script)
+        row.addWidget(self.remove_button)
+        self.content.addLayout(row)
+
+        # And the presets. The name box names the new Script, or it takes the preset's name.
+        preset_row = QHBoxLayout()
+        preset_row.addWidget(label("Start from", "muted", self))
+        self.preset_picker = QComboBox(self)
+        for name in PRESETS:
+            self.preset_picker.addItem(name)
+        preset_row.addWidget(self.preset_picker)
+        self.preset_button = Button("Add from Preset", "plus", parent=self)
+        self.preset_button.clicked.connect(self.add_from_preset)
+        preset_row.addWidget(self.preset_button)
+        preset_row.addStretch()
+        self.content.addLayout(preset_row)
+
+        self.error = label("", "error", self)
+        self.error.setWordWrap(True)
+        self.error.hide()
+        self.content.addWidget(self.error)
+
+    def set_project(self, project: Project | None):
+        self.project = project
+        self.name_input.clear()
+        self.error.hide()
+        self.list.setCurrentItem(None)
+        self.refresh()
+
+    def refresh(self):
+        scripts = list(self.project.scripts) if self.project is not None else []
+        picked = self.picked()
+        self.list.blockSignals(True)
+        self.list.clear()
+        for script in scripts:
+            item = QListWidgetItem(f"{script.name}    {_plural(len(script), 'Grapheme')}", self.list)
+            item.setData(Qt.ItemDataRole.UserRole, script.id)
+            if script is picked:
+                self.list.setCurrentItem(item)
+        self.list.blockSignals(False)
+        self.count.setText(str(len(scripts)))
+        self._update_buttons()
+
+    def picked(self) -> Script | None:
+        item = self.list.currentItem()
+        if item is None or self.project is None:
+            return None
+        return self.project.scripts.get(item.data(Qt.ItemDataRole.UserRole))
+
+    def pick(self, script: Script | None):
+        for row in range(self.list.count()):
+            item = self.list.item(row)
+            if item is not None and script is not None and item.data(Qt.ItemDataRole.UserRole) == script.id:
+                self.list.setCurrentItem(item)
+                return
+        self.list.setCurrentItem(None)
+
+    def _on_picked(self):
+        # Put the picked name in the box, so it's ready to rename.
+        picked = self.picked()
+        if picked is not None:
+            self.name_input.setText(picked.name)
+        self._update_buttons()
+        self.script_picked.emit(picked)
+
+    def _update_buttons(self):
+        picked = self.picked() is not None
+        self.rename_button.setEnabled(picked)
+        self.remove_button.setEnabled(picked)
+
+    def _show_error(self, message: str | None):
+        self.error.setText(message or "")
+        self.error.setVisible(message is not None)
+
+    def _added(self, script: Script):
+        self._show_error(None)
+        self.name_input.clear()
+        self.refresh()
+        self.pick(script)
+        self.changed.emit()
+
+    def add_script(self):
+        if self.project is None:
+            return
+        try:
+            script = self.project.scripts.add(self.name_input.text())
+        except ValueError as e:
+            self._show_error(str(e))
+            return
+        self._added(script)
+
+    def add_from_preset(self):
+        if self.project is None:
+            return
+        # The name box only names it when it isn't just the picked Script's name sitting there.
+        picked = self.picked()
+        name = self.name_input.text().strip()
+        if not name or (picked is not None and name == picked.name):
+            name = None
+        try:
+            script = self.project.scripts.add_from_preset(self.preset_picker.currentText(), name)
+        except ValueError as e:
+            self._show_error(f"{e}. Type a new name in the box first.")
+            return
+        self._added(script)
+
+    def rename_script(self):
+        picked = self.picked()
+        if picked is None or self.project is None:
+            return
+        try:
+            self.project.scripts.rename(picked, self.name_input.text())
+        except ValueError as e:
+            self._show_error(str(e))
+            return
+        self._show_error(None)
+        self.refresh()
+        self.changed.emit()
+
+    def remove_script(self):
+        picked = self.picked()
+        if picked is None or self.project is None:
+            return
+        # The Orthographies that write with it go too, so say which.
+        using = [f"{o.name} ({language.name})" for language in self.project.languages for o in language.orthographies.using(picked)]
+        if len(picked) or using:
+            question = f"Remove {picked.name} and its {_plural(len(picked), 'Grapheme')}?"
+            if using:
+                question += f"\n\nThese Orthographies write with it and will be removed too: {', '.join(using)}."
+            answer = QMessageBox.question(self, "Remove Script", question)
+            if answer != QMessageBox.StandardButton.Yes:
+                return
+        self.project.scripts.remove(picked)
+        self._show_error(None)
+        self.name_input.clear()
+        self.list.setCurrentItem(None)
+        self.refresh()
+        self.changed.emit()
+
+class ScriptCard(Card):
+    """One Script's writing direction, font, and Graphemes."""
+
+    changed = pyqtSignal()  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.script: Script | None = None
+        # The Project holds the Glyphs, so the card needs it to draw them.
+        self.project: Project | None = None
+
+        self.title = label("", "cardTitle", self)
+        self.content.addWidget(self.title)
+
+        # First, how the Script is laid out and shown.
+        settings = QHBoxLayout()
+        settings.addWidget(label("Direction", "muted", self))
+        self.direction_picker = QComboBox(self)
+        for direction in WritingDirection:
+            self.direction_picker.addItem(str(direction), int(direction))
+        self.direction_picker.currentIndexChanged.connect(self._on_direction_picked)
+        settings.addWidget(self.direction_picker)
+        settings.addSpacing(16)
+        settings.addWidget(label("Font", "muted", self))
+        self.font_picker = QComboBox(self)
+        self.font_picker.setToolTip("The font the Graphemes are shown in. Pick one with your Private Use Area characters in it.")
+        self.font_picker.currentIndexChanged.connect(self._on_font_picked)
+        settings.addWidget(self.font_picker, 1)
+        self.content.addLayout(settings)
+
+        # Then every Grapheme strung together, laid out in the Script's direction.
+        self.content.addWidget(label("PREVIEW", "section", self))
+        self.preview = label("", None, self)
+        self.preview.setWordWrap(True)
+        self.preview.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.content.addWidget(self.preview)
+
+        # Now the Graphemes.
+        grapheme_title = QHBoxLayout()
+        grapheme_title.addWidget(label("GRAPHEMES", "section", self))
+        self.count = label("0", "badge")
+        grapheme_title.addWidget(self.count)
+        grapheme_title.addStretch()
+        self.content.addLayout(grapheme_title)
+        self.table = QTableWidget(0, 3, self)
+        self.table.setHorizontalHeaderLabels(["Grapheme", "Name", "Code point"])
+        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.table.setMinimumHeight(220)
+        self.table.setIconSize(QSize(GLYPH_ICON_SIZE, GLYPH_ICON_SIZE))
+        self.table.cellDoubleClicked.connect(lambda row, column: self.edit_glyph())
+        vertical = self.table.verticalHeader()
+        if vertical is not None:
+            vertical.hide()
+        header = self.table.horizontalHeader()
+        if header is not None:
+            header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+            header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        self.table.itemSelectionChanged.connect(self._on_grapheme_picked)
+        self.content.addWidget(self.table)
+
+        # And the boxes and buttons to add and change them.
+        row = QHBoxLayout()
+        self.code_point_input = QLineEdit(self)
+        self.code_point_input.setPlaceholderText("Code point, like U+E000, or the character")
+        self.code_point_input.returnPressed.connect(self.add_grapheme)
+        row.addWidget(self.code_point_input, 1)
+        self.name_input = QLineEdit(self)
+        self.name_input.setPlaceholderText("Name (optional with a code point)")
+        self.name_input.returnPressed.connect(self.add_grapheme)
+        row.addWidget(self.name_input, 1)
+        self.add_button = Button("Add", "plus", "primary", parent=self)
+        self.add_button.clicked.connect(self.add_grapheme)
+        row.addWidget(self.add_button)
+        self.update_button = Button("Update", "pencil", tooltip="Give the picked Grapheme this name and code point", parent=self)
+        self.update_button.clicked.connect(self.update_grapheme)
+        row.addWidget(self.update_button)
+        self.glyph_button = Button("Draw Glyph", "pen-tool", tooltip="Draw the picked Grapheme's shape with Bézier tools", parent=self)
+        self.glyph_button.clicked.connect(self.edit_glyph)
+        row.addWidget(self.glyph_button)
+        self.remove_button = Button("Remove", "trash-2", "danger", parent=self)
+        self.remove_button.clicked.connect(self.remove_grapheme)
+        row.addWidget(self.remove_button)
+        self.content.addLayout(row)
+        hint = label("Leave the code point empty for a symbol of your own, and draw its Glyph. It gets the next free Private Use Area "
+                     "code point, which never changes, so text you've typed keeps working.", "muted", self)
+        hint.setWordWrap(True)
+        self.content.addWidget(hint)
+        self.error = label("", "error", self)
+        self.error.setWordWrap(True)
+        self.error.hide()
+        self.content.addWidget(self.error)
+        theme.changed.connect(self.refresh)
+
+    def set_script(self, script: Script | None):
+        self.script = script
+        self.code_point_input.clear()
+        self.name_input.clear()
+        self.error.hide()
+        self.table.clearSelection()
+        self.refresh()
+
+    def refresh(self):
+        script = self.script
+        if script is None:
+            return
+        self.title.setText(script.name)
+        self.direction_picker.blockSignals(True)
+        self.direction_picker.setCurrentIndex(list(WritingDirection).index(script.direction))
+        self.direction_picker.blockSignals(False)
+        self._fill_fonts(script)
+        # The preview runs the way the Script does. Top to bottom puts each Grapheme on its own line.
+        font = script_font(script)
+        self.preview.setFont(font)
+        text = script.text()
+        if script.direction is WritingDirection.TOP_TO_BOTTOM:
+            text = "\n".join(text)
+        self.preview.setText(text or "No Graphemes to show yet")
+        right_to_left = script.direction is WritingDirection.RIGHT_TO_LEFT
+        self.preview.setLayoutDirection(Qt.LayoutDirection.RightToLeft if right_to_left else Qt.LayoutDirection.LeftToRight)
+        self.preview.setAlignment(Qt.AlignmentFlag.AlignRight if right_to_left else Qt.AlignmentFlag.AlignLeft)
+        self._fill_table(script, font)
+
+    def _fill_fonts(self, script: Script):
+        self.font_picker.blockSignals(True)
+        self.font_picker.clear()
+        self.font_picker.addItem("App font", "")
+        families = QFontDatabase.families()
+        # A font that isn't on this computer is kept, so opening the Project somewhere else doesn't lose it.
+        if script.font and script.font not in families:
+            self.font_picker.addItem(f"{script.font} (not installed)", script.font)
+        for family in families:
+            self.font_picker.addItem(family, family)
+        self.font_picker.setCurrentIndex(max(self.font_picker.findData(script.font), 0))
+        self.font_picker.blockSignals(False)
+
+    def _fill_table(self, script: Script, font: QFont):
+        picked = self.picked()
+        muted = QBrush(QColor(theme.color("muted")))
+        self.table.blockSignals(True)
+        self.table.setRowCount(len(script))
+        glyphs = self.project.glyphs if self.project is not None else None
+        for row, grapheme in enumerate(script):
+            # A Grapheme with a Glyph is drawn from it, even if it has a code point too.
+            outline = glyphs.outline(grapheme) if glyphs is not None else None
+            if outline is not None:
+                shown = QTableWidgetItem("")
+                icon = QIcon(glyph_pixmap(outline, GLYPH_ICON_SIZE))
+                # The picked row is the accent color, so the Glyph switches to the text that goes on it.
+                icon.addPixmap(glyph_pixmap(outline, GLYPH_ICON_SIZE, "accent_text"), QIcon.Mode.Selected)
+                shown.setIcon(icon)
+                shown.setToolTip(GLYPH_TIP)
+            else:
+                shown = QTableWidgetItem(grapheme.text if grapheme.text is not None else NOT_DISPLAYABLE)
+                shown.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+                if grapheme.text is not None:
+                    shown.setFont(font)
+                else:
+                    shown.setForeground(muted)
+                    shown.setToolTip(NOT_DISPLAYABLE_TIP)
+            shown.setData(Qt.ItemDataRole.UserRole, grapheme.id)
+            self.table.setItem(row, 0, shown)
+            self.table.setItem(row, 1, QTableWidgetItem(grapheme.name))
+            if grapheme.code_point is not None:
+                code = QTableWidgetItem(grapheme.notation + ("  Private Use" if grapheme.is_private_use else ""))
+            else:
+                code = QTableWidgetItem("none" if grapheme.is_displayable else "none, not displayable")
+                code.setForeground(muted)
+                code.setToolTip(GLYPH_TIP if grapheme.is_displayable else NOT_DISPLAYABLE_TIP)
+            self.table.setItem(row, 2, code)
+        self.table.resizeRowsToContents()
+        self.table.clearSelection()
+        if picked is not None and picked in script.graphemes:
+            self.table.selectRow(script.graphemes.index(picked))
+        self.table.blockSignals(False)
+        self.count.setText(str(len(script)))
+        self._update_buttons()
+
+    def picked(self) -> Grapheme | None:
+        if self.script is None:
+            return None
+        rows = {index.row() for index in self.table.selectedIndexes()}
+        if len(rows) != 1:
+            return None
+        item = self.table.item(rows.pop(), 0)
+        return self.script.get_grapheme(item.data(Qt.ItemDataRole.UserRole)) if item is not None else None
+
+    def _on_grapheme_picked(self):
+        # Fill the boxes with the picked Grapheme, so it's ready to change.
+        picked = self.picked()
+        if picked is not None:
+            self.code_point_input.setText(picked.notation)
+            self.name_input.setText(picked.name)
+        self._update_buttons()
+
+    def _update_buttons(self):
+        picked = self.picked()
+        self.update_button.setEnabled(picked is not None)
+        self.remove_button.setEnabled(picked is not None)
+        self.glyph_button.setEnabled(picked is not None and self.project is not None)
+
+    def _show_error(self, message: str | None):
+        self.error.setText(message or "")
+        self.error.setVisible(message is not None)
+
+    def _on_direction_picked(self, index: int):
+        if self.script is None or index < 0:
+            return
+        self.script.direction = WritingDirection(self.direction_picker.itemData(index))
+        self.refresh()
+        self.changed.emit()
+
+    def _on_font_picked(self, index: int):
+        if self.script is None or index < 0:
+            return
+        self.script.font = self.font_picker.itemData(index)
+        self.refresh()
+        self.changed.emit()
+
+    def _code_point(self) -> str | None:
+        text = self.code_point_input.text().strip()
+        return text or None
+
+    def add_grapheme(self):
+        if self.script is None:
+            return
+        try:
+            self.script.add_grapheme(self._code_point(), self.name_input.text())
+        except ValueError as e:
+            self._show_error(str(e))
+            return
+        self._show_error(None)
+        self.code_point_input.clear()
+        self.name_input.clear()
+        self.table.clearSelection()
+        self.refresh()
+        self.table.scrollToBottom()
+        self.changed.emit()
+        self.code_point_input.setFocus()
+
+    def update_grapheme(self):
+        picked = self.picked()
+        if picked is None or self.script is None:
+            return
+        old = (picked.name, picked.code_point)
+        try:
+            # Check the name first, so a bad one doesn't leave the code point changed.
+            name = self.name_input.text().strip()
+            if not name:
+                raise ValueError("A Grapheme needs a name")
+            self.script.set_code_point(picked, self._code_point())
+            self.script.rename_grapheme(picked, name)
+        except ValueError as e:
+            self._show_error(str(e))
+            return
+        self._show_error(None)
+        self.refresh()
+        if (picked.name, picked.code_point) != old:
+            self.changed.emit()
+
+    def edit_glyph(self):
+        """Open the picked Grapheme's Glyph in the Glyph editor."""
+        picked = self.picked()
+        if picked is None or self.project is None:
+            return
+        editor = FreehandGlyphEditor(self.project, picked, self)
+        if editor.exec() != QDialog.DialogCode.Accepted:
+            return
+        self.refresh()
+        self.changed.emit()
+
+    def remove_grapheme(self):
+        picked = self.picked()
+        if picked is None or self.script is None:
+            return
+        self.script.remove_grapheme(picked)
+        self._show_error(None)
+        self.code_point_input.clear()
+        self.name_input.clear()
+        self.table.clearSelection()
+        self.refresh()
+        self.changed.emit()
+
+class ScriptsPage(QWidget):
+    """Edit the Project's Scripts and their Graphemes."""
+
+    changed = pyqtSignal()  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)  # pyright: ignore[reportArgumentType]  PyQt6 stub bug, see pyproject.
+        self.setObjectName("Page")
+        self.project: Project | None = None
+
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea(self)
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        outer.addWidget(scroll)
+        body = QWidget(scroll)
+        scroll.setWidget(body)
+        layout = QVBoxLayout(body)
+        layout.setContentsMargins(32, 28, 32, 32)
+        layout.setSpacing(16)
+
+        self.header = PageHeader("Scripts", "", body)
+        layout.addWidget(self.header)
+        self.list_card = ScriptListCard(body)
+        self.list_card.changed.connect(self._on_list_changed)
+        self.list_card.script_picked.connect(self._show_script)
+        layout.addWidget(self.list_card)
+        self.script_card = ScriptCard(body)
+        self.script_card.changed.connect(self._on_script_changed)
+        layout.addWidget(self.script_card)
+        self.empty = EmptyState("pen-tool", "Pick a Script", "Pick a Script above to see its Graphemes, or add one.", body)
+        layout.addWidget(self.empty)
+        layout.addStretch()
+        self._show_script(None)
+
+    def set_project(self, project: Project | None):
+        self.project = project
+        self.script_card.project = project
+        self.list_card.set_project(project)
+        self._update_header()
+        # Start on the first Script, so there's something to look at.
+        scripts = list(project.scripts) if project is not None else []
+        self.list_card.pick(scripts[0] if scripts else None)
+        self._show_script(self.list_card.picked())
+
+    def _update_header(self):
+        count = len(self.project.scripts) if self.project is not None else 0
+        self.header.subtitle.setText(f"{_plural(count, 'Script')} in this Project. Any of its Languages can write with them.")
+
+    def _show_script(self, script: Script | None):
+        self.script_card.set_script(script)
+        self.script_card.setVisible(script is not None)
+        self.empty.setVisible(script is None)
+
+    def _on_list_changed(self):
+        self._update_header()
+        # The picked Script may have been renamed or removed.
+        self._show_script(self.list_card.picked())
+        self.changed.emit()
+
+    def _on_script_changed(self):
+        # The list shows how many Graphemes each Script has.
+        self.list_card.refresh()
+        self.changed.emit()
+
+__all__ = ["ScriptCard", "ScriptListCard", "ScriptsPage", "script_font"]

@@ -1,0 +1,499 @@
+# writing.py
+#
+# Scripts and their Graphemes. A Script belongs to the Project, so any of its Languages can write with it.
+# Orthographies, Spelling Rules, Glyphs, and Components build on these later, so Graphemes are only ever
+# pointed at by their stable ID.
+
+import unicodedata
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
+from enum import IntEnum
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from glyphs import Glyph
+
+# The highest code point Unicode has.
+MAX_CODE_POINT = 0x10FFFF
+
+# The Private Use Areas, where an invented script can put its Graphemes and show them with its own font.
+# They're in the order automatic code points fill them: the Basic Multilingual Plane's first,
+# then Supplementary Private Use Area-A, then -B.
+PRIVATE_USE_AREAS = ((0xE000, 0xF8FF), (0xF0000, 0xFFFFD), (0x100000, 0x10FFFD))
+
+class WritingDirection(IntEnum):
+    """Which way a Script's text runs."""
+    # The values match the WritingDirection enum in the .proto, so they can be saved as is.
+    LEFT_TO_RIGHT = 0
+    RIGHT_TO_LEFT = 1
+    TOP_TO_BOTTOM = 2
+
+    def __str__(self) -> str:
+        return self.name.replace("_", " ").capitalize()
+
+def is_private_use(code_point: int) -> bool:
+    """Whether a code point is in one of Unicode's Private Use Areas."""
+    return any(start <= code_point <= end for start, end in PRIVATE_USE_AREAS)
+
+def check_code_point(code_point: int) -> int:
+    """Make sure a number can be a Grapheme's code point, and give it back.
+
+    Surrogates and control characters can't be written on their own, so they're refused.
+
+    :raises ValueError: If it isn't a code point a Grapheme can have.
+    """
+    if not isinstance(code_point, int) or not 0 < code_point <= MAX_CODE_POINT:
+        raise ValueError(f"{code_point!r} isn't a Unicode code point")
+    if unicodedata.category(chr(code_point)) in ("Cs", "Cc"):
+        raise ValueError(f"{code_point_notation(code_point)} can't be written on its own")
+    return code_point
+
+def parse_code_point(text: str) -> int:
+    """Read a code point the way people write them: "U+0061", "0x61", "61", or the character itself, like "a".
+
+    A single character is always the character itself, so "a" is U+0061 and "5" is U+0035.
+    Anything longer is read as hex, like after "U+".
+
+    :raises ValueError: If it isn't one code point.
+    """
+    text = text.strip()
+    if not text:
+        raise ValueError("Type a code point, like U+0061, or the character itself")
+    if len(text) == 1:
+        return check_code_point(ord(text))
+    digits = text
+    for prefix in ("U+", "u+", "0x", "0X"):
+        if digits.startswith(prefix):
+            digits = digits[len(prefix):]
+            break
+    try:
+        return check_code_point(int(digits, 16))
+    except ValueError:
+        raise ValueError(f"{text!r} isn't a code point, like U+0061") from None
+
+def code_point_notation(code_point: int) -> str:
+    """Write a code point the standard way, like U+0061."""
+    return f"U+{code_point:04X}"
+
+def default_grapheme_name(code_point: int) -> str:
+    """The name a Grapheme gets if you don't give it one: its Unicode name, like "latin small letter a".
+
+    Private Use Area code points don't have one, so they're named by their code point, like "U+E000".
+    """
+    return unicodedata.name(chr(code_point), "").lower() or code_point_notation(code_point)
+
+class PrivateUseAssigner:
+    """Hands out automatic Private Use Area code points to Graphemes that don't have one.
+
+    It takes the next free code point after the last one it handed out, filling the Basic Multilingual Plane's
+    Private Use Area (U+E000 to U+F8FF) first, then Supplementary Private Use Area-A, then -B.
+    It never goes back, so a code point stays retired after its Grapheme is removed, and text typed with an
+    older font never turns into a different Grapheme. Code points a Grapheme already has are skipped.
+    """
+
+    def __init__(self, in_use: Callable[[], set[int]]):
+        """
+        :param in_use: Callable[[], set[int]]: The code points Graphemes have right now, which are skipped.
+        """
+        self._in_use = in_use
+        self._last: int | None = None
+
+    @property
+    def last(self) -> int | None:
+        """The last code point handed out, or None if none has been yet. It's saved, so loading carries on after it."""
+        return self._last
+
+    @last.setter
+    def last(self, code_point: int | None):
+        if code_point is not None and not is_private_use(code_point):
+            raise ValueError(f"{code_point_notation(code_point)} isn't in a Private Use Area")
+        self._last = code_point
+
+    def next(self) -> int:
+        """Hand out the next free code point.
+
+        :raises ValueError: If every Private Use Area code point after the last one is taken.
+        """
+        in_use = self._in_use()
+        for start, end in PRIVATE_USE_AREAS:
+            if self._last is not None and self._last > end:
+                continue
+            first = start if self._last is None or self._last < start else self._last + 1
+            for code_point in range(first, end + 1):
+                if code_point not in in_use:
+                    self._last = code_point
+                    return code_point
+        raise ValueError("There are no Private Use Area code points left")
+
+class Grapheme:
+    """One written symbol in a Script.
+
+    It has a stable ID, a name, a Unicode code point, and an optional Glyph.
+    One added without a code point gets an automatic one in a Private Use Area, which never changes after that.
+    """
+    # NOTE: Components come in a later spec, so they'll be added here as new fields pointing at IDs.
+
+    def __init__(self, id: int, script_id: int, name: str, code_point: int | None):
+        # Graphemes are made and changed by their Script, which hands out the ID.
+        self._id = id
+        self._script_id = script_id
+        self._name = name
+        self._code_point = code_point
+        # Set and cleared by the Project's Glyphs (see glyphs.py), so the Glyph goes when the Grapheme does.
+        self._glyph: "Glyph | None" = None
+
+    @property
+    def id(self) -> int:
+        return self._id
+
+    @property
+    def script_id(self) -> int:
+        return self._script_id
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    @property
+    def code_point(self) -> int | None:
+        return self._code_point
+
+    @property
+    def text(self) -> str | None:
+        """The Grapheme as a string to show, or None if it isn't displayable."""
+        return chr(self._code_point) if self._code_point is not None else None
+
+    @property
+    def has_glyph(self) -> bool:
+        """Whether the Grapheme has a drawn Glyph. Get it from the Project's Glyphs."""
+        return self._glyph is not None
+
+    @property
+    def is_displayable(self) -> bool:
+        """Whether the Grapheme can be shown, either from its code point or from its Glyph."""
+        return self._code_point is not None or self._glyph is not None
+
+    @property
+    def is_private_use(self) -> bool:
+        """Whether the code point is in a Private Use Area, so it needs its Script's font to show."""
+        return self._code_point is not None and is_private_use(self._code_point)
+
+    @property
+    def notation(self) -> str:
+        """The code point written like U+0061, or "" if there isn't one."""
+        return code_point_notation(self._code_point) if self._code_point is not None else ""
+
+    def __repr__(self) -> str:
+        return f"<Grapheme {self.id} {self.name!r} {self.notation or 'no code point'}>"
+
+@dataclass(frozen=True)
+class ScriptPreset:
+    """An existing Unicode script a Script can start from, with the code points it fills in, in order."""
+    name: str
+    direction: WritingDirection
+    code_points: tuple[int, ...]
+
+def _span(first: str, last: str, skip: str = "") -> tuple[int, ...]:
+    return tuple(c for c in range(ord(first), ord(last) + 1) if chr(c) not in skip)
+
+# Each preset is a script's basic letters, capitals first where it has them.
+# NOTE: they're only a quick start. Accented letters and extras can be added by code point afterwards.
+PRESETS: dict[str, ScriptPreset] = {preset.name: preset for preset in (
+    ScriptPreset("Latin", WritingDirection.LEFT_TO_RIGHT, _span("A", "Z") + _span("a", "z")),
+    # Cyrillic as used for Russian, with Ё and ё in their usual place after Е and е.
+    ScriptPreset("Cyrillic", WritingDirection.LEFT_TO_RIGHT,
+                 _span("А", "Е") + (ord("Ё"),) + _span("Ж", "Я") + _span("а", "е") + (ord("ё"),) + _span("ж", "я")),
+    # The reserved code point between ρ and σ (U+03A2) is skipped, and final ς sits before σ like in Unicode.
+    ScriptPreset("Greek", WritingDirection.LEFT_TO_RIGHT, _span("Α", "Ω", "΢") + _span("α", "ω")),
+    ScriptPreset("Hebrew", WritingDirection.RIGHT_TO_LEFT, _span("א", "ת")),
+    # The 28 basic letters, without the hamza forms and other extras in the same block.
+    ScriptPreset("Arabic", WritingDirection.RIGHT_TO_LEFT, _span("ا", "غ", "ة") + _span("ف", "ي", "ى")),
+)}
+
+class Script:
+    """A set of Graphemes and a writing direction, which any Language in the Project can write with.
+
+    The font is the family used to show its Graphemes, which is how Private Use Area code points get a shape
+    before the Glyph editor exists. An empty font means the app's own.
+    """
+
+    def __init__(self, id: int, name: str, new_id: Callable[[], int], direction: WritingDirection = WritingDirection.LEFT_TO_RIGHT, font: str = "",
+                 assigner: PrivateUseAssigner | None = None):
+        # Scripts are made by the Project's Scripts, which hands out the IDs and automatic code points.
+        # On its own, a Script only keeps its own Graphemes' code points apart.
+        self._id = id
+        self._name = name
+        self._new_id = new_id
+        self._assigner = assigner or PrivateUseAssigner(lambda: {g.code_point for g in self._graphemes if g.code_point is not None})
+        self.direction = direction
+        self.font = font
+        # In the order the user sees them, like alphabetical order.
+        self._graphemes: list[Grapheme] = []
+
+    @property
+    def id(self) -> int:
+        return self._id
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    @property
+    def direction(self) -> WritingDirection:
+        return self._direction
+
+    @direction.setter
+    def direction(self, direction: WritingDirection):
+        self._direction = WritingDirection(direction)
+
+    @property
+    def font(self) -> str:
+        """The font family the Graphemes are shown in, or "" for the app's own."""
+        return self._font
+
+    @font.setter
+    def font(self, font: str):
+        self._font = font.strip()
+
+    @property
+    def graphemes(self) -> list[Grapheme]:
+        return list(self._graphemes)
+
+    def add_grapheme(self, code_point: int | str | None = None, name: str | None = None) -> Grapheme:
+        """Add a Grapheme to the end of the Script.
+
+        The code point can be a number, or text like "U+E000" or "a" (see parse_code_point).
+        Without one, the Grapheme gets the next automatic Private Use Area code point, and it needs a name then.
+        Without a name, it gets its Unicode name.
+
+        :raises ValueError: If the code point isn't valid or another Grapheme in the Script has it, or there's no name,
+            or there are no Private Use Area code points left.
+        """
+        code_point = self._check_code_point(code_point)
+        name = self._check_name(name, code_point)
+        if code_point is None:
+            code_point = self._assigner.next()
+        grapheme = Grapheme(self._new_id(), self.id, name, code_point)
+        self._graphemes.append(grapheme)
+        return grapheme
+
+    def add_graphemes(self, code_points: list[int]) -> list[Grapheme]:
+        """Add a Grapheme for each code point the Script doesn't have yet, each with its Unicode name, and return the new ones.
+
+        :raises ValueError: If a code point isn't valid. Nothing is added then.
+        """
+        # Check them all first, so a bad one doesn't leave half of them added.
+        new = []
+        for code_point in code_points:
+            check_code_point(code_point)
+            if self.grapheme_for(code_point) is None and code_point not in new:
+                new.append(code_point)
+        return [self.add_grapheme(code_point) for code_point in new]
+
+    def rename_grapheme(self, grapheme: Grapheme, name: str):
+        """:raises KeyError: If the Grapheme isn't in this Script.
+        :raises ValueError: If the name is blank.
+        """
+        self._check(grapheme)
+        grapheme._name = self._check_name(name, grapheme.code_point, required=True)
+
+    def set_code_point(self, grapheme: Grapheme, code_point: int | str | None):
+        """Give a Grapheme a new code point by hand. Its name stays the same.
+
+        None means you don't want to manage it: a Private Use Area code point is kept as it is,
+        and any other gives way to the next automatic one.
+
+        :raises KeyError: If the Grapheme isn't in this Script.
+        :raises ValueError: If the code point isn't valid or another Grapheme in the Script has it,
+            or there are no Private Use Area code points left.
+        """
+        self._check(grapheme)
+        code_point = self._check_code_point(code_point, grapheme)
+        if code_point is None:
+            if grapheme.is_private_use:
+                return
+            code_point = self._assigner.next()
+        grapheme._code_point = code_point
+
+    def remove_grapheme(self, grapheme: Grapheme):
+        """Remove a Grapheme. Its ID is never handed out again.
+
+        :raises KeyError: If the Grapheme isn't in this Script.
+        """
+        self._check(grapheme)
+        self._graphemes.remove(grapheme)
+
+    def move_grapheme(self, grapheme: Grapheme, index: int):
+        """Move a Grapheme to a new place in the Script's order.
+
+        :raises KeyError: If the Grapheme isn't in this Script.
+        """
+        self._check(grapheme)
+        self._graphemes.remove(grapheme)
+        self._graphemes.insert(max(0, min(index, len(self._graphemes))), grapheme)
+
+    def get_grapheme(self, id: int) -> Grapheme | None:
+        return next((g for g in self._graphemes if g.id == id), None)
+
+    def grapheme_for(self, code_point: int) -> Grapheme | None:
+        """Find the Grapheme with a code point."""
+        return next((g for g in self._graphemes if g.code_point == code_point), None)
+
+    def text(self, graphemes: list[Grapheme] | None = None) -> str:
+        """Join Graphemes into a string to show, leaving out the ones that aren't displayable. It's all of them by default."""
+        graphemes = self._graphemes if graphemes is None else graphemes
+        return "".join(g.text for g in graphemes if g.text is not None)
+
+    def _check(self, grapheme: Grapheme):
+        if self.get_grapheme(grapheme.id) is not grapheme:
+            raise KeyError(f"Grapheme {grapheme.id} isn't in {self.name}")
+
+    def _check_code_point(self, code_point: int | str | None, grapheme: Grapheme | None = None) -> int | None:
+        if code_point is None:
+            return None
+        code_point = parse_code_point(code_point) if isinstance(code_point, str) else check_code_point(code_point)
+        # Two Graphemes with one code point would look the same, so Spelling Rules couldn't be read back.
+        other = self.grapheme_for(code_point)
+        if other is not None and other is not grapheme:
+            raise ValueError(f"{other.name} already has {code_point_notation(code_point)} in {self.name}")
+        return code_point
+
+    @staticmethod
+    def _check_name(name: str | None, code_point: int | None, required: bool = False) -> str:
+        name = (name or "").strip()
+        if name:
+            return name
+        if code_point is None or required:
+            raise ValueError("A Grapheme without a code point needs a name" if code_point is None else "A Grapheme needs a name")
+        return default_grapheme_name(code_point)
+
+    def _restore(self, grapheme: Grapheme):
+        # Put back a Grapheme loaded from a file, keeping its ID. They come back in their saved order.
+        self._graphemes.append(grapheme)
+
+    def _assign_missing_code_points(self):
+        # Files from before automatic code points can have Graphemes without one, so they get theirs on load.
+        for grapheme in self._graphemes:
+            if grapheme._code_point is None:
+                grapheme._code_point = self._assigner.next()
+
+    def __iter__(self) -> Iterator[Grapheme]:
+        return iter(list(self._graphemes))
+
+    def __len__(self) -> int:
+        return len(self._graphemes)
+
+    def __repr__(self) -> str:
+        return f"<Script {self.id} {self.name!r}: {len(self._graphemes)} Graphemes>"
+
+class Scripts:
+    """The Project's Scripts. Languages share them, so they live on the Project, not on a Language."""
+
+    def __init__(self, new_id: Callable[[], int], on_remove: Callable[[Script], None] | None = None):
+        """
+        :param new_id: Callable[[], int]: Gives out a new record ID each time it's called, so IDs are unique in the Project.
+        :param on_remove: Called with a Script just before it's removed, so the Orthographies writing with it can let go.
+        """
+        self._new_id = new_id
+        self._on_remove = on_remove
+        self._scripts: list[Script] = []
+        # One for the whole Project, so two Scripts' fonts and Keyboard Layouts can be installed side by side.
+        self._assigner = PrivateUseAssigner(self._code_points_in_use)
+
+    @property
+    def last_private_use(self) -> int | None:
+        """The last automatic Private Use Area code point handed out in the Project, or None if none has been yet."""
+        return self._assigner.last
+
+    def add(self, name: str, direction: WritingDirection = WritingDirection.LEFT_TO_RIGHT, font: str = "") -> Script:
+        """Make a new, empty Script.
+
+        :raises ValueError: If the name is blank or another Script already has it.
+        """
+        script = Script(self._new_id(), self._check_name(name), self._new_id, direction, font, self._assigner)
+        self._scripts.append(script)
+        return script
+
+    def add_from_preset(self, preset: str | ScriptPreset, name: str | None = None) -> Script:
+        """Make a new Script filled in from an existing Unicode script, like "Latin" or "Cyrillic" (see PRESETS).
+
+        It's named after the preset unless you give it a name, and takes the preset's writing direction.
+
+        :raises KeyError: If there's no preset with that name.
+        :raises ValueError: If the name is blank or another Script already has it.
+        """
+        if isinstance(preset, str):
+            preset = PRESETS[preset]
+        script = self.add(preset.name if name is None else name, preset.direction)
+        script.add_graphemes(list(preset.code_points))
+        return script
+
+    def rename(self, script: Script, name: str):
+        """:raises KeyError: If the Script isn't in this Project.
+        :raises ValueError: If the name is blank or another Script already has it.
+        """
+        self._check(script)
+        script._name = self._check_name(name, script)
+
+    def remove(self, script: Script):
+        """Remove a Script and its Graphemes, and every Orthography that writes with it. Their IDs are never handed out again.
+
+        :raises KeyError: If the Script isn't in this Project.
+        """
+        self._check(script)
+        # The Orthographies that write with it go first, since they can't spell without it.
+        if self._on_remove is not None:
+            self._on_remove(script)
+        self._scripts.remove(script)
+
+    def get(self, id: int) -> Script | None:
+        return next((s for s in self._scripts if s.id == id), None)
+
+    def find(self, name: str) -> Script | None:
+        """Find a Script by name, ignoring case and spaces around it."""
+        key = name.strip().casefold()
+        return next((s for s in self._scripts if s.name.casefold() == key), None)
+
+    def grapheme(self, id: int) -> Grapheme | None:
+        """Find a Grapheme by ID in any Script."""
+        return next((g for s in self._scripts for g in s._graphemes if g.id == id), None)
+
+    def _check(self, script: Script):
+        if self.get(script.id) is not script:
+            raise KeyError(f"Script {script.id} isn't in this Project")
+
+    def _check_name(self, name: str, script: Script | None = None) -> str:
+        # Script names have to be unique, so an Orthography's Script picker can tell them apart.
+        name = name.strip()
+        if not name:
+            raise ValueError("A Script needs a name")
+        other = self.find(name)
+        if other is not None and other is not script:
+            raise ValueError(f"There's already a Script called {other.name!r}")
+        return name
+
+    def _code_points_in_use(self) -> set[int]:
+        return {g.code_point for s in self._scripts for g in s._graphemes if g.code_point is not None}
+
+    def _restore(self, script: Script):
+        # Put back a Script loaded from a file, keeping its ID. It shares the Project's automatic code points.
+        script._assigner = self._assigner
+        self._scripts.append(script)
+
+    def _restore_private_use(self, last: int | None):
+        # Carry on after the last automatic code point the file had, then give the Graphemes that have none theirs.
+        self._assigner.last = last
+        for script in self._scripts:
+            script._assign_missing_code_points()
+
+    def __iter__(self) -> Iterator[Script]:
+        return iter(list(self._scripts))
+
+    def __len__(self) -> int:
+        return len(self._scripts)
+
+    def __contains__(self, script: Script) -> bool:
+        return self.get(script.id) is script
+
+__all__ = ["Grapheme", "MAX_CODE_POINT", "PRESETS", "PRIVATE_USE_AREAS", "PrivateUseAssigner", "Script", "ScriptPreset", "Scripts", "WritingDirection",
+           "check_code_point", "code_point_notation", "default_grapheme_name", "is_private_use", "parse_code_point"]

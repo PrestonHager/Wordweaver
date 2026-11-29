@@ -293,24 +293,34 @@ _Avoid_: Language type
 
 **Script**:
 A set of Graphemes and a writing direction, which any Language in the Project can write with.
+It can also name a font to show its Graphemes in, so an invented script can use Private Use Area characters.
 _Avoid_: Alphabet (that's only one kind), font
 
 **Grapheme**:
 One written symbol in a Script.
+It has a Unicode code point.
+One added without a code point gets the next free Private Use Area code point automatically, which never changes and isn't handed out again after the Grapheme is removed.
 _Avoid_: Letter, character, glyph
 
 **Glyph**:
-The drawn shape of a Grapheme.
+The drawn shape of a Grapheme, made of closed outlines of straight lines and Bézier curves on a 1000-unit em grid.
+A Grapheme has at most one.
 _Avoid_: Grapheme, icon
 
 **Freehand Glyph**:
 A Glyph the user draws by hand, which the app fits to smooth curves.
 It can be drawn as pen strokes with a width, or as closed shapes.
+It keeps the original drawing, so it can be refitted with another Smoothness, and its fitted outline can still be fixed with the Bézier tools.
 _Avoid_: Handwritten glyph, handwriting (that sounds like handwriting recognition), sketch
 
 **Smoothness**:
 How much small wobble in a Freehand Glyph gets ignored when it's fitted to curves.
 _Avoid_: Tolerance, precision
+
+**Pen Stroke**:
+One line of a Freehand Glyph drawn like writing with a round pen: its centre line is fitted with the Glyph's Smoothness, then swept as wide as its **Stroke Width**, with round ends and joins.
+Pen Strokes that overlap are joined into one outline, so overlaps stay filled.
+_Avoid_: Brush stroke, line (fine in casual talk; the editor's tool is just called Stroke)
 
 **Component**:
 A Grapheme used as part of a bigger Grapheme, like a jamo in a Hangul block or a radical in a Chinese character.
@@ -318,9 +328,27 @@ A **Semantic Component** hints at meaning, and a **Phonetic Component** hints at
 _Avoid_: Particle (that's a Part of Speech), radical, stroke
 
 **Orthography**:
-A Language's conventions for writing its Forms in a Script, including spelling, punctuation, capitalization, and word breaks.
-A Language can have several, with one marked as primary.
+A Language's conventions for writing its Forms in a Script, including Spelling Rules, punctuation, capitalization, and word breaks.
+A Language can have several, with one marked as primary, and several Languages can write with the same Script.
 _Avoid_: Writing system, spelling, romanization (that's just one Orthography)
+
+**Spelling Rule**:
+One rule of an Orthography that writes a Phoneme or a sequence of Phonemes with Graphemes, like /ʃ/ → "sh".
+A rule can have a context in the shared A_B notation, like /s/ → "ss" / Vowel _ Vowel, and then only applies where it fits.
+A rule can also write no Graphemes, so its Phonemes are left out, which is how an abjad drops its vowels. Those aren't Spelling Gaps.
+Rules are tried longest match first, so a digraph rule beats single-Phoneme rules.
+Of rules for the same Phonemes, the one with the more specific context wins, then the earlier one.
+_Avoid_: Mapping, transliteration rule
+
+**Spelling Gap**:
+A Form an Orthography can't fully spell, because some of its Phonemes have no Spelling Rule.
+_Avoid_: Missing spelling, error
+
+**Reading**:
+Spelled text turned back into the Forms it spells, word by word, using an Orthography's Spelling Rules backwards.
+Reading can be ambiguous, like an abjad that leaves vowels out or two rules that write the same Graphemes,
+so each word gets every **Candidate Form** that spells it, with Forms that Lexicon Entries have listed first.
+_Avoid_: Parsing, transliteration, decoding
 
 **Writing System Type**:
 A label on an Orthography saying how it uses its Script: alphabet, abjad, abugida, syllabary, logography, or featural.
@@ -336,11 +364,18 @@ A passage written in one Language, made of Sentences.
 _Avoid_: Document, corpus
 
 **Sentence**:
-One sentence of a Text, stored as a sequence of Morphemes so it can be shown in any Orthography.
+One sentence of a Text, stored as an ordered list of tokens and a free translation, so it can be shown in any Orthography.
+Each word points at an Entry and the Paradigm cell Values it uses, so the plain text is never stored.
 _Avoid_: Line, string
+
+**Unknown Word**:
+A word typed in a Sentence that isn't in the Lexicon yet, kept as typed and flagged until it's coined as an Entry.
+_Avoid_: Missing word, Lexical Gap (that's a native-language sense with no Definition)
 
 **Interlinear Gloss**:
 The standard linguistics layout for a Sentence: the text, its Morpheme breakdown, a Gloss for each Morpheme, and a free translation.
+Each word is a column, and its Morphemes are split by hyphens in both lines, like `ʃat-i` over `cat-PL`.
+A Root is glossed by its first Definition's first Gloss, and Values by their Leipzig abbreviations, with fused Values joined by a period, like `PST.PL`.
 _Avoid_: Breakdown, annotation
 
 **Grammar Sketch**:
@@ -364,6 +399,12 @@ It's written in the usual notation, `p > f / V_V`: the sounds that change, what 
 Its Phoneme Classes are the parent Language's, and it changes every match in a Form at once.
 You can type the notation or build it by answering plain questions (what changes, what it becomes, what comes before and after), which writes the same notation.
 _Avoid_: Sound rule, transformation
+
+**Sound Change Catalog**:
+The list of common kinds of Sound Change that ships with the app, like Lenition or Metathesis.
+Each kind has its technical name, a plain description, and template Changes, and picking one adds those Changes to a link for the user to adjust.
+The added Changes keep the kind's name and description, but nothing else ties them to the catalog.
+_Avoid_: Preset, library, rule list
 
 **Preview**:
 What a Language Change would do to a daughter before it's kept: every Entry whose Form would come out differently, with its Form from the link without the Change and with it.

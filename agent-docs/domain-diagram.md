@@ -28,6 +28,7 @@ classDiagram
     Preview ..> Entry : lists changed
     Trace ..> Entry : follows one
     Trace ..> LanguageChange : step per enabled
+    SoundChangeCatalog ..> SoundChange : templates for
     LanguageChange "1" --> "1" Scope
     RegularChange ..> Scope : all matching Entries
     SporadicChange ..> Scope : chosen Entries
@@ -169,6 +170,8 @@ classDiagram
     Grapheme "1" --> "0..1" Glyph
     FreehandGlyph --|> Glyph
     FreehandGlyph "1" --> "1" Smoothness
+    FreehandGlyph "1" *-- "*" PenStroke
+    PenStroke ..> Smoothness : fitted with
     Grapheme "1" *-- "*" Component
     Component ..> Grapheme : is a
     SemanticComponent --|> Component
@@ -176,11 +179,27 @@ classDiagram
     Language "1" *-- "*" Orthography
     Orthography "*" --> "1" Script : writes with
     Orthography "1" --> "1" WritingSystemType
+    Orthography "1" *-- "*" SpellingRule : ordered
+    SpellingRule ..> Phoneme : reads a sequence of
+    SpellingRule ..> Grapheme : writes
+    SpellingRule "1" --> "1" Context : applies in
     Orthography ..> Form : spells
+    Orthography ..> SpellingGap : reports
+    SpellingGap ..> Form : can't fully spell
+    Orthography ..> Reading : reads text into
+    Reading ..> Form : gives candidate
+    Reading ..> Entry : lists first
     KeyboardLayout ..> Script : types
     Language "1" *-- "*" Text
     Text "1" *-- "*" Sentence
     Sentence "1" o-- "*" Morpheme
+    Sentence ..> Entry : each word points at
+    Sentence ..> Value : each word's Paradigm cell
+    Sentence ..> Orthography : shown in
+    Sentence "1" *-- "*" UnknownWord : flagged until coined
+    UnknownWord ..> Entry : coined as
     InterlinearGloss ..> Sentence : lays out
+    InterlinearGloss ..> Orthography : first line spelled in
+    InterlinearGloss ..> Value : glosses by abbreviation
     GrammarSketch ..> Language : describes
 ```
