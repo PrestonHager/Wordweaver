@@ -91,6 +91,25 @@ To see what a Change does, untick it to turn it off without removing it.
 A Change that's off is greyed out and marked *(off)*. It keeps its place in the order, but Recalculation skips it until you tick it again.
 The order and the on/off switches are saved with the Project.
 
+Which words a Change hits
+^^^^^^^^^^^^^^^^^^^^^^^^^
+
+A new Change is **Regular**: like a sound law, it hits every Entry its notation matches.
+To pick which Entries it hits, choose the Change in the list and press **Scope**.
+
+- **Sporadic** makes the Change hit only the parent Entries you tick, for one-offs like *brid* becoming *bird*.
+  The search box finds Entries by Form or Gloss.
+- **Parts of Speech**, **Inflection Classes**, and **Tags** narrow down a Change of either kind, so it can hit only verbs, or only strong verbs.
+  Tick more than one in a list to take any of them, like nouns or verbs.
+  A Change with ticks in more than one list only hits Entries that pass every list, like verbs tagged *old*.
+  Leave a list unticked to not filter by it.
+
+The Scope is checked on the parent's Entry, with the parent's Parts of Speech and Inflection Classes.
+Changes with a Scope other than plain Regular show it in the list, like *[Sporadic: 2 Entries · verb]*.
+If you remove a ticked Entry from the parent, it just drops out.
+If you remove every Part of Speech, Inflection Class, or Tag ticked in one of a Change's lists, the Change could no longer hit anything, so it's dropped,
+like a Change whose Phoneme Class you remove.
+
 The Sound Change catalog
 ^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -111,6 +130,22 @@ If the parent has no Class with that label, nothing is added. The template goes 
 A few templates are simpler than the real thing for now.
 Dissimilation only looks at the sound right next to it, syncope can't tell which vowels are stressed,
 compensatory lengthening needs one Change for each vowel, and tonogenesis drops the sound but can't add the tone yet.
+
+Previewing and tracing
+~~~~~~~~~~~~~~~~~~~~~~
+
+Before you keep a Change, press **Preview** to see what it would do.
+It lists every Entry whose Form would come out differently in the daughter, with its Form *before* (from the other Changes) and *after* (with this one too).
+The after Forms are what Recalculating then gives the daughter.
+With a Change picked in the list, Preview shows what it does where it is, including any edit you've typed into the form, even if it's turned off.
+With nothing picked, it shows what the notation would do as a new Change on the end.
+A Change that a later one undoes, like ``u > o`` followed by ``o > u / _#``, only shows the Entries where its effect lasts.
+
+Press **Trace** to follow one Entry along the link.
+Pick a parent Entry at the top, and it shows its Form to start with, then its Form after each Change that's turned on, from top to bottom.
+Changes that didn't touch it are greyed out, and the last Form is what Recalculating gives the daughter.
+
+Neither one saves anything or changes the daughter.
 
 Irregular Forms from history
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
