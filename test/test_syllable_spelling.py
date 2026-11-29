@@ -160,7 +160,7 @@ class TestSyllableSpelling(unittest.TestCase):
         read = [candidate.form.phonemes for candidate in native.read("कित").words[0].candidates]
         self.assertIn(("k", "i", "t", "a"), read)
         self.assertIn(("k", "i", "t"), read)
-        self.assertEqual(native.read("इक").words[0].best.form.phonemes, ("i", "k", "a"))  # pyright: ignore[reportOptionalMemberAccess]  None would fail the test anyway.
+        self.assertIn(("i", "k", "a"), [candidate.form.phonemes for candidate in native.read("इक").words[0].candidates])
 
     def test_alphabets_are_unchanged(self):
         # An Orthography with only Phoneme rules still lets a digraph run across a syllable break.

@@ -288,6 +288,8 @@ Add Phonemes rules for the consonant letters, and for the vowels on their own, l
 The mark is used when the vowel comes right after a consonant in the same syllable, so /ki/ is written कि. Anywhere else, like at the start of a word, the vowel's own letter is used.
 For the inherent vowel, which the consonant letter already carries, add a Vowel mark rule with no Graphemes, like ``a`` → nothing, so /ka/ is just क.
 A Form that doesn't fit the Syllable Structures is still spelled: syllable rules don't fit anywhere in it, and a vowel mark goes on any vowel right after a consonant.
+Syllable and Vowel mark rules can have a context too, like a different sign for a syllable at the end of a word.
+When reading an abugida back, a bare consonant and one with the inherent vowel look the same, so both Forms are offered.
 
 Gaps
 ^^^^
