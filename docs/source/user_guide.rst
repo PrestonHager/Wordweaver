@@ -60,3 +60,24 @@ For example, with ``a > e`` and then ``k > s / _e``, /ka/ becomes /se/. In the o
 Each Change changes every place it matches at once, so it can't feed itself.
 
 Editing the Changes doesn't change the daughter until you Recalculate it.
+
+The Sound Change catalog
+^^^^^^^^^^^^^^^^^^^^^^^^
+
+If you don't know where to start, press **From Catalog** in the Changes dialog.
+It lists common kinds of sound change, with the technical name next to a plain description, like *Lenition: a sound softens*,
+so you can learn the terms as you go.
+Pick one to see its template, an example, and anything the template can't do yet, then press **Add**.
+
+The catalog covers assimilation, dissimilation, lenition, fortition, elision (with apocope, syncope, and aphaeresis), epenthesis,
+metathesis, palatalization, merger, split, chain shift, monophthongization, diphthongization, compensatory lengthening, and tonogenesis.
+
+Adding one puts its template Changes on the end of the link, like ``p > b / V_V`` for lenition, with the catalog's name and description,
+and picks the first one so you can adjust it to your Language right away.
+A chain shift adds several Changes, in the order that keeps the sounds from merging.
+Templates use the default Class labels, like ``V`` and ``C``.
+If the parent has no Class with that label, nothing is added. The template goes in the form with what's wrong, so you can fix it and press **Add Change**.
+
+A few templates are simpler than the real thing for now.
+Dissimilation only looks at the sound right next to it, syncope can't tell which vowels are stressed,
+compensatory lengthening needs one Change for each vowel, and tonogenesis drops the sound but can't add the tone yet.
