@@ -125,26 +125,19 @@ class TestScripts(unittest.TestCase):
         with self.assertRaises(KeyError):
             script.rename_grapheme(stranger, "x")
 
-    def test_graphemes_without_a_code_point(self):
+    def test_graphemes_without_a_code_point_get_an_automatic_one(self):
         script = self.scripts.add("Glyphs")
+        # It needs a name, since it has no Unicode name to fall back on.
         with self.assertRaises(ValueError):
             script.add_grapheme()
-        blank = script.add_grapheme(name="sun")
-        self.assertIsNone(blank.code_point)
-        self.assertFalse(blank.is_displayable)
-        self.assertIsNone(blank.text)
-        self.assertEqual(blank.notation, "")
-        # It's left out of shown text, but can get a code point later and back.
+        sun = script.add_grapheme(name="sun")
+        self.assertEqual(sun.code_point, 0xE000)
+        self.assertTrue(sun.is_private_use)
+        self.assertTrue(sun.is_displayable)
+        self.assertEqual(sun.notation, "U+E000")
+        self.assertEqual(script.add_grapheme(name="moon").code_point, 0xE001)
         a = script.add_grapheme("a")
-        self.assertEqual(script.text(), "a")
-        script.set_code_point(blank, 0xE000)
-        self.assertTrue(blank.is_displayable)
-        script.set_code_point(blank, None)
-        self.assertFalse(blank.is_displayable)
-        # More than one can have no code point.
-        script.add_grapheme(name="moon")
-        self.assertEqual(len(script), 3)
-        self.assertTrue(a.is_displayable)
+        self.assertEqual(script.text(), "\ue000\ue001a")
 
     def test_private_use_graphemes_and_font(self):
         script = self.scripts.add("Tengwa", font=" My Tengwar Font ")
@@ -212,6 +205,7 @@ class TestScripts(unittest.TestCase):
         tengwar.add_grapheme("U+E000", "tinco")
         tengwar.add_grapheme(0xE001, "parma")
         tengwar.add_grapheme(name="unwritten")
+        tengwar.remove_grapheme(tengwar.add_grapheme(name="removed"))
         tengwar.add_grapheme(0x10FFFD, "last")
         tengwar.move_grapheme(tengwar.graphemes[3], 1)
         self.scripts.add("Columns", WritingDirection.TOP_TO_BOTTOM)
@@ -223,7 +217,9 @@ class TestScripts(unittest.TestCase):
         self.assertEqual(script.font, "Tengwar Annatar")
         self.assertEqual([g.name for g in script], ["tinco", "last", "parma", "unwritten"])
         self.assertTrue(script.graphemes[0].is_private_use)
-        self.assertFalse(script.graphemes[3].is_displayable)
+        # The automatic code points come back, and the next one carries on after the removed one.
+        self.assertEqual(script.graphemes[3].code_point, 0xE002)
+        self.assertEqual(loaded.scripts.last_private_use, 0xE003)
         # And it saves the same again.
         self.assertFalse(loaded.is_dirty)
 
@@ -271,6 +267,29 @@ class TestScripts(unittest.TestCase):
         contents.write(self.file)
         self.assertEqual(Project.load(self.file).scripts.get(script.id).direction, WritingDirection.LEFT_TO_RIGHT)  # pyright: ignore[reportOptionalMemberAccess]  None would fail the test anyway.
 
+    def test_old_graphemes_without_a_code_point_get_one_on_load(self):
+        # Files from before automatic code points could leave a Grapheme without one.
+        script = self.scripts.add("Mine")
+        a = script.add_grapheme("U+E000", "taken")
+        sun, moon = script.add_grapheme("U+E001", "sun"), script.add_grapheme("b", "moon")
+        self.project.save(self.file)
+        contents = FileContents.read(self.file)
+        for grapheme in (sun, moon):
+            contents._records[ChunkType.GRAPHEMES][grapheme.id].ClearField("code_point")
+        contents.get(ChunkType.PROJECT).last_private_use_code_point = 0
+        contents.write(self.file)
+        loaded = Project.load(self.file)
+        mine = loaded.scripts.get(script.id)
+        assert mine is not None
+        # They get the free ones in order, skipping the hand-set one.
+        self.assertEqual([g.code_point for g in mine], [a.code_point, 0xE001, 0xE002])
+        # The Project needs saving to keep them, and they're the same once it is.
+        self.assertTrue(loaded.is_dirty)
+        loaded.save()
+        again = Project.load(self.file)
+        self.assertEqual(snapshot(again), snapshot(loaded))
+        self.assertFalse(again.is_dirty)
+
     def corrupt(self, change):
         # Save a Script with two Graphemes, break the file with `change`, and check it won't load.
         script = self.scripts.add("Mine")
@@ -311,6 +330,11 @@ class TestScripts(unittest.TestCase):
         def change(contents, script):
             other = next(r for r in contents.records(ChunkType.SCRIPTS) if r.id != script.id)
             other.name = contents._records[ChunkType.SCRIPTS][script.id].name
+        self.corrupt(change)
+
+    def test_last_automatic_code_point_outside_private_use_is_corrupt(self):
+        def change(contents, script):
+            contents.get(ChunkType.PROJECT).last_private_use_code_point = 0x61
         self.corrupt(change)
 
     def test_chunks_are_critical(self):
