@@ -71,7 +71,26 @@ To spell a Form, Wordweaver goes through its Phonemes and uses the longest rule 
 That's how digraphs work: with rules for ``t``, ``s``, and ``ts``, the Form /tsa/ is spelled with the ``ts`` rule, not ``t`` then ``s``.
 If two rules spell the same Phonemes, the higher one in the table wins. Use the arrow buttons to move a rule up or down.
 
+A rule can also say **Where** it applies, so one Phoneme can be spelled differently in different places.
+Pick what has to come right before the Phonemes and right after them: anything, the word edge (``#``), a Phoneme Class, or a Phoneme.
+This is the same notation as Allophone Rules. For example, with a rule /s/ → ``s`` and a rule /s/ → ``ss`` where Vowel _ Vowel,
+the Form /asa/ is spelled ``assa`` and /sat/ is spelled ``sat``.
+The longest rule still wins first. Among rules for the same Phonemes that fit, the one that says more about where it applies wins,
+so a rule with both sides set beats a rule with one side, which beats a rule for anywhere. Only then does the order in the table matter.
+If no rule fits a Phoneme in some place, like when its only rule is for between vowels, that spot is a gap.
+
 If you remove a Grapheme from its Script, the rules that write it are kept but shown in red, and they spell nothing until you fix them.
+If you remove a Phoneme or Phoneme Class that a rule's context names, the rule is shown in red and spells nothing too.
+Give it a new context before you save, since a rule whose context is gone isn't saved, just like an Allophone Rule.
+
+Abjads
+^^^^^^
+
+An abjad writes consonants and leaves most vowels out.
+Set the Writing System Type to abjad, and click **Leave Out Vowels** to add a rule that writes nothing for each vowel that doesn't have a rule yet.
+You can also add one by hand: type the Phoneme and leave the Graphemes empty.
+Phonemes left out like this aren't gaps. They're spelled, just with nothing.
+Add rules with a context for the places where a vowel is written after all, like /a/ → ``ا`` where # _ for a vowel at the start of a word.
 
 Gaps
 ^^^^

@@ -8,9 +8,11 @@ from PyQt6.QtGui import QBrush, QColor
 from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QFrame, QHBoxLayout, QHeaderView, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
                              QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
+from context_picker import ContextSidePicker
 from lexicon import Form
 from orthography import Orthography, SpellingRule, WritingSystemType
 from scripts_page import script_font
+from sound_context import Context
 from theme import theme
 from widgets import Button, Card, EmptyState, PageHeader, label
 from wordweaver_project import Language, Project
@@ -18,6 +20,11 @@ from wordweaver_project import Language, Project
 # What a rule shows for a Grapheme that was removed from its Script.
 REMOVED_GRAPHEME = "(removed)"
 BROKEN_TIP = "A Grapheme this rule writes was removed from the Script, so the rule spells nothing until you fix it."
+# What a rule shows when its context names a Phoneme or Class that was removed from the Language.
+BROKEN_CONTEXT_TIP = ("This rule's context names a Phoneme or Class that was removed from the Language, so the rule spells nothing. "
+                      "Give it a new context, or it won't be saved.")
+# What the Where column shows for a rule with no context.
+EVERYWHERE = "everywhere"
 
 def _plural(count: int, noun: str) -> str:
     return f"{count} {noun}{'' if count == 1 else 's'}"
@@ -248,11 +255,12 @@ class OrthographyCard(Card):
         rules_title.addStretch()
         self.content.addLayout(rules_title)
         how_to = label("Each rule writes a Phoneme or a sequence of Phonemes with Graphemes. The longest rule that fits wins, "
-                       "so a rule for /ts/ beats the rules for /t/ and /s/. Of two rules for the same Phonemes, the higher one wins.", "muted", self)
+                       "so a rule for /ts/ beats the rules for /t/ and /s/. A rule can say where it applies, like between vowels, "
+                       "and of two rules for the same Phonemes, the one with more context wins, then the higher one.", "muted", self)
         how_to.setWordWrap(True)
         self.content.addWidget(how_to)
-        self.table = QTableWidget(0, 3, self)
-        self.table.setHorizontalHeaderLabels(["Phonemes", "Spelling", "Graphemes"])
+        self.table = QTableWidget(0, 4, self)
+        self.table.setHorizontalHeaderLabels(["Phonemes", "Spelling", "Graphemes", "Where"])
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
@@ -281,8 +289,18 @@ class OrthographyCard(Card):
         self.add_button.clicked.connect(self.add_rule)
         row.addWidget(self.add_button)
         self.content.addLayout(row)
+        # Where the rule applies, in the same A_B notation as Allophone Rules.
+        where = QHBoxLayout()
+        where.addWidget(label("Where", "muted", self))
+        self.before_picker = ContextSidePicker("What has to come right before the Phonemes", self)
+        where.addWidget(self.before_picker)
+        where.addWidget(label("_", "muted", self))
+        self.after_picker = ContextSidePicker("What has to come right after the Phonemes", self)
+        where.addWidget(self.after_picker)
+        where.addStretch()
+        self.content.addLayout(where)
         buttons = QHBoxLayout()
-        self.update_button = Button("Update", "pencil", tooltip="Give the picked rule these Phonemes and Graphemes", parent=self)
+        self.update_button = Button("Update", "pencil", tooltip="Give the picked rule these Phonemes, Graphemes, and context", parent=self)
         self.update_button.clicked.connect(self.update_rule)
         buttons.addWidget(self.update_button)
         self.up_button = Button(icon="arrow-up", tooltip="Move the picked rule up, so it wins ties", parent=self)
@@ -295,6 +313,11 @@ class OrthographyCard(Card):
         self.remove_button.clicked.connect(self.remove_rule)
         buttons.addWidget(self.remove_button)
         buttons.addStretch()
+        # Abjads leave the vowels out, so they get a button that adds a rule writing nothing for each one.
+        self.leave_out_button = Button("Leave Out Vowels", "eraser",
+                                       tooltip="Add a rule that writes nothing for each vowel that doesn't have a rule yet", parent=self)
+        self.leave_out_button.clicked.connect(self.leave_out_vowels)
+        buttons.addWidget(self.leave_out_button)
         self.content.addLayout(buttons)
         hint = label("Type Graphemes as the characters themselves, or as code points like U+E000. Leave them empty for Phonemes that aren't written.", "muted", self)
         hint.setWordWrap(True)
@@ -310,6 +333,8 @@ class OrthographyCard(Card):
         self.orthography = orthography
         self.phonemes_input.clear()
         self.graphemes_input.clear()
+        self.before_picker.set_side(None)
+        self.after_picker.set_side(None)
         self.error.hide()
         self.table.clearSelection()
         self.refresh()
@@ -318,6 +343,10 @@ class OrthographyCard(Card):
         orthography = self.orthography
         if orthography is None:
             return
+        # The Phonemes and Classes can change on the Phonology page, so refill the context pickers each time.
+        self.before_picker.set_language(self.language)
+        self.after_picker.set_language(self.language)
+        self.leave_out_button.setVisible(orthography.writing_system_type is WritingSystemType.ABJAD)
         self.title.setText(orthography.name)
         self.script_label.setText(f"Writes with {orthography.script.name}")
         self.type_picker.blockSignals(True)
@@ -346,11 +375,16 @@ class OrthographyCard(Card):
                 shown.setForeground(muted)
             self.table.setItem(row, 1, shown)
             names = QTableWidgetItem(" + ".join(g.name if g is not None else REMOVED_GRAPHEME for g in graphemes) or "nothing")
+            where = QTableWidgetItem(EVERYWHERE if rule.context.is_empty else str(rule.context))
+            if rule.context.is_empty:
+                where.setForeground(muted)
             if orthography.is_broken(rule):
-                for item in (phonemes, shown, names):
+                tip = BROKEN_CONTEXT_TIP if not orthography.context_is_live(rule) else BROKEN_TIP
+                for item in (phonemes, shown, names, where):
                     item.setForeground(danger)
-                    item.setToolTip(BROKEN_TIP)
+                    item.setToolTip(tip)
             self.table.setItem(row, 2, names)
+            self.table.setItem(row, 3, where)
         self.table.resizeRowsToContents()
         self.table.clearSelection()
         if picked is not None and picked in rules:
@@ -377,6 +411,9 @@ class OrthographyCard(Card):
             # Graphemes without a code point can't be typed, so they're left out of the box.
             self.graphemes_input.setText("".join(g.text if g.text is not None and not g.is_private_use else g.notation
                                                  for g in graphemes if g is not None))
+            # A side that was removed from the Language isn't a choice, so it shows as anything.
+            self.before_picker.set_side(picked.context.before)
+            self.after_picker.set_side(picked.context.after)
         self._update_buttons()
 
     def _update_buttons(self):
@@ -395,6 +432,7 @@ class OrthographyCard(Card):
         if self.orthography is None or index < 0:
             return
         self.orthography.writing_system_type = WritingSystemType(self.type_picker.itemData(index))
+        self.leave_out_button.setVisible(self.orthography.writing_system_type is WritingSystemType.ABJAD)
         self.changed.emit()
 
     def _read_inputs(self):
@@ -402,7 +440,8 @@ class OrthographyCard(Card):
         assert self.orthography is not None
         symbols = self.language.inventory.symbols if self.language is not None else []
         phonemes = Form.parse(self.phonemes_input.text(), symbols)
-        return phonemes, self.orthography.parse_graphemes(self.graphemes_input.text())
+        context = Context(self.before_picker.side(), self.after_picker.side())
+        return phonemes, self.orthography.parse_graphemes(self.graphemes_input.text()), context
 
     def add_rule(self):
         if self.orthography is None:
@@ -415,6 +454,8 @@ class OrthographyCard(Card):
         self._show_error(None)
         self.phonemes_input.clear()
         self.graphemes_input.clear()
+        self.before_picker.set_side(None)
+        self.after_picker.set_side(None)
         self.table.clearSelection()
         self.refresh()
         self.table.scrollToBottom()
@@ -440,6 +481,18 @@ class OrthographyCard(Card):
             return
         self.orthography.move_rule(picked, self.orthography.rules.index(picked) + step)
         self.refresh()
+        self.changed.emit()
+
+    def leave_out_vowels(self):
+        if self.orthography is None or self.language is None:
+            return
+        added = self.orthography.leave_out(p.symbol for p in self.language.inventory if p.ipa.is_vowel)
+        if not added:
+            self._show_error("Every vowel already has a rule of its own")
+            return
+        self._show_error(None)
+        self.refresh()
+        self.table.scrollToBottom()
         self.changed.emit()
 
     def remove_rule(self):
@@ -580,4 +633,4 @@ class OrthographyPage(QWidget):
         self.gap_card.show_gaps(self.language, self.orthography_card.orthography)
         self.changed.emit()
 
-__all__ = ["GapCard", "OrthographyCard", "OrthographyListCard", "OrthographyPage"]
+__all__ = ["BROKEN_CONTEXT_TIP", "EVERYWHERE", "GapCard", "OrthographyCard", "OrthographyListCard", "OrthographyPage"]
