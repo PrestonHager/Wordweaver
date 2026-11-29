@@ -31,6 +31,7 @@ ICONS = [
     "git-merge",
     "import",
     "info",
+    "languages",
     "lasso",
     "layout-dashboard",
     "log-out",
@@ -49,6 +50,7 @@ ICONS = [
     "sun",
     "trash-2",
     "triangle-alert",
+    "wand-sparkles",
     "x",
 ]
 
