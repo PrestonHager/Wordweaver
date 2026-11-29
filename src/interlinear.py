@@ -18,6 +18,7 @@
 #   ʃat over cat.SG, or went over go.PST.
 # - A Value marked by a Root change goes on with a backslash, since it has no Morpheme to split off: sang over sing\PST.
 # - An infix goes in angle brackets with no hyphen: s<um>ulat over write<AV>.
+# - A circumfix is glossed on both sides of what it wraps: ge-spiel-t over PTCP-play-PTCP.
 
 import unicodedata
 from collections.abc import Iterable, Iterator
@@ -189,15 +190,19 @@ def word_breakdown(lexicon: Lexicon, grammar: Grammar, resolved: ResolvedToken) 
             root_changes.append(label)
             continue
         affix = lexicon.get(rule.affix_id)
-        if affix is None or affix.affix_type not in (AffixType.PREFIX, AffixType.SUFFIX):
-            # NOTE: infix and circumfix rules come later. Until then, a rule we can't split off gets glossed on the word.
-            root_changes.append(label)
-            continue
-        piece = (affix.form.phonemes, label)
-        if affix.affix_type is AffixType.PREFIX:
-            prefixes.insert(0, piece)
+        parts = affix.circumfix_parts if affix is not None and affix.affix_type is AffixType.CIRCUMFIX else None
+        if parts is not None:
+            # A circumfix wraps everything put on before it, so it's glossed on both sides, like ge-spiel-t over PTCP-play-PTCP.
+            prefixes.insert(0, (parts[0].phonemes, label))
+            suffixes.append((parts[1].phonemes, label))
+        elif affix is not None and affix.affix_type is AffixType.PREFIX:
+            prefixes.insert(0, (affix.form.phonemes, label))
+        elif affix is not None and affix.affix_type is AffixType.SUFFIX:
+            suffixes.append((affix.form.phonemes, label))
         else:
-            suffixes.append(piece)
+            # NOTE: an infix put in by Inflection lands inside the Root, so it can't be split off with hyphens.
+            # It's glossed on the Root like a Root change for now, like sulat\AV for sumulat.
+            root_changes.append(label)
     start = sum(len(p) for p, _ in prefixes)
     end = len(sounds) - sum(len(p) for p, _ in suffixes)
     peeled = (end >= start and tuple(p for piece, _ in prefixes for p in piece) == sounds[:start]
@@ -297,8 +302,16 @@ def _layouts(morphemes: list[Entry], pieces: tuple[tuple[int, str], ...] = (), g
             inside = pieces[:spot] + ((_MARK, "<"),) + sounds + ((_MARK, ">"),) + pieces[spot:]
             yield from _layouts(rest, inside, f"{gloss}<{first_gloss(morpheme)}>", joined)
     elif morpheme.affix_type is AffixType.CIRCUMFIX:
-        # NOTE: a circumfix can't be split around the others until it knows where it splits (#184), so the word stays whole.
-        return
+        # A circumfix wraps the Morphemes before it, and its Gloss goes on both sides, like ge-spiel-t over PTCP-play-PTCP.
+        # One that isn't split yet, or has nothing to wrap, can't be placed, so the word stays whole.
+        parts = morpheme.circumfix_parts
+        if parts is None or not joined:
+            return
+        front = tuple((_SOUND, p) for p in parts[0].phonemes)
+        back = tuple((_SOUND, p) for p in parts[1].phonemes)
+        hyphen = ((_MARK, "-"),)
+        g = first_gloss(morpheme)
+        yield from _layouts(rest, front + hyphen + pieces + hyphen + back, f"{g}-{gloss}-{g}", True)
     else:
         hyphen = ((_MARK, "-"),) if joined else ()
         yield from _layouts(rest, pieces + hyphen + sounds, f"{gloss}-{first_gloss(morpheme)}" if joined else first_gloss(morpheme), True)
