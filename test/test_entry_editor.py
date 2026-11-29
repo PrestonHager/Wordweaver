@@ -198,7 +198,7 @@ class TestEntryEditorMorphemes(unittest.TestCase):
         editor.form_input.setText("an")
         editor.glosses_input.setPlainText("not")
         fields = editor.morpheme_fields
-        # The attachment type only shows for an Affix, and the Morpheme list only for a word.
+        # The Affix Type only shows for an Affix, and the Morpheme list only for a word.
         self.assertFalse(fields.affix_type_picker.isVisibleTo(editor))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug, see pyproject.
         self.assertTrue(fields.built_from.isVisibleTo(editor))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug, see pyproject.
         fields.role_picker.setCurrentIndex(fields.role_picker.findData(MorphemeRole.AFFIX))
