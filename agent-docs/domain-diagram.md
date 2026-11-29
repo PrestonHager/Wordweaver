@@ -246,6 +246,8 @@ classDiagram
     Grapheme "1" --> "0..1" Glyph
     FreehandGlyph --|> Glyph
     FreehandGlyph "1" --> "1" Smoothness
+    FreehandGlyph "1" *-- "*" PenStroke
+    PenStroke ..> Smoothness : fitted with
     Grapheme "1" *-- "*" Component
     Component ..> Grapheme : is a
     SemanticComponent --|> Component
