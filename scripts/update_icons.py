@@ -26,6 +26,7 @@ ICONS = [
     "eye",
     "file-plus",
     "folder-open",
+    "funnel",
     "git-branch",
     "git-merge",
     "history",

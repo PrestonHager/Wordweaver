@@ -5,7 +5,8 @@
 # Ordering, Scope, Stages, and Exceptions only ever go through what's here, so they work for every kind.
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, replace
+from collections.abc import Iterable
+from dataclasses import dataclass, field, replace
 from enum import IntEnum
 from typing import TYPE_CHECKING
 
@@ -13,6 +14,8 @@ from lexicon import Entry, Form
 
 # The Project module imports this one through the Descent module, so we only import the Language back for type checking.
 if TYPE_CHECKING:
+    from grammar import InflectionClass, PartOfSpeech
+    from tags import Tag
     from wordweaver_project import Language
 
 class ChangeKind(IntEnum):
@@ -24,22 +27,101 @@ class ScopeKind(IntEnum):
     """How a Scope picks Entries. The values match the file format's, and 0 is never used."""
     # Every Entry that matches, like a sound law.
     REGULAR = 1
-    # SPORADIC, a chosen list of Entries, comes later.
+    # Only the Entries the user picked, for one-offs like brid becoming bird.
+    SPORADIC = 2
 
 @dataclass(frozen=True)
 class Scope:
-    """Which Entries a Language Change applies to. Every Change is Regular for now, so it applies to every Entry it matches.
+    """Which Entries a Language Change applies to, checked on the parent Entry each inherited Entry comes from.
 
-    Sporadic Scopes and filters by Part of Speech, Inflection Class, or Tag come later, as more fields here.
+    A Regular Scope takes every Entry, and a Sporadic one only the parent Entries in `entry_ids`.
+    Either kind can also filter by the parent's Parts of Speech, Inflection Classes, and the Project's Tags.
+    An Entry passes a filter when it has any of the filter's values, and it has to pass every filter that has values,
+    so Parts of Speech {verb} and Tags {old, rare} take verbs tagged old or rare. A filter with no values doesn't filter.
+    Changes are made Regular with no filters. Descents.set_scope changes a Change's Scope.
     """
     kind: ScopeKind = ScopeKind.REGULAR
+    # The IDs of the parent Entries a Sporadic Scope takes. A Regular Scope has none.
+    entry_ids: frozenset[int] = field(default=frozenset())
+    parts_of_speech: "frozenset[PartOfSpeech]" = field(default=frozenset())
+    inflection_classes: "frozenset[InflectionClass]" = field(default=frozenset())
+    tags: "frozenset[Tag]" = field(default=frozenset())
+
+    def __post_init__(self):
+        # Take any iterables, so callers can pass lists.
+        for name in ("entry_ids", "parts_of_speech", "inflection_classes", "tags"):
+            object.__setattr__(self, name, frozenset(getattr(self, name)))
+        if self.kind is ScopeKind.REGULAR and self.entry_ids:
+            raise ValueError("A Regular Scope takes every Entry, so it can't have picked Entries. Make it Sporadic instead")
+
+    @classmethod
+    def regular(cls, parts_of_speech: "Iterable[PartOfSpeech]"=(), inflection_classes: "Iterable[InflectionClass]"=(),
+                tags: "Iterable[Tag]"=()) -> "Scope":
+        """Every Entry that passes the filters, or every Entry with none."""
+        return cls(ScopeKind.REGULAR, frozenset(), frozenset(parts_of_speech), frozenset(inflection_classes), frozenset(tags))
+
+    @classmethod
+    def sporadic(cls, entries: "Iterable[Entry | int]", parts_of_speech: "Iterable[PartOfSpeech]"=(),
+                 inflection_classes: "Iterable[InflectionClass]"=(), tags: "Iterable[Tag]"=()) -> "Scope":
+        """Only the picked parent Entries (or their IDs) that also pass the filters."""
+        ids = frozenset(entry if isinstance(entry, int) else entry.id for entry in entries)
+        return cls(ScopeKind.SPORADIC, ids, frozenset(parts_of_speech), frozenset(inflection_classes), frozenset(tags))
+
+    @property
+    def is_filtered(self) -> bool:
+        """Whether any filter has values."""
+        return bool(self.parts_of_speech or self.inflection_classes or self.tags)
 
     def includes(self, entry: Entry) -> bool:
         """Whether the Change gets a turn on an Entry, given as the parent Entry it's inherited from.
 
         It still has to match, so a Sound Change only does anything where its notation fits the Form.
         """
-        return self.kind is ScopeKind.REGULAR
+        if self.kind is ScopeKind.SPORADIC and entry.id not in self.entry_ids:
+            return False
+        if self.parts_of_speech and entry.part_of_speech_id not in {p.id for p in self.parts_of_speech}:
+            return False
+        if self.inflection_classes and not any(_in_class(entry, c) for c in self.inflection_classes):
+            return False
+        if self.tags and not {t.id for t in self.tags} & set(entry.tag_ids):
+            return False
+        return True
+
+    def is_live_in(self, parent: "Language") -> bool:
+        """Whether every filter with values still has one of them in the parent Language.
+
+        A filter whose values were all removed would match nothing, and saving it without them would make it match everything,
+        so the Change stops counting instead, like a Sound Change whose Class is removed. A Sporadic Scope whose Entries are gone still counts,
+        and just takes nothing.
+        """
+        filters = [(self.parts_of_speech, self.live_parts_of_speech(parent)), (self.inflection_classes, self.live_inflection_classes(parent)),
+                   (self.tags, self.live_tags(parent))]
+        return all(live or not values for values, live in filters)
+
+    def live_entry_ids(self, parent: "Language") -> list[int]:
+        """The picked Entries still in the parent's Lexicon, lowest ID first."""
+        return sorted(id for id in self.entry_ids if parent.lexicon.get(id) is not None)
+
+    def live_parts_of_speech(self, parent: "Language") -> "list[PartOfSpeech]":
+        """The filter's Parts of Speech still in the parent's Grammar, in its order."""
+        return [p for p in parent.grammar.parts_of_speech if p in self.parts_of_speech]
+
+    def live_inflection_classes(self, parent: "Language") -> "list[InflectionClass]":
+        """The filter's Inflection Classes still in the parent's Grammar, in its order."""
+        return [c for c in parent.grammar.inflection_classes if c in self.inflection_classes]
+
+    def live_tags(self, parent: "Language") -> "list[Tag]":
+        """The filter's Tags still in the Project, lowest ID first."""
+        tags = parent.lexicon.tags
+        return sorted((t for t in self.tags if tags is None or t in tags), key=lambda t: t.id)
+
+def _in_class(entry: Entry, inflection_class: "InflectionClass") -> bool:
+    # Whether an Entry inflects by a Class. An Entry that didn't pick one uses its Part of Speech's default.
+    if entry.part_of_speech_id != inflection_class.part_of_speech_id:
+        return False
+    if entry.inflection_class_id is None:
+        return inflection_class.is_default
+    return entry.inflection_class_id == inflection_class.id
 
 REGULAR = Scope()
 
@@ -119,9 +201,10 @@ class LanguageChange(ABC):
         """Whether everything the Change points at in the parent Language is still there.
 
         A Change that isn't, like a Sound Change whose Phoneme Class was removed, stops counting: Recalculation skips it and it isn't saved,
-        the same as an Allophone Rule whose Phoneme is gone.
+        the same as an Allophone Rule whose Phoneme is gone. This checks the Scope (see Scope.is_live_in), so each kind adds its own
+        checks on top of this one's.
         """
-        return True
+        return self._scope.is_live_in(parent)
 
     def run(self, draft: Draft) -> Draft:
         """Run the Change on a Draft, if its Scope includes the Entry. Being turned off is up to the caller, so this runs it anyway."""
