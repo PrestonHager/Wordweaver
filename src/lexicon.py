@@ -263,6 +263,29 @@ class AffixType(IntEnum):
     def __str__(self) -> str:
         return self.name.capitalize()
 
+class EtymonKind(IntEnum):
+    """How an Entry came from its Etymon: inherited from a parent Language, or borrowed as a Loanword or a Calque."""
+    # The values match the EtymonKind enum in the .proto, so they can be saved as is.
+    INHERITED = 1
+    LOANWORD = 2
+    CALQUE = 3
+
+    def __str__(self) -> str:
+        return self.name.capitalize()
+
+@dataclass(frozen=True)
+class Etymon:
+    """An earlier Entry that an Entry came from, usually in another Language.
+
+    An inherited Etymon also names the Descent link it came down, so Recalculation can find the Entries it made.
+    The earlier Entry is only kept by ID, since it's in another Lexicon. Descents.earlier_entry looks it up.
+    """
+    id: int
+    kind: EtymonKind
+    earlier_entry_id: int
+    # The Descent link an inherited Etymon came down. Borrowings don't have one.
+    descent_id: int | None = None
+
 class InfixEdge(IntEnum):
     """Which side of which matching sound an infix goes on, like after the first one. The values match the InfixEdge enum in the .proto."""
     AFTER_FIRST = 1
@@ -293,7 +316,7 @@ class Entry:
     def __init__(self, id: int, form: Form, definitions: Iterable[Definition], tag_ids: Iterable[int]=(), part_of_speech_id: int | None=None,
                  morpheme_role: MorphemeRole=MorphemeRole.WORD, affix_type: AffixType | None=None, morpheme_ids: Iterable[int]=(),
                  inflection_class_id: int | None=None, derived_from_id: int | None=None, derivation_rule_id: int | None=None,
-                 infix_position: InfixPosition | None=None, circumfix_split: int | None=None):
+                 infix_position: InfixPosition | None=None, circumfix_split: int | None=None, etymons: Iterable[Etymon]=()):
         # Entries are made and changed by the Lexicon, which hands out the ID.
         self._id = id
         self._form = form
@@ -315,6 +338,8 @@ class Entry:
         self._infix_position = infix_position
         # Only a circumfix has a split: how many of its Form's Phonemes are the front part. The rest are the back part.
         self._circumfix_split = circumfix_split
+        # Where the Entry came from, in order. Only the Descent module sets these.
+        self._etymons = list(etymons)
 
     @property
     def id(self) -> int:
@@ -408,13 +433,18 @@ class Entry:
         return not self.is_word
 
     @property
-    def etymons(self) -> tuple:
-        # TODO: Etymons come with the Descent spec. Until then every Entry is a Coinage.
-        return ()
+    def etymons(self) -> tuple[Etymon, ...]:
+        """The earlier Entries this one came from, in order. An Entry with none is a Coinage."""
+        return tuple(self._etymons)
 
     @property
     def is_coinage(self) -> bool:
-        return not self.etymons
+        return not self._etymons
+
+    @property
+    def is_inherited(self) -> bool:
+        """Whether the Entry came down a Descent link, so Recalculation rebuilds it."""
+        return any(etymon.kind is EtymonKind.INHERITED for etymon in self._etymons)
 
     @property
     def is_unfinished(self) -> bool:
@@ -871,6 +901,35 @@ class Lexicon:
         # Put back an Entry loaded from a file, keeping its IDs.
         self._entries[entry.id] = entry
 
+    def _set_etymons(self, entry: Entry, etymons: Iterable[Etymon]):
+        # Only the Descent module sets Etymons, since an inherited one has to match a Descent link.
+        self._check(entry)
+        entry._etymons = list(etymons)
+
+    def _add_copy(self, source: Entry, etymons: Iterable[Etymon]) -> Entry:
+        # Add a new Entry with the Form and Definitions of one in another Lexicon, like an inherited Entry.
+        entry = Entry(self._new_id(), source.form, [], etymons=etymons)
+        self._entries[entry.id] = entry
+        self._copy_into(entry, source)
+        return entry
+
+    def _copy_into(self, entry: Entry, source: Entry) -> bool:
+        # Make an Entry's Form and Definitions match another Entry's, and say whether anything changed.
+        # Definitions are matched up by position and keep their IDs, so saving only patches what changed.
+        self._check(entry)
+        before = _content(entry)
+        entry._form = source.form
+        for i, earlier in enumerate(source._definitions):
+            if i == len(entry._definitions):
+                entry._definitions.append(Definition(self._new_id(), ()))
+            definition = entry._definitions[i]
+            definition._glosses = earlier.glosses
+            definition._terms = earlier.terms
+            definition._description = earlier.description
+            definition._concept_reference = earlier.concept_reference
+        del entry._definitions[len(source._definitions):]
+        return _content(entry) != before
+
     def __iter__(self) -> Iterator[Entry]:
         return iter(list(self._entries.values()))
 
@@ -887,6 +946,10 @@ def _in_class(entry: Entry, inflection_class: "InflectionClass") -> bool:
     if entry._inflection_class_id is None:
         return inflection_class.is_default
     return entry._inflection_class_id == inflection_class.id
+
+def _content(entry: Entry) -> tuple:
+    # The parts of an Entry that Recalculation copies, to tell whether it changed.
+    return entry._form, [(d.glosses, d.terms, d.description, d.concept_reference) for d in entry._definitions]
 
 def _splits(form: Form, split: int) -> bool:
     # A split has to leave at least one sound on each side.
@@ -933,4 +996,4 @@ def _clean_terms(terms: Iterable[str]) -> tuple[str, ...]:
     # Technical terms are optional, so blank ones are just dropped.
     return tuple(t.strip() for t in terms if t.strip())
 
-__all__ = ["AffixType", "ConceptReference", "ConceptSource", "Definition", "Entry", "Form", "FormCheck", "InfixEdge", "InfixPosition", "LENGTH_MARK", "Lexicon", "MorphemeInUseError", "MorphemeRole", "SearchField", "SeedConcept", "SortOrder", "check_form"]
+__all__ = ["AffixType", "ConceptReference", "ConceptSource", "Definition", "Entry", "Etymon", "EtymonKind", "Form", "FormCheck", "InfixEdge", "InfixPosition", "LENGTH_MARK", "Lexicon", "MorphemeInUseError", "MorphemeRole", "SearchField", "SeedConcept", "SortOrder", "check_form"]
