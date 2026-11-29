@@ -8,18 +8,33 @@ from enum import IntEnum
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from analogy import Analogy, InflectionClassMerge
 from allophones import AllophoneRule, AllophoneRules
+from category_change import CategoryChange, CategoryEdit, GrammarTarget, NewValue
+from grammaticalization import GrammaticalizationChange, GrammaticalizationEdit, Mark
 from descent import Descent, Descents, RecalculationReport
+from descent_exception import DefinitionContent, EntryException
+from fusion import FusionChange, fusion_problem
+from intermediate_stage import IntermediateStage
 from language_change import REGULAR, ChangeKind, LanguageChange, Scope, ScopeKind
-from grammar import DerivationRule, Grammar, GrammaticalCategory, InflectionAction, InflectionClass, InflectionRule, IrregularForm, IrregularOrigin, MorphemeAction, MorphologicalType, Paradigm, PartOfSpeech, Value, WordOrder
+from leveling import Leveling
+from reanalysis import ReanalysedPart, ReanalysisChange
+from grammar import (DerivationRule, Grammar, GrammarOrigin, GrammaticalCategory, InflectionAction, InflectionClass, InflectionRule, IrregularForm, IrregularOrigin,
+                     MorphemeAction, MorphologicalType, Paradigm, PartOfSpeech, Value, WordOrder)
+from grammar_exception import SETTINGS, GrammarException, GrammarRecordKind, RuleContent
 from lexicon import AffixType, ConceptReference, ConceptSource, Definition, Entry, Etymon, EtymonKind, Form, InfixEdge, InfixPosition, Lexicon, MorphemeRole
 from lexicon_csv import export_csv
 from conventions import Capitalization, Conventions, WordBreak
 from orthography import CompositionRule, EntrySpellingRule, Orthographies, Orthography, SpellingGap, SpellingRule, SpellingUnit, WritingSystemType
 from phoneme_classes import DEFAULT_CLASS_ID_BLOCK, PhonemeClass, PhonemeClasses
 from phonology import Phoneme, PhonemeInventory
+import promote
+import shared_ancestor
+from polysemy import SemanticMerger, SemanticSplit
+from semantic_change import SemanticChange, SemanticKind
 from sound_change import NotationError, SoundChange, SoundRule
 from sound_context import WORD_BOUNDARY, Context, ContextSide, Sound
+from syllable_context import SuprasegmentalEdit, SyllableConditions, ToneTest
 from spelling_reader import TextReading
 from phonotactics import ConstraintAtom, ConstraintMode, IPAFeature, Phonotactics, StressRule, Syllable, SyllablePart, SyllablePosition, SyllableStructure, Violation, parse_notation
 from suprasegmentals import Suprasegmentals
@@ -27,6 +42,7 @@ from texts import PunctuationToken, Sentence, Text, Texts, Token, UnknownWordTok
 from keyboard import KEYS, Key, KeyboardLayout, Layer, key as keyboard_key
 from keyboard_suggestion import KeyboardSuggestion, fill_suggested
 from tags import Tag, Tags
+from word_order_shift import WordOrderShift
 from glyphs import DEFAULT_ADVANCE_WIDTH, Glyph, Glyphs, Outline, check_advance_width, check_fitted_count, outline_from_deltas, outline_to_deltas
 from guide_lines import DEFAULT_GUIDE_LINES, GuideLines
 from freehand import FreehandDrawing, drawing_from_deltas, drawing_to_deltas, strokes_to_deltas
@@ -311,8 +327,9 @@ class Project:
     def add_daughter(self, parent: Language, name: str, kind: LanguageKind=LanguageKind.LANGUAGE) -> Language:
         """Make a new Language that descends from `parent`.
 
-        It starts with a copy of the parent's Phoneme Inventory, so its inherited Forms use sounds it has.
-        Its Lexicon starts empty, and Recalculating it fills in the inherited Entries.
+        It starts with a copy of the parent's Phoneme Inventory, so its inherited Forms use sounds it has,
+        and inherits the parent's Grammar straight away, so its inherited Entries have Paradigms (ADR 0005).
+        Its Lexicon starts empty, and Recalculating it fills in the inherited Entries, and the Inflection rules that attach them.
 
         :raises ValueError: If the parent isn't in this Project.
         """
@@ -322,8 +339,33 @@ class Project:
         daughter.inventory.set_symbols(parent.inventory.symbols)
         for symbol in parent.inventory.symbols:
             daughter.inventory.set_frequency(symbol, parent.inventory.frequency(symbol))
-        self._descents.link(parent, daughter)
+        descent = self._descents.link(parent, daughter)
+        self._descents._carry_grammar_outline(descent)
         return daughter
+
+    def promote_stage(self, stage: IntermediateStage, name: str | None=None, kind: LanguageKind | None=None) -> Language:
+        """Turn an Intermediate Stage into a full Language between its link's parent and daughter, and give back the new Language.
+
+        It's named after the Stage unless `name` is given. Its link is split in two at the Stage, and the Exceptions attached at or before
+        the Stage move into the new Language as hand edits. See promote.promote_stage and promote.split_link.
+
+        :raises ValueError: If the Stage isn't on a link in this Project, or a Change after it can't be read against the new Language.
+        """
+        return promote.promote_stage(self, stage, name, kind)
+
+    def shared_ancestors(self, parent: Language | None=None) -> "list[shared_ancestor.SharedAncestor]":
+        """The shared ancestors worth suggesting: daughters of one parent whose links start with the same Changes.
+        See shared_ancestor.shared_ancestors. Nothing changes until one is accepted with add_shared_ancestor.
+        """
+        return shared_ancestor.shared_ancestors(self._descents, parent)
+
+    def add_shared_ancestor(self, suggestion: "shared_ancestor.SharedAncestor", name: str, kind: LanguageKind | None=None) -> Language:
+        """Accept a suggested shared ancestor: a new Language between the parent and the daughters, holding the shared Changes,
+        and give it back. See shared_ancestor.add_shared_ancestor.
+
+        :raises ValueError: If the suggestion doesn't hold any more, or a later Change can't be read against the new Language.
+        """
+        return shared_ancestor.add_shared_ancestor(self, suggestion, name, kind)
 
     def recalculate(self, daughter: Language) -> RecalculationReport:
         """Rebuild a daughter's inherited Entries from its parents. See Descents.recalculate.
@@ -332,12 +374,12 @@ class Project:
         """
         return self._descents.recalculate(daughter)
 
-    def borrow(self, entry: Entry, borrower: Language, form: Form | str | None=None) -> Entry:
+    def borrow(self, entry: Entry, borrower: Language, form: Form | str | None=None, follows_source: bool=False) -> Entry:
         """Borrow an Entry from another Language as a Loanword, with its Form adapted to the borrower. See Descents.borrow.
 
         :raises ValueError: If the borrower or the Entry isn't in this Project, or the Entry is already the borrower's.
         """
-        return self._descents.borrow(entry, borrower, form)
+        return self._descents.borrow(entry, borrower, form, follows_source)
 
     def calque(self, entry: Entry, borrower: Language, morphemes: Iterable[Entry], form: Form | str | None=None) -> Entry:
         """Make a Calque of an Entry from another Language, built from the borrower's own Morphemes. See Descents.calque.
@@ -377,7 +419,7 @@ class Project:
     def remove_language(self, language: Language):
         """Remove a Language and everything in it. Its IDs are never handed out again.
 
-        Its Descent links go too, and its daughters' inherited Entries from it become ordinary Entries.
+        Its Descent links go too, and its daughters are detached from it, so their inherited Entries from it become ordinary Entries (see Descents.detach).
 
         :raises ValueError: If the Language isn't in this Project.
         """
@@ -569,11 +611,13 @@ class Project:
                         id=rule.id, orthography_id=orthography.id, position=rule_position,
                         placements=[int(p) for p in rule.placements]))  # pyright: ignore[reportArgumentType]  ComponentPlacement has the proto enum's values.
             for position, text in enumerate(language.texts):
-                contents.add_record(ChunkType.TEXTS, pb.Text(id=text.id, language_id=language.id, name=strings.index(text.name), position=position))
+                contents.add_record(ChunkType.TEXTS, pb.Text(id=text.id, language_id=language.id, name=strings.index(text.name), position=position,
+                                                             carried=text.carried, carried_from=text.carried_from or 0))
                 for sentence_position, sentence in enumerate(text.sentences):
                     contents.add_record(ChunkType.SENTENCES, pb.Sentence(
                         id=sentence.id, text_id=text.id, tokens=[_token_to_record(token, strings) for token in sentence.tokens],
-                        translation=strings.index(sentence.translation), position=sentence_position))
+                        translation=strings.index(sentence.translation), position=sentence_position,
+                        carried_from=sentence.carried_from or 0, edited=sentence.is_hand_edited))
             for phoneme in language.inventory:
                 # The Frequency is left out when there isn't one, so it loads back as None.
                 contents.add_record(ChunkType.PHONEMES, pb.Phoneme(id=phoneme.id, language_id=language.id, symbol=strings.index(phoneme.symbol), frequency=language.inventory.frequency(phoneme.symbol)))
@@ -591,26 +635,28 @@ class Project:
                     record.phoneme_ids.extend(p.id for p in phoneme_class.phonemes)
                 contents.add_record(ChunkType.PHONEME_CLASSES, record)
             for part_of_speech in language.grammar.parts_of_speech:
-                contents.add_record(ChunkType.PARTS_OF_SPEECH, pb.PartOfSpeech(id=part_of_speech.id, language_id=language.id, name=strings.index(part_of_speech.name)))
+                contents.add_record(ChunkType.PARTS_OF_SPEECH, pb.PartOfSpeech(id=part_of_speech.id, language_id=language.id, name=strings.index(part_of_speech.name),
+                                                                               **_origin_fields(part_of_speech.origin)))
             # Categories and Values keep their place in the order, so Paradigms come back the same way round.
             for position, category in enumerate(language.grammar.categories):
                 contents.add_record(ChunkType.GRAMMATICAL_CATEGORIES, pb.GrammaticalCategory(
                     id=category.id, language_id=language.id, name=strings.index(category.name),
-                    part_of_speech_ids=category.part_of_speech_ids, position=position))
+                    part_of_speech_ids=category.part_of_speech_ids, position=position, **_origin_fields(category.origin)))
                 for value_position, value in enumerate(category.values):
                     contents.add_record(ChunkType.CATEGORY_VALUES, pb.CategoryValue(
                         id=value.id, category_id=category.id, name=strings.index(value.name),
-                        abbreviation=strings.index(value.abbreviation), position=value_position))
+                        abbreviation=strings.index(value.abbreviation), position=value_position, **_origin_fields(value.origin)))
             # Inflection Classes and their rules are saved, but the Paradigm cells they make aren't (ADR 0003).
             for inflection_class in language.grammar.inflection_classes:
                 contents.add_record(ChunkType.INFLECTION_CLASSES, pb.InflectionClass(
                     id=inflection_class.id, part_of_speech_id=inflection_class.part_of_speech_id,
-                    name=strings.index(inflection_class.name), is_default=inflection_class.is_default))
+                    name=strings.index(inflection_class.name), is_default=inflection_class.is_default, **_origin_fields(inflection_class.origin)))
                 for rule_position, rule in enumerate(inflection_class.rules):
                     # A rule that names a Phoneme or Class that's gone isn't saved, like an Allophone Rule.
                     if not language.grammar.rule_is_live(rule):
                         continue
-                    record = pb.InflectionRule(id=rule.id, inflection_class_id=inflection_class.id, value_ids=rule.value_ids, position=rule_position)
+                    record = pb.InflectionRule(id=rule.id, inflection_class_id=inflection_class.id, value_ids=rule.value_ids, position=rule_position,
+                                               **_origin_fields(rule.origin))  # pyright: ignore[reportArgumentType]  Only the origin's int fields.
                     _action_to_record(rule.morpheme_action, record)
                     contents.add_record(ChunkType.INFLECTION_RULES, record)
             # Derivation rules that name a gone Phoneme or Class aren't saved either, and their Entries lose the link, like removing the rule.
@@ -628,7 +674,8 @@ class Project:
                 for position, etymon in enumerate(entry.etymons):
                     contents.add_record(ChunkType.ETYMONS, pb.Etymon(
                         id=etymon.id, entry_id=entry.id, kind=int(etymon.kind),  # pyright: ignore[reportArgumentType]  EtymonKind has the proto enum's values.
-                        earlier_entry_id=etymon.earlier_entry_id, descent_id=etymon.descent_id or 0, position=position))
+                        earlier_entry_id=etymon.earlier_entry_id, descent_id=etymon.descent_id or 0, position=position,
+                        follows_source=etymon.follows_source, detached=etymon.is_detached))
                 derivation_rule_id = entry.derivation_rule_id if entry.derivation_rule_id in saved_derivation_rules else 0
                 form = [strings.index(symbol) for symbol in entry.form.phonemes]
                 # An infix whose Phoneme Class was removed has nowhere to go, so it's saved without a position.
@@ -643,7 +690,9 @@ class Project:
                     derived_from_id=entry.derived_from_id or 0, derivation_rule_id=derivation_rule_id,
                     infix_edge=infix_edge,  # pyright: ignore[reportArgumentType]  InfixEdge has the proto enum's values.
                     infix_class_id=infix_class.id if infix_edge and infix_class is not None else 0,
-                    circumfix_split=entry.circumfix_split or 0))
+                    circumfix_split=entry.circumfix_split or 0,
+                    made_by_change_id=entry.made_by[0] if entry.made_by is not None else 0,
+                    made_part=entry.made_by[1] if entry.made_by is not None else 0))
                 for position, definition in enumerate(entry.definitions):
                     record = pb.Definition(
                         id=definition.id,
@@ -690,10 +739,17 @@ class Project:
                     feature=int(constraint.feature),
                 ))
         for descent in self._descents:
-            contents.add_record(ChunkType.DESCENTS, pb.Descent(id=descent.id, parent_language_id=descent.parent_id, daughter_language_id=descent.daughter_id))
+            contents.add_record(ChunkType.DESCENTS, pb.Descent(id=descent.id, parent_language_id=descent.parent_id, daughter_language_id=descent.daughter_id,
+                                                                fingerprint=descent.fingerprint or b"", grammar_carried=descent._grammar_carried))
             # Only the Changes that still count are saved, like Allophone Rules.
             for position, change in enumerate(self._descents.changes(descent)):
                 contents.add_record(ChunkType.LANGUAGE_CHANGES, _change_to_record(change, descent, self._descents, position, strings))
+            # Likewise only the Exceptions whose Entry is still there.
+            for exception in self._descents.exceptions(descent):
+                contents.add_record(ChunkType.EXCEPTIONS, _exception_to_record(exception, strings))
+            for grammar_exception in self._descents.grammar_exceptions(descent):
+                contents.add_record(ChunkType.GRAMMAR_EXCEPTIONS, _grammar_exception_to_record(grammar_exception, strings))
+            _add_stage_records(self._descents, descent, contents, strings)
         contents.unknown_chunks = list(self._unknown_chunks)
         return contents
 
@@ -767,7 +823,9 @@ class Project:
         for record in contents.records(ChunkType.PARTS_OF_SPEECH):
             if record.language_id not in languages:
                 raise CorruptFileError(f"Part of Speech {record.id} belongs to a Language that isn't in the file")
-            languages[record.language_id].grammar._restore_part_of_speech(PartOfSpeech(record.id, strings[record.name]))
+            part_of_speech = PartOfSpeech(record.id, strings[record.name])
+            part_of_speech._origin = _load_origin(record, languages[record.language_id], project)
+            languages[record.language_id].grammar._restore_part_of_speech(part_of_speech)
         # Then the Grammatical Categories, which point at the Parts of Speech, and their Values.
         # The records come in ID order, so sorting by position keeps ID order for ties.
         grammars = {}
@@ -777,12 +835,16 @@ class Project:
             grammar = languages[record.language_id].grammar
             if any(grammar.get_part_of_speech(id) is None for id in record.part_of_speech_ids):
                 raise CorruptFileError(f"Grammatical Category {record.id} has a Part of Speech that isn't in its Language")
-            grammar._restore_category(GrammaticalCategory(record.id, strings[record.name], record.part_of_speech_ids))
+            category = GrammaticalCategory(record.id, strings[record.name], record.part_of_speech_ids)
+            category._origin = _load_origin(record, languages[record.language_id], project)
+            grammar._restore_category(category)
             grammars[record.id] = grammar
         for record in sorted(contents.records(ChunkType.CATEGORY_VALUES), key=lambda record: record.position):
             if record.category_id not in grammars:
                 raise CorruptFileError(f"Value {record.id} belongs to a Grammatical Category that isn't in the file")
-            grammars[record.category_id]._restore_value(Value(record.id, record.category_id, strings[record.name], strings[record.abbreviation]))
+            value = Value(record.id, record.category_id, strings[record.name], strings[record.abbreviation])
+            value._origin = _load_origin(record, _language_of_grammar(project, grammars[record.category_id]), project)
+            grammars[record.category_id]._restore_value(value)
         # And the Inflection Classes, which belong to a Part of Speech.
         part_of_speech_grammars = {p.id: language.grammar for language in project._languages for p in language.grammar.parts_of_speech}
         class_grammars = {}
@@ -792,7 +854,9 @@ class Project:
             grammar = part_of_speech_grammars[record.part_of_speech_id]
             if record.is_default and any(c.is_default and c.part_of_speech_id == record.part_of_speech_id for c in grammar.inflection_classes):
                 raise CorruptFileError(f"Inflection Class {record.id} is a second default Class for its Part of Speech")
-            grammar._restore_inflection_class(InflectionClass(record.id, record.part_of_speech_id, strings[record.name], record.is_default))
+            inflection_class = InflectionClass(record.id, record.part_of_speech_id, strings[record.name], record.is_default)
+            inflection_class._origin = _load_origin(record, _language_of_grammar(project, grammar), project)
+            grammar._restore_inflection_class(inflection_class)
             class_grammars[record.id] = grammar
         # Files from before Inflection Classes don't have the default ones, so make them.
         for language in project._languages:
@@ -834,13 +898,18 @@ class Project:
                           inflection_class_id=_load_inflection_class_id(record, language.grammar, part_of_speech_id),
                           derived_from_id=record.derived_from_id or None, derivation_rule_id=record.derivation_rule_id or None,
                           infix_position=_load_infix_position(record, language, affix_type),
-                          circumfix_split=_load_circumfix_split(record, form, affix_type))
+                          circumfix_split=_load_circumfix_split(record, form, affix_type),
+                          # Recalculation removes a made Entry whose Change no longer makes it, so its Change isn't checked here.
+                          made_by=(record.made_by_change_id, record.made_part) if record.made_by_change_id else None)
             language.lexicon._restore(entry)
             entry_ids.add(record.id)
         if not definitions.keys() <= entry_ids:
             raise CorruptFileError("A Definition belongs to an Entry that isn't in the file")
         _load_etymons(project, contents)
         _load_changes(project, contents)
+        # Exceptions can be attached at a Stage, so the Stages go first.
+        _load_stages(project, contents)
+        _load_exceptions(project, contents)
         # Now every Entry is back, check each word's Morphemes are Roots or Affixes in its own Lexicon.
         for language in project._languages:
             for entry in language.lexicon:
@@ -858,8 +927,11 @@ class Project:
             if not record.value_ids or any(grammar.get_value(id) is None for id in record.value_ids):
                 raise CorruptFileError(f"Inflection rule {record.id} marks a Value that isn't in its Language")
             action = _action_from_record(record, grammar, f"Inflection rule {record.id}")
-            grammar._restore_inflection_rule(InflectionRule(record.id, record.inflection_class_id, record.value_ids, action))
+            rule = InflectionRule(record.id, record.inflection_class_id, record.value_ids, action)
+            rule._origin = _load_origin(record, _language_of_grammar(project, grammar), project)
+            grammar._restore_inflection_rule(rule)
         _load_irregular_forms(project, contents)
+        _load_grammar_exceptions(project, contents)
         # Then the Derivation rules, which point at two Parts of Speech, and an Affix Entry or Phonemes, in one Language.
         for record in contents.records(ChunkType.DERIVATION_RULES):
             grammar = part_of_speech_grammars.get(record.source_part_of_speech_id)
@@ -955,7 +1027,11 @@ def _load_descents(project: "Project", contents: FileContents, languages: dict[i
         problem = project._descents._link_problem(parent, daughter)
         if problem is not None:
             raise CorruptFileError(f"Descent {record.id} can't be loaded: {problem}")
-        project._descents._restore(Descent(record.id, parent.id, daughter.id))
+        descent = Descent(record.id, parent.id, daughter.id)
+        # Any fingerprint is fine to load. One that doesn't match just means the daughter shows as out of date.
+        descent._fingerprint = record.fingerprint or None
+        descent._grammar_carried = record.grammar_carried
+        project._descents._restore(descent)
 
 def _load_etymons(project: "Project", contents: FileContents):
     # Put back each Entry's Etymons, once every Entry is loaded, in their order on the Entry.
@@ -970,7 +1046,13 @@ def _load_etymons(project: "Project", contents: FileContents):
             continue
         kind = EtymonKind(record.kind)
         descent = project._descents.get(record.descent_id) if record.descent_id else None
-        if kind is EtymonKind.INHERITED:
+        if kind is EtymonKind.INHERITED and record.detached:
+            # A detached one names no link, and like a Borrowing its earlier Entry, if it's still there, is in another Language.
+            if record.descent_id:
+                raise CorruptFileError(f"Etymon {record.id} is detached, but names a Descent link")
+            if languages.get(record.earlier_entry_id) is language:
+                raise CorruptFileError(f"Etymon {record.id} is inherited from an Entry in its own Language")
+        elif kind is EtymonKind.INHERITED:
             # An inherited Etymon has to come down a link into its own Language.
             if descent is None or descent.daughter_id != language.id:
                 raise CorruptFileError(f"Etymon {record.id} is inherited, but not down a Descent link into its Language")
@@ -978,12 +1060,17 @@ def _load_etymons(project: "Project", contents: FileContents):
             earlier = languages.get(record.earlier_entry_id)
             if earlier is not None and earlier.id != descent.parent_id:
                 raise CorruptFileError(f"Etymon {record.id} is inherited from an Entry that isn't in its parent Language")
+        elif record.detached:
+            raise CorruptFileError(f"Etymon {record.id} is a Borrowing, but says it's detached")
         elif descent is not None:
             raise CorruptFileError(f"Etymon {record.id} is a Borrowing, but names a Descent link")
         elif languages.get(record.earlier_entry_id) is language:
             # A Borrowing comes from another Language, so its earlier Entry can't be in its own.
             raise CorruptFileError(f"Etymon {record.id} is a Borrowing from an Entry in its own Language")
-        etymons.setdefault(record.entry_id, []).append(Etymon(record.id, kind, record.earlier_entry_id, descent.id if descent is not None else None))
+        if record.follows_source and kind is not EtymonKind.LOANWORD:
+            raise CorruptFileError(f"Etymon {record.id} follows its source, but only a Loanword can")
+        etymons.setdefault(record.entry_id, []).append(Etymon(record.id, kind, record.earlier_entry_id, descent.id if descent is not None else None,
+                                                              follows_source=record.follows_source))
     for entry_id, entry_etymons in etymons.items():
         lexicon = languages[entry_id].lexicon
         entry = lexicon.get(entry_id)
@@ -999,13 +1086,141 @@ def _change_to_record(change: LanguageChange, descent: Descent, descents: Descen
     record.scope_part_of_speech_ids.extend(p.id for p in scope.live_parts_of_speech(parent))
     record.scope_inflection_class_ids.extend(c.id for c in scope.live_inflection_classes(parent))
     record.scope_tag_ids.extend(t.id for t in scope.live_tags(parent))
+    # Analogy and Inflection Class Merge name the parent's Inflection Classes (analogy.py).
+    if isinstance(change, Analogy):
+        record.analogy_model_class_id = change.model.id
+    elif isinstance(change, InflectionClassMerge):
+        record.merged_class_id = change.merged.id
+        record.merged_into_class_id = change.into.id
+    elif isinstance(change, ReanalysisChange):
+        _reanalysis_to_record(change, record, strings)
     if isinstance(change, SoundChange):
         rule = change.rule
         record.target.extend(_change_side_to_record(part, strings) for part in rule.target)
         record.replacement.extend(strings.index(sound) for sound in rule.replacement)
         record.before.CopyFrom(_change_side_to_record(rule.context.before, strings))
         record.after.CopyFrom(_change_side_to_record(rule.context.after, strings))
+        # Syllable positions and Suprasegmentals are only written when there are some, so plain Changes stay as small as before.
+        if not rule.conditions.is_empty:
+            record.target_conditions.CopyFrom(_conditions_to_record(rule.conditions, strings))
+        if not rule.before_conditions.is_empty:
+            record.before.conditions.CopyFrom(_conditions_to_record(rule.before_conditions, strings))
+        if not rule.after_conditions.is_empty:
+            record.after.conditions.CopyFrom(_conditions_to_record(rule.after_conditions, strings))
+        if not rule.edit.is_empty:
+            edit = rule.edit
+            record.suprasegmentals.CopyFrom(pb.SuprasegmentalEdit(stress=_requirement(edit.stressed), length=_requirement(edit.long),
+                                                                  tone=strings.index(edit.tone), toneless=edit.toneless))
+    if isinstance(change, CategoryChange):
+        _category_change_to_record(change, record, parent, strings)
+    elif isinstance(change, FusionChange):
+        record.fusion_first_affix_id = change.first.id
+        record.fusion_second_affix_id = change.second.id
+        if change.form is not None:
+            record.fusion_keeps_form = True
+            record.fusion_form.extend(strings.index(symbol) for symbol in change.form.phonemes)
+        record.fusion_gloss = strings.index(change.gloss)
+    elif isinstance(change, SemanticChange):
+        record.semantic_kind = int(change.semantic_kind)  # pyright: ignore[reportAttributeAccessIssue]  SemanticKind has the proto enum's values.
+        record.semantic_definition.CopyFrom(_definition_content_to_record(change.definition, strings))
+        record.semantic_position = change.position
+        record.keeps_concept_reference = change.keeps_concept_reference
+    if isinstance(change, SemanticSplit):
+        record.split_entry_id = change.entry_id
+        record.split_groups.extend(pb.DefinitionGroup(positions=group) for group in change.groups)
+    if isinstance(change, SemanticMerger):
+        record.merger_first = change.first
+        record.merger_second = change.second
+    if isinstance(change, WordOrderShift):
+        _word_order_shift_to_record(change, parent, record)
+    if isinstance(change, GrammaticalizationChange):
+        _grammaticalization_to_record(change, record, strings)
     return record
+
+def _definition_content_to_record(definition: DefinitionContent, strings: StringTable) -> pb.ExceptionDefinition:
+    # What one Definition says, without an ID, for an Exception or a Semantic Change.
+    record = pb.ExceptionDefinition(glosses=[strings.index(gloss) for gloss in definition.glosses],
+                                    terms=[strings.index(term) for term in definition.terms], description=strings.index(definition.description))
+    if definition.concept_reference is not None:
+        record.concept_source = definition.concept_reference.source  # pyright: ignore[reportAttributeAccessIssue]  ConceptSource has the proto enum's values.
+        record.concept_id = strings.index(definition.concept_reference.id)
+    return record
+
+def _grammar_target_to_record(target: GrammarTarget, strings: StringTable) -> pb.GrammarTarget:
+    return pb.GrammarTarget(source_id=target.key[0], part=target.key[1], from_parent=target.from_parent, name=strings.index(target.name),
+                            category_name=strings.index(target.category_name))
+
+def _grammaticalization_to_record(change: GrammaticalizationChange, record: pb.LanguageChange, strings: StringTable):
+    # A Grammaticalization (#119). Only live Changes are saved, so its word and the parent's Values it points at are there.
+    edit = change.edit
+    record.grammaticalization_source_id = edit.source.id
+    record.affix_type = int(edit.affix_type)  # pyright: ignore[reportAttributeAccessIssue]  AffixType has the proto enum's values.
+    if edit.shape is not None:
+        record.affix_shape.extend(strings.index(sound) for sound in edit.shape.phonemes)
+    for mark in edit.marks:
+        mark_record = pb.GrammaticalizationMark(target=_grammar_target_to_record(mark.target, strings))
+        if mark.new is not None:
+            mark_record.new_value.CopyFrom(pb.GrammarAdditionValue(name=strings.index(mark.new.name), abbreviation=strings.index(mark.new.abbreviation)))
+        record.grammaticalization_marks.append(mark_record)
+    record.grammaticalization_classes.extend(_grammar_target_to_record(target, strings) for target in edit.classes)
+
+def _category_change_to_record(change: CategoryChange, record: pb.LanguageChange, parent: "Language", strings: StringTable):
+    # A Category Change (#118). Only the parent's Parts of Speech that are still there are saved.
+    edit = change.edit
+    record.removes = edit.removes
+    if edit.target is not None:
+        target = edit.target
+        record.grammar_target.CopyFrom(pb.GrammarTarget(source_id=target.key[0], part=target.key[1], from_parent=target.from_parent,
+                                                        name=strings.index(target.name), category_name=strings.index(target.category_name)))
+    if not edit.removes:
+        addition = pb.GrammarAddition(name=strings.index(edit.name), abbreviation=strings.index(edit.abbreviation))
+        addition.part_of_speech_ids.extend(p.key[0] for p in edit.parts_of_speech if parent.grammar.get_part_of_speech(p.key[0]) is not None)
+        addition.values.extend(pb.GrammarAdditionValue(name=strings.index(v.name), abbreviation=strings.index(v.abbreviation)) for v in edit.values)
+        record.grammar_addition.CopyFrom(addition)
+
+def _word_order_shift_to_record(change: WordOrderShift, parent: "Language", record: pb.LanguageChange):
+    # Only the verbs and nouns still in the parent are saved.
+    record.old_word_order = int(change.old_order)  # pyright: ignore[reportAttributeAccessIssue]  WordOrder has the proto enum's values.
+    record.new_word_order = int(change.new_order)  # pyright: ignore[reportAttributeAccessIssue]  Same.
+    record.verb_part_of_speech_ids.extend(p.id for p in change.live_verbs(parent))
+    record.noun_part_of_speech_ids.extend(p.id for p in change.live_nouns(parent))
+
+def _load_word_order_shift(record: pb.LanguageChange, parent: "Language", strings: StringTable) -> WordOrderShift | None:
+    # A Word Order Shift has no Scope, so any Scope in the record is left out. One with a Word Order from a newer version is dropped,
+    # like an unknown kind of Change, since we can't tell what it does.
+    orders = (record.old_word_order, record.new_word_order)
+    if any(order not in WordOrder._value2member_map_ for order in orders):
+        return None
+    if orders[0] == orders[1]:
+        raise CorruptFileError(f"Word Order Shift {record.id} shifts {WordOrder(orders[0]).name} to itself")
+    grammar = parent.grammar
+    verbs = [grammar.get_part_of_speech(id) for id in record.verb_part_of_speech_ids]
+    nouns = [grammar.get_part_of_speech(id) for id in record.noun_part_of_speech_ids]
+    if None in verbs or None in nouns:
+        raise CorruptFileError(f"Word Order Shift {record.id} finds verbs or nouns by a Part of Speech that isn't in its parent Language")
+    return WordOrderShift(record.id, WordOrder(orders[0]), WordOrder(orders[1]), verbs, nouns,  # pyright: ignore[reportArgumentType]  None was ruled out above.
+                          strings[record.name], strings[record.description], not record.disabled)
+
+def _requirement(value: bool | None) -> "pb.Requirement":
+    return pb.REQUIREMENT_ANY if value is None else pb.REQUIREMENT_YES if value else pb.REQUIREMENT_NO
+
+def _requirement_from(value: int) -> bool | None:
+    # A value from a newer version that we don't know about means either.
+    return True if value == pb.REQUIREMENT_YES else False if value == pb.REQUIREMENT_NO else None
+
+def _conditions_to_record(conditions: SyllableConditions, strings: StringTable) -> pb.SyllableConditions:
+    return pb.SyllableConditions(part=0 if conditions.part is None else list(SyllablePart).index(conditions.part) + 1,
+                                 stress=_requirement(conditions.stressed), length=_requirement(conditions.long),
+                                 tone=strings.index(conditions.tone), tone_test=int(conditions.tone_test))  # pyright: ignore[reportArgumentType]  ToneTest has the proto enum's values.
+
+def _conditions_from_record(record: pb.SyllableConditions, strings: StringTable, owner: str) -> SyllableConditions:
+    # A position or tone test from a newer version that we don't know about means anywhere, or any tone.
+    part = list(SyllablePart)[record.part - 1] if 1 <= record.part <= len(SyllablePart) else None
+    tone_test = ToneTest(record.tone_test) if record.tone_test in ToneTest._value2member_map_ else ToneTest.ANY
+    tone = strings[record.tone] if tone_test in (ToneTest.IS, ToneTest.IS_NOT) else ""
+    if tone_test in (ToneTest.IS, ToneTest.IS_NOT) and not tone.strip():
+        raise CorruptFileError(f"{owner} looks for a tone that's blank")
+    return SyllableConditions(part, _requirement_from(record.stress), _requirement_from(record.length), tone, tone_test)
 
 def _change_side_to_record(side: ContextSide, strings: StringTable) -> pb.ContextSide:
     # Sound Changes can use free Sounds as well as everything an Allophone Rule can.
@@ -1023,17 +1238,220 @@ def _load_changes(project: "Project", contents: FileContents):
         # NOTE: a kind from a newer version that we don't know about is dropped, like an unknown Etymon kind.
         if record.kind not in ChangeKind._value2member_map_:
             continue
+        if record.kind == ChangeKind.WORD_ORDER_SHIFT:
+            shift = _load_word_order_shift(record, project._descents.parent_of(descent), strings)
+            if shift is not None:
+                project._descents._restore_change(descent, shift)
+            continue
         scope = _load_scope(record, project._descents.parent_of(descent), project)
+        if record.kind == ChangeKind.GRAMMATICALIZATION:
+            change = GrammaticalizationChange(record.id, _load_grammaticalization(record, project._descents.parent_of(descent), strings),
+                                              strings[record.name], strings[record.description], not record.disabled, scope)
+            project._descents._restore_change(descent, change)
+            continue
+        # A Leveling only has what every Change has (#120).
+        if record.kind == ChangeKind.LEVELING:
+            project._descents._restore_change(descent, Leveling(record.id, strings[record.name], strings[record.description], not record.disabled, scope))
+            continue
+        if record.kind in (ChangeKind.ANALOGY, ChangeKind.INFLECTION_CLASS_MERGE):
+            project._descents._restore_change(descent, _load_class_change(record, project._descents.parent_of(descent), scope, strings))
+            continue
+        if record.kind in (ChangeKind.CATEGORY, ChangeKind.VALUE):
+            change = CategoryChange(record.id, _load_category_edit(record, project._descents.parent_of(descent), strings),
+                                    strings[record.name], strings[record.description], not record.disabled, scope)
+            project._descents._restore_change(descent, change)
+            continue
+        if record.kind == ChangeKind.FUSION:
+            project._descents._restore_change(descent, _load_fusion(record, scope, project._descents.parent_of(descent), strings))
+            continue
+        if record.kind == ChangeKind.REANALYSIS:
+            project._descents._restore_change(descent, _load_reanalysis(record, project._descents.parent_of(descent), scope, strings))
+            continue
+        if record.kind in (ChangeKind.SEMANTIC_SPLIT, ChangeKind.SEMANTIC_MERGER):
+            project._descents._restore_change(descent, _load_polysemy_change(record, project._descents.parent_of(descent), strings, scope))
+            continue
+        if record.kind == ChangeKind.SEMANTIC:
+            semantic = _load_semantic_change(record, strings, scope)
+            if semantic is not None:
+                project._descents._restore_change(descent, semantic)
+            continue
         classes = {c.id: c for c in project._descents.parent_of(descent).classes}
         owner = f"Sound Change {record.id}"
         target = tuple(_load_change_side(side, strings, classes, owner, target=True) for side in record.target)
         replacement = tuple(strings[sound] for sound in record.replacement)
+        # An empty replacement keeps the target when it gives a Suprasegmental, so that's only wrong with nothing to keep.
         if not all(replacement) or not (target or replacement):
             raise CorruptFileError(f"{owner} has a sound that's blank, or doesn't change anything")
         context = Context(_load_change_side(record.before, strings, classes, owner), _load_change_side(record.after, strings, classes, owner))
-        rule = SoundRule(target, replacement, context)  # pyright: ignore[reportArgumentType]  The target sides are checked to be Sounds or Classes.
+        conditions = _conditions_from_record(record.target_conditions, strings, owner)
+        before = _conditions_from_record(record.before.conditions, strings, owner)
+        after = _conditions_from_record(record.after.conditions, strings, owner)
+        edit_record = record.suprasegmentals
+        edit = SuprasegmentalEdit(_requirement_from(edit_record.stress), _requirement_from(edit_record.length), strings[edit_record.tone], edit_record.toneless)
+        if edit.tone and edit.toneless:
+            raise CorruptFileError(f"{owner} both gives a tone and takes it away")
+        if not target and not conditions.is_empty:
+            raise CorruptFileError(f"{owner} adds a sound, but has a syllable position or Suprasegmental for the sounds that change")
+        if any(not c.is_empty and (side is None or side is WORD_BOUNDARY) for c, side in ((before, context.before), (after, context.after))):
+            raise CorruptFileError(f"{owner} has a syllable position or Suprasegmental on a context side that isn't a sound or Class")
+        rule = SoundRule(target, replacement, context, conditions, before, after, edit,  # pyright: ignore[reportArgumentType]  The target sides are checked to be Sounds or Classes.
+                         project._descents.parent_of(descent).phonotactics)
         change = SoundChange(record.id, rule, strings[record.name], strings[record.description], not record.disabled, scope)
         project._descents._restore_change(descent, change)
+
+def _load_grammaticalization(record: pb.LanguageChange, parent: "Language", strings: StringTable) -> GrammaticalizationEdit:
+    # A Grammaticalization (#119). Its word and the parent's Values and Categories it points at have to be in the parent, since only live Changes are saved.
+    # Its Classes are only keys, and one that's gone is skipped when it runs.
+    owner = f"Grammaticalization {record.id}"
+    source = parent.lexicon.get(record.grammaticalization_source_id)
+    if source is None:
+        raise CorruptFileError(f"{owner} turns a word into an Affix that isn't in its parent Language")
+    def target(t: pb.GrammarTarget) -> GrammarTarget:
+        return GrammarTarget((t.source_id, t.part), strings[t.name], t.from_parent, strings[t.category_name])
+    marks = []
+    for m in record.grammaticalization_marks:
+        new = NewValue(strings[m.new_value.name], strings[m.new_value.abbreviation]) if m.HasField("new_value") else None
+        mark = Mark(target(m.target), new)
+        found = parent.grammar.get_category(m.target.source_id) if new is not None else parent.grammar.get_value(m.target.source_id)
+        if mark.target.from_parent and (m.target.part != 0 or found is None):
+            raise CorruptFileError(f"{owner} marks a {'Category' if new is not None else 'Value'} that isn't in its parent Language")
+        if new is not None and not new.name.strip():
+            raise CorruptFileError(f"{owner} adds a Value with no name")
+        marks.append(mark)
+    # An attachment type from a newer version that we don't know about falls back to a suffix, like an Entry's.
+    affix_type = AffixType(record.affix_type) if record.affix_type in (AffixType.PREFIX, AffixType.SUFFIX) else AffixType.SUFFIX
+    shape = Form(strings[sound] for sound in record.affix_shape) if record.affix_shape else None
+    try:
+        return GrammaticalizationEdit(source, affix_type, tuple(marks), tuple(target(t) for t in record.grammaticalization_classes), shape)
+    except ValueError as e:
+        raise CorruptFileError(f"{owner} is broken: {e}") from e
+
+
+def _load_class_change(record: pb.LanguageChange, parent: "Language", scope: Scope, strings: StringTable) -> LanguageChange:
+    # An Analogy or an Inflection Class Merge. Its Classes have to be the parent's, since only Changes whose Classes are there are saved.
+    owner = f"Language Change {record.id}"
+    grammar = parent.grammar
+    name, description, enabled = strings[record.name], strings[record.description], not record.disabled
+    if record.kind == ChangeKind.ANALOGY:
+        model = grammar.get_inflection_class(record.analogy_model_class_id)
+        if model is None:
+            raise CorruptFileError(f"{owner} takes the pattern of an Inflection Class that isn't in its parent Language")
+        return Analogy(record.id, model, name, description, enabled, scope)
+    merged = grammar.get_inflection_class(record.merged_class_id)
+    into = grammar.get_inflection_class(record.merged_into_class_id)
+    if merged is None or into is None:
+        raise CorruptFileError(f"{owner} merges an Inflection Class that isn't in its parent Language")
+    try:
+        return InflectionClassMerge(record.id, merged, into, name, description, enabled, scope)
+    except ValueError as e:
+        raise CorruptFileError(f"{owner} can't merge those Inflection Classes: {e}") from e
+
+def _load_category_edit(record: pb.LanguageChange, parent: "Language", strings: StringTable) -> CategoryEdit:
+    # A Category Change (#118). A target that's the parent's has to be in it, since only live Changes are saved.
+    owner = f"Category Change {record.id}"
+    kind = ChangeKind(record.kind)
+    target = None
+    if record.HasField("grammar_target"):
+        t = record.grammar_target
+        target = GrammarTarget((t.source_id, t.part), strings[t.name], t.from_parent, strings[t.category_name])
+        is_value = kind is ChangeKind.VALUE and record.removes
+        if t.from_parent and (parent.grammar.get_value(t.source_id) if is_value else parent.grammar.get_category(t.source_id)) is None:
+            raise CorruptFileError(f"{owner} points at a {'Value' if is_value else 'Category'} that isn't in its parent Language")
+    addition = record.grammar_addition
+    parts = []
+    for id in addition.part_of_speech_ids:
+        part = parent.grammar.get_part_of_speech(id)
+        if part is None:
+            raise CorruptFileError(f"{owner} adds a Category for a Part of Speech that isn't in its parent Language")
+        parts.append(GrammarTarget((id, 0), part.name))
+    values = tuple(NewValue(strings[v.name], strings[v.abbreviation]) for v in addition.values)
+    try:
+        return CategoryEdit(kind, record.removes, target, strings[addition.name], strings[addition.abbreviation], tuple(parts), values)
+    except ValueError as e:
+        raise CorruptFileError(f"{owner} is incomplete: {e}") from e
+
+def _load_fusion(record: pb.LanguageChange, scope: Scope, parent: "Language", strings: StringTable) -> FusionChange:
+    # A Fusion's two Affixes have to be in the parent, since only live Changes are saved.
+    owner = f"Fusion {record.id}"
+    first, second = parent.lexicon.get(record.fusion_first_affix_id), parent.lexicon.get(record.fusion_second_affix_id)
+    if first is None or second is None:
+        raise CorruptFileError(f"{owner} fuses an Affix that isn't in its parent Language")
+    if (problem := fusion_problem(first, second)) is not None:
+        raise CorruptFileError(f"{owner} can't fuse its Affixes: {problem}")
+    form = Form(strings[symbol] for symbol in record.fusion_form) if record.fusion_keeps_form else None
+    if form is not None and (not form.phonemes or not all(form.phonemes)):
+        raise CorruptFileError(f"{owner} keeps a Form for its Affix that's blank")
+    return FusionChange(record.id, first, second, strings[record.name], strings[record.description], not record.disabled, scope, form,
+                        strings[record.fusion_gloss])
+
+def _reanalysis_to_record(change: ReanalysisChange, record: pb.LanguageChange, strings: StringTable):
+    # A Reanalysis's word, the Form its boundaries were drawn on, the boundaries, and what each part is.
+    record.reanalysis_entry_id = change.entry_id
+    record.reanalysis_form.extend(strings.index(symbol) for symbol in change.form.phonemes)
+    record.reanalysis_boundaries.extend(change.boundaries)
+    for part in change.parts:
+        record.reanalysis_parts.append(pb.ReanalysedPart(
+            morpheme_id=part.morpheme_id or 0, role=int(part.role),  # pyright: ignore[reportArgumentType]  MorphemeRole has the proto enum's values.
+            affix_type=int(part.affix_type or 0),  # pyright: ignore[reportArgumentType]  AffixType has the proto enum's values.
+            glosses=[strings.index(gloss) for gloss in part.glosses]))
+
+def _load_reanalysis(record: pb.LanguageChange, parent: "Language", scope: Scope, strings) -> ReanalysisChange:
+    # Only live Changes are saved, so the word and the Morphemes the parts keep have to be the parent's.
+    owner = f"Reanalysis {record.id}"
+    word = parent.lexicon.get(record.reanalysis_entry_id)
+    if word is None:
+        raise CorruptFileError(f"{owner} redraws an Entry that isn't in its parent Language")
+    parts = []
+    for part in record.reanalysis_parts:
+        if part.morpheme_id:
+            morpheme = parent.lexicon.get(part.morpheme_id)
+            if morpheme is None or not morpheme.is_morpheme:
+                raise CorruptFileError(f"{owner} keeps a Morpheme that isn't a Root or Affix in its parent Language")
+            parts.append(ReanalysedPart.keep(part.morpheme_id))
+            continue
+        # A role or affix type from a newer version that we don't know about falls back to a Root, or a suffix, like an Entry's.
+        affix = part.role == MorphemeRole.AFFIX
+        affix_type = (AffixType(part.affix_type) if part.affix_type in AffixType._value2member_map_ else AffixType.SUFFIX) if affix else None
+        glosses = [strings[gloss] for gloss in part.glosses]
+        if not any(gloss.strip() for gloss in glosses):
+            raise CorruptFileError(f"{owner} makes a Morpheme with no Gloss")
+        parts.append(ReanalysedPart(None, MorphemeRole.AFFIX if affix else MorphemeRole.ROOT, affix_type, tuple(glosses)))
+    try:
+        return ReanalysisChange(record.id, word.id, Form(strings[symbol] for symbol in record.reanalysis_form), record.reanalysis_boundaries,
+                                parts, strings[record.name], strings[record.description], not record.disabled, scope)
+    except ValueError as e:
+        raise CorruptFileError(f"{owner} has boundaries or parts that don't fit: {e}") from e
+
+def _load_semantic_change(record: pb.LanguageChange, strings: StringTable, scope: Scope) -> SemanticChange | None:
+    # A Semantic Change, or None for one whose kind is from a newer version, which is dropped like an unknown Change kind.
+    owner = f"Semantic Change {record.id}"
+    if record.semantic_kind not in SemanticKind._value2member_map_:
+        return None
+    kept = record.semantic_definition
+    glosses = tuple(strings[gloss] for gloss in kept.glosses)
+    if not glosses or not all(gloss.strip() for gloss in glosses):
+        raise CorruptFileError(f"{owner} has a new Definition with no Gloss, or a blank one")
+    reference = _load_kept_concept_reference(record.id, kept, strings, owner)
+    if reference is not None and record.keeps_concept_reference:
+        raise CorruptFileError(f"{owner} both keeps the old Concept Reference and links a new one")
+    definition = DefinitionContent(glosses, tuple(strings[term] for term in kept.terms), strings[kept.description], reference)
+    return SemanticChange(record.id, SemanticKind(record.semantic_kind), definition, record.semantic_position, record.keeps_concept_reference,
+                          strings[record.name], strings[record.description], not record.disabled, scope)
+
+def _load_polysemy_change(record: pb.LanguageChange, parent: "Language", strings: StringTable, scope: Scope) -> SemanticSplit | SemanticMerger:
+    # A Semantic split or merger. Only live Changes are saved, so a split's Entry has to be the parent's.
+    name, description, enabled = strings[record.name], strings[record.description], not record.disabled
+    if record.kind == ChangeKind.SEMANTIC_MERGER:
+        try:
+            return SemanticMerger(record.id, record.merger_first, record.merger_second, name, description, enabled, scope)
+        except ValueError as e:
+            raise CorruptFileError(f"Semantic merger {record.id} doesn't join two Definitions: {e}") from e
+    if parent.lexicon.get(record.split_entry_id) is None:
+        raise CorruptFileError(f"Semantic split {record.id} splits an Entry that isn't in its parent Language")
+    try:
+        return SemanticSplit(record.id, record.split_entry_id, (group.positions for group in record.split_groups), name, description, enabled, scope)
+    except ValueError as e:
+        raise CorruptFileError(f"Semantic split {record.id} has groups that don't fit: {e}") from e
 
 def _load_scope(record: pb.LanguageChange, parent: "Language", project: "Project") -> Scope:
     # A Change's Scope. What it points at has to be in the parent, or the Project for Tags, since only those are saved.
@@ -1058,6 +1476,152 @@ def _load_scope(record: pb.LanguageChange, parent: "Language", project: "Project
         return REGULAR
     return Scope.regular(*filters)  # pyright: ignore[reportArgumentType]  None was ruled out above.
 
+def _exception_to_record(exception: EntryException, strings: StringTable) -> pb.DescentException:
+    record = pb.DescentException(id=exception.id, descent_id=exception.descent_id, entry_id=exception.entry_id, keeps_form=exception.form is not None,
+                                 stage_id=exception.stage_id or 0)
+    if exception.form is not None:
+        record.form.extend(strings.index(symbol) for symbol in exception.form.phonemes)
+    for definition in exception.definitions or ():
+        kept = record.definitions.add(glosses=[strings.index(gloss) for gloss in definition.glosses],
+                                      terms=[strings.index(term) for term in definition.terms], description=strings.index(definition.description))
+        if definition.concept_reference is not None:
+            kept.concept_source = definition.concept_reference.source  # pyright: ignore[reportAttributeAccessIssue]  ConceptSource has the proto enum's values.
+            kept.concept_id = strings.index(definition.concept_reference.id)
+    return record
+
+def _load_exceptions(project: "Project", contents: FileContents):
+    # Put back the Exceptions on each link, once the Entries and their Etymons are loaded.
+    strings = contents.strings
+    descents = project._descents
+    for record in contents.records(ChunkType.EXCEPTIONS):
+        descent = descents.get(record.descent_id)
+        if descent is None:
+            raise CorruptFileError(f"Exception {record.id} is on a Descent link that isn't in the file")
+        entry = descents.daughter_of(descent).lexicon.get(record.entry_id)
+        if entry is None or descents._exception_entry(descent, descents.daughter_of(descent), entry.id) is None:
+            raise CorruptFileError(f"Exception {record.id} is for an Entry that wasn't inherited down its Descent link")
+        if entry.id in descent._exceptions:
+            raise CorruptFileError(f"Exception {record.id} is a second Exception for Entry {entry.id}")
+        definitions = []
+        for kept in record.definitions:
+            glosses = tuple(strings[gloss] for gloss in kept.glosses)
+            if not any(glosses):
+                raise CorruptFileError(f"Exception {record.id} keeps a Definition without a Gloss")
+            definitions.append(DefinitionContent(glosses, tuple(strings[term] for term in kept.terms), strings[kept.description],
+                                                 _load_kept_concept_reference(record.id, kept, strings)))
+        # Old files have no Stage, so they're all at the end.
+        stage_id = record.stage_id or None
+        if stage_id is not None and descents._stage_by_id(descent, stage_id) is None:
+            raise CorruptFileError(f"Exception {record.id} is attached at a Stage that isn't on its Descent link")
+        form = Form(strings[symbol] for symbol in record.form) if record.keeps_form else None
+        # NOTE: one that keeps nothing we know about is from a newer version, so it's skipped, like an unknown Change kind.
+        if form is None and not definitions:
+            continue
+        descents._restore_exception(descent, EntryException(record.id, descent.id, entry.id, form, tuple(definitions) or None,
+                                                                    stage_id))
+
+def _origin_fields(origin: GrammarOrigin | None) -> dict[str, int]:
+    # The fields a Grammar record saves its origin in. The Language's own records leave them out.
+    if origin is None:
+        return {}
+    return {"inherited_descent_id": origin.descent_id, "inherited_source_id": origin.source_id, "inherited_part": origin.part}
+
+def _load_origin(record, language: Language, project: "Project") -> GrammarOrigin | None:
+    # Where a loaded Grammar record came from. One from a link that isn't the Language's Grammar link reads as its own,
+    # since nothing would carry it again, the same as when its parent is removed.
+    if not record.inherited_descent_id:
+        return None
+    descent = project._descents.get(record.inherited_descent_id)
+    if descent is None or project._descents.grammar_link(language) is not descent:
+        return None
+    return GrammarOrigin(descent.id, record.inherited_source_id, record.inherited_part)
+
+def _language_of_grammar(project: "Project", grammar: Grammar) -> Language:
+    return next(language for language in project._languages if language.grammar is grammar)
+
+def _grammar_exception_to_record(exception: GrammarException, strings: StringTable) -> "pb.GrammarException":  # pyright: ignore[reportAttributeAccessIssue]
+    # GrammarRecordKind and InflectionAction have the proto enums' values.
+    record = pb.GrammarException(id=exception.id, descent_id=exception.descent_id, kind=int(exception.kind),  # pyright: ignore[reportAttributeAccessIssue, reportArgumentType]
+                                 source_id=exception.source_id, part=exception.part, removed=exception.removed)
+    if exception.name is not None:
+        record.keeps_name = True
+        record.name = strings.index(exception.name)
+    if exception.abbreviation is not None:
+        record.keeps_abbreviation = True
+        record.abbreviation = strings.index(exception.abbreviation)
+    if exception.part_of_speech_ids is not None:
+        record.keeps_parts_of_speech = True
+        record.part_of_speech_ids.extend(exception.part_of_speech_ids)
+    if exception.rule is not None:
+        rule = exception.rule
+        record.keeps_rule = True
+        record.rule_value_ids.extend(rule.value_ids)
+        record.rule_affix_id = rule.affix_id
+        record.rule_condition_before.CopyFrom(_side_to_record(rule.condition.before))
+        record.rule_condition_after.CopyFrom(_side_to_record(rule.condition.after))
+        record.rule_action = int(rule.action)  # pyright: ignore[reportAttributeAccessIssue]
+        record.rule_change_from = rule.change_from.id if rule.change_from is not None else 0
+        record.rule_change_to = rule.change_to.id if rule.change_to is not None else 0
+    if exception.setting is not None:
+        record.keeps_setting = True
+        record.setting = exception.setting
+    return record
+
+def _load_grammar_exceptions(project: "Project", contents: FileContents):
+    # Put back the Grammar Exceptions on each link, once the Grammars and Entries are loaded, since a kept rule points at both.
+    strings = contents.strings
+    descents = project._descents
+    for record in contents.records(ChunkType.GRAMMAR_EXCEPTIONS):
+        descent = descents.get(record.descent_id)
+        if descent is None:
+            raise CorruptFileError(f"Grammar Exception {record.id} is on a Descent link that isn't in the file")
+        # A kind from a newer version is skipped, like an unknown Change kind.
+        if record.kind not in GrammarRecordKind._value2member_map_:
+            continue
+        kind = GrammarRecordKind(record.kind)
+        grammar = descents.daughter_of(descent).grammar
+        owner = f"Grammar Exception {record.id}"
+        rule = None
+        if record.keeps_rule:
+            if any(grammar.get_value(id) is None for id in record.rule_value_ids) or not record.rule_value_ids:
+                raise CorruptFileError(f"{owner} keeps a rule that marks a Value that isn't in its daughter")
+            if record.rule_action not in InflectionAction._value2member_map_:
+                raise CorruptFileError(f"{owner} keeps a rule with an action we don't know about")
+            phonemes = {p.id: p for p in grammar._inventory}
+            classes = {c.id: c for c in grammar._classes}
+            change_from = phonemes.get(record.rule_change_from) if record.rule_change_from else None
+            change_to = phonemes.get(record.rule_change_to) if record.rule_change_to else None
+            if (record.rule_change_from and change_from is None) or (record.rule_change_to and change_to is None):
+                raise CorruptFileError(f"{owner} keeps a rule that changes a Phoneme that isn't in its daughter")
+            condition = Context(_side_from_record(record.rule_condition_before, phonemes, classes, owner),
+                                _side_from_record(record.rule_condition_after, phonemes, classes, owner))
+            rule = RuleContent(tuple(record.rule_value_ids), record.rule_affix_id, condition, InflectionAction(record.rule_action), change_from, change_to)
+        setting = record.setting if record.keeps_setting else None
+        if setting is not None and kind is GrammarRecordKind.WORD_ORDER and setting not in WordOrder._value2member_map_:
+            setting = None
+        if setting is not None and kind is GrammarRecordKind.MORPHOLOGICAL_TYPE and setting not in MorphologicalType._value2member_map_:
+            setting = None
+        source_id = 0 if kind in SETTINGS else record.source_id
+        try:
+            exception = GrammarException(record.id, descent.id, kind, source_id, record.part if kind not in SETTINGS else 0, record.removed,
+                                         strings[record.name] if record.keeps_name else None,
+                                         strings[record.abbreviation] if record.keeps_abbreviation else None,
+                                         tuple(record.part_of_speech_ids) if record.keeps_parts_of_speech else None, rule, setting)
+        except ValueError:
+            # One that keeps nothing we know about is from a newer version, so it's skipped too.
+            continue
+        if exception.key in descent._grammar_exceptions:
+            raise CorruptFileError(f"{owner} is a second Grammar Exception for the same record")
+        descents._restore_grammar_exception(descent, exception)
+
+def _load_kept_concept_reference(exception_id: int, record: pb.ExceptionDefinition, strings: StringTable, owner: str | None=None) -> ConceptReference | None:
+    # The same as a Definition's: no source, or one from a newer version, means no reference.
+    if record.concept_source not in ConceptSource._value2member_map_ or record.concept_source == pb.CONCEPT_SOURCE_NONE:
+        return None
+    if not strings[record.concept_id]:
+        raise CorruptFileError(f"{owner or f'Exception {exception_id}'} keeps a Concept Reference without an ID")
+    return ConceptReference(ConceptSource(record.concept_source), strings[record.concept_id])
+
 def _load_change_side(record: pb.ContextSide, strings: StringTable, classes: dict[int, PhonemeClass], owner: str, target: bool=False) -> ContextSide:
     # A target sound has to be a Sound or a Class. A context side can also be the word edge or nothing.
     if record.kind == pb.CONTEXT_SOUND:
@@ -1077,6 +1641,32 @@ def _load_change_side(record: pb.ContextSide, strings: StringTable, classes: dic
     # Anything else, including a kind from a newer version, means nothing in particular.
     return None
 
+def _add_stage_records(descents: Descents, descent: Descent, contents: FileContents, strings: StringTable):
+    # Only a Stage's name and place are saved. A Change that stopped counting isn't saved, so no Stage is saved past the last one that is.
+    count = len(descents.changes(descent))
+    for stage in descents.stages(descent):
+        contents.add_record(ChunkType.INTERMEDIATE_STAGES, pb.IntermediateStage(
+            id=stage.id, descent_id=descent.id, name=strings.index(stage.name), position=min(stage.position, count)))
+
+def _load_stages(project: "Project", contents: FileContents):
+    # Put back each link's Intermediate Stages in order, once its Changes are loaded.
+    strings = contents.strings
+    descents = project._descents
+    change_records: dict[int, list[pb.LanguageChange]] = {}
+    for record in contents.records(ChunkType.LANGUAGE_CHANGES):
+        change_records.setdefault(record.descent_id, []).append(record)
+    for record in sorted(contents.records(ChunkType.INTERMEDIATE_STAGES), key=lambda record: (record.descent_id, record.position)):
+        descent = descents.get(record.descent_id)
+        if descent is None:
+            raise CorruptFileError(f"Stage {record.id} is on a Descent link that isn't in the file")
+        name = " ".join(strings[record.name].split())
+        if not name:
+            raise CorruptFileError(f"Stage {record.id} has no name")
+        # The position counts the Changes in the file before it. Some may have been dropped, like a kind from a newer version,
+        # so count only the ones that loaded. That also keeps it from going past the last Change.
+        loaded = {change.id for change in descents.changes(descent)}
+        position = sum(1 for change in change_records.get(descent.id, []) if change.position < record.position and change.id in loaded)
+        descents._restore_stage(descent, IntermediateStage(record.id, name, position))
 def _load_scripts(project: "Project", contents: FileContents):
     # Put back the Scripts, then each Grapheme into its Script in its saved order.
     # Files from before Scripts have neither chunk, so they load with none.
@@ -1431,7 +2021,10 @@ def _load_texts(contents: FileContents, languages: dict[int, Language]):
         name = strings[record.name].strip()
         if not name or language.texts.find(name) is not None:
             raise CorruptFileError(f"Text {record.id} doesn't have a name of its own")
-        text = language.texts._make(record.id, name)
+        # A copy whose parent Text isn't in the file any more loads as is, and the next Recalculation makes it the daughter's own.
+        if record.carried_from and language.texts.copy_of(record.carried_from) is not None:
+            raise CorruptFileError(f"Text {record.id} is a second copy of the same carried Text")
+        text = language.texts._make(record.id, name, record.carried, record.carried_from or None)
         language.texts._restore(text)
         texts[record.id] = (text, language)
     for record in sorted(contents.records(ChunkType.SENTENCES), key=lambda record: record.position):
@@ -1454,7 +2047,12 @@ def _load_texts(contents: FileContents, languages: dict[int, Language]):
                 tokens.append(PunctuationToken(value) if kind == "punctuation" else UnknownWordToken(value))
             else:
                 raise CorruptFileError(f"Sentence {record.id} has a token of no kind")
-        text._restore_sentence(Sentence(record.id, tuple(tokens), strings[record.translation]))
+        carried_from = record.carried_from or None
+        if carried_from is not None and text.carried_from is None:
+            raise CorruptFileError(f"Sentence {record.id} is carried, but its Text isn't")
+        if carried_from is not None and any(s.carried_from == carried_from for s in text.sentences):
+            raise CorruptFileError(f"Sentence {record.id} is a second copy of the same carried Sentence")
+        text._restore_sentence(Sentence(record.id, tuple(tokens), strings[record.translation], carried_from, record.edited))
 
 def _load_irregular_forms(project: "Project", contents: FileContents):
     # Put back each Entry's Irregular Forms, once the Entries and Values they point at are loaded.
@@ -1471,7 +2069,7 @@ def _load_irregular_forms(project: "Project", contents: FileContents):
         # An origin from a newer version that we don't know about falls back to hand-made, and so does a Suppletion whose Root is gone.
         origin = IrregularOrigin(record.origin) if record.origin in IrregularOrigin._value2member_map_ else IrregularOrigin.HAND_MADE
         root = language.lexicon.get(record.suppletion_root_id) if origin is IrregularOrigin.SUPPLETION else None
-        if root is None:
+        if origin is IrregularOrigin.SUPPLETION and root is None:
             origin = IrregularOrigin.HAND_MADE
         form = Form(strings[symbol] for symbol in record.form)
         grammar._restore_irregular_form(IrregularForm(record.id, record.entry_id, record.value_ids, form, origin, root.id if root is not None else None))
@@ -1557,4 +2155,4 @@ def _load_inflection_class_id(record, grammar: Grammar, part_of_speech_id: int |
     # The default is kept as None in memory, so the Entry follows it.
     return None if inflection_class.is_default else inflection_class.id
 
-__all__ = ["DEFAULT_GLOSS_LANGUAGE", "ChangeKind", "Descent", "Descents", "Etymon", "EtymonKind", "LanguageChange", "NotationError", "Scope", "ScopeKind", "SoundChange", "Language", "RecalculationReport", "LanguageKind", "Project", "ProjectFileError", "CorruptFileError", "NewerVersionError", "UnknownChunkError", "Tag", "normalize_language_code", "FreehandDrawing", "Glyph", "Glyphs", "Grapheme", "Outline", "Script", "Scripts", "WritingDirection", "Orthography", "Orthographies", "SpellingRule", "SpellingUnit", "EntrySpellingRule", "WritingSystemType", "Text", "Texts", "Sentence", "WORD_BOUNDARY", "AllophoneRule", "Context", "SyllableStructure", "Grammar", "GrammaticalCategory", "PartOfSpeech", "Value"]
+__all__ = ["DEFAULT_GLOSS_LANGUAGE", "ChangeKind", "Descent", "Descents", "Etymon", "EtymonKind", "IntermediateStage", "LanguageChange", "NotationError", "Scope", "ScopeKind", "SemanticChange", "SemanticKind", "SoundChange", "Language", "RecalculationReport", "LanguageKind", "Project", "ProjectFileError", "CorruptFileError", "NewerVersionError", "UnknownChunkError", "Tag", "normalize_language_code", "WORD_BOUNDARY", "AllophoneRule", "Context", "SyllableStructure", "Grammar", "GrammaticalCategory", "PartOfSpeech", "Value", "Grapheme", "Script", "Scripts", "WritingDirection", "Orthography", "Orthographies", "SpellingRule", "SpellingUnit", "EntrySpellingRule", "WritingSystemType", "Text", "Texts", "Sentence", "FreehandDrawing", "Glyph", "Glyphs", "Outline"]

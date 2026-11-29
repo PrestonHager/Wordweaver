@@ -8,13 +8,16 @@ import logging
 from borrow_dialog import BorrowDialog
 from calque_dialog import CalqueDialog
 from derive_dialog import DeriveDialog, derivation_text
-from entry_editor import EntryEditor, etymon_text, morpheme_notation
+from entry_editor import EntryEditor, etymon_text, exception_text, morpheme_notation
 from grammar import InflectionClass, PartOfSpeech
+from descent_exception import EntryException
 from lexicon import Entry, SearchField, SortOrder
 from paradigm_table import ParadigmTable
+from pick_form_dialog import PickFormDialog, competing_text
+from reanalysis import made_by_text
 from script_text import ScriptWriter, WrittenText, WrittenTextDelegate, set_written
 from tag_widgets import TagFilter, TagManager
-from widgets import Button, Card, EmptyState, PageHeader, label
+from widgets import Button, Card, EmptyState, FlowLayout, PageHeader, label
 from wordweaver_project import Language, Project
 
 class LexiconPage(QWidget):
@@ -81,34 +84,46 @@ class LexiconPage(QWidget):
         self.sort_picker.currentIndexChanged.connect(self._update_lexicon_list)
         toolbar.addWidget(self.sort_picker)
         self.list_card.content.addLayout(toolbar)
-        # The filters go on their own row, so the search box keeps its room.
-        filters = QHBoxLayout()
+        # The filters go on their own row, so the search box keeps its room. It wraps when the window is narrow.
+        filter_row = QWidget(self.list_card)
+        filters = FlowLayout(filter_row, spacing=14)
         # Unfinished Entries have no Form yet, like the ones seeded from a concept list.
         self.unfinished_filter = QCheckBox("Unfinished only", self.list_card)
         self.unfinished_filter.setToolTip("Only show Entries that don't have a Form yet")
         self.unfinished_filter.toggled.connect(self._update_lexicon_list)
         filters.addWidget(self.unfinished_filter)
-        filters.addSpacing(8)
         # This one is handy after changing a rule, to find the older Entries that don't fit anymore.
         self.breaking_filter = QCheckBox("Breaks the Phonotactics", self.list_card)
         self.breaking_filter.setToolTip("Only show Entries whose Form breaks the Phonotactics, with what they break")
         self.breaking_filter.toggled.connect(self._update_lexicon_list)
         filters.addWidget(self.breaking_filter)
-        filters.addSpacing(8)
-        # This one lets you work on all the verbs at once, say.
-        filters.addWidget(label("Part of Speech", "muted", self.list_card))
+        # A daughter's hand-edited inherited Entries, which Recalculation keeps as they are. Only daughters show it.
+        self.exceptions_filter = QCheckBox("Exceptions only", self.list_card)
+        self.exceptions_filter.setToolTip("Only show inherited Entries whose hand edits are kept as an Exception")
+        self.exceptions_filter.toggled.connect(self._update_lexicon_list)
+        filters.addWidget(self.exceptions_filter)
+        # A daughter with two parents can get two Forms for one Entry, and waits for you to pick.
+        self.competing_filter = QCheckBox("Competing Forms", self.list_card)
+        self.competing_filter.setToolTip("Only show Entries whose parents give them different Forms, with no Form picked yet")
+        self.competing_filter.toggled.connect(self._update_lexicon_list)
+        filters.addWidget(self.competing_filter)
+        # This one lets you work on all the verbs at once, say. It stays together with its label and the Inflection Class.
+        grammar_filters = QWidget(filter_row)
+        grammar_row = QHBoxLayout(grammar_filters)
+        grammar_row.setContentsMargins(0, 0, 0, 0)
+        grammar_row.addWidget(label("Part of Speech", "muted", self.list_card))
         self.part_of_speech_filter = QComboBox(self.list_card)
         self.part_of_speech_filter.setMinimumWidth(140)
         self.part_of_speech_filter.currentIndexChanged.connect(self._update_lexicon_list)
-        filters.addWidget(self.part_of_speech_filter)
+        grammar_row.addWidget(self.part_of_speech_filter)
         # Inflection Classes belong to one Part of Speech, so this one only shows once a Part of Speech is picked.
         self.inflection_class_filter = QComboBox(self.list_card)
         self.inflection_class_filter.setMinimumWidth(120)
         self.inflection_class_filter.setToolTip("Only show Entries in this Inflection Class")
         self.inflection_class_filter.currentIndexChanged.connect(self._update_lexicon_list)
-        filters.addWidget(self.inflection_class_filter)
-        filters.addStretch()
-        self.list_card.content.addLayout(filters)
+        grammar_row.addWidget(self.inflection_class_filter)
+        filters.addWidget(grammar_filters)
+        self.list_card.content.addWidget(filter_row)
         self.lexicon_list = QListWidget(self.list_card)
         self.lexicon_list.setObjectName("EntryList")
         # Spellings are drawn with their Glyphs. Picked Entries keep the text color, like the stylesheet says.
@@ -136,6 +151,12 @@ class LexiconPage(QWidget):
         self.source_button = Button("Show Source", tooltip="Pick the Entry this one was derived from", parent=self.list_card)
         self.source_button.clicked.connect(self.show_source)
         derivation_row.addWidget(self.source_button)
+        self.remove_exception_button = Button("Remove Exception", tooltip="Go back to what the Changes make the next time you Recalculate", parent=self.list_card)
+        self.remove_exception_button.clicked.connect(self.remove_exception)
+        derivation_row.addWidget(self.remove_exception_button)
+        self.pick_form_button = Button("Pick Form…", tooltip="Pick which parent's Form this Entry keeps", parent=self.list_card)
+        self.pick_form_button.clicked.connect(self.pick_form)
+        derivation_row.addWidget(self.pick_form_button)
         self.list_card.content.addLayout(derivation_row)
         layout.addWidget(self.list_card, 1)
 
@@ -184,6 +205,19 @@ class LexiconPage(QWidget):
         breaking = {entry.id: violations for entry, violations in self.project.entries_breaking_phonotactics(self.language)}
         if self.breaking_filter.isChecked():
             entries = [entry for entry in entries if entry.id in breaking]
+        # And the Entries with Exceptions, which only a daughter can have.
+        descents = self.project.descents
+        is_daughter = bool(descents.links_into(self.language))
+        self.exceptions_filter.setVisible(is_daughter)
+        excepted = {exception.entry_id: exception for exception in descents.exceptions_into(self.language)}
+        if self.exceptions_filter.isChecked() and is_daughter:
+            entries = [entry for entry in entries if entry.id in excepted]
+        # And the ones whose parents give them different Forms, which only a daughter with two parents can have.
+        has_two_parents = len(descents.links_into(self.language)) > 1
+        self.competing_filter.setVisible(has_two_parents)
+        unpicked = {entry.id for entry in descents.unpicked_entries(self.language)}
+        if self.competing_filter.isChecked() and has_two_parents:
+            entries = [entry for entry in entries if entry.id in unpicked]
         # Then show each Entry as its Form, Part of Speech, Glosses, and Tags, and keep its ID on the item to find it again.
         # With Polysemy, number each Definition so you can tell them apart.
         # Keep the picked Entry picked, so its Paradigm stays up when the Grammar changes.
@@ -220,6 +254,18 @@ class LexiconPage(QWidget):
             tag_names = [tag.name for tag_id in entry.tag_ids if (tag := self.project.tags.get(tag_id)) is not None]
             if tag_names:
                 text += f"  [{', '.join(tag_names)}]"
+            # A hand-edited inherited Entry is marked, since Recalculation keeps it as it is.
+            # One at an Intermediate Stage says which, since the Changes after it still run on it.
+            if entry.id in excepted:
+                stage = descents.exception_stage(excepted[entry.id])
+                text += "  ✎ Exception" + (f" at {stage.name}" if stage is not None else "")
+            # A Morpheme a Change made, like a part a Reanalysis split off, says so, since Recalculation remakes it from that Change.
+            made = made_by_text(descents, entry)
+            if made is not None:
+                text += f"  ⟲ {made}"
+            # One whose parents disagree is marked until you pick its Form.
+            if entry.id in unpicked:
+                text += "  ⚠ Competing Forms"
             # An Entry that breaks the rules gets them as a tooltip, and listed under it when we're filtering for them.
             violations = [violation.message for violation in breaking.get(entry.id, [])]
             if violations and self.breaking_filter.isChecked():
@@ -304,6 +350,12 @@ class LexiconPage(QWidget):
         if entry is not None and self.language is not None:
             # First its Etymons, like the parent Entry it was inherited from.
             lines = [etymon_text(etymon, self.project.descents if self.project is not None else None) for etymon in entry.etymons]
+            exception = self._picked_exception()
+            if exception is not None and self.project is not None:
+                lines.append("Exception: " + exception_text(exception, self.project.descents))
+            competing = competing_text(self.project.descents, entry) if self.project is not None else ""
+            if competing:
+                lines.append(competing)
             derived_from = derivation_text(self.language, entry)
             if derived_from:
                 lines.append(derived_from)
@@ -315,6 +367,8 @@ class LexiconPage(QWidget):
         self.derivation_label.setVisible(bool(text))
         has_source = entry is not None and self.language is not None and self.language.grammar.derived_from(entry) is not None
         self.source_button.setVisible(has_source)
+        self.remove_exception_button.setVisible(self._picked_exception() is not None)
+        self.pick_form_button.setVisible(entry is not None and self.project is not None and self.project.descents.has_competing_forms(entry))
 
     def _pick(self, entry: Entry):
         # Pick an Entry in the list, clearing the filters if they hide it.
@@ -329,6 +383,8 @@ class LexiconPage(QWidget):
             self.part_of_speech_filter.setCurrentIndex(0)
             self.unfinished_filter.setChecked(False)
             self.breaking_filter.setChecked(False)
+            self.exceptions_filter.setChecked(False)
+            self.competing_filter.setChecked(False)
 
     def derive_entry(self):
         entry = self._picked_entry()
@@ -368,6 +424,37 @@ class LexiconPage(QWidget):
         source = self.language.grammar.derived_from(entry)
         if source is not None:
             self._pick(source)
+
+    def _picked_exception(self) -> EntryException | None:
+        entry = self._picked_entry()
+        return self.project.descents.exception_of(entry) if entry is not None and self.project is not None else None
+
+    def remove_exception(self):
+        """Remove the picked Entry's Exception, so it goes back to what the Changes make the next time its Language is Recalculated."""
+        entry = self._picked_entry()
+        exception = self._picked_exception()
+        if entry is None or exception is None or self.project is None or self.language is None:
+            return
+        question = (f"Remove the Exception on /{entry.form}/ ({'; '.join(entry.glosses)})?\n\n"
+                    f"The hand edits it keeps are undone the next time you Recalculate {self.language.name}.")
+        if QMessageBox.question(self, "Remove Exception", question) != QMessageBox.StandardButton.Yes:
+            return
+        self.project.descents.remove_exception(exception)
+        self._update_lexicon_list()
+        self.logger.info(f"Removed the Exception on Entry: {entry}")
+
+    def pick_form(self):
+        """Pick which of its parents' Forms the picked Entry keeps, and keep the pick as an Exception so Recalculation keeps it."""
+        entry = self._picked_entry()
+        if entry is None or self.project is None or not self.project.descents.has_competing_forms(entry):
+            return
+        dialog = PickFormDialog(self.project.descents, entry, parent=self)
+        if dialog.exec() != QDialog.DialogCode.Accepted or dialog.form is None:
+            return
+        self.project.descents.pick_form(entry, dialog.form)
+        # With the Competing Forms filter on, the Entry drops off the list, so you can go on to the next one.
+        self._update_lexicon_list()
+        self.logger.info(f"Picked the Form /{dialog.form}/ for Entry: {entry}")
 
     def _picked_entry(self) -> Entry | None:
         item = self.lexicon_list.currentItem()

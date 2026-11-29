@@ -21,7 +21,38 @@ from sound_context import ANYWHERE, Context, check_context, check_phoneme, conte
 # The name a Part of Speech's default Inflection Class gets.
 DEFAULT_CLASS_NAME = "Default"
 
-class PartOfSpeech:
+@dataclass(frozen=True)
+class GrammarOrigin:
+    """Where an inherited Grammar record in a daughter comes from: the Descent link that carries it, and what it was before the link.
+
+    `source_id` is the ID of the parent's record it was computed from, like the parent's plural Value.
+    A record a Language Change makes on the link, rather than carrying over, has the Change's ID instead, and `part` tells
+    a Change's records apart, since one Change can make several. IDs are unique in the Project, so the two can't be mixed up.
+    Recalculation keeps the same daughter record for the same origin, so it keeps its ID from one Recalculation to the next (ADR 0005).
+    """
+    descent_id: int
+    source_id: int
+    part: int = 0
+
+    @property
+    def key(self) -> tuple[int, int]:
+        """What it was before the link, without the link: the source ID and part."""
+        return (self.source_id, self.part)
+
+class _Inheritable:
+    # What every Grammar record a daughter can inherit has: where it came from, or None for the Language's own.
+    _origin: "GrammarOrigin | None" = None
+
+    @property
+    def origin(self) -> "GrammarOrigin | None":
+        """Where Recalculation carried this record from, or None if it's the Language's own (see inherited_grammar.py)."""
+        return self._origin
+
+    @property
+    def is_inherited(self) -> bool:
+        return self._origin is not None
+
+class PartOfSpeech(_Inheritable):
     """The grammatical role of an Entry, like noun or verb. Each Language has its own."""
 
     def __init__(self, id: int, name: str):
@@ -43,7 +74,7 @@ class PartOfSpeech:
     def __repr__(self) -> str:
         return f"<PartOfSpeech {self.id} {self.name!r}>"
 
-class Value:
+class Value(_Inheritable):
     """One Value of a Grammatical Category, like past for tense or plural for number."""
 
     def __init__(self, id: int, category_id: int, name: str, abbreviation: str):
@@ -77,7 +108,7 @@ class Value:
     def __repr__(self) -> str:
         return f"<Value {self.id} {self.name!r} {self.abbreviation!r}>"
 
-class GrammaticalCategory:
+class GrammaticalCategory(_Inheritable):
     """A kind of distinction a Language marks, like tense, number, or case, with its Values in order."""
 
     def __init__(self, id: int, name: str, part_of_speech_ids: Iterable[int]=()):
@@ -189,7 +220,7 @@ class _MorphemeRule:
         """
         return self._morpheme_action.condition
 
-class InflectionRule(_MorphemeRule):
+class InflectionRule(_MorphemeRule, _Inheritable):
     """Marks one or more Values by attaching an Affix Entry, like -ta for past plural, or by changing a sound in the Root, like i → a.
 
     A rule with several Values is a fusional Affix: it only applies to cells that have all of them.
@@ -222,7 +253,7 @@ class InflectionRule(_MorphemeRule):
             return f"<InflectionRule {self.id} {list(self.value_ids)} {root_change_notation(self)}>"
         return f"<InflectionRule {self.id} {list(self.value_ids)} +{self.affix_id}>"
 
-class InflectionClass:
+class InflectionClass(_Inheritable):
     """A group of Entries of one Part of Speech that inflect the same way, with its Inflection rules in order.
 
     Each Part of Speech has a default Class, which its Entries use unless they say otherwise.
@@ -268,7 +299,9 @@ class IrregularOrigin(IntEnum):
     """Where an Irregular Form came from. The values match the proto enum."""
     HAND_MADE = 0
     SUPPLETION = 1
-    # NOTE: 2 is held for Recalculation, which comes with the Descent spec (ADR 0002).
+    # Made by Recalculating a daughter, when a Paradigm cell evolved into something its own rules don't make (ADR 0002).
+    # Recalculation replaces these each time, and leaves the other origins alone.
+    RECALCULATION = 2
 
 class IrregularForm:
     """A Paradigm cell's Form that doesn't follow the Inflection rules, stored for one Entry and keyed by the cell's Values.
@@ -929,8 +962,10 @@ class Grammar:
         """Every Inflection rule that attaches an Affix Entry, in order."""
         return [r for r in self.inflection_rules if not r.is_root_change and r.affix_id == affix.id]
 
-    def paradigm(self, entry: Entry) -> Paradigm:
+    def paradigm(self, entry: Entry, as_class: InflectionClass | None=None) -> Paradigm:
         """Work out an Entry's Paradigm from the Categories that apply to its Part of Speech and its Inflection Class's rules.
+
+        `as_class` works it out by another of its Part of Speech's Classes instead, as if the Entry were in it, like after an Analogy.
 
         There's one cell for every combination of Values, in the cross-product order of categories_for.
         An Entry with no Part of Speech, or no Categories that apply, gets one cell with just its Form.
@@ -945,6 +980,8 @@ class Grammar:
         # A Category with no Values yet would make the cross-product empty, so it's left out until it has some.
         categories = [c for c in self.categories_for(self.part_of_speech_of(entry)) if c._values]
         inflection_class = self.inflection_class_of(entry)
+        if as_class is not None and inflection_class is not None and as_class.part_of_speech_id == inflection_class.part_of_speech_id:
+            inflection_class = as_class
         rules = inflection_class._rules if inflection_class is not None else []
         cells = []
         for values in itertools.product(*(c._values for c in categories)):
@@ -1609,6 +1646,12 @@ class Grammar:
                 irregular._origin = IrregularOrigin.HAND_MADE
                 irregular._suppletion_root_id = None
 
+    def _add_recalculated_form(self, entry: Entry, value_ids: Iterable[int], form: Form) -> IrregularForm:
+        # Only Recalculation makes these, and it's already checked the cell is in the Paradigm and has no other Irregular Form.
+        irregular = IrregularForm(self._new_id(), entry.id, value_ids, form, IrregularOrigin.RECALCULATION)
+        self._irregular_forms[(entry.id, frozenset(irregular.value_ids))] = irregular
+        return irregular
+
     def _restore_irregular_form(self, irregular: IrregularForm):
         # Put back an Irregular Form loaded from a file, keeping its ID.
         self._irregular_forms[(irregular.entry_id, frozenset(irregular.value_ids))] = irregular
@@ -1677,4 +1720,6 @@ class MorphologicalType(IntEnum):
     FUSIONAL = 2
     POLYSYNTHETIC = 3
 
-__all__ = ["DEFAULT_CLASS_NAME", "DerivationRule", "Grammar", "GrammaticalCategory", "InflectionAction", "InflectionClass", "InflectionRule", "IrregularForm", "IrregularOrigin", "MorphemeAction", "MorphologicalType", "Paradigm", "ParadigmCell", "PartOfSpeech", "Value", "WordOrder", "root_change_notation"]
+__all__ = ["DEFAULT_CLASS_NAME", "DerivationRule", "Grammar", "GrammarOrigin", "GrammaticalCategory", "InflectionAction",
+           "InflectionClass", "InflectionRule", "IrregularForm", "IrregularOrigin", "MorphemeAction", "MorphologicalType", "Paradigm",
+           "ParadigmCell", "PartOfSpeech", "Value", "WordOrder", "root_change_notation"]

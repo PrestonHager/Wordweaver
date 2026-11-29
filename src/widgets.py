@@ -165,6 +165,9 @@ class FlowLayout(QLayout):
         gap = self.spacing()
         for item in self._items:
             hint = item.sizeHint()
+            # An item that wraps text, like a card with a long title, needs its height at the width it actually gets.
+            if item.hasHeightForWidth():
+                hint.setHeight(max(hint.height(), item.heightForWidth(hint.width())))
             if x + hint.width() > rect.right() and row_height > 0:
                 x = rect.x()
                 y += row_height + gap

@@ -18,17 +18,60 @@ classDiagram
     Descent "*" --> "1" Language : daughter
     Descent "1" *-- "*" LanguageChange : ordered
     Descent "1" *-- "*" IntermediateStage : between Changes
+    IntermediateStage ..> LanguageChange : views the Lexicon and Grammar after the ones before it
     SoundChange --|> LanguageChange
     SemanticChange --|> LanguageChange
     GrammaticalChange --|> LanguageChange
     SyntacticChange --|> LanguageChange
+    WordOrderShift --|> SyntacticChange
+    WordOrderShift ..> PartOfSpeech : finds verbs and nouns by the parent's
+    Fusion --|> GrammaticalChange
+    Fusion ..> Affix : merges two of the parent's into one new
+    Fusion ..> InflectionClass : one rule for both Values in each that uses them together
+    Fusion ..> MadeMorpheme : makes the fused Affix as
+    SoundChangeCatalog ..> Fusion : lists
+    Reanalysis --|> GrammaticalChange
+    Reanalysis ..> Entry : redraws a word's Morpheme boundaries
+    Reanalysis ..> MadeMorpheme : makes the new parts
+    Recalculation ..> MadeMorpheme : remakes from its Change
+    Detach ..> MadeMorpheme : makes the daughter's own
+    class MadeMorpheme["made Entry"]
     SoundChange ..> Form : rewrites
     SoundChange ..> PhonemeClass : contexts from the parent
+    SoundChangeCatalog ..> SoundChange : templates for
+    Leveling --|> GrammaticalChange
+    Leveling ..> IrregularForm : takes Recalculated ones off, in its Scope
+    Leveling ..> Paradigm : makes regular partway along the link
+    SoundChangeCatalog ..> Leveling : lists
+    Analogy --|> GrammaticalChange
+    InflectionClassMerge --|> GrammaticalChange
+    Analogy ..> InflectionClass : moves Entries into the model
+    InflectionClassMerge ..> InflectionClass : folds one into another
+    CategoryChange --|> GrammaticalChange
+    CategoryChange ..> GrammaticalCategory : adds or removes
+    CategoryChange ..> Value : adds or removes
+    SoundChangeCatalog ..> CategoryChange : templates for
+    SoundChangeCatalog ..> Analogy : lists
+    SoundChangeCatalog ..> InflectionClassMerge : lists
+    Leveling ..> Analogy : levels to the Class it moved into
+    SoundChangeCatalog ..> SemanticChange : lists the six kinds of
+    SemanticChange ..> Definition : replaces one, in the user's words
+    SemanticChange ..> ConceptReference : clears, keeps, or links
+    SemanticSplit --|> LanguageChange
+    SemanticMerger --|> LanguageChange
+    SemanticSplit ..> Entry : gives some Definitions new inherited Entries, made_by the split
+    SemanticMerger ..> Definition : makes two one
+    Grammaticalization --|> GrammaticalChange
+    Grammaticalization ..> Entry : makes a new Affix Entry from a parent word
+    Grammaticalization ..> Inflection : adds a rule attaching the Affix
+    Grammaticalization ..> Value : marks, or adds
+    SoundChangeCatalog ..> Grammaticalization : lists
     Preview ..> LanguageChange : without and with
     Preview ..> Entry : lists changed
     Trace ..> Entry : follows one
     Trace ..> LanguageChange : step per enabled
-    SoundChangeCatalog ..> SoundChange : templates for
+    SoundChange ..> SyllableStructure : splits Forms with the parent's
+    SoundChange ..> Suprasegmental : checks and changes Stress, Tone, Length
     LanguageChange "1" --> "1" Scope
     RegularChange ..> Scope : all matching Entries
     SporadicChange ..> Scope : chosen Entries
@@ -37,12 +80,43 @@ classDiagram
     Scope ..> InflectionClass : filters by
     Scope ..> Tag : filters by
     Promotion ..> IntermediateStage : turns into Language
+    Promotion ..> Descent : splits in two at the Stage
+    Promotion ..> ChangeException : moves ones at or before the Stage into the new Language
+    SharedAncestor ..> Descent : suggested when daughters' links start with the same Changes
+    SharedAncestor ..> Promotion : splits the first link the same way
+    SharedAncestor ..> LanguageChange : holds the shared ones
+    class SharedAncestor["Shared Ancestor"]
     Recalculation ..> Descent : reruns Changes
     Recalculation ..> Entry : rebuilds inherited
     Recalculation ..> Etymon : follows inherited
+    Recalculation ..> Descent : marks up to date
+    Recalculation ..> Paradigm : evolves every cell of
+    Recalculation ..> IrregularForm : keeps mismatched cells as
+    Recalculation ..> InheritedGrammar : carries down the first link
+    InheritedGrammar ..> PartOfSpeech : computed from the parent's
+    InheritedGrammar ..> GrammaticalCategory : computed from the parent's
+    InheritedGrammar ..> InflectionClass : computed from the parent's, with rules
+    InheritedGrammar ..> WordOrder : computed from the parent's
+    class InheritedGrammar["Inherited Grammar"]
+    Descent "1" *-- "*" GrammarException : on the first link
+    GrammarException ..> InheritedGrammar : hand edit kept
+    Recalculation ..> GrammarException : puts back after the Changes
+    Detach ..> InheritedGrammar : makes the daughter's own
     Etymon ..> Descent : inherited down
     ChangeException ..> Entry : hand edit kept
     ChangeException ..> IntermediateStage : attached at
+    Descent "1" *-- "*" ChangeException : attached at the end or a Stage
+    Recalculation ..> ChangeException : puts back at its Stage or after the Changes
+    ChangeException ..> IrregularForm : a kept Form stops Recalculated ones
+    Recalculation ..> CompetingForms : joins Entries that share an ancestor
+    CompetingForms ..> Entry : two inherited Etymons, different Forms
+    CompetingForms ..> ChangeException : the pick is kept as
+    class CompetingForms["Competing Forms"]
+    Detach ..> Descent : takes away
+    Detach ..> Entry : makes inherited ones ordinary
+    Detach ..> Etymon : keeps, detached
+    Detach ..> ChangeException : folds into the Entry
+    Detach ..> IrregularForm : turns Recalculated ones hand-made
     class ChangeException["Exception"]
 ```
 
@@ -102,6 +176,7 @@ classDiagram
     Calque --|> Borrowing
     Loanword ..> Phonotactics : Form adapted to
     Loanword ..> PhonemeInventory : sounds swapped into
+    Recalculation ..> Loanword : updates one that follows its source
     Calque ..> Morpheme : built from the borrower's
     WordGenerator ..> Form : coins
     Entry "*" --> "*" Tag
@@ -127,6 +202,7 @@ classDiagram
     Grammar "1" *-- "*" DerivationRule
     Grammar "1" --> "1" WordOrder
     Grammar "1" --> "1" MorphologicalType
+    MorphologicalTypeHint ..> MorphologicalType : says the Grammar no longer fits
     GrammaticalCategory "1" *-- "*" Value
     GrammaticalCategory "*" --> "*" PartOfSpeech : applies to
     PartOfSpeech "1" *-- "1..*" InflectionClass
@@ -220,6 +296,10 @@ classDiagram
     Sentence ..> Value : each word's Paradigm cell
     Sentence ..> Orthography : shown in
     Sentence "1" *-- "*" UnknownWord : flagged until coined
+    Text ..> Text : carried copy rebuilt from the parent's
+    Recalculation ..> Text : rebuilds carried copies
+    WordOrderShift ..> Sentence : reorders carried copies
+    Grammaticalization ..> Sentence : joins its source word to the word it marks in carried copies
     UnknownWord ..> Entry : coined as
     InterlinearGloss ..> Sentence : lays out
     InterlinearGloss ..> Orthography : first line spelled in

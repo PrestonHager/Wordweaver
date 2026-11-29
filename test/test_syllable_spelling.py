@@ -142,6 +142,26 @@ class TestSyllableSpelling(unittest.TestCase):
         native = self.abugida()
         self.assertEqual(self.spell(native, "akita"), "अकित")
 
+    def test_syllable_and_vowel_mark_rules_can_have_a_context(self):
+        kana = self.syllabary()
+        # A different sign for /ka/ at the end of a word, which beats the plain /ka/ rule there.
+        kana.add_rule("ka", [kana.script.add_grapheme("カ")], Context(None, WORD_BOUNDARY), unit=SYLLABLE)
+        self.assertEqual(self.spell(kana, "kaka"), "かカ")
+        native = self.abugida()
+        # A long mark for /i/ at the end of a word.
+        native.add_rule("i", [native.script.add_grapheme("ी")], Context(None, WORD_BOUNDARY), unit=MARK)
+        self.assertEqual(self.spell(native, "kiki"), "किकी")
+
+    def test_read_syllabary_and_abugida_text_back(self):
+        kana = self.syllabary()
+        self.assertEqual(kana.read("かな").words[0].best.form.phonemes, ("k", "a", "n", "a"))  # pyright: ignore[reportOptionalMemberAccess]  None would fail the test anyway.
+        native = self.abugida()
+        # The inherent vowel isn't written, and without a virama a bare consonant looks the same, so both are offered.
+        read = [candidate.form.phonemes for candidate in native.read("कित").words[0].candidates]
+        self.assertIn(("k", "i", "t", "a"), read)
+        self.assertIn(("k", "i", "t"), read)
+        self.assertIn(("i", "k", "a"), [candidate.form.phonemes for candidate in native.read("इक").words[0].candidates])
+
     def test_alphabets_are_unchanged(self):
         # An Orthography with only Phoneme rules still lets a digraph run across a syllable break.
         latin = self.project.scripts.add_from_preset("Latin")

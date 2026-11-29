@@ -11,9 +11,10 @@ from PyQt6.QtWidgets import QComboBox, QDialog, QDialogButtonBox, QFormLayout, Q
 
 from descent import Descent
 from phoneme_classes import PhonemeClass
-from sound_change import NOTHING, NotationError, SoundRule, write_notation
+from sound_change import NOTHING, NotationError, SoundRule, read_conditions, read_edit, write_notation
 from phonology import Phoneme
 from sound_context import ANYWHERE, WORD_BOUNDARY, Context, ContextSide, Sound, WordBoundary
+from syllable_context import SuprasegmentalEdit, SyllableConditions, ToneTest
 from widgets import Button, Chip, DialogBody, FlowLayout, fit_to_screen, label
 from wordweaver_project import Language, Project
 
@@ -49,6 +50,20 @@ def side_options(parent: Language, keep: Sequence[ContextSide]=()) -> list[Optio
     """
     return [("anything", None), (piece_text(WORD_BOUNDARY), WORD_BOUNDARY), *class_options(parent, keep), *sound_options(parent, keep)]
 
+def condition_options(parent: Language) -> list[str]:
+    """What a sound or a side of the context can be asked to be, in braces (#77): a syllable position or a Suprasegmental.
+
+    The tones are the parent's. You can also type several, separated by commas, like Coda, unstressed.
+    """
+    tones = [f"tone {tone}" for tone in parent.suprasegmentals.tones]
+    return ["Onset", "Nucleus", "Coda", "stressed", "unstressed", "long", "short", *tones, *(f"not {tone}" for tone in tones),
+            *(["toneless"] if tones else [])]
+
+def edit_options(parent: Language) -> list[str]:
+    """What the sounds can get after the >, in braces (#77): Stress, Length, or a tone. A position can't be given, only asked for."""
+    tones = [f"tone {tone}" for tone in parent.suprasegmentals.tones]
+    return ["long", "short", "stressed", "unstressed", *tones, *(["toneless"] if tones else [])]
+
 def _as_sound(side: ContextSide) -> ContextSide:
     # The builder deals in free sounds, so a Phoneme is its IPA symbol.
     return Sound(side.symbol) if isinstance(side, Phoneme) else side
@@ -57,31 +72,71 @@ def describe_rule(rule: SoundRule) -> str:
     """Say what a rule does in plain words, like "/p/ becomes /b/ after a Vowel and before a Vowel"."""
     target = _describe_pieces(rule.target)
     replacement = f"/{''.join(rule.replacement)}/" if rule.replacement else ""
+    gets = _describe_edit(rule.edit)
     if not rule.target:
         text = f"{replacement} is added"
+    elif not rule.replacement and gets:
+        # Braces with no sounds after the > keep the sounds and only change their Suprasegmentals.
+        text = f"{target} {gets}"
+        gets = ""
     elif not rule.replacement:
         text = f"{target} is dropped"
     else:
         text = f"{target} becomes {replacement}"
+    if gets:
+        text += f" and is {gets.removeprefix('is ')}" if gets.startswith("is ") else f" and {gets}"
+    conditions = _describe_conditions(rule.conditions)
+    if conditions:
+        text += f" {conditions}"
     where = []
     if isinstance(rule.context.before, WordBoundary):
         where.append("at the start of a word")
-    elif rule.context.before is not None:
-        where.append(f"after {_describe_side(rule.context.before)}")
+    elif rule.context.before is not None or not rule.before_conditions.is_empty:
+        where.append(f"after {_describe_side(rule.context.before, rule.before_conditions)}")
     if isinstance(rule.context.after, WordBoundary):
         where.append("at the end of a word")
-    elif rule.context.after is not None:
-        where.append(f"before {_describe_side(rule.context.after)}")
+    elif rule.context.after is not None or not rule.after_conditions.is_empty:
+        where.append(f"before {_describe_side(rule.context.after, rule.after_conditions)}")
     text += " " + (" and ".join(where) if where else "everywhere")
     return text[0].upper() + text[1:] + "."
+
+def _describe_conditions(conditions: SyllableConditions) -> str:
+    # The braces in words, like "in a Coda, in an unstressed syllable".
+    words = []
+    if conditions.part is not None:
+        words.append(f"in {_a(str(conditions.part))}")
+    if conditions.stressed is not None:
+        words.append("in a stressed syllable" if conditions.stressed else "in an unstressed syllable")
+    if conditions.long is not None:
+        words.append("when long" if conditions.long else "when short")
+    if conditions.tone_test is ToneTest.IS:
+        words.append(f"with tone {conditions.tone}")
+    elif conditions.tone_test is ToneTest.IS_NOT:
+        words.append(f"without tone {conditions.tone}")
+    elif conditions.tone_test is ToneTest.NONE:
+        words.append("without a tone")
+    return ", ".join(words)
+
+def _describe_edit(edit: SuprasegmentalEdit) -> str:
+    # What the sounds get, like "is made long, gets tone ˩".
+    words = []
+    if edit.long is not None:
+        words.append("is made long" if edit.long else "is made short")
+    if edit.stressed is not None:
+        words.append("takes the Stress" if edit.stressed else "loses its written Stress")
+    if edit.tone:
+        words.append(f"gets tone {edit.tone}")
+    elif edit.toneless:
+        words.append("loses its tone")
+    return ", ".join(words)
 
 def _a(name: str) -> str:
     return f"an {name}" if name[:1].lower() in "aeiou" else f"a {name}"
 
-def _describe_side(side: ContextSide) -> str:
-    if isinstance(side, PhonemeClass):
-        return _a(side.name)
-    return f"/{side}/"
+def _describe_side(side: ContextSide, conditions: SyllableConditions=SyllableConditions()) -> str:
+    text = "anything" if side is None else _a(side.name) if isinstance(side, PhonemeClass) else f"/{side}/"
+    described = _describe_conditions(conditions)
+    return f"{text} ({described})" if described else text
 
 def _describe_pieces(pieces: Sequence[Piece]) -> str:
     # Sounds next to each other read as one run, like /mp/, and each Class as "a Vowel".
@@ -160,6 +215,34 @@ class PiecePicker(QComboBox):
         if text in NOTHING:
             raise NotationError("Leave it empty for nothing")
         return list(self.project.descents.read_notation(self.link, f"{text} > ∅").target)
+
+class BracesPicker(QComboBox):
+    """Picks or types what goes in one pair of braces (#77), like Coda or tone ˥, or nothing, shown as `empty_text`.
+
+    Typed text can hold several, separated by commas, like Coda, unstressed.
+    """
+
+    def __init__(self, empty_text: str, tooltip: str="", parent: QWidget | None=None):
+        super().__init__(parent)
+        self.empty_text = empty_text
+        self.setEditable(True)
+        self.setToolTip(tooltip)
+
+    def set_options(self, options: list[str]):
+        text = self.text()
+        self.blockSignals(True)
+        self.clear()
+        self.addItems([self.empty_text, *options])
+        self.set_text(text)
+        self.blockSignals(False)
+
+    def text(self) -> str:
+        """What's in the braces, without them, or blank for nothing."""
+        text = self.currentText().strip()
+        return "" if text == self.empty_text else text.removeprefix("{").removesuffix("}").strip()
+
+    def set_text(self, text: str):
+        self.setCurrentText(text or self.empty_text)
 
 class PiecesInput(QWidget):
     """A row of pieces, like the sounds that change, shown as chips you can remove, with a picker to add more.
@@ -270,18 +353,27 @@ class SoundChangeBuilder(QDialog):
         self.target_input = PiecesInput(project, link, "nothing, so a new sound is added", parent=body,
                                         tooltip="A sound or Phoneme Class that changes")
         form.addRow("What changes?", self.target_input)
+        # Syllable positions and Suprasegmentals go in braces (#77). Each picker is next to what it's for.
+        self.conditions_picker = BracesPicker("anywhere", "Only where it's in this syllable position, or has this Stress, Length, or tone", body)
+        form.addRow("Only where it's…", self.conditions_picker)
         self.replacement_input = PiecesInput(project, link, "nothing, so it's dropped", classes=False, parent=body,
                                              tooltip="A sound it becomes")
         form.addRow("What does it become?", self.replacement_input)
+        self.edit_picker = BracesPicker("no Stress, Length, or tone change", "Stress, Length, or a tone it gets. With nothing above, "
+                                        "the sounds stay and only get this", body)
+        form.addRow("What else does it get?", self.edit_picker)
         self.before_picker = PiecePicker(project, link, "What has to come right before it", body)
-        form.addRow("What comes before?", self.before_picker)
+        self.before_conditions_picker = BracesPicker("anywhere", "Only where what comes before is in this syllable position, or has this", body)
+        form.addRow("What comes before?", self._pair(self.before_picker, self.before_conditions_picker))
         self.after_picker = PiecePicker(project, link, "What has to come right after it", body)
-        form.addRow("What comes after?", self.after_picker)
+        self.after_conditions_picker = BracesPicker("anywhere", "Only where what comes after is in this syllable position, or has this", body)
+        form.addRow("What comes after?", self._pair(self.after_picker, self.after_conditions_picker))
         layout.addLayout(form)
         for pieces in (self.target_input, self.replacement_input):
             pieces.changed.connect(self._update)
             pieces.failed.connect(self._show_error)
-        for picker in (self.before_picker, self.after_picker):
+        for picker in (self.before_picker, self.after_picker, self.conditions_picker, self.edit_picker,
+                       self.before_conditions_picker, self.after_conditions_picker):
             picker.currentTextChanged.connect(self._update)
 
         # What it's making, in notation and in words, so you can learn one from the other.
@@ -308,6 +400,15 @@ class SoundChangeBuilder(QDialog):
         self.setMinimumWidth(460)
         fit_to_screen(self, self.body, available=available)
 
+    def _pair(self, side: QWidget, conditions: QWidget) -> QWidget:
+        # A context side and its braces, next to each other.
+        row = QWidget(self)
+        layout = QHBoxLayout(row)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(side, 3)
+        layout.addWidget(conditions, 2)
+        return row
+
     def set_notation(self, notation: str):
         """Show a Change's parts from its notation. Notation that can't be read starts the builder empty."""
         try:
@@ -330,6 +431,14 @@ class SoundChangeBuilder(QDialog):
             pieces.blockSignals(True)
             pieces.set_pieces(parts)
             pieces.blockSignals(False)
+        conditions = condition_options(self.language)
+        for picker, options, words in ((self.conditions_picker, conditions, rule.conditions.words), (self.edit_picker, edit_options(self.language), rule.edit.words),
+                                       (self.before_conditions_picker, conditions, rule.before_conditions.words),
+                                       (self.after_conditions_picker, conditions, rule.after_conditions.words)):
+            picker.blockSignals(True)
+            picker.set_options(options)
+            picker.set_text(", ".join(words))
+            picker.blockSignals(False)
         self._update()
 
     def parts(self) -> SoundRule:
@@ -339,7 +448,15 @@ class SoundChangeBuilder(QDialog):
         """
         sides = [_as_sound(picker.piece()) for picker in (self.before_picker, self.after_picker)]
         replacement = tuple(p.symbol for p in self.replacement_input.pieces() if isinstance(p, Sound))
-        return SoundRule(tuple(self.target_input.pieces()), replacement, Context(sides[0], sides[1]))
+        side_conditions = [read_conditions(self.before_conditions_picker.text(), "What comes before"),
+                           read_conditions(self.after_conditions_picker.text(), "What comes after")]
+        for side, conditions, where in zip(sides, side_conditions, ("before", "after")):
+            # The notation only has braces on a side that's there, so ask for the side first.
+            if side is None and not conditions.is_empty:
+                raise NotationError(f"Pick what comes {where} first, then where it has to be")
+        return SoundRule(tuple(self.target_input.pieces()), replacement, Context(sides[0], sides[1]),
+                         read_conditions(self.conditions_picker.text(), "The sounds that change"), side_conditions[0], side_conditions[1],
+                         read_edit(self.edit_picker.text()))
 
     def notation(self) -> str:
         """The notation for the parts, like p > b / V_V, whether or not it makes a Change yet."""
@@ -380,5 +497,5 @@ class SoundChangeBuilder(QDialog):
         self.error.setText(message)
         self.error.setVisible(bool(message))
 
-__all__ = ["PiecePicker", "PiecesInput", "SoundChangeBuilder", "class_options", "describe_rule", "piece_text", "side_options",
-           "sound_options"]
+__all__ = ["BracesPicker", "PiecePicker", "PiecesInput", "SoundChangeBuilder", "class_options", "condition_options", "describe_rule",
+           "edit_options", "piece_text", "side_options", "sound_options"]
