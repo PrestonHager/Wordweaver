@@ -22,6 +22,8 @@ classDiagram
     SemanticChange --|> LanguageChange
     GrammaticalChange --|> LanguageChange
     SyntacticChange --|> LanguageChange
+    SoundChange ..> Form : rewrites
+    SoundChange ..> PhonemeClass : contexts from the parent
     LanguageChange "1" --> "1" Scope
     RegularChange ..> Scope : all matching Entries
     SporadicChange ..> Scope : chosen Entries

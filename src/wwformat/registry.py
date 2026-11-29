@@ -35,6 +35,7 @@ class ChunkType(IntEnum):
     # 43 to 61 are held for the Descent spec, so its tables don't collide with other specs' ones.
     DESCENTS = 43
     ETYMONS = 45
+    LANGUAGE_CHANGES = 49
     # 63-81 are for Scripts, Orthographies, and Texts (spec #22).
     SCRIPTS = 63
     GRAPHEMES = 65
@@ -77,6 +78,7 @@ RECORD_TABLES = {
     ChunkType.DERIVATION_RULES: pb.DerivationRuleTable,
     ChunkType.DESCENTS: pb.DescentTable,
     ChunkType.ETYMONS: pb.EtymonTable,
+    ChunkType.LANGUAGE_CHANGES: pb.LanguageChangeTable,
     ChunkType.SCRIPTS: pb.ScriptTable,
     ChunkType.GRAPHEMES: pb.GraphemeTable,
     ChunkType.GLYPHS: pb.GlyphTable,
