@@ -10,6 +10,8 @@ from dataclasses import dataclass
 from enum import IntEnum
 from typing import TYPE_CHECKING
 
+from guide_lines import DEFAULT_GUIDE_LINES, GuideLines
+
 if TYPE_CHECKING:
     from glyphs import Glyph
 
@@ -179,6 +181,8 @@ class Script:
         self._new_id = new_id
         self.direction = direction
         self.font = font
+        # The heights its Glyphs line up on in the Glyph editor.
+        self.guide_lines = DEFAULT_GUIDE_LINES
         # In the order the user sees them, like alphabetical order.
         self._graphemes: list[Grapheme] = []
 
@@ -206,6 +210,17 @@ class Script:
     @font.setter
     def font(self, font: str):
         self._font = font.strip()
+
+    @property
+    def guide_lines(self) -> GuideLines:
+        """The heights of the baseline, x-height, cap height, ascender, and descender its Glyphs line up on."""
+        return self._guide_lines
+
+    @guide_lines.setter
+    def guide_lines(self, guide_lines: GuideLines):
+        if not isinstance(guide_lines, GuideLines):
+            raise TypeError("A Script's guide lines have to be GuideLines")
+        self._guide_lines = guide_lines
 
     @property
     def graphemes(self) -> list[Grapheme]:

@@ -17,7 +17,8 @@ from sound_context import WORD_BOUNDARY, Context, ContextSide
 from phonotactics import ConstraintAtom, ConstraintMode, IPAFeature, Phonotactics, StressRule, Syllable, SyllablePart, SyllablePosition, SyllableStructure, Violation, parse_notation
 from suprasegmentals import Suprasegmentals
 from tags import Tag, Tags
-from glyphs import Glyph, Glyphs, Outline, outline_from_deltas, outline_to_deltas
+from glyphs import DEFAULT_ADVANCE_WIDTH, Glyph, Glyphs, Outline, check_advance_width, outline_from_deltas, outline_to_deltas
+from guide_lines import DEFAULT_GUIDE_LINES, GuideLines
 from writing import Grapheme, Script, Scripts, WritingDirection, check_code_point
 from wwformat import ChunkType, CorruptFileError, FileContents, NewerVersionError, ProjectFileError, StringTable, UnknownChunkError, pb
 
@@ -371,9 +372,13 @@ class Project:
         for tag in self.tags:
             contents.add_record(ChunkType.TAGS, pb.Tag(id=tag.id, name=strings.index(tag.name)))
         for script in self._scripts:
+            guides = script.guide_lines
             contents.add_record(ChunkType.SCRIPTS, pb.Script(
                 id=script.id, name=strings.index(script.name), font=strings.index(script.font),
-                direction=int(script.direction)))  # pyright: ignore[reportArgumentType]  WritingDirection has the proto enum's values.
+                direction=int(script.direction),  # pyright: ignore[reportArgumentType]  WritingDirection has the proto enum's values.
+                # The default guide lines are left out, so a Script that never changed them saves the same as before.
+                **({} if guides == DEFAULT_GUIDE_LINES else dict(
+                    x_height=guides.x_height, cap_height=guides.cap_height, ascender=guides.ascender, descender=guides.descender))))
             # The code point is left out when there isn't one, so it loads back as None.
             for position, grapheme in enumerate(script.graphemes):
                 contents.add_record(ChunkType.GRAPHEMES, pb.Grapheme(
@@ -382,6 +387,7 @@ class Project:
         for glyph in self._glyphs:
             contents.add_record(ChunkType.GLYPHS, pb.Glyph(
                 id=glyph.id, grapheme_id=glyph.grapheme_id,
+                advance_width=None if glyph.advance_width == DEFAULT_ADVANCE_WIDTH else glyph.advance_width,
                 contours=[pb.GlyphContour(kinds=kinds, deltas=deltas) for kinds, deltas in outline_to_deltas(glyph.outline)]))  # pyright: ignore[reportArgumentType]  PointKind has the proto enum's values.
         for language in self._languages:
             suprasegmentals = language.suprasegmentals
@@ -768,6 +774,7 @@ def _load_scripts(project: "Project", contents: FileContents):
         # A direction from a newer version that we don't know about falls back to left to right.
         direction = WritingDirection(record.direction) if record.direction in WritingDirection._value2member_map_ else WritingDirection.LEFT_TO_RIGHT
         script = Script(record.id, name, project._new_id, direction, strings[record.font])
+        script.guide_lines = _load_guide_lines(record)
         project.scripts._restore(script)
         scripts[record.id] = script
     # The records come in ID order, so sorting by position keeps ID order for ties.
@@ -801,7 +808,21 @@ def _load_glyphs(project: "Project", contents: FileContents):
             outline = outline_from_deltas((contour.kinds, contour.deltas) for contour in record.contours)
         except ValueError as e:
             raise CorruptFileError(f"Glyph {record.id} has an outline that isn't valid") from e
-        project.glyphs._restore(record.id, grapheme, outline)
+        advance_width = DEFAULT_ADVANCE_WIDTH
+        if record.HasField("advance_width"):
+            try:
+                advance_width = check_advance_width(record.advance_width)
+            except ValueError as e:
+                raise CorruptFileError(f"Glyph {record.id} has a width that isn't valid") from e
+        project.glyphs._restore(record.id, grapheme, outline, advance_width)
+
+def _load_guide_lines(record) -> GuideLines:
+    # Each guide height that's left out keeps its default, so Scripts from before guide lines get the defaults.
+    heights = {name: getattr(record, name) for name in ("x_height", "cap_height", "ascender", "descender") if record.HasField(name)}
+    try:
+        return DEFAULT_GUIDE_LINES.changed(**heights)
+    except ValueError as e:
+        raise CorruptFileError(f"Script {record.id} has guide lines that aren't valid") from e
 
 def _load_irregular_forms(project: "Project", contents: FileContents):
     # Put back each Entry's Irregular Forms, once the Entries and Values they point at are loaded.
