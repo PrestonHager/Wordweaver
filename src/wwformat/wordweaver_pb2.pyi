@@ -76,6 +76,12 @@ class IrregularOrigin(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
     IRREGULAR_ORIGIN_HAND_MADE: _ClassVar[IrregularOrigin]
     IRREGULAR_ORIGIN_SUPPLETION: _ClassVar[IrregularOrigin]
+
+class WritingDirection(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
+    __slots__ = ()
+    WRITING_DIRECTION_LEFT_TO_RIGHT: _ClassVar[WritingDirection]
+    WRITING_DIRECTION_RIGHT_TO_LEFT: _ClassVar[WritingDirection]
+    WRITING_DIRECTION_TOP_TO_BOTTOM: _ClassVar[WritingDirection]
 LANGUAGE_KIND_LANGUAGE: LanguageKind
 LANGUAGE_KIND_PROTO_LANGUAGE: LanguageKind
 LANGUAGE_KIND_DIALECT: LanguageKind
@@ -116,6 +122,9 @@ INFLECTION_ACTION_AFFIX: InflectionAction
 INFLECTION_ACTION_ROOT_CHANGE: InflectionAction
 IRREGULAR_ORIGIN_HAND_MADE: IrregularOrigin
 IRREGULAR_ORIGIN_SUPPLETION: IrregularOrigin
+WRITING_DIRECTION_LEFT_TO_RIGHT: WritingDirection
+WRITING_DIRECTION_RIGHT_TO_LEFT: WritingDirection
+WRITING_DIRECTION_TOP_TO_BOTTOM: WritingDirection
 
 class StringTable(_message.Message):
     __slots__ = ("strings",)
@@ -504,6 +513,44 @@ class DerivationRuleTable(_message.Message):
     RECORDS_FIELD_NUMBER: _ClassVar[int]
     records: _containers.RepeatedCompositeFieldContainer[DerivationRule]
     def __init__(self, records: _Optional[_Iterable[_Union[DerivationRule, _Mapping]]] = ...) -> None: ...
+
+class Script(_message.Message):
+    __slots__ = ("id", "name", "direction", "font")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    DIRECTION_FIELD_NUMBER: _ClassVar[int]
+    FONT_FIELD_NUMBER: _ClassVar[int]
+    id: int
+    name: int
+    direction: WritingDirection
+    font: int
+    def __init__(self, id: _Optional[int] = ..., name: _Optional[int] = ..., direction: _Optional[_Union[WritingDirection, str]] = ..., font: _Optional[int] = ...) -> None: ...
+
+class ScriptTable(_message.Message):
+    __slots__ = ("records",)
+    RECORDS_FIELD_NUMBER: _ClassVar[int]
+    records: _containers.RepeatedCompositeFieldContainer[Script]
+    def __init__(self, records: _Optional[_Iterable[_Union[Script, _Mapping]]] = ...) -> None: ...
+
+class Grapheme(_message.Message):
+    __slots__ = ("id", "script_id", "name", "code_point", "position")
+    ID_FIELD_NUMBER: _ClassVar[int]
+    SCRIPT_ID_FIELD_NUMBER: _ClassVar[int]
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    CODE_POINT_FIELD_NUMBER: _ClassVar[int]
+    POSITION_FIELD_NUMBER: _ClassVar[int]
+    id: int
+    script_id: int
+    name: int
+    code_point: int
+    position: int
+    def __init__(self, id: _Optional[int] = ..., script_id: _Optional[int] = ..., name: _Optional[int] = ..., code_point: _Optional[int] = ..., position: _Optional[int] = ...) -> None: ...
+
+class GraphemeTable(_message.Message):
+    __slots__ = ("records",)
+    RECORDS_FIELD_NUMBER: _ClassVar[int]
+    records: _containers.RepeatedCompositeFieldContainer[Grapheme]
+    def __init__(self, records: _Optional[_Iterable[_Union[Grapheme, _Mapping]]] = ...) -> None: ...
 
 class Patch(_message.Message):
     __slots__ = ("strings", "singles", "upserts", "deletes")

@@ -30,6 +30,7 @@ ICONS = [
     "log-out",
     "moon",
     "parentheses",
+    "pen-tool",
     "pencil",
     "plus",
     "save",

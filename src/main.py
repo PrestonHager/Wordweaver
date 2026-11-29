@@ -21,6 +21,7 @@ from pages import OverviewPage, WelcomePage
 from phonology_page import PhonologyPage
 from phonotactics_page import PhonotacticsPage
 from project_settings import ProjectSettings
+from scripts_page import ScriptsPage
 from theme import theme
 from widgets import Button, label
 from wordweaver_project import Language, LanguageKind, Project, ProjectFileError
@@ -32,6 +33,7 @@ NAV = [
     ("phonotactics", "Phonotactics", "parentheses"),
     ("lexicon", "Lexicon", "book-open"),
     ("grammar", "Grammar", "book-type"),
+    ("scripts", "Scripts", "pen-tool"),
 ]
 
 class App(QMainWindow):
@@ -86,8 +88,10 @@ class App(QMainWindow):
         self.lexicon_page.inventory_changed.connect(self._on_lexicon_inventory_changed)
         self.grammar_page = GrammarPage(self.pages)
         self.grammar_page.changed.connect(self._refresh_lexicon)
+        # Scripts belong to the Project, so this page doesn't follow the Language picker.
+        self.scripts_page = ScriptsPage(self.pages)
         self.page_widgets = {"overview": self.overview_page, "phonology": self.phonology_page, "phonotactics": self.phonotactics_page, "lexicon": self.lexicon_page,
-                             "grammar": self.grammar_page}
+                             "grammar": self.grammar_page, "scripts": self.scripts_page}
         for page in self.page_widgets.values():
             self.pages.addWidget(page)
 
@@ -216,7 +220,7 @@ class App(QMainWindow):
     def _update_main_view(self):
         # First, turn the menu actions on or off for whether a Project is open.
         has_project = self.project is not None
-        for key in ("close", "save", "save_as", "compact", "export_csv", "seed", "settings", "copy", "overview", "phonology", "phonotactics", "lexicon", "grammar"):
+        for key in ("close", "save", "save_as", "compact", "export_csv", "seed", "settings", "copy", "overview", "phonology", "phonotactics", "lexicon", "grammar", "scripts"):
             self.menu_actions[key].setEnabled(has_project)
         self.menu_actions["paste"].setEnabled(has_project and pyperclip.paste() != '')
         # Then show the welcome page or the workspace.
@@ -252,6 +256,9 @@ class App(QMainWindow):
         self.phonotactics_page.set_language(self.language)
         self.lexicon_page.refresh(self.project, self.language)
         self.grammar_page.set_language(self.language)
+        # The Scripts page only starts over when a different Project opens, so switching Language keeps the picked Script.
+        if self.scripts_page.project is not self.project:
+            self.scripts_page.set_project(self.project)
 
     def _open_page(self, key: str, language: Language | None = None):
         # Switch Language first if a card asked for a different one.

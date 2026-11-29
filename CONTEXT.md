@@ -223,10 +223,12 @@ _Avoid_: Language type
 
 **Script**:
 A set of Graphemes and a writing direction, which any Language in the Project can write with.
+It can also name a font to show its Graphemes in, so an invented script can use Private Use Area characters.
 _Avoid_: Alphabet (that's only one kind), font
 
 **Grapheme**:
 One written symbol in a Script.
+It usually has a Unicode code point, and one without a code point can't be shown until it has a Glyph.
 _Avoid_: Letter, character, glyph
 
 **Glyph**:

@@ -17,6 +17,7 @@ from sound_context import WORD_BOUNDARY, Context, ContextSide
 from phonotactics import ConstraintAtom, ConstraintMode, IPAFeature, Phonotactics, StressRule, Syllable, SyllablePart, SyllablePosition, SyllableStructure, Violation, parse_notation
 from suprasegmentals import Suprasegmentals
 from tags import Tag, Tags
+from writing import Grapheme, Script, Scripts, WritingDirection, check_code_point
 from wwformat import ChunkType, CorruptFileError, FileContents, NewerVersionError, ProjectFileError, StringTable, UnknownChunkError, pb
 
 DEFAULT_GLOSS_LANGUAGE = "en"
@@ -175,7 +176,7 @@ class Language:
         return f"<Language {self.id} {self.name!r}: {', '.join(self.inventory.symbols)}>"
 
 class Project:
-    """A collection of Languages, saved to and loaded from a v1 .wwproj file."""
+    """A collection of Languages and Scripts, saved to and loaded from a v1 .wwproj file."""
 
     def __init__(self, name: str, file: str | Path | None=None):
         self.name = name
@@ -187,6 +188,8 @@ class Project:
         self._unknown_chunks = []
         # Tags are shared by every Language, and removing one takes it off every Entry.
         self.tags = Tags(self._new_id, self._untag_everywhere)
+        # Scripts belong to the Project, so every Language can write with them.
+        self._scripts = Scripts(self._new_id)
         self._gloss_language = DEFAULT_GLOSS_LANGUAGE
         # What the file held after the last save or load, so saves can append only the changes.
         self._saved: FileContents | None = None
@@ -206,6 +209,11 @@ class Project:
     @property
     def languages(self) -> list[Language]:
         return list(self._languages)
+
+    @property
+    def scripts(self) -> Scripts:
+        """The Project's Scripts, which any of its Languages can write with. Add, rename, and remove them here."""
+        return self._scripts
 
     @property
     def is_dirty(self) -> bool:
@@ -354,6 +362,15 @@ class Project:
         info.gloss_language = strings.index(self.gloss_language)
         for tag in self.tags:
             contents.add_record(ChunkType.TAGS, pb.Tag(id=tag.id, name=strings.index(tag.name)))
+        for script in self._scripts:
+            contents.add_record(ChunkType.SCRIPTS, pb.Script(
+                id=script.id, name=strings.index(script.name), font=strings.index(script.font),
+                direction=int(script.direction)))  # pyright: ignore[reportArgumentType]  WritingDirection has the proto enum's values.
+            # The code point is left out when there isn't one, so it loads back as None.
+            for position, grapheme in enumerate(script.graphemes):
+                contents.add_record(ChunkType.GRAPHEMES, pb.Grapheme(
+                    id=grapheme.id, script_id=script.id, name=strings.index(grapheme.name),
+                    code_point=grapheme.code_point, position=position))
         for language in self._languages:
             suprasegmentals = language.suprasegmentals
             contents.add_record(ChunkType.LANGUAGES, pb.Language(
@@ -704,6 +721,7 @@ class Project:
             languages[record.language_id].phonotactics._restore_constraint(
                 record.id, atoms, part, position, record.across_boundaries, mode, not record.disabled,
                 target, target_part, feature)
+        _load_scripts(project, contents)
         project._unknown_chunks = list(contents.unknown_chunks)
         return project
 
@@ -725,6 +743,38 @@ def _load_concept_reference(record, strings) -> ConceptReference | None:
     if not strings[record.concept_id]:
         raise CorruptFileError(f"Definition {record.id} has a Concept Reference without an ID")
     return ConceptReference(ConceptSource(record.concept_source), strings[record.concept_id])
+
+def _load_scripts(project: "Project", contents: FileContents):
+    # Put back the Scripts, then each Grapheme into its Script in its saved order.
+    # Files from before Scripts have neither chunk, so they load with none.
+    strings = contents.strings
+    scripts = {}
+    for record in contents.records(ChunkType.SCRIPTS):
+        name = strings[record.name].strip()
+        if not name or project.scripts.find(name) is not None:
+            raise CorruptFileError(f"Script {record.id} doesn't have a name of its own")
+        # A direction from a newer version that we don't know about falls back to left to right.
+        direction = WritingDirection(record.direction) if record.direction in WritingDirection._value2member_map_ else WritingDirection.LEFT_TO_RIGHT
+        script = Script(record.id, name, project._new_id, direction, strings[record.font])
+        project.scripts._restore(script)
+        scripts[record.id] = script
+    # The records come in ID order, so sorting by position keeps ID order for ties.
+    for record in sorted(contents.records(ChunkType.GRAPHEMES), key=lambda record: record.position):
+        script = scripts.get(record.script_id)
+        if script is None:
+            raise CorruptFileError(f"Grapheme {record.id} belongs to a Script that isn't in the file")
+        code_point = None
+        if record.HasField("code_point"):
+            try:
+                code_point = check_code_point(record.code_point)
+            except ValueError as e:
+                raise CorruptFileError(f"Grapheme {record.id} has a code point that isn't valid") from e
+            if script.grapheme_for(code_point) is not None:
+                raise CorruptFileError(f"Grapheme {record.id} has the same code point as another Grapheme in its Script")
+        name = strings[record.name].strip()
+        if not name:
+            raise CorruptFileError(f"Grapheme {record.id} doesn't have a name")
+        script._restore(Grapheme(record.id, script.id, name, code_point))
 
 def _load_irregular_forms(project: "Project", contents: FileContents):
     # Put back each Entry's Irregular Forms, once the Entries and Values they point at are loaded.
@@ -781,4 +831,4 @@ def _load_inflection_class_id(record, grammar: Grammar, part_of_speech_id: int |
     # The default is kept as None in memory, so the Entry follows it.
     return None if inflection_class.is_default else inflection_class.id
 
-__all__ = ["DEFAULT_GLOSS_LANGUAGE", "Language", "LanguageKind", "Project", "ProjectFileError", "CorruptFileError", "NewerVersionError", "UnknownChunkError", "Tag", "normalize_language_code", "WORD_BOUNDARY", "AllophoneRule", "Context", "SyllableStructure", "Grammar", "GrammaticalCategory", "PartOfSpeech", "Value"]
+__all__ = ["DEFAULT_GLOSS_LANGUAGE", "Language", "LanguageKind", "Project", "ProjectFileError", "CorruptFileError", "NewerVersionError", "UnknownChunkError", "Tag", "normalize_language_code", "Grapheme", "Script", "Scripts", "WritingDirection", "WORD_BOUNDARY", "AllophoneRule", "Context", "SyllableStructure", "Grammar", "GrammaticalCategory", "PartOfSpeech", "Value"]

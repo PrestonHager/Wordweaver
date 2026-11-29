@@ -418,6 +418,47 @@ message DerivationRuleTable {
   repeated DerivationRule records = 1;
 }
 
+// Which way a Script's text runs. The values match WritingDirection in writing.py.
+// LEFT_TO_RIGHT is 0, so a Script saved without one loads left to right.
+enum WritingDirection {
+  WRITING_DIRECTION_LEFT_TO_RIGHT = 0;
+  WRITING_DIRECTION_RIGHT_TO_LEFT = 1;
+  WRITING_DIRECTION_TOP_TO_BOTTOM = 2;
+}
+
+// A Script belongs to the Project, so any of its Languages can write with it.
+// Orthographies point at it by ID.
+message Script {
+  uint64 id = 1;
+  uint32 name = 2;
+  WritingDirection direction = 3;
+  // The font family its Graphemes are shown in, so Private Use Area code points get a shape. 0 is the app's own.
+  uint32 font = 4;
+}
+
+// Chunk SCRIPTS.
+message ScriptTable {
+  repeated Script records = 1;
+}
+
+// One written symbol in a Script.
+// A Script's Graphemes are kept in `position` order, then ID order for any ties.
+// Fields 6-9 are held for the Glyph (spec #24), and 10-19 for Components (spec #22).
+message Grapheme {
+  uint64 id = 1;
+  uint64 script_id = 2;
+  uint32 name = 3;
+  // The Unicode code point, which can be in a Private Use Area. Left out means it has none, so it can't be shown yet.
+  optional uint32 code_point = 4;
+  // Where the Grapheme goes among its Script's Graphemes, starting at 0.
+  uint32 position = 5;
+}
+
+// Chunk GRAPHEMES.
+message GraphemeTable {
+  repeated Grapheme records = 1;
+}
+
 // Chunk PATCH. One save's worth of changes, applied on top of everything before it.
 // Patches are generic: they replace whole messages and point at records by table and ID.
 message Patch {
