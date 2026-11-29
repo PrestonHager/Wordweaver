@@ -751,6 +751,94 @@ class TestApp(unittest.TestCase):
         self.assertEqual(bad.text(), "/pakt/")
         self.assertIn("can't be split into syllables", bad.toolTip())
 
+    def test_paradigm_table_irregular_cell_with_a_warning(self):
+        # First, set up a plural whose Irregular Form, /pakt/, can't fit (C)V(C) syllables.
+        self.language.inventory.set_symbols(["p", "t", "k", "a"])
+        self.language.phonotactics.add_syllable_structure("(C)V(C)")
+        grammar = self.language.grammar
+        lexicon = self.language.lexicon
+        noun = grammar.add_part_of_speech("noun")
+        number = grammar.add_category("number", [noun])
+        grammar.add_value(number, "singular")
+        plural = grammar.add_value(number, "plural")
+        house = lexicon.add("pa", ["house"])
+        grammar.set_part_of_speech(house, noun)
+        grammar.set_irregular_form(house, [plural], "pakt")
+        # Now pick the Entry.
+        self.window.nav_buttons["lexicon"].click()
+        lexicon_page = self.window.lexicon_page
+        lexicon_page.refresh(self.project, self.language)
+        entry_list = lexicon_page.lexicon_list
+        rows = [row for row in range(entry_list.count()) if entry_list.item(row).data(Qt.ItemDataRole.UserRole) == house.id]  # pyright: ignore[reportOptionalMemberAccess]
+        entry_list.setCurrentRow(rows[0])
+        table = lexicon_page.paradigm_table
+        self.assertFalse(table.notice.isVisibleTo(lexicon_page))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug.
+        # The irregular cell keeps its highlight and gets the warning icon, and its tooltip says both things.
+        bad = table.item(0, 1)
+        assert bad is not None
+        self.assertEqual(bad.text(), "/pakt/")
+        self.assertEqual(bad.background().color().name(), theme.color("accent_soft"))
+        self.assertEqual(bad.foreground().color().name(), theme.color("accent"))
+        self.assertTrue(bad.font().italic())
+        self.assertFalse(bad.icon().isNull())
+        self.assertIn("made by hand", bad.toolTip())
+        self.assertIn("can't be split into syllables", bad.toolTip())
+        # The regular cell that fits has no icon.
+        good = table.item(0, 0)
+        assert good is not None
+        self.assertTrue(good.icon().isNull())
+        # Finally, it still holds up in the dark theme. setUp puts light back for the next test.
+        light = theme.color("accent_soft")
+        theme.mode = "dark"
+        theme.apply(app)
+        bad = table.item(0, 1)
+        assert bad is not None
+        self.assertEqual(bad.background().color().name(), theme.color("accent_soft"))
+        self.assertNotEqual(bad.background().color().name(), light)
+        self.assertFalse(bad.icon().isNull())
+
+    def test_paradigm_table_shows_one_notice_without_syllable_structures(self):
+        # First, a Language with no Syllable Structures, so every Form breaks the Phonotactics.
+        self.language.inventory.set_symbols(["p", "a"])
+        grammar = self.language.grammar
+        lexicon = self.language.lexicon
+        noun = grammar.add_part_of_speech("noun")
+        number = grammar.add_category("number", [noun])
+        grammar.add_value(number, "singular")
+        plural = grammar.add_value(number, "plural")
+        house = lexicon.add("pa", ["house"])
+        grammar.set_part_of_speech(house, noun)
+        grammar.set_irregular_form(house, [plural], "pap")
+        self.assertTrue(self.language.paradigm(house)[[plural]].violations)
+        # Now pick the Entry, and the table shows the notice instead of warning every cell.
+        self.window.nav_buttons["lexicon"].click()
+        lexicon_page = self.window.lexicon_page
+        lexicon_page.refresh(self.project, self.language)
+        entry_list = lexicon_page.lexicon_list
+        rows = [row for row in range(entry_list.count()) if entry_list.item(row).data(Qt.ItemDataRole.UserRole) == house.id]  # pyright: ignore[reportOptionalMemberAccess]
+        entry_list.setCurrentRow(rows[0])
+        table = lexicon_page.paradigm_table
+        self.assertTrue(table.notice.isVisibleTo(lexicon_page))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug.
+        self.assertIn("Syllable Structures", table.notice.text.text())
+        regular, irregular = table.item(0, 0), table.item(0, 1)
+        assert regular is not None and irregular is not None
+        self.assertNotEqual(regular.background().color().name(), theme.color("warning_soft"))
+        self.assertTrue(regular.icon().isNull())
+        self.assertNotIn("can't be split", regular.toolTip())
+        # The irregular cell still stands out, without a warning.
+        self.assertEqual(irregular.background().color().name(), theme.color("accent_soft"))
+        self.assertTrue(irregular.icon().isNull())
+        # The Lexicon's filter still lists the Entry as breaking the Phonotactics.
+        lexicon_page.breaking_filter.setChecked(True)
+        self.assertEqual(entry_list.count(), 1)
+        self.assertIn("can't be split into syllables", entry_list.item(0).toolTip())  # pyright: ignore[reportOptionalMemberAccess]
+        lexicon_page.breaking_filter.setChecked(False)
+        # Finally, adding a Syllable Structure takes the notice away.
+        self.language.phonotactics.add_syllable_structure("(C)V(C)")
+        entry_list.setCurrentRow(rows[0])
+        lexicon_page._update_paradigm()
+        self.assertFalse(table.notice.isVisibleTo(lexicon_page))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug.
+
     def temp_dir(self) -> str:
         # Save somewhere that goes away after the test, so we can check the Project gets marked dirty.
         folder = tempfile.TemporaryDirectory()

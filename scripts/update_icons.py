@@ -44,6 +44,7 @@ ICONS = [
     "spline-pointer",
     "sun",
     "trash-2",
+    "triangle-alert",
     "x",
 ]
 
