@@ -5,8 +5,9 @@ from PyQt6.QtWidgets import QCheckBox, QComboBox, QDialog, QHBoxLayout, QLineEdi
 
 import logging
 
+from borrow_dialog import BorrowDialog
 from derive_dialog import DeriveDialog, derivation_text
-from entry_editor import EntryEditor, morpheme_notation
+from entry_editor import EntryEditor, etymon_text, morpheme_notation
 from grammar import InflectionClass, PartOfSpeech
 from lexicon import Entry, SearchField, SortOrder
 from paradigm_table import ParadigmTable
@@ -37,6 +38,10 @@ class LexiconPage(QWidget):
         manage_tags = Button("Manage Tags", "pencil", parent=self)
         manage_tags.clicked.connect(self.manage_tags)
         self.header.add_action(manage_tags)
+        # Loanwords come from another Language's Lexicon, with their Form adapted to this one.
+        self.borrow_button = borrow = Button("Borrow", "import", tooltip="Borrow a word from another Language as a Loanword", parent=self)
+        borrow.clicked.connect(self.borrow_entry)
+        self.header.add_action(borrow)
         add = Button("Add Entry", "plus", "primary", parent=self)
         add.clicked.connect(self.add_entry)
         self.header.add_action(add)
@@ -292,7 +297,8 @@ class LexiconPage(QWidget):
         entry = self._picked_entry()
         text = ""
         if entry is not None and self.language is not None:
-            lines = []
+            # First its Etymons, like the parent Entry it was inherited from.
+            lines = [etymon_text(etymon, self.project.descents if self.project is not None else None) for etymon in entry.etymons]
             derived_from = derivation_text(self.language, entry)
             if derived_from:
                 lines.append(derived_from)
@@ -330,6 +336,16 @@ class LexiconPage(QWidget):
         self._pick(dialog.derived)
         self.logger.info(f"Derived Entry: {dialog.derived}")
 
+    def borrow_entry(self):
+        if self.project is None or self.language is None:
+            return
+        dialog = BorrowDialog(self.project, self.language, parent=self)
+        if dialog.exec() != QDialog.DialogCode.Accepted or dialog.borrowed is None:
+            return
+        self._update_lexicon_list()
+        self._pick(dialog.borrowed)
+        self.logger.info(f"Borrowed Entry: {dialog.borrowed}")
+
     def show_source(self):
         entry = self._picked_entry()
         if entry is None or self.language is None:
@@ -359,7 +375,7 @@ class LexiconPage(QWidget):
         entry = self._picked_entry()
         if entry is None or self.project is None or self.language is None:
             return
-        editor = EntryEditor(self.language, entry, parent=self, gloss_language=self.project.gloss_language)
+        editor = EntryEditor(self.language, entry, parent=self, gloss_language=self.project.gloss_language, descents=self.project.descents)
         editor.exec()
         self._update_lexicon_list()
         self._check_inventory(editor)
