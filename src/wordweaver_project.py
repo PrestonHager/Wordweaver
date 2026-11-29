@@ -21,6 +21,8 @@ from sound_context import WORD_BOUNDARY, Context, ContextSide, Sound
 from spelling_reader import TextReading
 from phonotactics import ConstraintAtom, ConstraintMode, IPAFeature, Phonotactics, StressRule, Syllable, SyllablePart, SyllablePosition, SyllableStructure, Violation, parse_notation
 from suprasegmentals import Suprasegmentals
+from keyboard import KEYS, Key, KeyboardLayout, Layer, key as keyboard_key
+from keyboard_suggestion import KeyboardSuggestion, fill_suggested
 from texts import PunctuationToken, Sentence, Text, Texts, Token, UnknownWordToken, WordToken
 from tags import Tag, Tags
 from glyphs import DEFAULT_ADVANCE_WIDTH, Glyph, Glyphs, Outline, check_advance_width, check_fitted_count, outline_from_deltas, outline_to_deltas
@@ -113,6 +115,18 @@ class Language:
         # Without Syllable Structures every Form breaks the Phonotactics, so they'd tell nothing apart.
         check = self._phonotactics.check if self._phonotactics.syllable_structures else None
         return orthography.read(text, self.lexicon, check)
+
+    def suggest_keyboard_layout(self, orthography: Orthography, replace: bool = False) -> KeyboardSuggestion:
+        """Fill in the Keyboard Layout of an Orthography's Script with a suggestion based on how the Orthography spells
+        the Lexicon. See keyboard_suggestion.py for how keys are picked.
+
+        Keys already mapped, and dead keys, are kept, and only free keys are filled, unless `replace` is set.
+        Then every key is cleared first and the whole layout is suggested. The layout's name is kept either way.
+
+        :raises KeyError: If the Orthography isn't one of this Language's.
+        """
+        self._orthographies._check(orthography)
+        return fill_suggested(orthography.script.keyboard_layout, orthography, self.lexicon, replace)
 
     @property
     def grammar(self) -> Grammar:
@@ -481,6 +495,11 @@ class Project:
                 contents.add_record(ChunkType.GRAPHEMES, pb.Grapheme(
                     id=grapheme.id, script_id=script.id, name=strings.index(grapheme.name),
                     code_point=grapheme.code_point, position=position))
+            # A Keyboard Layout with nothing in it isn't saved, so Scripts without one don't grow the file.
+            layout = script.keyboard_layout
+            if not layout.is_empty:
+                contents.add_record(ChunkType.KEYBOARD_LAYOUTS, pb.KeyboardLayout(
+                    id=script.id, name=strings.index(layout.custom_name), keys=_save_key_mappings(layout, strings)))
         for glyph in self._glyphs:
             contents.add_record(ChunkType.GLYPHS, pb.Glyph(
                 id=glyph.id, grapheme_id=glyph.grapheme_id,
@@ -1055,6 +1074,7 @@ def _load_scripts(project: "Project", contents: FileContents):
         if not name:
             raise CorruptFileError(f"Grapheme {record.id} doesn't have a name")
         script._restore(Grapheme(record.id, script.id, name, code_point))
+    _load_keyboard_layouts(scripts, contents)
     # Then carry on handing out automatic code points after the last one, which gives the Graphemes
     # from older files that don't have a code point theirs.
     last = contents.get(ChunkType.PROJECT).last_private_use_code_point or None
@@ -1112,6 +1132,73 @@ def _load_guide_lines(record) -> GuideLines:
         return DEFAULT_GUIDE_LINES.changed(**heights)
     except ValueError as e:
         raise CorruptFileError(f"Script {record.id} has guide lines that aren't valid") from e
+
+def _load_keyboard_layouts(scripts: dict[int, Script], contents: FileContents):
+    # Put back each Script's Keyboard Layout, once its Graphemes are loaded. Files from before them have none.
+    strings = contents.strings
+    for record in contents.records(ChunkType.KEYBOARD_LAYOUTS):
+        script = scripts.get(record.id)
+        if script is None:
+            raise CorruptFileError(f"Keyboard Layout {record.id} belongs to a Script that isn't in the file")
+        layout = script.keyboard_layout
+        layout.name = strings[record.name]
+        seen = set()
+        for mapping in record.keys:
+            key, layer, grapheme = _load_key_spot(record.id, script, strings, mapping)
+            if (key, layer) in seen:
+                raise CorruptFileError(f"Keyboard Layout {record.id} maps {key.name} on the {layer} layer twice")
+            seen.add((key, layer))
+            # Only a dead key can be saved without a Grapheme, and only a dead key has results.
+            if grapheme is None and not mapping.dead:
+                raise CorruptFileError(f"Keyboard Layout {record.id} saves {key.name} on the {layer} layer with nothing on it")
+            if mapping.dead_key_results and not mapping.dead:
+                raise CorruptFileError(f"Keyboard Layout {record.id} has results for {key.name} on the {layer} layer, which isn't a dead key")
+            if grapheme is not None:
+                layout.map(key, layer, grapheme)
+            if not mapping.dead:
+                continue
+            try:
+                layout.set_dead(key, layer)
+            except ValueError as e:
+                raise CorruptFileError(f"Keyboard Layout {record.id} has a dead key that types nothing") from e
+            followers = set()
+            for result in mapping.dead_key_results:
+                follower, follower_layer, result_grapheme = _load_key_spot(record.id, script, strings, result)
+                if result_grapheme is None:
+                    raise CorruptFileError(f"Keyboard Layout {record.id} has a dead key result with no Grapheme")
+                if (follower, follower_layer) in followers:
+                    raise CorruptFileError(f"Keyboard Layout {record.id} has two results for {follower.name} on the {follower_layer} layer "
+                                           f"after the same dead key")
+                followers.add((follower, follower_layer))
+                layout.set_dead_result(key, layer, follower, follower_layer, result_grapheme)
+
+def _load_key_spot(layout_id: int, script: Script, strings: StringTable,
+                   mapping: "pb.KeyMapping | pb.DeadKeyResult") -> tuple[Key, Layer, Grapheme | None]:
+    # A saved key, layer, and Grapheme, which is None if it's left out.
+    try:
+        key, layer = keyboard_key(strings[mapping.key]), Layer(mapping.layer)
+    except (KeyError, ValueError) as e:
+        raise CorruptFileError(f"Keyboard Layout {layout_id} has a key or layer that isn't valid") from e
+    grapheme = script.get_grapheme(mapping.grapheme_id) if mapping.grapheme_id else None
+    if mapping.grapheme_id and grapheme is None:
+        raise CorruptFileError(f"Keyboard Layout {layout_id} types a Grapheme that isn't in its Script")
+    return key, layer, grapheme
+
+def _save_key_mappings(layout: KeyboardLayout, strings: StringTable) -> list[pb.KeyMapping]:
+    # One KeyMapping for each key that's mapped or dead, in key then layer order. A dead key that isn't mapped has no Grapheme.
+    dead_keys = {(d.key, d.layer): d for d in layout.dead_keys()}
+    spots = {(m.key, m.layer): m.grapheme.id for m in layout.mappings()}
+    for spot in dead_keys:
+        spots.setdefault(spot, 0)
+    order = {k: n for n, k in enumerate(KEYS)}
+    records = []
+    for (key, layer), grapheme_id in sorted(spots.items(), key=lambda item: (order[item[0][0]], item[0][1])):
+        dead = dead_keys.get((key, layer))
+        records.append(pb.KeyMapping(
+            key=strings.index(key.name), layer=int(layer), grapheme_id=grapheme_id, dead=dead is not None,  # pyright: ignore[reportArgumentType]  Layer has the proto enum's values.
+            dead_key_results=[pb.DeadKeyResult(key=strings.index(r.key.name), layer=int(r.layer), grapheme_id=r.grapheme.id)  # pyright: ignore[reportArgumentType]  Same here.
+                              for r in (dead.results if dead is not None else ())]))
+    return records
 
 def _load_orthographies(project: "Project", contents: FileContents, languages: dict[int, Language]):
     # Put back each Language's Orthographies once the Scripts are loaded, then each Spelling Rule into its Orthography.

@@ -191,7 +191,11 @@ classDiagram
     Orthography ..> Reading : reads text into
     Reading ..> Form : gives candidate
     Reading ..> Entry : lists first
-    KeyboardLayout ..> Script : types
+    Script "1" *-- "1" KeyboardLayout
+    KeyboardLayout ..> Grapheme : maps keys to
+    KeyboardLayout "1" *-- "*" DeadKey
+    DeadKey ..> Grapheme : maps following keys to
+    KeyboardLayout ..> Orthography : suggested from
     Language "1" *-- "*" Text
     Text "1" *-- "*" Sentence
     Sentence "1" o-- "*" Morpheme
