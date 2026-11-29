@@ -280,6 +280,9 @@ classDiagram
     Orthography "1" *-- "*" EntrySpellingRule : one per Entry
     EntrySpellingRule ..> Entry : spells as a whole
     EntrySpellingRule ..> Grapheme : writes
+    Logogram --|> Grapheme
+    EntrySpellingRule ..> Logogram : seeded with one
+    Logogram ..> Entry : named after the first Gloss of
     Orthography "1" *-- "*" CompositionRule : ordered
     CompositionRule ..> Grapheme : writes each syllable as a composed
     Orthography ..> Form : spells
@@ -301,6 +304,8 @@ classDiagram
     Sentence ..> Orthography : shown in
     Sentence "1" *-- "*" UnknownWord : flagged until coined
     Text ..> Text : carried copy rebuilt from the parent's
+    SeedText ..> Text : seeds, with translation-only Sentences
+    SeedText ..> Lexicon : seeds unfinished Entries for missing words
     Recalculation ..> Text : rebuilds carried copies
     WordOrderShift ..> Sentence : reorders carried copies
     Grammaticalization ..> Sentence : joins its source word to the word it marks in carried copies
