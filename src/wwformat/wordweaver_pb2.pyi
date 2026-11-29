@@ -94,6 +94,7 @@ class ScopeKind(int, metaclass=_enum_type_wrapper.EnumTypeWrapper):
     __slots__ = ()
     SCOPE_KIND_UNKNOWN: _ClassVar[ScopeKind]
     SCOPE_KIND_REGULAR: _ClassVar[ScopeKind]
+    SCOPE_KIND_SPORADIC: _ClassVar[ScopeKind]
 LANGUAGE_KIND_LANGUAGE: LanguageKind
 LANGUAGE_KIND_PROTO_LANGUAGE: LanguageKind
 LANGUAGE_KIND_DIALECT: LanguageKind
@@ -143,6 +144,7 @@ CHANGE_KIND_UNKNOWN: ChangeKind
 CHANGE_KIND_SOUND: ChangeKind
 SCOPE_KIND_UNKNOWN: ScopeKind
 SCOPE_KIND_REGULAR: ScopeKind
+SCOPE_KIND_SPORADIC: ScopeKind
 
 class StringTable(_message.Message):
     __slots__ = ("strings",)
@@ -573,7 +575,7 @@ class EtymonTable(_message.Message):
     def __init__(self, records: _Optional[_Iterable[_Union[Etymon, _Mapping]]] = ...) -> None: ...
 
 class LanguageChange(_message.Message):
-    __slots__ = ("id", "descent_id", "position", "kind", "disabled", "name", "description", "scope", "target", "replacement", "before", "after")
+    __slots__ = ("id", "descent_id", "position", "kind", "disabled", "name", "description", "scope", "scope_entry_ids", "scope_part_of_speech_ids", "scope_inflection_class_ids", "scope_tag_ids", "target", "replacement", "before", "after")
     ID_FIELD_NUMBER: _ClassVar[int]
     DESCENT_ID_FIELD_NUMBER: _ClassVar[int]
     POSITION_FIELD_NUMBER: _ClassVar[int]
@@ -582,6 +584,10 @@ class LanguageChange(_message.Message):
     NAME_FIELD_NUMBER: _ClassVar[int]
     DESCRIPTION_FIELD_NUMBER: _ClassVar[int]
     SCOPE_FIELD_NUMBER: _ClassVar[int]
+    SCOPE_ENTRY_IDS_FIELD_NUMBER: _ClassVar[int]
+    SCOPE_PART_OF_SPEECH_IDS_FIELD_NUMBER: _ClassVar[int]
+    SCOPE_INFLECTION_CLASS_IDS_FIELD_NUMBER: _ClassVar[int]
+    SCOPE_TAG_IDS_FIELD_NUMBER: _ClassVar[int]
     TARGET_FIELD_NUMBER: _ClassVar[int]
     REPLACEMENT_FIELD_NUMBER: _ClassVar[int]
     BEFORE_FIELD_NUMBER: _ClassVar[int]
@@ -594,11 +600,15 @@ class LanguageChange(_message.Message):
     name: int
     description: int
     scope: ScopeKind
+    scope_entry_ids: _containers.RepeatedScalarFieldContainer[int]
+    scope_part_of_speech_ids: _containers.RepeatedScalarFieldContainer[int]
+    scope_inflection_class_ids: _containers.RepeatedScalarFieldContainer[int]
+    scope_tag_ids: _containers.RepeatedScalarFieldContainer[int]
     target: _containers.RepeatedCompositeFieldContainer[ContextSide]
     replacement: _containers.RepeatedScalarFieldContainer[int]
     before: ContextSide
     after: ContextSide
-    def __init__(self, id: _Optional[int] = ..., descent_id: _Optional[int] = ..., position: _Optional[int] = ..., kind: _Optional[_Union[ChangeKind, str]] = ..., disabled: _Optional[bool] = ..., name: _Optional[int] = ..., description: _Optional[int] = ..., scope: _Optional[_Union[ScopeKind, str]] = ..., target: _Optional[_Iterable[_Union[ContextSide, _Mapping]]] = ..., replacement: _Optional[_Iterable[int]] = ..., before: _Optional[_Union[ContextSide, _Mapping]] = ..., after: _Optional[_Union[ContextSide, _Mapping]] = ...) -> None: ...
+    def __init__(self, id: _Optional[int] = ..., descent_id: _Optional[int] = ..., position: _Optional[int] = ..., kind: _Optional[_Union[ChangeKind, str]] = ..., disabled: _Optional[bool] = ..., name: _Optional[int] = ..., description: _Optional[int] = ..., scope: _Optional[_Union[ScopeKind, str]] = ..., scope_entry_ids: _Optional[_Iterable[int]] = ..., scope_part_of_speech_ids: _Optional[_Iterable[int]] = ..., scope_inflection_class_ids: _Optional[_Iterable[int]] = ..., scope_tag_ids: _Optional[_Iterable[int]] = ..., target: _Optional[_Iterable[_Union[ContextSide, _Mapping]]] = ..., replacement: _Optional[_Iterable[int]] = ..., before: _Optional[_Union[ContextSide, _Mapping]] = ..., after: _Optional[_Union[ContextSide, _Mapping]] = ...) -> None: ...
 
 class LanguageChangeTable(_message.Message):
     __slots__ = ("records",)

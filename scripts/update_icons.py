@@ -25,6 +25,7 @@ ICONS = [
     "external-link",
     "file-plus",
     "folder-open",
+    "funnel",
     "git-branch",
     "git-merge",
     "info",

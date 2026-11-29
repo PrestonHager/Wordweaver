@@ -5,17 +5,23 @@ from PyQt6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, 
                              QWidget)
 
 from descent import Descent
-from language_change import LanguageChange
+from language_change import REGULAR, LanguageChange, Scope
+from scope_dialog import ScopeDialog, scope_text
 from sound_change import NotationError, SoundChange
 from widgets import Button, DialogBody, fit_to_screen, label
 from wordweaver_project import Language, Project
 
-def change_text(change: LanguageChange) -> str:
-    """One Change as a line in a list, like "p > b / V_V   Lenition: a sound softens", with "(off)" when it's turned off."""
+def change_text(change: LanguageChange, parent: Language | None=None) -> str:
+    """One Change as a line in a list, like "p > b / V_V   Lenition: a sound softens", with "(off)" when it's turned off.
+
+    Given the link's parent, it also shows a Scope that isn't plain Regular, like "[Sporadic: 2 Entries · verb]".
+    """
     text = change.notation
     about = ": ".join(part for part in (change.name, change.description) if part)
     if about:
         text += f"   {about}"
+    if parent is not None and change.scope != REGULAR:
+        text += f"   [{scope_text(change.scope, parent)}]"
     if not change.enabled:
         text += "   (off)"
     return text
@@ -71,6 +77,14 @@ class SoundChangesDialog(QDialog):
         self.description_input.setPlaceholderText("Plain description, like a sound softens")
         names.addWidget(self.description_input, 2)
         layout.addLayout(names)
+        # The Scope is picked in its own dialog, and saved as soon as it's picked.
+        scope_row = QHBoxLayout()
+        self.scope_label = label("", "muted", self)
+        scope_row.addWidget(self.scope_label, 1)
+        self.scope_button = Button("Scope", "funnel", "ghost", tooltip="Pick which Entries the Change applies to", parent=self)
+        self.scope_button.clicked.connect(self.edit_scope)
+        scope_row.addWidget(self.scope_button)
+        layout.addLayout(scope_row)
         self.error = label("", "error", self)
         self.error.setWordWrap(True)
         self.error.hide()
@@ -138,6 +152,22 @@ class SoundChangesDialog(QDialog):
         change.description = self.description_input.text()
         self._refresh(change)
 
+    def edit_scope(self):
+        """Open the Scope dialog for the picked Change, and save the Scope if it's OK'd."""
+        change, link = self.selected, self.link
+        if change is None or link is None:
+            return
+        dialog = ScopeDialog(self.project.descents.parent_of(link), change.scope, self)
+        if dialog.exec() == ScopeDialog.DialogCode.Accepted:
+            self.set_scope(dialog.scope())
+
+    def set_scope(self, scope: Scope):
+        """Give the picked Change a new Scope."""
+        if self.selected is None:
+            return
+        self.project.descents.set_scope(self.selected, scope)
+        self._refresh(self.selected)
+
     def remove_change(self):
         if self.selected is None:
             return
@@ -157,8 +187,9 @@ class SoundChangesDialog(QDialog):
         # Refill the list, keeping `picked` selected, and clear the form when nothing is.
         self.list.blockSignals(True)
         self.list.clear()
+        parent = self.project.descents.parent_of(self.link) if self.link is not None else None
         for change in self.changes():
-            item = QListWidgetItem(change_text(change))
+            item = QListWidgetItem(change_text(change, parent))
             item.setData(Qt.ItemDataRole.UserRole, change.id)
             self.list.addItem(item)
             if change is picked:
@@ -179,6 +210,12 @@ class SoundChangesDialog(QDialog):
         self.description_input.setText(change.description if change is not None else "")
         self.save_button.setEnabled(isinstance(change, SoundChange))
         self.remove_button.setEnabled(change is not None)
+        self.scope_button.setEnabled(change is not None)
+        link = self.link
+        if change is not None and link is not None:
+            self.scope_label.setText(f"Scope: {scope_text(change.scope, self.project.descents.parent_of(link))}")
+        else:
+            self.scope_label.setText("Scope: Regular. Add the Change first to pick its Scope.")
         self._show_error("")
 
     def _check_notation(self, text: str):

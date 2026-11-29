@@ -60,3 +60,22 @@ For example, with ``a > e`` and then ``k > s / _e``, /ka/ becomes /se/. In the o
 Each Change changes every place it matches at once, so it can't feed itself.
 
 Editing the Changes doesn't change the daughter until you Recalculate it.
+
+Which words a Change hits
+^^^^^^^^^^^^^^^^^^^^^^^^^
+
+A new Change is **Regular**: like a sound law, it hits every Entry its notation matches.
+To pick which Entries it hits, choose the Change in the list and press **Scope**.
+
+- **Sporadic** makes the Change hit only the parent Entries you tick, for one-offs like *brid* becoming *bird*.
+  The search box finds Entries by Form or Gloss.
+- **Parts of Speech**, **Inflection Classes**, and **Tags** narrow down a Change of either kind, so it can hit only verbs, or only strong verbs.
+  Tick more than one in a list to take any of them, like nouns or verbs.
+  A Change with ticks in more than one list only hits Entries that pass every list, like verbs tagged *old*.
+  Leave a list unticked to not filter by it.
+
+The Scope is checked on the parent's Entry, with the parent's Parts of Speech and Inflection Classes.
+Changes with a Scope other than plain Regular show it in the list, like *[Sporadic: 2 Entries · verb]*.
+If you remove a ticked Entry from the parent, it just drops out.
+If you remove every Part of Speech, Inflection Class, or Tag ticked in one of a Change's lists, the Change could no longer hit anything, so it's dropped,
+like a Change whose Phoneme Class you remove.
