@@ -294,6 +294,16 @@ It's written in the usual notation, `p > f / V_V`: the sounds that change, what 
 Its Phoneme Classes are the parent Language's, and it changes every match in a Form at once.
 _Avoid_: Sound rule, transformation
 
+**Preview**:
+What a Language Change would do to a daughter before it's kept: every Entry whose Form would come out differently, with its Form from the link without the Change and with it.
+The Forms with it are what Recalculation then gives the daughter. Nothing is saved.
+_Avoid_: Dry run, simulation
+
+**Trace**:
+One Entry's history along a Descent link: its Form to start with, then its Form after each enabled Language Change, in order.
+The last Form is what Recalculation gives the inherited Entry. Nothing is saved.
+_Avoid_: Derivation (that's a word-building term), history log
+
 **Intermediate Stage**:
 A named point partway through a Descent link's Changes, like "Middle Proto-X", that shows what the Entries looked like at that point without being a full Language.
 It has no Lexicon, Grammar, or Texts of its own.

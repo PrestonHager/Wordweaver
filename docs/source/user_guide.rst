@@ -60,3 +60,19 @@ For example, with ``a > e`` and then ``k > s / _e``, /ka/ becomes /se/. In the o
 Each Change changes every place it matches at once, so it can't feed itself.
 
 Editing the Changes doesn't change the daughter until you Recalculate it.
+
+Previewing and tracing
+~~~~~~~~~~~~~~~~~~~~~~
+
+Before you keep a Change, press **Preview** to see what it would do.
+It lists every Entry whose Form would come out differently in the daughter, with its Form *before* (from the other Changes) and *after* (with this one too).
+The after Forms are what Recalculating then gives the daughter.
+With a Change picked in the list, Preview shows what it does where it is, including any edit you've typed into the form, even if it's turned off.
+With nothing picked, it shows what the notation would do as a new Change on the end.
+A Change that a later one undoes, like ``u > o`` followed by ``o > u / _#``, only shows the Entries where its effect lasts.
+
+Press **Trace** to follow one Entry along the link.
+Pick a parent Entry at the top, and it shows its Form to start with, then its Form after each Change that's turned on, from top to bottom.
+Changes that didn't touch it are greyed out, and the last Form is what Recalculating gives the daughter.
+
+Neither one saves anything or changes the daughter.
