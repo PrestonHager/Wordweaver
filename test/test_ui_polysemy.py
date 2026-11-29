@@ -1,6 +1,6 @@
 # test/test_ui_polysemy.py
 #
-# The split and merger editors, and the Changes dialog's Semantic menu for them (#117).
+# The split and merger editors, and the Sound Changes page's Semantic menu for them (#117).
 
 import os
 import sys
@@ -19,7 +19,7 @@ from language_change import ChangeKind
 from polysemy import SemanticMerger, SemanticSplit
 from polysemy_dialog import STAYS, MergerDialog, SplitDialog, polysemy_text
 from sound_change_catalog import catalog
-from sound_changes_dialog import SoundChangesDialog
+from sound_changes_page import SoundChangesPage
 from stages_dialog import StagesDialog
 from theme import theme
 from wordweaver_project import Project
@@ -54,8 +54,8 @@ class TestPolysemyUI(unittest.TestCase):
         self.dialogs.append(dialog)
         return dialog
 
-    def answering(self, dialog: SoundChangesDialog, answer):
-        # Open the changes dialog's split and merger editors without showing them: each one is answered by `answer` instead.
+    def answering(self, dialog: SoundChangesPage, answer):
+        # Open the Sound Changes page's split and merger editors without showing them: each one is answered by `answer` instead.
         make = dialog.polysemy_dialog
         def made(*args, **kwargs):
             editor = make(*args, **kwargs)
@@ -66,7 +66,7 @@ class TestPolysemyUI(unittest.TestCase):
         return mock.patch.object(dialog, "polysemy_dialog", side_effect=made)
 
     def test_the_semantic_menu_ends_with_split_and_merger(self):
-        dialog = self.keep(SoundChangesDialog(self.project, self.daughter))
+        dialog = self.keep(SoundChangesPage(self.project, self.daughter))
         texts = [action.text() for action in dialog.semantic_menu.actions()]
         # They're in the Add menu's Semantic Change submenu, after the six named kinds.
         self.assertEqual(texts[-2:], ["Semantic split: a word with several meanings becomes separate words…",
@@ -82,7 +82,7 @@ class TestPolysemyUI(unittest.TestCase):
         self.assertEqual(editor.groups(), [[2]])
 
     def test_adding_a_split_from_the_menu(self):
-        dialog = self.keep(SoundChangesDialog(self.project, self.daughter))
+        dialog = self.keep(SoundChangesPage(self.project, self.daughter))
         def pick(editor: SplitDialog) -> int:
             self.assertIsInstance(editor, SplitDialog)
             editor.goes_to(1, 2)
@@ -143,7 +143,7 @@ class TestPolysemyUI(unittest.TestCase):
 
     def test_edit_opens_the_picked_merger(self):
         change = self.descents.add_merger(self.link)
-        dialog = self.keep(SoundChangesDialog(self.project, self.daughter))
+        dialog = self.keep(SoundChangesPage(self.project, self.daughter))
         dialog._refresh(change)
         opened = []
         def answer(editor) -> int:
@@ -156,7 +156,7 @@ class TestPolysemyUI(unittest.TestCase):
         self.assertIs(editor.change, change)
 
     def test_the_catalog_opens_the_editor(self):
-        dialog = self.keep(SoundChangesDialog(self.project, self.daughter))
+        dialog = self.keep(SoundChangesPage(self.project, self.daughter))
         opened = []
         def answer(editor) -> int:
             opened.append(type(editor))

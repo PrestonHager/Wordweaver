@@ -6,6 +6,23 @@ User Guide
 This section is work in progress. Changes are expected and current documentation is not stable.
 If you would like to help us improve this documentation, see the `Contributing <contributing>`_ section for more.
 
+The sidebar
+-----------
+
+The sidebar on the left of the window has a section for each thing a page can belong to, so you can tell what a change reaches:
+
+- **Project** has the pages every Language shares: the **Overview**, with every Language and the family graph, the **Scripts** and their Glyphs,
+  which any Language can write with, and **Project Settings…**, like the Gloss Language.
+- **Language** is headed by the Language picker, with a **+** button to add a Language.
+  Its pages edit only the picked Language: **Phonology**, **Phonotactics**, **Lexicon**, **Grammar**, **Orthographies**, and **Texts**.
+- **Family** only shows for a Language with parents or daughters, since it's about the links between them.
+  A daughter gets its **Sound Changes** page and **Intermediate Stages…**, with which Languages it descends from,
+  and an *Out of date* badge when it needs Recalculating (hover over it to see which parents changed).
+  A parent gets a **Changes into** button for each daughter, which switches to that daughter and opens its Sound Changes.
+
+When you pick another Language, you stay on the same page. If it's the Sound Changes page and the new Language has no parents, you go to the Overview instead.
+The **View** menu opens the pages too, with **Ctrl+1** to **Ctrl+9** in the sidebar's order.
+
 Language families
 -----------------
 
@@ -18,7 +35,7 @@ A Language can have any number of parents and daughters, like a creole with two 
   since the daughter only gets those Affixes when you Recalculate.
 - The **Parent** button links a Language to another parent.
   Only Languages that wouldn't make a loop, like a Language descending from its own daughter, are offered.
-- A daughter's card says which Languages it descends from, and has a **Recalculate** button and a **Changes** button.
+- A daughter's card says which Languages it descends from, and has a **Recalculate** button and a **Changes** button, which opens its Sound Changes page.
   Its unlink button detaches it from a parent (see `Detaching a daughter`_).
 
 Once one Language descends from another, the Overview also shows a **Family** graph under the cards.
@@ -211,7 +228,11 @@ Removing a parent Language detaches its daughters from it the same way, except t
 Sound Changes
 ~~~~~~~~~~~~~
 
-The **Changes** button on a daughter's card lists the Sound Changes on the link from each of its parents.
+The **Sound Changes** page, in the sidebar's Family section, lists the Sound Changes on the link from each of the picked Language's parents.
+The **Changes** button on a daughter's card opens it too. With two parents, pick the link at the top of the page.
+Your edits are kept as soon as you make them, like on every page, but the daughter's words only change when you press **Recalculate** at the top of the page,
+or on its card. Until then, the sidebar shows it as *Out of date*.
+The arrows next to the list move the picked Change earlier or later, and the bin removes it.
 Write each one in the usual notation, ``target > replacement / before_after``:
 
 - ``p > b / V_V``: /p/ becomes /b/ between vowels.
@@ -259,7 +280,7 @@ Length is part of the sound, so ``long`` and ``short`` work without syllables.
 If a Change needs syllables and a Form can't be split into them, the Change skips that Form and Recalculate lists it,
 so you can fix the Form or the Syllable Structures.
 
-If the notation can't be read, the dialog says what's wrong as you type.
+If the notation can't be read, the page says what's wrong as you type.
 
 You don't have to know the notation. The **Build** button opens a builder that asks a few plain questions:
 
@@ -291,7 +312,7 @@ The order and the on/off switches are saved with the Project.
 The Sound Change catalog
 ^^^^^^^^^^^^^^^^^^^^^^^^
 
-If you don't know where to start, press **From Catalog** in the Changes dialog.
+If you don't know where to start, press **From Catalog** on the Sound Changes page.
 It lists common kinds of sound change, with the technical name next to a plain description, like *Lenition: a sound softens*,
 so you can learn the terms as you go.
 Pick one to see its template, an example, and anything the template can't do yet, then press **Add**.
@@ -354,7 +375,7 @@ English *a napron* became *an apron*, and *hamburger*, from *Hamburg* + *-er*, c
 That's **Reanalysis**: the word sounds the same, but its Morpheme breakdown is redrawn.
 
 Daughters inherit each word's breakdown, made of the daughter's own copies of the parent's Roots and Affixes.
-To redraw one, press **From Catalog** in the Changes dialog and pick **Reanalysis**. It opens its own editor:
+To redraw one, press **From Catalog** on the Sound Changes page and pick **Reanalysis**. It opens its own editor:
 
 - **Word** picks one of the parent's words. **Now** shows its breakdown and its Form at this point on the link, after the Changes above it.
 - **New breakdown** is the Form with ``+`` where each boundary goes. Move a ``+`` to move a boundary, like ``a+napron`` to ``an+apron``,
@@ -427,7 +448,7 @@ When you Recalculate:
 
 The daughter's new Category or Value is marked *inherited*, keeps its ID from one Recalculation to the next, and you can rename it on the Grammar page like any inherited part,
 which keeps a Grammar Exception. Turning the Change off takes it away again the next time you Recalculate.
-Only a daughter's first link carries its Grammar, so on another link a Category Change does nothing, and the dialog says so.
+Only a daughter's first link carries its Grammar, so on another link a Category Change does nothing, and the Sound Changes page says so.
 
 Category Changes don't change any Entry's Form, so they have no Scope and don't show in a Trace.
 **Preview** shows the parent's Grammar just before the Change next to the Grammar just after it, and says what it adds and removes, like
@@ -462,7 +483,7 @@ When you Recalculate:
   and it's kept as a Grammar Exception. The Affix Entry itself is remade from the Change each time, so change its shape in the Change, not in the Lexicon.
 - Turning the Change off, removing it, or removing the word from the parent takes the Affix, its rule, and any new Value away again.
 
-Only a daughter's first link carries its Grammar, so on another link a Grammaticalization makes the Affix but no rule, and the dialog says so.
+Only a daughter's first link carries its Grammar, so on another link a Grammaticalization makes the Affix but no rule, and the Sound Changes page says so.
 It has no Scope. For the Changes after it, the Affix is an Affix with no Part of Speech, so only a Regular Change with no filters reaches it.
 **Preview** shows the Grammar before and after it with a line like *Makes the suffix /nə/ ‘future’ from the word ɡoɪŋ ‘go’, which stays too.*
 The Stages dialog's **Grammar** tab shows the rule with the Affix's Form at each Stage.
@@ -492,7 +513,7 @@ Moving words between Inflection Classes
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Words don't only change their sounds. They can also start inflecting like other words.
-Two kinds of Grammatical Change do this. Press **Add** next to the notation box in the Changes dialog, or **From Catalog**, and pick one: they're listed with their technical name and a plain description like every other kind.
+Two kinds of Grammatical Change do this. Press **Add** next to the notation box on the Sound Changes page, or **From Catalog**, and pick one: they're listed with their technical name and a plain description like every other kind.
 Before it's added, it asks for the parent's Inflection Classes it works on, and its name and description, which start as the catalog's.
 They go in the same list as the Sound Changes and run in the same order.
 
@@ -574,7 +595,7 @@ Word Order Shifts
 ~~~~~~~~~~~~~~~~~
 
 A **Word Order Shift** is a *Syntactic Change*: the usual order of subject, verb, and object changes, like SOV to SVO.
-Press **Add** next to the notation box in the Changes dialog, then **Word Order Shift…**, pick the order it shifts from and to, and press **Add**.
+Press **Add** next to the notation box on the Sound Changes page, then **Word Order Shift…**, pick the order it shifts from and to, and press **Add**.
 It's in the catalog (**From Catalog**) too, as *Word Order Shift: the usual order of subject, verb, and object changes*.
 It shows in the list like ``SOV > SVO``, and runs in its place in the order like any other Change.
 
@@ -633,7 +654,7 @@ Leveling
 
 Over time, languages often get rid of irregular forms, like English *foots* for *feet* in children's speech, or *helped* for the old *holp*.
 A **Leveling** Change does this. (To make a word follow another Inflection Class's pattern instead, use Analogy: see *Moving words between Inflection Classes*.)
-Press **From Catalog** in the Changes dialog and pick **Leveling**, or Analogical leveling, *irregular forms in a Paradigm become regular*.
+Press **From Catalog** on the Sound Changes page and pick **Leveling**, or Analogical leveling, *irregular forms in a Paradigm become regular*.
 It goes on the end of the link, shown as ``level``, and you can rename it, give it a Scope, move it, and turn it off like any other Change.
 Its notation can't be rewritten, and Preview has nothing to show for it, since it doesn't change any Entry's Form.
 
@@ -656,7 +677,7 @@ Intermediate Stages
 An Intermediate Stage is a named point partway through a link's Sound Changes, like *Middle Proto-Test*.
 It lets you look at the middle of a history without making a whole Language for it.
 
-The **Stages** button on a daughter's card lists the link's Changes from top to bottom, with its Stages between them.
+The **Stages** button on a daughter's card, or **Intermediate Stages…** in the sidebar's Family section, lists the link's Changes from top to bottom, with its Stages between them.
 With two parents, pick the link at the top.
 
 - To add a Stage, type its name and press **Add Stage**. It goes right after the Change you've picked, or at the end if you haven't picked one.

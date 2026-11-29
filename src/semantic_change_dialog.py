@@ -1,6 +1,6 @@
 # semantic_change_dialog.py
 #
-# The editor for one Semantic Change, opened from the Sound Changes dialog: its kind, which Definition it changes,
+# The editor for one Semantic Change, opened from the Sound Changes page: its kind, which Definition it changes,
 # the new Definition in your own words, and what happens to the Concept Reference. It can preview the Change before saving it.
 
 from PyQt6.QtCore import QSize
@@ -29,7 +29,7 @@ class SemanticChangeDialog(QDialog):
     """Adds a Semantic Change to a link, or edits one, so the Entries in its Scope get a new Definition in your own words.
 
     Pass `change` to edit it, or `kind` and `index` for a new one. OK saves it into the Project and keeps it in `change`.
-    The Scope is picked in the Sound Changes dialog, like for any Change, so a new one starts Regular.
+    The Scope is picked on the Sound Changes page, like for any Change, so a new one starts Regular.
     """
 
     def __init__(self, project: Project, descent: Descent, change: SemanticChange | None=None, kind: SemanticKind=SemanticKind.BROADENING,

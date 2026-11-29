@@ -21,7 +21,7 @@ from semantic_change import SemanticChange, SemanticKind
 from semantic_change_dialog import CLEAR, KEEP, LINK, SemanticChangeDialog, kind_text
 from sound_change_catalog import catalog
 from sound_change_catalog_dialog import SoundChangeCatalogDialog
-from sound_changes_dialog import SoundChangesDialog, change_text
+from sound_changes_page import SoundChangesPage, change_text
 from stages_dialog import StagesDialog
 from theme import theme
 from wordweaver_project import Project
@@ -54,14 +54,14 @@ class TestSemanticChangesUI(unittest.TestCase):
         self.dialogs.append(dialog)
         return dialog
 
-    def changes_dialog(self) -> SoundChangesDialog:
-        return self.keep(SoundChangesDialog(self.project, self.daughter))
+    def changes_dialog(self) -> SoundChangesPage:
+        return self.keep(SoundChangesPage(self.project, self.daughter))
 
     def editor(self, change: SemanticChange | None=None, kind: SemanticKind=SemanticKind.BROADENING) -> SemanticChangeDialog:
         return self.keep(SemanticChangeDialog(self.project, self.link, change, kind, available=QSize(100000, 100000)))
 
-    def answering(self, dialog: SoundChangesDialog, answer):
-        # Open the changes dialog's Semantic Change editors without showing them: each one is answered by `answer` instead.
+    def answering(self, dialog: SoundChangesPage, answer):
+        # Open the Sound Changes page's Semantic Change editors without showing them: each one is answered by `answer` instead.
         make = dialog.semantic_dialog
         def made(*args, **kwargs):
             editor = make(*args, **kwargs)
@@ -239,16 +239,18 @@ class TestSemanticChangesUI(unittest.TestCase):
         dialog.list.setCurrentRow(2)
         self.assertEqual(dialog.table.item(0, 0).text(), "dog  (was hound)")  # pyright: ignore[reportOptionalMemberAccess]
 
-    def test_the_changes_dialog_still_fits_its_buttons_on_a_small_screen(self):
-        dialog = SoundChangesDialog(self.project, self.daughter, available=QSize(660, 600))
-        self.keep(dialog)
-        dialog.show()
+    def test_the_changes_page_still_fits_its_buttons_in_the_narrowest_window(self):
+        # The window is at least 900 wide and the sidebar takes 232, so the page always has 668.
+        page = SoundChangesPage(self.project, self.daughter)
+        self.keep(page)
+        page.resize(QSize(660, 600))
+        page.show()
         app.processEvents()
-        self.assertLessEqual(dialog.minimumSizeHint().width(), 660)
-        for button in dialog.findChildren(QPushButton):
+        self.assertLessEqual(page.card.width(), 660 - 64)
+        for button in page.findChildren(QPushButton):
             if button.isVisible() and button.text():
                 self.assertGreaterEqual(button.width(), button.sizeHint().width(), button.text())
-        dialog.close()
+        page.close()
 
 if __name__ == "__main__":
     unittest.main()

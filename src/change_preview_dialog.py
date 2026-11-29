@@ -1,6 +1,6 @@
 # change_preview_dialog.py
 #
-# The preview and trace parts of the Sound Changes dialog: what a Change would do to every Entry on a link,
+# The preview and trace parts of the Sound Changes page: what a Change would do to every Entry on a link,
 # and one Entry's Form after each Change. Neither changes the daughter. Semantic Changes show what the Entries mean, too.
 
 from PyQt6.QtCore import QSize, Qt

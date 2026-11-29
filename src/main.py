@@ -1,6 +1,6 @@
 # main.py
 
-from PyQt6.QtWidgets import QApplication, QButtonGroup, QComboBox, QDialog, QFileDialog, QHBoxLayout, QInputDialog, QMainWindow, QMenu, QMessageBox, QStackedWidget, QStatusBar, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QApplication, QButtonGroup, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout, QInputDialog, QMainWindow, QMenu, QMessageBox, QScrollArea, QStackedWidget, QStatusBar, QVBoxLayout, QWidget
 from PyQt6.QtGui import QCloseEvent, QIcon
 from PyQt6.QtCore import Qt
 from pathlib import Path
@@ -27,7 +27,7 @@ from phonology_page import PhonologyPage
 from phonotactics_page import PhonotacticsPage
 from project_settings import ProjectSettings
 from recalculation_report_dialog import RecalculationReportDialog, report_summary
-from sound_changes_dialog import SoundChangesDialog
+from sound_changes_page import SoundChangesPage
 from stages_dialog import StagesDialog
 from scripts_page import ScriptsPage
 from texts_page import TextsPage
@@ -35,17 +35,25 @@ from theme import theme
 from widgets import Button, label
 from wordweaver_project import Language, LanguageKind, Project, ProjectFileError
 
-# The sidebar pages, in order: key, label, and Lucide icon.
-NAV = [
+# The sidebar's sections, each with its pages in order: key, label, and Lucide icon.
+# Which section a page goes in is whose data it edits (ADR 0006): the Project's, the picked Language's, or the links into it.
+PROJECT_NAV = [
     ("overview", "Overview", "layout-dashboard"),
+    ("scripts", "Scripts", "pen-tool"),
+]
+LANGUAGE_NAV = [
     ("phonology", "Phonology", "audio-lines"),
     ("phonotactics", "Phonotactics", "parentheses"),
     ("lexicon", "Lexicon", "book-open"),
     ("grammar", "Grammar", "book-type"),
-    ("scripts", "Scripts", "pen-tool"),
     ("orthographies", "Orthographies", "spell-check"),
     ("texts", "Texts", "scroll-text"),
 ]
+FAMILY_NAV = [
+    ("sound_changes", "Sound Changes", "git-compare-arrows"),
+]
+# Every page, in the sidebar's order, which the View menu's shortcuts follow too.
+NAV = PROJECT_NAV + LANGUAGE_NAV + FAMILY_NAV
 
 class App(QMainWindow):
     def __init__(self, project: Project | None=None):
@@ -118,9 +126,13 @@ class App(QMainWindow):
         # Coining a word in a Text adds an Entry, so the Lexicon follows Text edits.
         self.texts_page = TextsPage(self.pages)
         self.texts_page.changed.connect(self._refresh_lexicon)
+        # The Changes on the links into the picked Language. Editing them makes it out of date, and only Recalculating applies them.
+        self.sound_changes_page = SoundChangesPage(parent=self.pages)
+        self.sound_changes_page.changed.connect(self._update_family_section)
+        self.sound_changes_page.recalculate_requested.connect(self.recalculate)
         self.page_widgets = {"overview": self.overview_page, "phonology": self.phonology_page, "phonotactics": self.phonotactics_page, "lexicon": self.lexicon_page,
                              "grammar": self.grammar_page, "scripts": self.scripts_page,
-                             "orthographies": self.orthography_page, "texts": self.texts_page}
+                             "orthographies": self.orthography_page, "texts": self.texts_page, "sound_changes": self.sound_changes_page}
         for page in self.page_widgets.values():
             self.pages.addWidget(page)
 
@@ -159,31 +171,71 @@ class App(QMainWindow):
         layout.addWidget(self.sidebar_project)
         layout.addSpacing(18)
 
-        # Then the Language picker, with a button to add another.
-        layout.addWidget(label("LANGUAGE", "section", sidebar))
-        picker_row = QHBoxLayout()
-        picker_row.setSpacing(6)
-        self.language_picker = QComboBox(sidebar)
-        self.language_picker.currentIndexChanged.connect(self._on_language_picked)
-        picker_row.addWidget(self.language_picker, 1)
-        add = Button(icon="plus", variant="ghost", tooltip="Add Language", parent=sidebar)
-        add.clicked.connect(self.add_language)
-        picker_row.addWidget(add)
-        layout.addLayout(picker_row)
-        layout.addSpacing(18)
-
-        # Now the page buttons, only one of which is checked at a time.
+        # The sections can be taller than a short window, so they scroll.
+        scroll = QScrollArea(sidebar)
+        scroll.setObjectName("SidebarScroll")
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        sections = QWidget(scroll)
+        sections.setObjectName("SidebarSections")
+        scroll.setWidget(sections)
+        column = QVBoxLayout(sections)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(4)
+        layout.addWidget(scroll, 1)
+        # Only one page button is checked at a time, across every section.
         self.nav = QButtonGroup(sidebar)
         self.nav.setExclusive(True)
         self.nav_buttons = {}
-        for key, text, icon_name in NAV:
-            button = Button(text, icon_name, "nav", parent=sidebar)
-            button.setCheckable(True)
-            button.clicked.connect(lambda _checked=False, k=key: self._open_page(k))
-            self.nav.addButton(button)
-            self.nav_buttons[key] = button
-            layout.addWidget(button)
-        layout.addStretch()
+
+        # First, the Project section: what every Language shares.
+        column.addWidget(label("PROJECT", "section", sections))
+        self._add_nav_buttons(column, sections, PROJECT_NAV)
+        settings = Button("Project Settings…", "settings", "nav", tooltip="Settings for the whole Project, like the Gloss Language", parent=sections)
+        settings.clicked.connect(self.edit_project_settings)
+        column.addWidget(settings)
+        column.addSpacing(18)
+
+        # Then the Language section, headed by the picker, with a button to add another.
+        language_header = QHBoxLayout()
+        language_header.addWidget(label("LANGUAGE", "section", sections), 1)
+        add = Button(icon="plus", variant="ghost", tooltip="Add Language", parent=sections)
+        add.clicked.connect(self.add_language)
+        language_header.addWidget(add)
+        column.addLayout(language_header)
+        self.language_picker = QComboBox(sections)
+        self.language_picker.setToolTip("The Language these pages edit")
+        self.language_picker.currentIndexChanged.connect(self._on_language_picked)
+        column.addWidget(self.language_picker)
+        column.addSpacing(4)
+        self._add_nav_buttons(column, sections, LANGUAGE_NAV)
+
+        # Last, the Family section, only for a Language with parents or daughters (see `_update_family_section`).
+        self.family_section = QWidget(sections)
+        family = QVBoxLayout(self.family_section)
+        family.setContentsMargins(0, 18, 0, 0)
+        family.setSpacing(4)
+        family_header = QHBoxLayout()
+        family_header.addWidget(label("FAMILY", "section", self.family_section), 1)
+        self.family_status = label("Out of date", "badge", self.family_section)
+        self.family_status.setProperty("tone", "warning")
+        family_header.addWidget(self.family_status)
+        family.addLayout(family_header)
+        self.family_parents = label("", "muted", self.family_section)
+        self.family_parents.setWordWrap(True)
+        family.addWidget(self.family_parents)
+        self._add_nav_buttons(family, self.family_section, FAMILY_NAV)
+        self.stages_button = Button("Intermediate Stages…", "milestone", "nav", parent=self.family_section,
+                                    tooltip="Name points between its Changes and see the Lexicon there")
+        self.stages_button.clicked.connect(lambda: self.edit_stages())
+        family.addWidget(self.stages_button)
+        # A parent's daughters, each a button to the Changes into it.
+        self.family_daughters = QVBoxLayout()
+        self.family_daughters.setSpacing(4)
+        family.addLayout(self.family_daughters)
+        column.addWidget(self.family_section)
+        column.addStretch()
 
         # Finally, the theme toggle and About at the bottom.
         bottom = QHBoxLayout()
@@ -199,6 +251,52 @@ class App(QMainWindow):
         theme.changed.connect(self._update_theme_button)
         self._update_theme_button()
         return sidebar
+
+    def _add_nav_buttons(self, layout: QVBoxLayout, parent: QWidget, pages: list[tuple[str, str, str]]):
+        # One checkable button per page, which opens it.
+        for key, text, icon_name in pages:
+            button = Button(text, icon_name, "nav", parent=parent)
+            button.setCheckable(True)
+            button.clicked.connect(lambda _checked=False, k=key: self._open_page(k))
+            self.nav.addButton(button)
+            self.nav_buttons[key] = button
+            layout.addWidget(button)
+
+    def _update_family_section(self):
+        """Show the Family section for a Language with parents or daughters, with whether it's out of date."""
+        project, language = self.project, self.language
+        descents = project.descents if project is not None else None
+        links = descents.links_into(language) if descents is not None and language is not None else []
+        daughters = descents.daughters(language) if descents is not None and language is not None else []
+        self.family_section.setVisible(bool(links or daughters))
+        self.menu_actions["sound_changes"].setEnabled(bool(links))
+        for widget in (self.nav_buttons["sound_changes"], self.stages_button):
+            widget.setVisible(bool(links))
+        if descents is not None and language is not None and links:
+            self.family_parents.setText("Descends from " + ", ".join(descents.parent_of(link).name for link in links))
+            out_of_date = descents.out_of_date_links(language)
+            self.family_status.setVisible(bool(out_of_date))
+            self.family_status.setToolTip("Changed since it was last Recalculated: " + ", ".join(descents.parent_of(link).name for link in out_of_date))
+        else:
+            self.family_parents.setText("")
+            self.family_status.setVisible(False)
+        self.family_parents.setVisible(bool(links))
+        # A parent's daughters each get a button to the Changes into them, which switches to that daughter.
+        while self.family_daughters.count():
+            item = self.family_daughters.takeAt(0)
+            widget = item.widget() if item is not None else None
+            if widget is not None:
+                # Hide it now, since it's only deleted once control gets back to the event loop.
+                widget.hide()
+                widget.deleteLater()
+        for daughter in daughters:
+            button = Button(f"Changes into {daughter.name}", "git-branch", "nav", parent=self.family_section,
+                            tooltip=f"Edit the Sound Changes into {daughter.name}, which switches to it")
+            button.clicked.connect(lambda _checked=False, d=daughter: self.edit_sound_changes(d))
+            self.family_daughters.addWidget(button)
+        # The Sound Changes page has nothing to show for a Language without parents, so go back to the Overview.
+        if not links and self.pages.currentWidget() is self.sound_changes_page:
+            self._open_page("overview")
 
     def _build_menus(self):
         self.logger.debug("Creating menubar and actions")
@@ -263,6 +361,7 @@ class App(QMainWindow):
         # Then show the welcome page or the workspace.
         if not has_project:
             self.language = None
+            self._update_family_section()
             self.root.setCurrentWidget(self.welcome)
             self.setWindowTitle("Wordweaver")
             return
@@ -298,6 +397,8 @@ class App(QMainWindow):
             self.scripts_page.set_project(self.project)
         self.orthography_page.set_language(self.project, self.language)
         self.texts_page.set_language(self.project, self.language)
+        self.sound_changes_page.set_language(self.project, self.language)
+        self._update_family_section()
 
     def _open_page(self, key: str, language: Language | None = None):
         # Switch Language first if a card asked for a different one.
@@ -403,11 +504,11 @@ class App(QMainWindow):
         box.open()
 
     def edit_sound_changes(self, daughter: Language | None = None):
+        # The Sound Changes are a page now, so this switches to the daughter and opens it.
         daughter = daughter or self.language
         if self.project is None or daughter is None or not self.project.descents.links_into(daughter):
             return
-        SoundChangesDialog(self.project, daughter, self).exec()
-        self._update_project_view()
+        self._open_page("sound_changes", daughter)
 
     def edit_stages(self, daughter: Language | None = None):
         daughter = daughter or self.language

@@ -1,11 +1,13 @@
-# sound_changes_dialog.py
+# sound_changes_page.py
+#
+# The Sound Changes page, in the sidebar's Family section: the Language Changes on the Descent links into the picked Language.
 
 from collections.abc import Sequence
 
-from PyQt6.QtCore import QSize, Qt, pyqtSignal
+from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QDropEvent
-from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QLineEdit, QListWidget,
-                             QListWidgetItem, QMenu, QVBoxLayout, QWidget)
+from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QFrame, QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QMenu,
+                             QScrollArea, QVBoxLayout, QWidget)
 
 from analogy import Analogy, InflectionClassMerge
 from class_change_dialog import ClassChangeDialog
@@ -33,7 +35,7 @@ from theme import theme
 from sound_change_catalog import (ANALOGY, FILLED_IN, FUSION, GRAMMATICALIZATION, LEVELING, POLYSEMY_KINDS, REANALYSIS, SEMANTIC, SEMANTIC_SPLIT,
                                   WORD_ORDER_SHIFT, CatalogEntry, catalog)
 from sound_change_catalog_dialog import SoundChangeCatalogDialog
-from widgets import Button, DialogBody, fit_to_screen, label
+from widgets import Button, Card, EmptyState, PageHeader, label
 from word_order_shift import WordOrderShift, add_word_order_shift, set_word_order_shift, word_order_before
 from word_order_shift_dialog import WordOrderShiftDialog
 from wordweaver_project import Language, Project
@@ -70,7 +72,7 @@ def change_text(change: LanguageChange, parent: Language | None=None) -> str:
     return text
 
 class ChangeList(QListWidget):
-    """A list of Changes you can drag into a new order. It says when a drag has moved one, so the dialog can save the new order."""
+    """A list of Changes you can drag into a new order. It says when a drag has moved one, so the page can save the new order."""
 
     dropped = pyqtSignal()  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
 
@@ -89,30 +91,59 @@ class ChangeList(QListWidget):
         return [item.data(Qt.ItemDataRole.UserRole) for item in items if item is not None]
 
 
-class SoundChangesDialog(QDialog):
-    """Lists the Sound Changes on the links into a daughter Language and lets you add, edit, remove, reorder, and turn them off.
+class SoundChangesPage(QWidget):
+    """Lists the Language Changes on the links into a daughter Language and lets you add, edit, remove, reorder, and turn them off.
 
-    Edits go straight into the Project. The daughter only changes when it's Recalculated.
+    Edits go straight into the Project, like on every other page (ADR 0004). The daughter's Forms only change when it's Recalculated,
+    which the page's Recalculate button asks the window for, so there's one place that applies Changes (ADR 0006).
     """
 
-    def __init__(self, project: Project, daughter: Language, parent: QWidget | None=None, available: QSize | None=None):
-        super().__init__(parent)
-        self.project = project
-        self.daughter = daughter
-        self.links = project.descents.links_into(daughter)
-        self.selected: LanguageChange | None = None
-        self.setWindowTitle(f"Sound Changes into {daughter.name}")
+    # Sent after any edit to the Changes, so the window can say the daughter is out of date.
+    changed = pyqtSignal()  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
+    # Sent with the daughter to Recalculate it from its parents.
+    recalculate_requested = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
 
-        # The fields go in a body that scrolls on a short screen, so the buttons below it always show.
-        body = QWidget(self)
-        layout = QVBoxLayout(body)
-        layout.setContentsMargins(0, 0, 0, 0)
+    def __init__(self, project: Project | None=None, daughter: Language | None=None, parent: QWidget | None=None):
+        super().__init__(parent)  # pyright: ignore[reportArgumentType]  PyQt6 stub bug, see pyproject.
+        self.setObjectName("Page")
+        self._project: Project | None = None
+        self._daughter: Language | None = None
+        self.links: list[Descent] = []
+        self.selected: LanguageChange | None = None
+
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea(self)
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        outer.addWidget(scroll)
+        page_body = QWidget(scroll)
+        scroll.setWidget(page_body)
+        page_layout = QVBoxLayout(page_body)
+        page_layout.setContentsMargins(32, 28, 32, 32)
+        page_layout.setSpacing(16)
+
+        # The header names the daughter, with Recalculate on the right, since that's what makes the Changes so.
+        self.header = PageHeader("Sound Changes", "", page_body)
+        self.recalculate_button = Button("Recalculate", "refresh-cw", "primary", parent=page_body,
+                                         tooltip="Rebuild its inherited Entries from its parents with these Changes")
+        self.recalculate_button.clicked.connect(self._on_recalculate)
+        self.header.add_action(self.recalculate_button)
+        page_layout.addWidget(self.header)
+        # A Language that doesn't descend from another has no Changes to show.
+        self.empty = EmptyState("git-compare-arrows", "No parent Language",
+                                "Sound Changes are on the links into a daughter. Add a parent from the Overview to start.", page_body)
+        page_layout.addWidget(self.empty)
+
+        # The fields go on one card.
+        self.card = Card(page_body)
+        page_layout.addWidget(self.card)
+        page_layout.addStretch()
+        layout = self.card.content
 
         # First, which parent's link, when there's more than one.
         self.link_picker = QComboBox(self)
-        for descent in self.links:
-            self.link_picker.addItem(f"From {project.descents.parent_of(descent).name}", descent.id)
-        self.link_picker.setVisible(len(self.links) > 1)
         self.link_picker.currentIndexChanged.connect(self._on_link_picked)
         layout.addWidget(self.link_picker)
         self.help = label("", "muted", self)
@@ -128,7 +159,22 @@ class SoundChangesDialog(QDialog):
         # A Change that isn't written in notation, like a Fusion or a Reanalysis, has its own editor, which a double-click opens.
         self.list.itemDoubleClicked.connect(self._on_double_clicked)
         theme.changed.connect(self._style_items)
-        layout.addWidget(self.list)
+        # The buttons for the picked Change sit next to the list, so the rows under it stay narrow enough for a small window.
+        list_row = QHBoxLayout()
+        list_row.addWidget(self.list, 1)
+        picked_column = QVBoxLayout()
+        self.up_button = Button(icon="arrow-up", tooltip="Run this Change earlier", parent=self)
+        self.up_button.clicked.connect(lambda: self.move_change(-1))
+        picked_column.addWidget(self.up_button)
+        self.down_button = Button(icon="arrow-down", tooltip="Run this Change later", parent=self)
+        self.down_button.clicked.connect(lambda: self.move_change(1))
+        picked_column.addWidget(self.down_button)
+        self.remove_button = Button(icon="trash-2", variant="danger", tooltip="Remove this Change", parent=self)
+        self.remove_button.clicked.connect(self.remove_change)
+        picked_column.addWidget(self.remove_button)
+        picked_column.addStretch()
+        list_row.addLayout(picked_column)
+        layout.addLayout(list_row)
 
         # Now the form: the notation, then the technical name and plain description.
         self.notation_input = QLineEdit(self)
@@ -216,29 +262,57 @@ class SoundChangesDialog(QDialog):
         self.save_button = Button("Save Changes", "save", parent=self)
         self.save_button.clicked.connect(self.save_change)
         buttons.addWidget(self.save_button)
-        self.up_button = Button(icon="arrow-up", tooltip="Run this Change earlier", parent=self)
-        self.up_button.clicked.connect(lambda: self.move_change(-1))
-        buttons.addWidget(self.up_button)
-        self.down_button = Button(icon="arrow-down", tooltip="Run this Change later", parent=self)
-        self.down_button.clicked.connect(lambda: self.move_change(1))
-        buttons.addWidget(self.down_button)
-        self.remove_button = Button("Remove", "trash-2", "danger", parent=self)
-        self.remove_button.clicked.connect(self.remove_change)
-        buttons.addWidget(self.remove_button)
         buttons.addStretch()
         layout.addLayout(buttons)
 
-        outer = QVBoxLayout(self)
-        self.body = DialogBody(body, self)
-        outer.addWidget(self.body)
-        close = QDialogButtonBox(QDialogButtonBox.StandardButton.Close, self)
-        close.rejected.connect(self.reject)
-        outer.addWidget(close)
+        self.set_language(project, daughter)
+
+    def set_language(self, project: Project | None, daughter: Language | None):
+        """Show the Changes on the links into `daughter`, keeping the picked link and Change when it's the same daughter."""
+        same = project is self._project and daughter is self._daughter
+        link, selected = (self.link, self.selected) if same else (None, None)
+        self._project = project
+        self._daughter = daughter
+        self.links = project.descents.links_into(daughter) if project is not None and daughter is not None else []
+        self.link_picker.blockSignals(True)
+        self.link_picker.clear()
+        for descent in self.links:
+            self.link_picker.addItem(f"From {self._parent_of(descent).name}", descent.id)
+        if link in self.links:
+            self.link_picker.setCurrentIndex(self.links.index(link))
+        self.link_picker.blockSignals(False)
+        self.link_picker.setVisible(len(self.links) > 1)
+        self.card.setVisible(bool(self.links))
+        self.empty.setVisible(not self.links)
+        self.recalculate_button.setVisible(bool(self.links))
+        if daughter is None:
+            self.header.subtitle.setText("")
+        elif self.links:
+            parents = ", ".join(self._parent_of(descent).name for descent in self.links)
+            self.header.subtitle.setText(f"The Changes from {parents} into {daughter.name}, in the order they run.")
+        else:
+            self.header.subtitle.setText(f"{daughter.name} doesn't descend from another Language.")
         self._on_link_picked()
-        # Start in the notation box, so the list doesn't pick its first Change as soon as it gets focus.
-        self.notation_input.setFocus()
-        self.setMinimumWidth(460)
-        fit_to_screen(self, self.body, available=available)
+        if selected is not None and selected in self.changes():
+            self._refresh(selected)
+
+    @property
+    def project(self) -> Project:
+        # Only asked for once there's a link to edit, which needs a Project.
+        assert self._project is not None
+        return self._project
+
+    @property
+    def daughter(self) -> Language:
+        assert self._daughter is not None
+        return self._daughter
+
+    def _parent_of(self, descent: Descent) -> Language:
+        return self.project.descents.parent_of(descent)
+
+    def _on_recalculate(self):
+        if self._daughter is not None:
+            self.recalculate_requested.emit(self._daughter)
 
     @property
     def link(self) -> Descent | None:
@@ -560,6 +634,7 @@ class SoundChangesDialog(QDialog):
         self.list.blockSignals(True)
         self._style_item(item, change)
         self.list.blockSignals(False)
+        self.changed.emit()
 
     def _on_dropped(self):
         # A drag moved a Change in the list, so put the link's Changes in the order the list shows now.
@@ -645,7 +720,7 @@ class SoundChangesDialog(QDialog):
                               "Leveling, from the catalog, makes the Irregular Forms the Changes before it made regular again. "
                               "Analogy and Inflection Class Merge, from the catalog too, move words between Inflection Classes. "
                               "Double-click one to pick other Classes. "
-                              f"Preview or Trace to see what they would do, and Recalculate {self.daughter.name} to make it so.")
+                              f"Preview or Trace to see what they would do, and Recalculate, at the top, to make it so in {self.daughter.name}.")
         self._refresh(None)
 
     def _refresh(self, picked: LanguageChange | None):
@@ -663,6 +738,8 @@ class SoundChangesDialog(QDialog):
                 self.list.setCurrentItem(item)
         self.list.blockSignals(False)
         self._pick(picked)
+        # Every edit ends up here, so the window hears about all of them. Picking another link sends it too, which does no harm.
+        self.changed.emit()
 
     def _style_item(self, item: QListWidgetItem, change: LanguageChange):
         # Changes that are off are greyed out and say so, so you can spot them at a glance. Any Scope that isn't plain Regular shows too.
@@ -834,4 +911,4 @@ class SoundChangesDialog(QDialog):
         self.error.setText(message)
         self.error.setVisible(bool(message))
 
-__all__ = ["ChangeList", "SoundChangesDialog", "change_text"]
+__all__ = ["ChangeList", "SoundChangesPage", "change_text"]

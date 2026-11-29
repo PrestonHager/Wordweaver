@@ -11,11 +11,11 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.append(str(Path(__file__).resolve().parent.parent / "src"))
 
 from PyQt6.QtCore import QSize
-from PyQt6.QtWidgets import QApplication, QDialog
+from PyQt6.QtWidgets import QApplication, QDialog, QWidget
 
 from sound_change_catalog import catalog
 from sound_change_catalog_dialog import SoundChangeCatalogDialog
-from sound_changes_dialog import SoundChangesDialog
+from sound_changes_page import SoundChangesPage
 from theme import theme
 from wordweaver_project import Project
 
@@ -32,14 +32,14 @@ class TestSoundChangeCatalogUI(unittest.TestCase):
         self.proto.lexicon.add("kapa", ["dog"])
         self.daughter = self.project.add_daughter(self.proto, "Test")
         self.link = self.project.descents.links_into(self.daughter)[0]
-        self.dialogs: list[QDialog] = []
+        self.dialogs: list[QWidget] = []
 
     def tearDown(self):
         for dialog in self.dialogs:
             dialog.deleteLater()
 
-    def changes_dialog(self) -> SoundChangesDialog:
-        dialog = SoundChangesDialog(self.project, self.daughter)
+    def changes_dialog(self) -> SoundChangesPage:
+        dialog = SoundChangesPage(self.project, self.daughter)
         self.dialogs.append(dialog)
         return dialog
 
