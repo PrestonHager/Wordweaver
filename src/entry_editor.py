@@ -1,6 +1,7 @@
 # entry_editor.py
 
 from dataclasses import dataclass, field
+from types import EllipsisType
 
 from PyQt6.QtCore import QSize, pyqtSignal
 from PyQt6.QtWidgets import (QBoxLayout, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
@@ -10,6 +11,7 @@ from concepticon import concepticon_lookup
 from descent import Descents
 from descent_exception import EntryContent, EntryException
 from etymon_dialog import AddEtymonDialog, borrowing_text
+from intermediate_stage import IntermediateStage
 from lexicon import AffixType, ConceptReference, Definition, Entry, Etymon, EtymonKind, Form, FormCheck, MorphemeRole, check_form
 from sense_picker import SensePicker
 from senses import Sense, SenseLookup, lookup_for
@@ -226,14 +228,20 @@ class EtymonFields(QWidget):
         self._update_buttons(self.etymon_list.currentRow())
 
 def exception_text(exception: EntryException, descents: Descents) -> str:
-    """What an Exception keeps, like "keeps the Form /gada/ (the Changes make /kada/) and the Definitions"."""
+    """What an Exception keeps, and where, like "keeps the Form /gada/ (the Changes make /kada/) and the Definitions".
+
+    One at an Intermediate Stage says so, like "keeps the Form /gita/ at Middle Test (the Changes make /keta/ there)".
+    """
+    stage = descents.exception_stage(exception)
     kept = []
     if exception.form is not None:
-        computed = descents.computed(descents.entry_of(exception))
-        made = f" (the Changes make /{computed.form}/)" if computed is not None and computed.form != exception.form else ""
-        kept.append(f"the Form /{exception.form}/{made}")
+        computed = descents.computed(descents.entry_of(exception), stage)
+        where = "" if stage is None else f" at {stage.name}"
+        there = "" if stage is None else " there"
+        made = f" (the Changes make /{computed.form}/{there})" if computed is not None and computed.form != exception.form else ""
+        kept.append(f"the Form /{exception.form}/{where}{made}")
     if exception.definitions is not None:
-        kept.append("the Definitions")
+        kept.append("the Definitions" + (f" at {stage.name}" if stage is not None and exception.form is None else ""))
     return f"keeps {' and '.join(kept)}"
 
 def morpheme_item_text(entry: Entry) -> str:
@@ -473,6 +481,21 @@ class EntryEditor(QDialog):
             self.exception_label = label(text, "muted", self)
             self.exception_label.setWordWrap(True)
             form_layout.addRow("Exception:", self.exception_label)
+        # With Intermediate Stages on the link, the Exception can go at one of them instead of the end.
+        # Then the Form here is the Form at that Stage, and the Changes after it still run on it when you Recalculate.
+        self.stage_picker = None
+        link = descents.exception_link(entry) if entry is not None and descents is not None else None
+        if link is not None and descents is not None and descents.stages(link):
+            exception = descents.exception_of(entry) if entry is not None else None
+            current = descents.exception_stage(exception) if exception is not None else None
+            self.stage_picker = QComboBox(self)
+            self.stage_picker.addItem("The end of the link", None)
+            for stage in descents.stages(link):
+                self.stage_picker.addItem(f"At {stage.name}", stage.id)
+                if stage is current:
+                    self.stage_picker.setCurrentIndex(self.stage_picker.count() - 1)
+            self.stage_picker.setToolTip("At a Stage, the Form you keep is the Form there, and the Changes after the Stage still run on it")
+            form_layout.addRow("Keep it at:", self.stage_picker)
         layout.addLayout(form_layout)
         # This only stretches when the columns are side by side, so the Entry's fields stay at the top.
         self._column_end = QSpacerItem(0, 0, QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
@@ -748,8 +771,16 @@ class EntryEditor(QDialog):
             self.tag_picker.apply(lexicon, self.entry)
         self.etymon_fields.apply(self.entry)
         if before is not None and self.descents is not None:
-            self.descents.keep_edits(self.entry, before)
+            self.descents.keep_edits(self.entry, before, self._picked_stage())
         super().accept()
+
+    def _picked_stage(self) -> "IntermediateStage | None | EllipsisType":
+        # Where the Stage picker says the Exception goes, or ... to leave it where it is when there's no picker.
+        if self.stage_picker is None or self.descents is None or self.entry is None:
+            return ...
+        link = self.descents.exception_link(self.entry)
+        stage_id = self.stage_picker.currentData()
+        return next((s for s in self.descents.stages(link) if s.id == stage_id), None) if link is not None else ...
 
     def _check_homophones(self, form: Form) -> bool:
         # Only warn when the Form is new, so editing a known Homophone's Glosses doesn't nag every time.

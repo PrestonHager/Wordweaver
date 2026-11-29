@@ -594,7 +594,9 @@ message DescentException {
   repeated uint32 form = 5;
   // The kept Definitions, in order. Empty means it doesn't keep them.
   repeated ExceptionDefinition definitions = 6;
-  // 7 to 19 are held for Exceptions, like the Intermediate Stage one is attached at.
+  // The Intermediate Stage on the same link it's attached at, or 0 for the end of the link.
+  uint64 stage_id = 7;
+  // 8 to 19 are held for Exceptions.
 }
 
 // Chunk EXCEPTIONS.

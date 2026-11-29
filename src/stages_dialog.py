@@ -3,7 +3,7 @@
 from PyQt6.QtCore import QSize, Qt
 from PyQt6.QtGui import QFont, QIcon
 from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QHeaderView, QLineEdit, QListWidget,
-                             QListWidgetItem, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+                             QListWidgetItem, QMessageBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from descent import Descent
 from icons import icon, pixmap
@@ -27,6 +27,24 @@ def stage_icon() -> QIcon:
     result = icon("milestone", "accent")
     result.addPixmap(pixmap("milestone", theme.colors.get("accent_text", "#ffffff")), QIcon.Mode.Selected)
     return result
+
+# What to do with the Exceptions attached at a Stage that's being removed.
+MOVE_TO_END, DROP = "end", "drop"
+
+def ask_about_exceptions(parent: QWidget, stage: IntermediateStage, count: int) -> str | None:
+    """Ask what to do with the `count` Exceptions attached at a Stage you're removing: MOVE_TO_END, DROP, or None to keep the Stage."""
+    box = QMessageBox(QMessageBox.Icon.Question, "Remove Stage", "", QMessageBox.StandardButton.Cancel, parent)
+    ones = "one Exception is" if count == 1 else f"{count} Exceptions are"
+    box.setText(f"{ones[0].upper()}{ones[1:]} attached at {stage.name}. What should happen to {'it' if count == 1 else 'them'}?")
+    box.setInformativeText("At the end of the link, the Changes after the Stage no longer run on the Forms they keep. "
+                           "Removed ones go back to what the Changes make the next time you Recalculate.")
+    move = box.addButton("Move to the End", QMessageBox.ButtonRole.AcceptRole)
+    drop = box.addButton("Remove Them" if count != 1 else "Remove It", QMessageBox.ButtonRole.DestructiveRole)
+    box.setDefaultButton(move)
+    box.exec()
+    clicked = box.clickedButton()
+    box.deleteLater()
+    return MOVE_TO_END if clicked is move else DROP if clicked is drop else None
 
 class StagesDialog(QDialog):
     """Lists the Intermediate Stages on the links into a daughter Language, between its Changes, and shows the Lexicon at each.
@@ -169,9 +187,18 @@ class StagesDialog(QDialog):
         self._refresh(stage)
 
     def remove_stage(self):
-        if self.selected is None:
+        """Remove the picked Stage. If Exceptions are attached at it, ask whether they move to the end of the link or go too."""
+        stage = self.selected
+        if stage is None:
             return
-        self.project.descents.remove_stage(self.selected)
+        attached = self.project.descents.exceptions_at(stage)
+        drop = False
+        if attached:
+            answer = ask_about_exceptions(self, stage, len(attached))
+            if answer is None:
+                return
+            drop = answer == DROP
+        self.project.descents.remove_stage(stage, drop_exceptions=drop)
         self._refresh(None)
 
     def _on_link_picked(self):
@@ -241,14 +268,34 @@ class StagesDialog(QDialog):
         self.table.setColumnCount(3)
         self.table.setHorizontalHeaderLabels(["Gloss", parent.name, stage.name])
         self.table.setRowCount(len(drafts))
+        kept = self._kept_here(link, stage)
         for row, draft in enumerate(drafts):
             glosses = ", ".join(draft.earlier.glosses) or "(no Gloss)"
             self.table.setItem(row, 0, QTableWidgetItem(glosses))
             self.table.setItem(row, 1, QTableWidgetItem(f"/{draft.earlier.form}/" if draft.earlier.form else "(no Form yet)"))
-            self.table.setItem(row, 2, QTableWidgetItem(f"/{draft.form}/" if draft.form else "(no Form yet)"))
+            item = QTableWidgetItem(f"/{draft.form}/" if draft.form else "(no Form yet)")
+            # A Form kept by an Exception at this Stage or an earlier one is marked, since the Changes didn't make it.
+            if draft.earlier.id in kept:
+                item.setText(item.text() + "  ✎")
+                item.setToolTip(f"Kept by an Exception at {kept[draft.earlier.id]}")
+            self.table.setItem(row, 2, item)
+
+    def _kept_here(self, link: Descent, stage: IntermediateStage) -> dict[int, str]:
+        # The parent Entries whose Form an Exception keeps at this Stage or one before it, with that Stage's name.
+        descents = self.project.descents
+        stages = descents.stages(link)
+        kept = {}
+        for exception in descents.exceptions(link):
+            at = descents.exception_stage(exception)
+            if exception.form is None or at is None or stages.index(at) > stages.index(stage):
+                continue
+            for etymon in descents.entry_of(exception).etymons:
+                if etymon.descent_id == link.id:
+                    kept[etymon.earlier_entry_id] = at.name
+        return kept
 
     def _show_error(self, message: str):
         self.error.setText(message)
         self.error.setVisible(bool(message))
 
-__all__ = ["StagesDialog", "stage_place_text"]
+__all__ = ["DROP", "MOVE_TO_END", "StagesDialog", "ask_about_exceptions", "stage_place_text"]

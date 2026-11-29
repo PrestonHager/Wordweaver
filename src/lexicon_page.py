@@ -193,7 +193,7 @@ class LexiconPage(QWidget):
         descents = self.project.descents
         is_daughter = bool(descents.links_into(self.language))
         self.exceptions_filter.setVisible(is_daughter)
-        excepted = {exception.entry_id for exception in descents.exceptions_into(self.language)}
+        excepted = {exception.entry_id: exception for exception in descents.exceptions_into(self.language)}
         if self.exceptions_filter.isChecked() and is_daughter:
             entries = [entry for entry in entries if entry.id in excepted]
         # Then show each Entry as its Form, Part of Speech, Glosses, and Tags, and keep its ID on the item to find it again.
@@ -225,8 +225,10 @@ class LexiconPage(QWidget):
             if tag_names:
                 text += f"  [{', '.join(tag_names)}]"
             # A hand-edited inherited Entry is marked, since Recalculation keeps it as it is.
+            # One at an Intermediate Stage says which, since the Changes after it still run on it.
             if entry.id in excepted:
-                text += "  ✎ Exception"
+                stage = descents.exception_stage(excepted[entry.id])
+                text += "  ✎ Exception" + (f" at {stage.name}" if stage is not None else "")
             # An Entry that breaks the rules gets them as a tooltip, and listed under it when we're filtering for them.
             violations = [violation.message for violation in breaking.get(entry.id, [])]
             if violations and self.breaking_filter.isChecked():
