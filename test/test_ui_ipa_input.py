@@ -186,12 +186,15 @@ class TestEveryIpaField(IpaSettingsTestCase):
             self.window.phonotactics_page.check_card.form_input,
             self.window.texts_page.text_card.coin_form_input,
             self.window.orthography_page.orthography_card.phonemes_input,
+            self.window.sound_changes_page.notation_input,
         ]
         for field in fields:
             self.assertIsInstance(field, IpaLineEdit)
 
     def test_pages_find_their_language(self):
         self.assertEqual(find_inventory(self.window.phonotactics_page.check_card.form_input), ["t", "a", "ʔ", "ə"])
+        # The Sound Changes page finds it from the window, which knows the picked Language.
+        self.assertEqual(find_inventory(self.window.sound_changes_page.notation_input), ["t", "a", "ʔ", "ə"])
 
     def test_field_without_a_language_has_an_empty_inventory(self):
         field = IpaLineEdit()
