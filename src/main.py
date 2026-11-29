@@ -15,9 +15,11 @@ import pyperclip
 from about import About
 from concepticon import concept_lists
 from detach_dialog import DetachDialog
+from shared_ancestor_dialog import SharedAncestorDialog
 from grammar_page import GrammarPage
 from icons import bind_icon, icon as make_icon
 from lexicon_page import LexiconPage
+from orthography_page import OrthographyPage
 from pages import OverviewPage, WelcomePage
 from phonology_page import PhonologyPage
 from phonotactics_page import PhonotacticsPage
@@ -25,6 +27,8 @@ from project_settings import ProjectSettings
 from recalculation_report_dialog import RecalculationReportDialog, report_summary
 from sound_changes_dialog import SoundChangesDialog
 from stages_dialog import StagesDialog
+from scripts_page import ScriptsPage
+from texts_page import TextsPage
 from theme import theme
 from widgets import Button, label
 from wordweaver_project import Language, LanguageKind, Project, ProjectFileError
@@ -36,6 +40,9 @@ NAV = [
     ("phonotactics", "Phonotactics", "parentheses"),
     ("lexicon", "Lexicon", "book-open"),
     ("grammar", "Grammar", "book-type"),
+    ("scripts", "Scripts", "pen-tool"),
+    ("orthographies", "Orthographies", "spell-check"),
+    ("texts", "Texts", "scroll-text"),
 ]
 
 class App(QMainWindow):
@@ -90,6 +97,7 @@ class App(QMainWindow):
         self.report_dialog: RecalculationReportDialog | None = None
         self.overview_page.stages_requested.connect(self.edit_stages)
         self.overview_page.detach_requested.connect(self.detach)
+        self.overview_page.ancestor_requested.connect(self.add_shared_ancestor)
         self.phonology_page = PhonologyPage(self.pages)
         self.phonology_page.changed.connect(self._on_inventory_changed)
         self.phonotactics_page = PhonotacticsPage(self.pages)
@@ -99,8 +107,18 @@ class App(QMainWindow):
         self.lexicon_page.inventory_changed.connect(self._on_lexicon_inventory_changed)
         self.grammar_page = GrammarPage(self.pages)
         self.grammar_page.changed.connect(self._refresh_lexicon)
+        # Scripts belong to the Project, so this page doesn't follow the Language picker.
+        self.scripts_page = ScriptsPage(self.pages)
+        # Orthographies write with the Scripts, and the Lexicon shows their spellings, so both follow Script edits.
+        self.scripts_page.changed.connect(self._on_scripts_changed)
+        self.orthography_page = OrthographyPage(self.pages)
+        self.orthography_page.changed.connect(self._refresh_lexicon)
+        # Coining a word in a Text adds an Entry, so the Lexicon follows Text edits.
+        self.texts_page = TextsPage(self.pages)
+        self.texts_page.changed.connect(self._refresh_lexicon)
         self.page_widgets = {"overview": self.overview_page, "phonology": self.phonology_page, "phonotactics": self.phonotactics_page, "lexicon": self.lexicon_page,
-                             "grammar": self.grammar_page}
+                             "grammar": self.grammar_page, "scripts": self.scripts_page,
+                             "orthographies": self.orthography_page, "texts": self.texts_page}
         for page in self.page_widgets.values():
             self.pages.addWidget(page)
 
@@ -113,8 +131,14 @@ class App(QMainWindow):
 
     def _refresh_lexicon(self):
         # The Lexicon page checks Forms against the Phonotactics, so it's redrawn when Entries or rules change.
+        # Texts show inflected and spelled Forms, so they follow the same changes.
         if self.project is not None and self.language is not None:
             self.lexicon_page.refresh(self.project, self.language)
+            self.texts_page.refresh()
+
+    def _on_scripts_changed(self):
+        self.orthography_page.refresh()
+        self._refresh_lexicon()
 
     def _build_sidebar(self, parent: QWidget) -> QWidget:
         sidebar = QWidget(parent)
@@ -229,7 +253,7 @@ class App(QMainWindow):
     def _update_main_view(self):
         # First, turn the menu actions on or off for whether a Project is open.
         has_project = self.project is not None
-        for key in ("close", "save", "save_as", "compact", "export_csv", "seed", "settings", "copy", "overview", "phonology", "phonotactics", "lexicon", "grammar"):
+        for key in ("close", "save", "save_as", "compact", "export_csv", "seed", "settings", "copy", "overview", "phonology", "phonotactics", "lexicon", "grammar", "scripts", "orthographies", "texts"):
             self.menu_actions[key].setEnabled(has_project)
         self.menu_actions["paste"].setEnabled(has_project and pyperclip.paste() != '')
         # Then show the welcome page or the workspace.
@@ -265,6 +289,11 @@ class App(QMainWindow):
         self.phonotactics_page.set_language(self.language)
         self.lexicon_page.refresh(self.project, self.language)
         self.grammar_page.set_language(self.language, self.project)
+        # The Scripts page only starts over when a different Project opens, so switching Language keeps the picked Script.
+        if self.scripts_page.project is not self.project:
+            self.scripts_page.set_project(self.project)
+        self.orthography_page.set_language(self.project, self.language)
+        self.texts_page.set_language(self.project, self.language)
 
     def _open_page(self, key: str, language: Language | None = None):
         # Switch Language first if a card asked for a different one.
@@ -380,7 +409,15 @@ class App(QMainWindow):
         daughter = daughter or self.language
         if self.project is None or daughter is None or not self.project.descents.links_into(daughter):
             return
-        StagesDialog(self.project, daughter, self).exec()
+        dialog = StagesDialog(self.project, daughter, self)
+        dialog.exec()
+        for language in dialog.promoted:
+            parent = self.project.descents.parents(language)
+            message = (f"Promoted {language.name} to a Language between {parent[0].name if parent else 'its parent'} and {daughter.name}. "
+                       f"Recalculate {daughter.name}: its Forms come out the same.")
+            self.status_bar.showMessage(message, 8000)
+            self.logger.info(message)
+        dialog.deleteLater()
         self._update_project_view()
 
     def detach(self, daughter: Language | None = None):
@@ -397,6 +434,29 @@ class App(QMainWindow):
         parent = self.project.descents.parent_of(descent)
         report = self.project.descents.detach(descent)
         message = f"Detached {daughter.name} from {parent.name}: {len(report.ordinary)} inherited " + ("Entry is" if len(report.ordinary) == 1 else "Entries are") + " ordinary now."
+        self.status_bar.showMessage(message, 8000)
+        self.logger.info(message)
+        self._update_project_view()
+
+    def add_shared_ancestor(self, parent: Language | None = None):
+        # Show the suggested shared ancestor for some of a Language's daughters, and only add it once the user accepts.
+        parent = parent or self.language
+        if self.project is None or parent is None or not self.project.shared_ancestors(parent):
+            return
+        dialog = SharedAncestorDialog(self.project, parent, self)
+        accepted = dialog.exec() == QDialog.DialogCode.Accepted
+        suggestion, name = dialog.suggestion, dialog.name
+        dialog.deleteLater()
+        if not accepted or suggestion is None or not name:
+            return
+        try:
+            ancestor = self.project.add_shared_ancestor(suggestion, name)
+        except ValueError as e:
+            QMessageBox.warning(self, "Shared Ancestor", f"Couldn't add {name}: {e}")
+            return
+        daughters = [self.project.descents.daughter_of(link).name for link in suggestion.links]
+        message = (f"Added {ancestor.name} between {parent.name} and {', '.join(daughters)}. "
+                   f"Recalculate {'them' if len(daughters) > 1 else daughters[0]}: their Forms come out the same.")
         self.status_bar.showMessage(message, 8000)
         self.logger.info(message)
         self._update_project_view()
