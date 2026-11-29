@@ -257,10 +257,16 @@ _Avoid_: Writing system, spelling, romanization (that's just one Orthography)
 **Spelling Rule**:
 One rule of an Orthography that writes a Phoneme or a sequence of Phonemes with Graphemes, like /ʃ/ → "sh".
 Rules are tried longest match first, so a digraph rule beats single-Phoneme rules.
+A rule's unit says what it matches: Phonemes anywhere, a **Syllable** (tried first at the start of each syllable, for syllabaries), or a **Vowel Mark**.
 _Avoid_: Mapping, transliteration rule
 
+**Vowel Mark**:
+A Grapheme an abugida puts on a consonant for the vowel after it in the same syllable, like ि for /i/ in Devanagari.
+The **Inherent Vowel** is the one a consonant letter carries without a mark, written as a Vowel Mark rule with no Graphemes.
+_Avoid_: Matra (that's Devanagari's own word), diacritic
+
 **Spelling Gap**:
-A Form an Orthography can't fully spell, because some of its Phonemes have no Spelling Rule.
+A Form an Orthography can't fully spell, because some of its Phonemes, or syllables, have no Spelling Rule.
 _Avoid_: Missing spelling, error
 
 **Writing System Type**:

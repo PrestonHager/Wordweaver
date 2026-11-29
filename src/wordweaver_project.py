@@ -11,7 +11,7 @@ from allophones import AllophoneRule, AllophoneRules
 from grammar import DerivationRule, Grammar, GrammaticalCategory, InflectionAction, InflectionClass, InflectionRule, IrregularForm, IrregularOrigin, MorphologicalType, Paradigm, PartOfSpeech, Value, WordOrder
 from lexicon import AffixType, ConceptReference, ConceptSource, Definition, Entry, Form, Lexicon, MorphemeRole
 from lexicon_csv import export_csv
-from orthography import Orthographies, Orthography, SpellingGap, SpellingRule, WritingSystemType
+from orthography import Orthographies, Orthography, SpellingGap, SpellingRule, SpellingUnit, WritingSystemType
 from phoneme_classes import DEFAULT_CLASS_ID_BLOCK, PhonemeClass, PhonemeClasses
 from phonology import Phoneme, PhonemeInventory
 from sound_context import WORD_BOUNDARY, Context, ContextSide
@@ -66,7 +66,7 @@ class Language:
         self._allophone_rules = AllophoneRules(self.inventory, self._classes, new_id)
         self._phonotactics = Phonotactics(self.inventory, self._classes, new_id, Suprasegmentals())
         self._grammar = Grammar(self.lexicon, new_id, self.inventory, self._classes)
-        self._orthographies = Orthographies(new_id)
+        self._orthographies = Orthographies(new_id, self._phonotactics.syllabify)
 
     @property
     def id(self) -> int:
@@ -409,7 +409,7 @@ class Project:
                 for rule_position, rule in enumerate(orthography.rules):
                     contents.add_record(ChunkType.SPELLING_RULES, pb.SpellingRule(
                         id=rule.id, orthography_id=orthography.id, phonemes=[strings.index(symbol) for symbol in rule.phonemes],
-                        grapheme_ids=rule.grapheme_ids, position=rule_position))
+                        grapheme_ids=rule.grapheme_ids, position=rule_position, unit=int(rule.unit)))  # pyright: ignore[reportArgumentType]  SpellingUnit has the proto enum's values.
             for phoneme in language.inventory:
                 # The Frequency is left out when there isn't one, so it loads back as None.
                 contents.add_record(ChunkType.PHONEMES, pb.Phoneme(id=phoneme.id, language_id=language.id, symbol=strings.index(phoneme.symbol), frequency=language.inventory.frequency(phoneme.symbol)))
@@ -848,7 +848,10 @@ def _load_orthographies(project: "Project", contents: FileContents, languages: d
             grapheme = project.scripts.grapheme(grapheme_id)
             if grapheme is not None and grapheme.script_id != orthography.script.id:
                 raise CorruptFileError(f"Spelling Rule {record.id} writes a Grapheme from another Script")
-        orthography._restore_rule(SpellingRule(record.id, phonemes, tuple(record.grapheme_ids)))
+        # An unknown unit can't fall back like a Writing System Type can, since it changes how the rule spells.
+        if record.unit not in set(SpellingUnit):
+            raise CorruptFileError(f"Spelling Rule {record.id} has a unit this version doesn't know")
+        orthography._restore_rule(SpellingRule(record.id, phonemes, tuple(record.grapheme_ids), SpellingUnit(record.unit)))
 
 def _load_irregular_forms(project: "Project", contents: FileContents):
     # Put back each Entry's Irregular Forms, once the Entries and Values they point at are loaded.
@@ -905,4 +908,4 @@ def _load_inflection_class_id(record, grammar: Grammar, part_of_speech_id: int |
     # The default is kept as None in memory, so the Entry follows it.
     return None if inflection_class.is_default else inflection_class.id
 
-__all__ = ["DEFAULT_GLOSS_LANGUAGE", "Language", "LanguageKind", "Project", "ProjectFileError", "CorruptFileError", "NewerVersionError", "UnknownChunkError", "Tag", "normalize_language_code", "Grapheme", "Script", "Scripts", "WritingDirection", "Orthography", "Orthographies", "SpellingRule", "WritingSystemType", "WORD_BOUNDARY", "AllophoneRule", "Context", "SyllableStructure", "Grammar", "GrammaticalCategory", "PartOfSpeech", "Value"]
+__all__ = ["DEFAULT_GLOSS_LANGUAGE", "Language", "LanguageKind", "Project", "ProjectFileError", "CorruptFileError", "NewerVersionError", "UnknownChunkError", "Tag", "normalize_language_code", "Grapheme", "Script", "Scripts", "WritingDirection", "Orthography", "Orthographies", "SpellingRule", "SpellingUnit", "WritingSystemType", "WORD_BOUNDARY", "AllophoneRule", "Context", "SyllableStructure", "Grammar", "GrammaticalCategory", "PartOfSpeech", "Value"]

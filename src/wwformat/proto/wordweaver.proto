@@ -489,6 +489,16 @@ message OrthographyTable {
   repeated Orthography records = 1;
 }
 
+// What a Spelling Rule matches. The values match SpellingUnit in orthography.py.
+// PHONEMES is 0, so a rule saved before units loads as a Phoneme rule.
+enum SpellingUnit {
+  SPELLING_UNIT_PHONEMES = 0;
+  // The start of a syllable, usually the whole syllable, for syllabaries.
+  SPELLING_UNIT_SYLLABLE = 1;
+  // A vowel right after a consonant in its syllable, for abugidas. No Graphemes means the inherent vowel.
+  SPELLING_UNIT_VOWEL_MARK = 2;
+}
+
 // One Spelling Rule: a Phoneme sequence and the Graphemes it's written with.
 // An Orthography's rules are kept in `position` order, then ID order for any ties.
 // Fields 6-19 are held for the rule's unit, context, and the other kinds of rule in spec #22.
@@ -501,6 +511,8 @@ message SpellingRule {
   // An ID that isn't in the Orthography's Script is a Grapheme that was removed, so the rule is broken.
   repeated uint64 grapheme_ids = 4;
   uint32 position = 5;
+  // What the rule matches. Old files don't have it, so their rules are Phoneme rules.
+  SpellingUnit unit = 13;
 }
 
 // Chunk SPELLING_RULES.

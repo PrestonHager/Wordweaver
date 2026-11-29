@@ -9,7 +9,7 @@ from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QFrame, QHBoxLayout, 
                              QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from lexicon import Form
-from orthography import Orthography, SpellingRule, WritingSystemType
+from orthography import Orthography, SpellingRule, SpellingUnit, WritingSystemType
 from scripts_page import script_font
 from theme import theme
 from widgets import Button, Card, EmptyState, PageHeader, label
@@ -18,6 +18,14 @@ from wordweaver_project import Language, Project
 # What a rule shows for a Grapheme that was removed from its Script.
 REMOVED_GRAPHEME = "(removed)"
 BROKEN_TIP = "A Grapheme this rule writes was removed from the Script, so the rule spells nothing until you fix it."
+# What each unit does, for the unit picker and the rule table.
+UNIT_TIPS = {
+    SpellingUnit.PHONEMES: "Writes these Phonemes wherever they are.",
+    SpellingUnit.SYLLABLE: "Writes a whole syllable, or the start of one, for a syllabary. "
+                           "It's tried before the Phoneme rules, and the Form is split into syllables with the Phonotactics.",
+    SpellingUnit.VOWEL_MARK: "Writes a vowel that comes right after a consonant in its syllable, as a mark, for an abugida. "
+                             "Leave the Graphemes empty for the inherent vowel. Elsewhere the vowel's Phoneme rule writes it.",
+}
 
 def _plural(count: int, noun: str) -> str:
     return f"{count} {noun}{'' if count == 1 else 's'}"
@@ -248,11 +256,12 @@ class OrthographyCard(Card):
         rules_title.addStretch()
         self.content.addLayout(rules_title)
         how_to = label("Each rule writes a Phoneme or a sequence of Phonemes with Graphemes. The longest rule that fits wins, "
-                       "so a rule for /ts/ beats the rules for /t/ and /s/. Of two rules for the same Phonemes, the higher one wins.", "muted", self)
+                       "so a rule for /ts/ beats the rules for /t/ and /s/. Of two rules for the same Phonemes, the higher one wins. "
+                       "Syllable rules write a whole syllable, and vowel mark rules put a vowel on the consonant before it.", "muted", self)
         how_to.setWordWrap(True)
         self.content.addWidget(how_to)
-        self.table = QTableWidget(0, 3, self)
-        self.table.setHorizontalHeaderLabels(["Phonemes", "Spelling", "Graphemes"])
+        self.table = QTableWidget(0, 4, self)
+        self.table.setHorizontalHeaderLabels(["Phonemes", "Spelling", "Graphemes", "Unit"])
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
@@ -268,6 +277,12 @@ class OrthographyCard(Card):
 
         # And the boxes and buttons to add and change them.
         row = QHBoxLayout()
+        self.unit_picker = QComboBox(self)
+        for unit in SpellingUnit:
+            self.unit_picker.addItem(str(unit), int(unit))
+            self.unit_picker.setItemData(self.unit_picker.count() - 1, UNIT_TIPS[unit], Qt.ItemDataRole.ToolTipRole)
+        self.unit_picker.setToolTip("What the rule matches: Phonemes anywhere, a syllable, or a vowel mark")
+        row.addWidget(self.unit_picker)
         self.phonemes_input = QLineEdit(self)
         self.phonemes_input.setPlaceholderText("Phonemes, like ʃ or ts")
         self.phonemes_input.returnPressed.connect(self.add_rule)
@@ -282,7 +297,7 @@ class OrthographyCard(Card):
         row.addWidget(self.add_button)
         self.content.addLayout(row)
         buttons = QHBoxLayout()
-        self.update_button = Button("Update", "pencil", tooltip="Give the picked rule these Phonemes and Graphemes", parent=self)
+        self.update_button = Button("Update", "pencil", tooltip="Give the picked rule this unit, these Phonemes, and these Graphemes", parent=self)
         self.update_button.clicked.connect(self.update_rule)
         buttons.addWidget(self.update_button)
         self.up_button = Button(icon="arrow-up", tooltip="Move the picked rule up, so it wins ties", parent=self)
@@ -310,6 +325,9 @@ class OrthographyCard(Card):
         self.orthography = orthography
         self.phonemes_input.clear()
         self.graphemes_input.clear()
+        # A syllabary is mostly syllable rules, so start there.
+        syllabary = orthography is not None and orthography.writing_system_type is WritingSystemType.SYLLABARY
+        self.unit_picker.setCurrentIndex(list(SpellingUnit).index(SpellingUnit.SYLLABLE if syllabary else SpellingUnit.PHONEMES))
         self.error.hide()
         self.table.clearSelection()
         self.refresh()
@@ -339,15 +357,20 @@ class OrthographyCard(Card):
             self.table.setItem(row, 0, phonemes)
             graphemes = orthography.graphemes_of(rule)
             spelled = "".join(g.text for g in graphemes if g is not None and g.text is not None)
-            shown = QTableWidgetItem(spelled if graphemes else "(not written)")
+            shown = QTableWidgetItem(spelled if graphemes else ("(inherent vowel)" if rule.unit is SpellingUnit.VOWEL_MARK else "(not written)"))
             if graphemes:
                 shown.setFont(font)
             else:
                 shown.setForeground(muted)
             self.table.setItem(row, 1, shown)
             names = QTableWidgetItem(" + ".join(g.name if g is not None else REMOVED_GRAPHEME for g in graphemes) or "nothing")
+            unit = QTableWidgetItem(str(rule.unit))
+            unit.setToolTip(UNIT_TIPS[rule.unit])
+            if rule.unit is SpellingUnit.PHONEMES:
+                unit.setForeground(muted)
+            self.table.setItem(row, 3, unit)
             if orthography.is_broken(rule):
-                for item in (phonemes, shown, names):
+                for item in (phonemes, shown, names, unit):
                     item.setForeground(danger)
                     item.setToolTip(BROKEN_TIP)
             self.table.setItem(row, 2, names)
@@ -372,6 +395,7 @@ class OrthographyCard(Card):
         # Fill the boxes with the picked rule, so it's ready to change.
         picked = self.picked()
         if picked is not None and self.orthography is not None:
+            self.unit_picker.setCurrentIndex(list(SpellingUnit).index(picked.unit))
             self.phonemes_input.setText(picked.notation)
             graphemes = self.orthography.graphemes_of(picked)
             # Graphemes without a code point can't be typed, so they're left out of the box.
@@ -402,7 +426,8 @@ class OrthographyCard(Card):
         assert self.orthography is not None
         symbols = self.language.inventory.symbols if self.language is not None else []
         phonemes = Form.parse(self.phonemes_input.text(), symbols)
-        return phonemes, self.orthography.parse_graphemes(self.graphemes_input.text())
+        unit = SpellingUnit(self.unit_picker.currentData())
+        return phonemes, self.orthography.parse_graphemes(self.graphemes_input.text()), unit
 
     def add_rule(self):
         if self.orthography is None:
