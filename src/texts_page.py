@@ -6,7 +6,7 @@
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QBrush, QColor, QFont
-from PyQt6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFrame, QHBoxLayout, QHeaderView, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
+from PyQt6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QFrame, QHBoxLayout, QHeaderView, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
                              QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from interlinear import interlinear_gloss
@@ -15,6 +15,8 @@ from interlinear_view import InterlinearView
 from lexicon import Form
 from orthography import Orthography
 from script_text import ScriptWriter, WrittenText, WrittenTextDelegate, set_written
+from seed_text_dialog import SeedTextDialog, WordsYouNeedDialog
+from seed_texts import add_missing_words, missing_words, seed_text, seed_texts
 from texts import ResolvedToken, Sentence, SpelledSentence, Text, UnknownWordToken, WordToken, join_tokens
 from theme import theme
 from widgets import Button, Card, EmptyState, PageHeader, label
@@ -94,6 +96,10 @@ class TextListCard(Card):
         self.add_button = Button("Add", "plus", "primary", parent=self)
         self.add_button.clicked.connect(self.add_text)
         row.addWidget(self.add_button)
+        self.seed_button = Button("New Text from Seed…", "sprout", tooltip="Start a Text from a well-known passage, like The North Wind and the Sun, "
+                                  "with its English Sentences ready to translate", parent=self)
+        self.seed_button.clicked.connect(self.add_from_seed)
+        row.addWidget(self.seed_button)
         self.rename_button = Button("Rename", "pencil", parent=self)
         self.rename_button.clicked.connect(self.rename_text)
         row.addWidget(self.rename_button)
@@ -152,6 +158,7 @@ class TextListCard(Card):
     def _update_buttons(self):
         picked = self.picked()
         self.add_button.setEnabled(self.language is not None)
+        self.seed_button.setEnabled(self.language is not None)
         self.rename_button.setEnabled(picked is not None)
         self.remove_button.setEnabled(picked is not None)
 
@@ -172,6 +179,39 @@ class TextListCard(Card):
         self.refresh()
         self.pick(text)
         self.changed.emit()
+
+    def add_from_seed(self) -> Text | None:
+        """Pick a bundled text and add a Text from it, then offer to add the words it needs that aren't in the Lexicon yet."""
+        if self.language is None:
+            return None
+        try:
+            seeds = seed_texts()
+        except (OSError, ValueError) as e:
+            QMessageBox.warning(self, "Couldn't Read Seed Texts", str(e))
+            return None
+        if not seeds:
+            QMessageBox.information(self, "No Seed Texts", "There aren't any texts to seed from.")
+            return None
+        dialog = SeedTextDialog(seeds, self)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return None
+        seed = dialog.picked()
+        if seed is None:
+            return None
+        text = seed_text(self.language.texts, seed)
+        self._show_error(None)
+        self.name_input.clear()
+        self.refresh()
+        self.pick(text)
+        self.changed.emit()
+        # Then the words you'll need. Skipping it leaves the Text as it is.
+        words = missing_words(self.language.lexicon, seed.words)
+        if words:
+            needed = WordsYouNeedDialog(text.name, words, self)
+            if needed.exec() == QDialog.DialogCode.Accepted and needed.ticked():
+                add_missing_words(self.language.lexicon, needed.ticked())
+                self.changed.emit()
+        return text
 
     def rename_text(self):
         picked = self.picked()

@@ -880,20 +880,26 @@ class Lexicon:
 
         Each one gets an empty Form, the concept's Gloss, and its Concept Reference.
         Concepts that a Definition in this Lexicon already links to are skipped, so seeding twice doesn't make duplicates.
+        A list can have the same concept twice under different words, like "desk" and "table", and then they're one Entry with both Glosses.
         Returns the new Entries.
         """
         linked = {d.concept_reference for entry in self._entries.values() for d in entry._definitions if d.concept_reference is not None}
-        added = []
+        added: dict[ConceptReference, Entry] = {}
         for concept in concepts:
             reference = concept.reference
+            entry = added.get(reference)
+            if entry is not None:
+                # The list has this concept already, so its word becomes another Gloss of the same Definition.
+                definition = entry._definitions[0]
+                if concept.seed_gloss.strip() and concept.seed_gloss.strip() not in definition.glosses:
+                    self.edit_definition(entry, definition, definition.glosses + (concept.seed_gloss,))
+                continue
             if reference in linked:
                 continue
             entry = self.add(Form(), [concept.seed_gloss])
             self.set_concept_reference(entry, entry._definitions[0], reference)
-            # Remember it too, in case a list has the same concept twice.
-            linked.add(reference)
-            added.append(entry)
-        return added
+            added[reference] = entry
+        return list(added.values())
 
     def homophones_of(self, form: Form | str, exclude: Entry | None=None) -> list[Entry]:
         """Every Entry with exactly this Form, other than `exclude`, in the order they were added.
