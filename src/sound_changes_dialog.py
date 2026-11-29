@@ -7,7 +7,8 @@ from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QDialogButto
 
 from change_preview_dialog import PreviewDialog, TraceDialog
 from descent import Descent
-from language_change import LanguageChange
+from language_change import REGULAR, LanguageChange, Scope
+from scope_dialog import ScopeDialog, scope_text
 from sound_change import NotationError, SoundChange
 from sound_change_builder import SoundChangeBuilder
 from sound_change_catalog import CatalogEntry
@@ -16,12 +17,17 @@ from theme import theme
 from widgets import Button, DialogBody, fit_to_screen, label
 from wordweaver_project import Language, Project
 
-def change_text(change: LanguageChange) -> str:
-    """One Change as a line in a list, like "p > b / V_V   Lenition: a sound softens", with "(off)" when it's turned off."""
+def change_text(change: LanguageChange, parent: Language | None=None) -> str:
+    """One Change as a line in a list, like "p > b / V_V   Lenition: a sound softens", with "(off)" when it's turned off.
+
+    Given the link's parent, it also shows a Scope that isn't plain Regular, like "[Sporadic: 2 Entries · verb]".
+    """
     text = change.notation
     about = ": ".join(part for part in (change.name, change.description) if part)
     if about:
         text += f"   {about}"
+    if parent is not None and change.scope != REGULAR:
+        text += f"   [{scope_text(change.scope, parent)}]"
     if not change.enabled:
         text += "   (off)"
     return text
@@ -99,6 +105,14 @@ class SoundChangesDialog(QDialog):
         self.description_input.setPlaceholderText("Plain description, like a sound softens")
         names.addWidget(self.description_input, 2)
         layout.addLayout(names)
+        # The Scope is picked in its own dialog, and saved as soon as it's picked.
+        scope_row = QHBoxLayout()
+        self.scope_label = label("", "muted", self)
+        scope_row.addWidget(self.scope_label, 1)
+        self.scope_button = Button("Scope", "funnel", "ghost", tooltip="Pick which Entries the Change applies to", parent=self)
+        self.scope_button.clicked.connect(self.edit_scope)
+        scope_row.addWidget(self.scope_button)
+        layout.addLayout(scope_row)
         self.error = label("", "error", self)
         self.error.setWordWrap(True)
         self.error.hide()
@@ -214,6 +228,21 @@ class SoundChangesDialog(QDialog):
         change.description = self.description_input.text()
         self._refresh(change)
 
+    def edit_scope(self):
+        """Open the Scope dialog for the picked Change, and save the Scope if it's OK'd."""
+        change, link = self.selected, self.link
+        if change is None or link is None:
+            return
+        dialog = ScopeDialog(self.project.descents.parent_of(link), change.scope, self)
+        if dialog.exec() == ScopeDialog.DialogCode.Accepted:
+            self.set_scope(dialog.scope())
+
+    def set_scope(self, scope: Scope):
+        """Give the picked Change a new Scope."""
+        if self.selected is None:
+            return
+        self.project.descents.set_scope(self.selected, scope)
+        self._refresh(self.selected)
     def open_builder(self):
         """Build a Change in plain language, starting from the picked Change or what's in the notation box, and save it."""
         link = self.link
@@ -318,7 +347,8 @@ class SoundChangesDialog(QDialog):
 
     def _style_item(self, item: QListWidgetItem, change: LanguageChange):
         # Changes that are off are greyed out and say so, so you can spot them at a glance.
-        item.setText(change_text(change))
+        link = self.link
+        item.setText(change_text(change, self.project.descents.parent_of(link) if link is not None else None))
         item.setCheckState(Qt.CheckState.Checked if change.enabled else Qt.CheckState.Unchecked)
         item.setForeground(QColor(theme.color("text" if change.enabled else "muted")))
         item.setToolTip("On. Untick to turn it off. Drag it to run it earlier or later." if change.enabled else
@@ -350,6 +380,12 @@ class SoundChangesDialog(QDialog):
         self.description_input.setText(change.description if change is not None else "")
         self.save_button.setEnabled(isinstance(change, SoundChange))
         self.remove_button.setEnabled(change is not None)
+        self.scope_button.setEnabled(change is not None)
+        link = self.link
+        if change is not None and link is not None:
+            self.scope_label.setText(f"Scope: {scope_text(change.scope, self.project.descents.parent_of(link))}")
+        else:
+            self.scope_label.setText("Scope: Regular. Add the Change first to pick its Scope.")
         changes = self.changes()
         index = changes.index(change) if change in changes else -1
         self.up_button.setEnabled(index > 0)

@@ -8,7 +8,7 @@ from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from language_change import Draft, LanguageChange
+from language_change import Draft, LanguageChange, Scope
 from lexicon import Entry, Etymon, EtymonKind, Form
 from loanwords import adapt
 from sound_change import SoundChange, SoundRule, parse_notation
@@ -218,6 +218,27 @@ class Descents:
         :raises ValueError: If the Change isn't on a link in this Project.
         """
         change._rule = self.read_notation(self.descent_of(change), notation)
+
+    def set_scope(self, change: LanguageChange, scope: Scope):
+        """Change which Entries a Change applies to. See Scope for how Regular and Sporadic Scopes and their filters work.
+
+        A Sporadic Scope's Entries and the filters' Parts of Speech and Inflection Classes have to be the link's parent's,
+        since Changes run on the parent's Entries. The Tags have to be the Project's. The daughter doesn't change until it's Recalculated.
+
+        :raises ValueError: If the Change isn't on a link in this Project, or the Scope points at something that isn't the parent's.
+        """
+        parent = self.parent_of(self.descent_of(change))
+        grammar = parent.grammar
+        if any(parent.lexicon.get(id) is None for id in scope.entry_ids):
+            raise ValueError(f"A Sporadic Change can only pick Entries in {parent.name}'s Lexicon")
+        if any(grammar.get_part_of_speech(p.id) is not p for p in scope.parts_of_speech):
+            raise ValueError(f"A Change can only filter by {parent.name}'s Parts of Speech")
+        if any(grammar.get_inflection_class(c.id) is not c for c in scope.inflection_classes):
+            raise ValueError(f"A Change can only filter by {parent.name}'s Inflection Classes")
+        tags = parent.lexicon.tags
+        if tags is not None and any(t not in tags for t in scope.tags):
+            raise ValueError("A Change can only filter by this Project's Tags")
+        change._scope = scope
 
     def remove_change(self, change: LanguageChange):
         """Take a Change off its link. Its ID is never handed out again.

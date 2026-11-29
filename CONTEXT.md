@@ -426,8 +426,10 @@ Turning an Intermediate Stage into a full Language, which splits its Descent lin
 _Avoid_: Conversion, upgrade
 
 **Scope**:
-Which Entries a Language Change applies to.
-It can filter by Part of Speech, Inflection Class, or Tag.
+Which Entries a Language Change applies to, checked on the parent Entry each inherited Entry comes from.
+It's Regular or Sporadic, and either kind can filter by the parent's Parts of Speech and Inflection Classes, and by Tags.
+An Entry passes a filter if it has any of the filter's values, and has to pass every filter in use, so "verbs tagged old or rare" is one Scope.
+New Changes are Regular with no filters.
 _Avoid_: Filter, target
 
 **Regular Change**:
@@ -435,7 +437,7 @@ A Language Change whose Scope is every Entry that matches its conditions.
 _Avoid_: Sound law (fine in casual talk), global change
 
 **Sporadic Change**:
-A Language Change whose Scope is a chosen set of Entries, like an irregular swap that only hit a few words.
+A Language Change whose Scope is a chosen set of the parent's Entries, like *brid* becoming *bird* and no other word.
 _Avoid_: Irregular change, one-off
 
 **Semantic Change**:
