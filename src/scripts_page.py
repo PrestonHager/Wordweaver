@@ -506,6 +506,7 @@ class ScriptsPage(QWidget):
     def set_project(self, project: Project | None):
         self.project = project
         self.list_card.set_project(project)
+        self.keyboard_card.set_project(project)
         self._update_header()
         # Start on the first Script, so there's something to look at.
         scripts = list(project.scripts) if project is not None else []

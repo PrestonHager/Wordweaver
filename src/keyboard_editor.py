@@ -4,17 +4,23 @@
 # and the buttons to export it for other systems. It sits on the Scripts page, under the Script it types.
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from PyQt6.QtCore import QRectF, QSize, Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QFont, QPainter, QPaintEvent, QPen
+from PyQt6.QtGui import QColor, QFont, QPainter, QPaintEvent, QPen, QShowEvent
 from PyQt6.QtWidgets import (QAbstractButton, QButtonGroup, QComboBox, QFileDialog, QHBoxLayout, QLineEdit, QMessageBox, QVBoxLayout,
                              QWidget)
 
 from keyboard import KEY_ROWS, Key, KeyboardLayout, Layer
 from keyboard_export import KEYBOARD_FORMATS, KeyboardFormat
+from keyboard_suggestion import fill_suggested
 from theme import theme
 from widgets import Button, Card, label
 from writing import Script
+
+if TYPE_CHECKING:
+    from orthography import Orthography
+    from wordweaver_project import Language, Project
 
 # How wide one key is, in pixels, and the gap between keys.
 KEY_UNIT = 40
@@ -105,7 +111,7 @@ class KeyboardLayoutCard(Card):
     """A Script's Keyboard Layout: pick a layer and a key, put a Grapheme on it, and export it.
 
     A picked key can be made a dead key. Then Following Keys turns the keyboard into what each key types right after it,
-    until Done turns it back.
+    until Done turns it back. Suggest Layout fills in the free keys from one of the Orthographies that write with the Script.
     """
 
     changed = pyqtSignal()  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
@@ -113,6 +119,8 @@ class KeyboardLayoutCard(Card):
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self.script: Script | None = None
+        # The Project, to find the Orthographies a suggestion can come from.
+        self.project: "Project | None" = None
         self.layer = Layer.BASE
         # The dead key whose following keys the keyboard shows, or None when it shows what keys type on their own.
         self.dead_spot: tuple[Key, Layer] | None = None
@@ -152,6 +160,26 @@ class KeyboardLayoutCard(Card):
             self.layer_buttons[layer] = button
             name_row.addWidget(button)
         self.content.addLayout(name_row)
+
+        # A suggested start, from an Orthography that writes with the Script, or from the Graphemes alone.
+        suggest_row = QHBoxLayout()
+        suggest_row.addWidget(label("Suggest from", "muted", self))
+        self.orthography_picker = QComboBox(self)
+        self.orthography_picker.setToolTip("The Orthography whose Spelling Rules and Lexicon spellings the suggestion goes by")
+        # What the user picked, kept while the list is filled again. None means they haven't picked, so it's the first one.
+        self.suggest_choice: object = None
+        self.orthography_picker.activated.connect(lambda _: setattr(self, "suggest_choice", self.orthography_picker.currentData()))
+        suggest_row.addWidget(self.orthography_picker, 1)
+        self.suggest_button = Button("Suggest Layout", "wand-sparkles", parent=self,
+                                     tooltip="Put each Grapheme on the key it looks or sounds like, with the most common ones "
+                                             "on the base layer. Keys you've mapped are kept unless you say to replace them.")
+        self.suggest_button.clicked.connect(self.suggest)
+        suggest_row.addWidget(self.suggest_button)
+        self.content.addLayout(suggest_row)
+        self.suggest_status = label("", "muted", self)
+        self.suggest_status.setWordWrap(True)
+        self.suggest_status.setVisible(False)
+        self.content.addWidget(self.suggest_status)
 
         # While a dead key's following keys are shown, a line says so, with a button to go back.
         self.dead_banner = QWidget(self)
@@ -235,10 +263,21 @@ class KeyboardLayoutCard(Card):
         cap = self.key_group.checkedButton()
         return cap.key if isinstance(cap, KeyCap) else None
 
+    def showEvent(self, a0: QShowEvent | None):
+        # Orthographies can change on their own page, so the ones to suggest from are looked up again each time it shows.
+        super().showEvent(a0)
+        self.refresh()
+
+    def set_project(self, project: "Project | None"):
+        self.project = project
+        self.refresh()
+
     def set_script(self, script: Script | None):
         # A different Script starts on the base layer with no key picked.
         if script is not self.script:
             self.script = script
+            self.suggest_status.setVisible(False)
+            self.suggest_choice = None
             self.dead_spot = None
             self._uncheck_keys()
             self.set_layer(Layer.BASE)
@@ -311,7 +350,70 @@ class KeyboardLayoutCard(Card):
             cap.setToolTip(f"{tip} (dead key)".strip() if is_dead else tip)
         for button in self.export_buttons.values():
             button.setEnabled(len(layout) > 0 or bool(layout.dead_keys()))
+        self.suggest_button.setEnabled(len(self.script) > 0 and dead is None)
+        self._fill_orthography_picker()
         self._fill_picker()
+
+    def suggestion_sources(self) -> list[tuple["Language", "Orthography"]]:
+        """The Orthographies that write with the Script, each with its Language, primary ones first."""
+        if self.project is None or self.script is None:
+            return []
+        return [(language, o) for language in self.project.languages for o in language.orthographies.by_primary() if o.script is self.script]
+
+    def _fill_orthography_picker(self):
+        # Keep what the user picked if it's still there. Otherwise the first one is picked, which is the primary Orthography if there is one.
+        picked = self.suggest_choice
+        self.orthography_picker.blockSignals(True)
+        self.orthography_picker.clear()
+        for language, orthography in self.suggestion_sources():
+            self.orthography_picker.addItem(f"{orthography.name} ({language.name})", (language.id, orthography.id))
+        self.orthography_picker.addItem("The Graphemes alone", "graphemes")
+        index = self.orthography_picker.findData(picked) if picked is not None else 0
+        self.orthography_picker.setCurrentIndex(max(index, 0))
+        self.orthography_picker.blockSignals(False)
+
+    def ask_keep_or_replace(self) -> str | None:
+        """Ask what to do with the keys already mapped: "keep" them, "replace" them, or None to cancel."""
+        box = QMessageBox(QMessageBox.Icon.Question, "Suggest Layout",
+                          "This Keyboard Layout already has keys. Keep them and fill in the free keys, "
+                          "or replace every key, and dead key, with the suggestion?", parent=self)
+        keep = box.addButton("Keep My Keys", QMessageBox.ButtonRole.AcceptRole)
+        replace = box.addButton("Replace All", QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        box.setDefaultButton(keep)
+        box.exec()
+        clicked = box.clickedButton()
+        return "keep" if clicked is keep else "replace" if clicked is replace else None
+
+    def suggest(self):
+        """Fill in the layout with a suggestion from the picked Orthography, asking first if keys are already mapped."""
+        layout = self.keyboard_layout
+        if layout is None or self.script is None:
+            return
+        replace = False
+        if len(layout) > 0 or layout.dead_keys():
+            answer = self.ask_keep_or_replace()
+            if answer is None:
+                return
+            replace = answer == "replace"
+        source = next(((language, o) for language, o in self.suggestion_sources()
+                       if (language.id, o.id) == self.orthography_picker.currentData()), None)
+        if source is not None:
+            language, orthography = source
+            suggestion = language.suggest_keyboard_layout(orthography, replace)
+        else:
+            suggestion = fill_suggested(layout, replace=replace)
+        if len(suggestion) == 0 and not suggestion.unplaced:
+            status = "Every Grapheme already has a key."
+        else:
+            status = f"Suggested {len(suggestion)} {'key' if len(suggestion) == 1 else 'keys'}."
+        if suggestion.unplaced:
+            names = ", ".join(g.name for g in suggestion.unplaced)
+            status += f" There wasn't room for {len(suggestion.unplaced)} more: {names}."
+        self.suggest_status.setText(status)
+        self.suggest_status.setVisible(True)
+        self.refresh()
+        self.changed.emit()
 
     def _fill_picker(self):
         layout, key = self.keyboard_layout, self.picked_key()

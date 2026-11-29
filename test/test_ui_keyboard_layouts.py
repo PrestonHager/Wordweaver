@@ -129,6 +129,89 @@ class TestKeyboardLayoutEditor(unittest.TestCase):
         self.assertIsNone(self.card.picked_key())
         self.assertEqual(self.card.key_caps["AD01"].output, "q")
 
+    def tengwar_orthography(self):
+        # An Orthography for the Script, writing /t/ with tinco and /p/ with parma.
+        orthography = self.project.languages[0].orthographies.add("Tengwar Mode", self.script)
+        orthography.add_rule(["t"], [self.tinco])
+        orthography.add_rule(["p"], [self.parma])
+        return orthography
+
+    def test_suggest_from_an_orthography(self):
+        self.tengwar_orthography()
+        # The picker finds Orthographies added since the page was built, and offers the Graphemes alone last.
+        self.card.refresh()
+        self.assertEqual([self.card.orthography_picker.itemText(n) for n in range(self.card.orthography_picker.count())],
+                         ["Tengwar Mode (Testish)", "The Graphemes alone"])
+        self.assertEqual(self.card.orthography_picker.currentIndex(), 0)
+        # Picking the Graphemes alone sticks when the card's redrawn.
+        self.card.orthography_picker.setCurrentIndex(1)
+        self.card.orthography_picker.activated.emit(1)
+        self.card.refresh()
+        self.assertEqual(self.card.orthography_picker.currentIndex(), 1)
+        self.card.orthography_picker.setCurrentIndex(0)
+        self.card.orthography_picker.activated.emit(0)
+        changed = mock.Mock()
+        self.page.changed.connect(changed)
+        with mock.patch.object(self.card, "ask_keep_or_replace") as ask:
+            self.card.suggest_button.click()
+        # An empty layout doesn't need asking.
+        ask.assert_not_called()
+        changed.assert_called()
+        layout = self.script.keyboard_layout
+        self.assertIs(layout.grapheme_at("AD05", Layer.BASE), self.tinco)
+        self.assertIs(layout.grapheme_at("AD10", Layer.BASE), self.parma)
+        self.assertEqual(self.card.count.text(), "2")
+        self.assertEqual((self.card.key_caps["AD05"].mapped, self.card.suggest_status.text()), (True, "Suggested 2 keys."))
+        self.assertFalse(self.card.suggest_status.isHidden())
+
+    def test_suggest_asks_before_touching_mapped_keys(self):
+        self.tengwar_orthography()
+        self.card.refresh()
+        self.put("AD05", self.parma)
+        layout = self.script.keyboard_layout
+        # Cancel leaves everything as it was.
+        with mock.patch.object(self.card, "ask_keep_or_replace", return_value=None) as ask:
+            self.card.suggest_button.click()
+        ask.assert_called_once()
+        self.assertEqual([(m.key.name, m.grapheme) for m in layout], [("AD05", self.parma)])
+        # Keep fills in the free keys around it. Parma has a key, so only tinco is suggested, on Shift+T.
+        with mock.patch.object(self.card, "ask_keep_or_replace", return_value="keep"):
+            self.card.suggest_button.click()
+        self.assertIs(layout.grapheme_at("AD05", Layer.BASE), self.parma)
+        self.assertIs(layout.grapheme_at("AD05", Layer.SHIFT), self.tinco)
+        self.assertEqual(self.card.suggest_status.text(), "Suggested 1 key.")
+        with mock.patch.object(self.card, "ask_keep_or_replace", return_value="keep"):
+            self.card.suggest_button.click()
+        self.assertEqual(self.card.suggest_status.text(), "Every Grapheme already has a key.")
+        # Replace starts over.
+        with mock.patch.object(self.card, "ask_keep_or_replace", return_value="replace"):
+            self.card.suggest_button.click()
+        self.assertEqual([(m.key.name, m.layer, m.grapheme) for m in layout],
+                         [("AD05", Layer.BASE, self.tinco), ("AD10", Layer.BASE, self.parma)])
+
+    def test_suggest_from_the_graphemes_alone(self):
+        # Without an Orthography, tinco and parma go by their names.
+        self.assertEqual(self.card.orthography_picker.count(), 1)
+        self.card.suggest_button.click()
+        layout = self.script.keyboard_layout
+        self.assertIs(layout.grapheme_at("AD05", Layer.BASE), self.tinco)
+        self.assertIs(layout.grapheme_at("AD10", Layer.BASE), self.parma)
+
+    def test_keep_or_replace_dialog(self):
+        # The real dialog, answered by clicking its buttons.
+        from PyQt6.QtWidgets import QAbstractButton
+
+        def answer(text):
+            def exec_(box):
+                button = next(b for b in box.buttons() if b.text() == text or (text == "Cancel" and box.buttonRole(b) == QMessageBox.ButtonRole.RejectRole))
+                assert isinstance(button, QAbstractButton)
+                button.click()
+                return 0
+            return exec_
+        for text, expected in (("Keep My Keys", "keep"), ("Replace All", "replace"), ("Cancel", None)):
+            with self.subTest(text=text), mock.patch.object(QMessageBox, "exec", answer(text)):
+                self.assertEqual(self.card.ask_keep_or_replace(), expected)
+
     def test_export_keylayout_with_instructions(self):
         self.put("AD01", self.tinco)
         file = os.path.join(self.temp_dir.name, "Tengwar.keylayout")

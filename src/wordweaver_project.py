@@ -18,6 +18,7 @@ from sound_context import WORD_BOUNDARY, Context, ContextSide
 from phonotactics import ConstraintAtom, ConstraintMode, IPAFeature, Phonotactics, StressRule, Syllable, SyllablePart, SyllablePosition, SyllableStructure, Violation, parse_notation
 from suprasegmentals import Suprasegmentals
 from keyboard import KEYS, Key, KeyboardLayout, Layer, key as keyboard_key
+from keyboard_suggestion import KeyboardSuggestion, fill_suggested
 from tags import Tag, Tags
 from writing import Grapheme, Script, Scripts, WritingDirection, check_code_point, is_private_use
 from wwformat import ChunkType, CorruptFileError, FileContents, NewerVersionError, ProjectFileError, StringTable, UnknownChunkError, pb
@@ -87,6 +88,18 @@ class Language:
         """
         self._orthographies._check(orthography)
         return orthography.gaps(self.lexicon)
+
+    def suggest_keyboard_layout(self, orthography: Orthography, replace: bool = False) -> KeyboardSuggestion:
+        """Fill in the Keyboard Layout of an Orthography's Script with a suggestion based on how the Orthography spells
+        the Lexicon. See keyboard_suggestion.py for how keys are picked.
+
+        Keys already mapped, and dead keys, are kept, and only free keys are filled, unless `replace` is set.
+        Then every key is cleared first and the whole layout is suggested. The layout's name is kept either way.
+
+        :raises KeyError: If the Orthography isn't one of this Language's.
+        """
+        self._orthographies._check(orthography)
+        return fill_suggested(orthography.script.keyboard_layout, orthography, self.lexicon, replace)
 
     @property
     def grammar(self) -> Grammar:

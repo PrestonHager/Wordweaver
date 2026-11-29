@@ -274,6 +274,7 @@ Each Script has one, and it maps a key position on one of four modifier layers (
 Key positions come from one physical model, the ISO/ANSI scan positions, which every export format shares.
 Unmapped keys keep typing what they do on a US keyboard.
 A key on a layer can also be a Dead Key.
+A layout can start from a suggestion based on an Orthography, which puts each Grapheme on the key it looks or sounds like, with the most common Graphemes on the base layer, and keeps keys the user already mapped.
 _Avoid_: Keymap, keyboard (on its own)
 
 **Dead Key**:

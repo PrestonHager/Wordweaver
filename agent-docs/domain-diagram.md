@@ -138,6 +138,7 @@ classDiagram
     KeyboardLayout ..> Grapheme : maps keys to
     KeyboardLayout "1" *-- "*" DeadKey
     DeadKey ..> Grapheme : maps following keys to
+    KeyboardLayout ..> Orthography : suggested from
     Orthography ..> SpellingGap : reports
     SpellingGap ..> Form : can't fully spell
     Language "1" *-- "*" Text

@@ -64,6 +64,27 @@ Removing a Grapheme takes it off every key it was on.
 
 The **Name** is what the layout is called once it's installed. Leave it empty to use the Script's name.
 
+Suggested layouts
+"""""""""""""""""
+
+You don't have to start from an empty keyboard. Pick an Orthography under **Suggest from** and click **Suggest Layout**.
+Wordweaver spells your Lexicon in that Orthography to see which Graphemes are most common, then puts each Grapheme on the key it looks or sounds most like:
+
+* A Grapheme that's a Latin letter goes on its own key, and one with an accent goes on the key of its plain letter, so ``š`` goes on S.
+* Otherwise it goes by the Phonemes the Orthography's Spelling Rules write with it, so a Grapheme for /θ/ goes on T and one for /ʃ/ on S.
+* Otherwise it goes by its name: Cyrillic ``ж`` ("zhe") goes on Z, and an invented Grapheme named "tinco" on T.
+* When two Graphemes want the same key, the more common one gets the base layer, and the other gets Shift, then AltGr, then Shift+AltGr.
+  A capital goes on Shift above its small letter, like on a US keyboard.
+* Graphemes that aren't like any key fill the free letter keys, the home row first, then the top and bottom rows, then the same on Shift.
+  The AltGr layers can use every key but the space bar.
+
+On Base and Shift, only the letter keys are filled, so numbers and punctuation keep working, unless a Grapheme is like one, like a glottal stop on the apostrophe key.
+The same Orthography and Lexicon always give the same layout. If there's no Orthography for the Script, pick **The Graphemes alone**, and it goes by their characters and names.
+
+If the layout already has keys, Wordweaver asks first. **Keep My Keys** leaves every key and dead key you've set alone and only fills the free keys, and Graphemes that already have a key don't get another.
+**Replace All** clears every key and dead key first. The layout's name is kept either way.
+The suggestion is a normal layout, so you can change any key afterwards.
+
 Dead keys
 """""""""
 

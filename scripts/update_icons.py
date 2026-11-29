@@ -40,6 +40,7 @@ ICONS = [
     "spell-check",
     "sun",
     "trash-2",
+    "wand-sparkles",
     "x",
 ]
 
