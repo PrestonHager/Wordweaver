@@ -85,6 +85,8 @@ message Language {
   // The Grammar's Word Order and Morphological Type. Files from before them load as SOV and agglutinative.
   WordOrder word_order = 9;
   MorphologicalType morphological_type = 10;
+  // The primary Orthography's ID. 0 means the first one is primary, or the Language has none.
+  uint64 primary_orthography_id = 25;
 }
 
 // Chunk LANGUAGES.
@@ -585,6 +587,103 @@ message Grapheme {
 // Chunk GRAPHEMES.
 message GraphemeTable {
   repeated Grapheme records = 1;
+}
+
+// How an Orthography uses its Script. The values match WritingSystemType in orthography.py.
+// It's only a label, and ALPHABET is 0 so an Orthography saved without one loads as an alphabet.
+enum WritingSystemType {
+  WRITING_SYSTEM_TYPE_ALPHABET = 0;
+  WRITING_SYSTEM_TYPE_ABJAD = 1;
+  WRITING_SYSTEM_TYPE_ABUGIDA = 2;
+  WRITING_SYSTEM_TYPE_SYLLABARY = 3;
+  WRITING_SYSTEM_TYPE_LOGOGRAPHY = 4;
+  WRITING_SYSTEM_TYPE_FEATURAL = 5;
+}
+
+// A Language's conventions for writing its Forms in one of the Project's Scripts.
+// A Language's Orthographies are kept in `position` order, then ID order for any ties.
+// Which one is primary is on the Language.
+message Orthography {
+  uint64 id = 1;
+  uint64 language_id = 2;
+  uint32 name = 3;
+  uint64 script_id = 4;
+  WritingSystemType writing_system_type = 5;
+  uint32 position = 6;
+}
+
+// Chunk ORTHOGRAPHIES.
+message OrthographyTable {
+  repeated Orthography records = 1;
+}
+
+// One Spelling Rule: a Phoneme sequence and the Graphemes it's written with.
+// An Orthography's rules are kept in `position` order, then ID order for any ties.
+// Fields 6-7 are its context. Fields 8-19 are held for the rule's unit and the other kinds of rule in spec #22.
+message SpellingRule {
+  uint64 id = 1;
+  uint64 orthography_id = 2;
+  // The Phonemes' IPA symbols, in order. There's always at least one.
+  repeated uint32 phonemes = 3;
+  // The Graphemes it writes, in order. Empty means the Phonemes aren't written.
+  // An ID that isn't in the Orthography's Script is a Grapheme that was removed, so the rule is broken.
+  repeated uint64 grapheme_ids = 4;
+  uint32 position = 5;
+  // Where the rule applies, as before _ after. Files from before contexts leave them out, which reads as anywhere.
+  ContextSide context_before = 6;
+  ContextSide context_after = 7;
+}
+
+// Chunk SPELLING_RULES.
+message SpellingRuleTable {
+  repeated SpellingRule records = 1;
+}
+
+// A passage written in one Language, made of Sentences.
+// A Language's Texts are kept in `position` order, then ID order for any ties.
+// Fields 5-9 are held for carrying a Text into daughter Languages (#107).
+message Text {
+  uint64 id = 1;
+  uint64 language_id = 2;
+  uint32 name = 3;
+  uint32 position = 4;
+}
+
+// Chunk TEXTS.
+message TextTable {
+  repeated Text records = 1;
+}
+
+// A word in a Sentence: an Entry, and the Values of the Paradigm cell it uses. No Values is the Entry's own Form.
+message WordToken {
+  uint64 entry_id = 1;
+  repeated uint64 value_ids = 2;
+}
+
+// One token of a Sentence. Exactly one of these is set.
+message SentenceToken {
+  oneof kind {
+    WordToken word = 1;
+    // A punctuation mark, as the text to show.
+    uint32 punctuation = 2;
+    // A word that isn't in the Lexicon yet, as it was typed.
+    uint32 unknown_word = 3;
+  }
+}
+
+// One Sentence of a Text: its tokens and a free translation.
+// A Text's Sentences are kept in `position` order, then ID order for any ties.
+message Sentence {
+  uint64 id = 1;
+  uint64 text_id = 2;
+  repeated SentenceToken tokens = 3;
+  uint32 translation = 4;
+  uint32 position = 5;
+}
+
+// Chunk SENTENCES.
+message SentenceTable {
+  repeated Sentence records = 1;
 }
 
 // What a point in a Glyph's outline is. The values match PointKind in glyphs.py.

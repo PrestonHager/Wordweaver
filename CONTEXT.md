@@ -337,9 +337,27 @@ A **Semantic Component** hints at meaning, and a **Phonetic Component** hints at
 _Avoid_: Particle (that's a Part of Speech), radical, stroke
 
 **Orthography**:
-A Language's conventions for writing its Forms in a Script, including spelling, punctuation, capitalization, and word breaks.
-A Language can have several, with one marked as primary.
+A Language's conventions for writing its Forms in a Script, including Spelling Rules, punctuation, capitalization, and word breaks.
+A Language can have several, with one marked as primary, and several Languages can write with the same Script.
 _Avoid_: Writing system, spelling, romanization (that's just one Orthography)
+
+**Spelling Rule**:
+One rule of an Orthography that writes a Phoneme or a sequence of Phonemes with Graphemes, like /ʃ/ → "sh".
+A rule can have a context in the shared A_B notation, like /s/ → "ss" / Vowel _ Vowel, and then only applies where it fits.
+A rule can also write no Graphemes, so its Phonemes are left out, which is how an abjad drops its vowels. Those aren't Spelling Gaps.
+Rules are tried longest match first, so a digraph rule beats single-Phoneme rules.
+Of rules for the same Phonemes, the one with the more specific context wins, then the earlier one.
+_Avoid_: Mapping, transliteration rule
+
+**Spelling Gap**:
+A Form an Orthography can't fully spell, because some of its Phonemes have no Spelling Rule.
+_Avoid_: Missing spelling, error
+
+**Reading**:
+Spelled text turned back into the Forms it spells, word by word, using an Orthography's Spelling Rules backwards.
+Reading can be ambiguous, like an abjad that leaves vowels out or two rules that write the same Graphemes,
+so each word gets every **Candidate Form** that spells it, with Forms that Lexicon Entries have listed first.
+_Avoid_: Parsing, transliteration, decoding
 
 **Writing System Type**:
 A label on an Orthography saying how it uses its Script: alphabet, abjad, abugida, syllabary, logography, or featural.
@@ -355,11 +373,18 @@ A passage written in one Language, made of Sentences.
 _Avoid_: Document, corpus
 
 **Sentence**:
-One sentence of a Text, stored as a sequence of Morphemes so it can be shown in any Orthography.
+One sentence of a Text, stored as an ordered list of tokens and a free translation, so it can be shown in any Orthography.
+Each word points at an Entry and the Paradigm cell Values it uses, so the plain text is never stored.
 _Avoid_: Line, string
+
+**Unknown Word**:
+A word typed in a Sentence that isn't in the Lexicon yet, kept as typed and flagged until it's coined as an Entry.
+_Avoid_: Missing word, Lexical Gap (that's a native-language sense with no Definition)
 
 **Interlinear Gloss**:
 The standard linguistics layout for a Sentence: the text, its Morpheme breakdown, a Gloss for each Morpheme, and a free translation.
+Each word is a column, and its Morphemes are split by hyphens in both lines, like `ʃat-i` over `cat-PL`.
+A Root is glossed by its first Definition's first Gloss, and Values by their Leipzig abbreviations, with fused Values joined by a period, like `PST.PL`.
 _Avoid_: Breakdown, annotation
 
 **Grammar Sketch**:
