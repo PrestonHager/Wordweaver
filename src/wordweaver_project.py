@@ -253,6 +253,20 @@ class Project:
         """
         return self._descents.recalculate(daughter)
 
+    def borrow(self, entry: Entry, borrower: Language, form: Form | str | None=None) -> Entry:
+        """Borrow an Entry from another Language as a Loanword, with its Form adapted to the borrower. See Descents.borrow.
+
+        :raises ValueError: If the borrower or the Entry isn't in this Project, or the Entry is already the borrower's.
+        """
+        return self._descents.borrow(entry, borrower, form)
+
+    def calque(self, entry: Entry, borrower: Language, morphemes: Iterable[Entry], form: Form | str | None=None) -> Entry:
+        """Make a Calque of an Entry from another Language, built from the borrower's own Morphemes. See Descents.calque.
+
+        :raises ValueError: If either Language or the Entry isn't in this Project, or a Morpheme isn't a Root or Affix in the borrower.
+        """
+        return self._descents.calque(entry, borrower, morphemes, form)
+
     def generate_forms(self, language: Language, count: int, syllables: tuple[int, int] = (1, 3),
                        seed: int | None = None, attempt_limit: int | None = None) -> list[Form]:
         """Generate new Forms for a Language, skipping its existing Lexicon Forms."""
@@ -813,6 +827,9 @@ def _load_etymons(project: "Project", contents: FileContents):
                 raise CorruptFileError(f"Etymon {record.id} is inherited from an Entry that isn't in its parent Language")
         elif descent is not None:
             raise CorruptFileError(f"Etymon {record.id} is a Borrowing, but names a Descent link")
+        elif languages.get(record.earlier_entry_id) is language:
+            # A Borrowing comes from another Language, so its earlier Entry can't be in its own.
+            raise CorruptFileError(f"Etymon {record.id} is a Borrowing from an Entry in its own Language")
         etymons.setdefault(record.entry_id, []).append(Etymon(record.id, kind, record.earlier_entry_id, descent.id if descent is not None else None))
     for entry_id, entry_etymons in etymons.items():
         lexicon = languages[entry_id].lexicon

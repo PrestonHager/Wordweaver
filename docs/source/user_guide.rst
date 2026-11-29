@@ -65,3 +65,49 @@ For example, with ``a > e`` and then ``k > s / _e``, /ka/ becomes /se/. In the o
 Each Change changes every place it matches at once, so it can't feed itself.
 
 Editing the Changes doesn't change the daughter until you Recalculate it.
+Loanwords
+~~~~~~~~~
+
+Any Language can borrow a word from any other Language in the Project as a Loanword, even one it's not related to.
+On the Lexicon page, press **Borrow**, pick the Language to borrow from, and pick the word.
+
+The word's Form is adapted to fit the borrowing Language:
+
+- Sounds it doesn't have become the closest ones it does, so /θ/ might become /s/ and /y/ might become /i/.
+  A consonant stays a consonant and a vowel stays a vowel.
+- If the Form doesn't fit its Syllable Structures, the fewest sounds are added or dropped to make it fit, adding before dropping.
+  With only ``CV`` syllables, /kat/ becomes /kati/.
+  The added vowel is the Language's most common one, going by its Phoneme Frequencies.
+- A long sound where the Language can't have one is made short.
+- Sounds are dropped, added, or swapped one at a time to clear the Phonotactic Constraints it breaks.
+
+The dialog shows the adapted Form and what was done to it, and you can change the Form before you borrow it.
+It's checked against the Phonotactics as you type.
+When the Form can't be made to fit, the dialog says so and shows what it still breaks, and you can fix it by hand or borrow it anyway.
+
+The Loanword gets the source word's Definitions, and its Etymon says where it came from, like *Borrowed as a Loanword from Lender: /kat/ 'cat'*.
+Recalculating doesn't change Loanwords, even when a daughter borrows from its own parent.
+
+Calques
+~~~~~~~
+
+A Calque, or loan translation, borrows a word's meaning but builds it from the borrowing Language's own Morphemes, the way English *skyscraper* became French *gratte-ciel* ("scrapes-sky").
+On the Lexicon page, press **Calque**, pick the Language and the word, then press **Add Morpheme…** to pick each of your Language's Roots and Affixes in order.
+Only Entries whose Morpheme role is Root or Affix can be picked, so set that in the Entry editor first.
+
+The Form starts as the Morphemes' Forms joined together, and you can change it before you make the Calque, for example to add a linking vowel.
+It's checked against the Phonotactics as you type.
+The Calque gets the source word's Definitions, the Morphemes as its Morpheme breakdown, and an Etymon like *Borrowed as a Calque from Lender: /skaiskreipa/ 'skyscraper'*.
+Like Loanwords, Recalculating doesn't change Calques.
+
+Several Etymons
+~~~~~~~~~~~~~~~
+
+An Entry can have more than one Etymon, for compounds and blends that came from several words, like a *television* built from a word for "far" in one Language and a word for "sight" in another.
+In the Entry editor, the **Etymons** row lists where the Entry came from.
+Press **Add Etymon…**, pick whether it came as a Loanword or a Calque, and pick the word.
+Press **Remove** to take one off. An Entry with no Etymons left is a Coinage.
+The changes are saved when you press OK, and new Etymons go after the ones already there.
+
+Inherited Etymons come from Recalculating, so they can't be added or removed by hand.
+You can still add a borrowed Etymon to an inherited Entry, and Recalculating keeps it.
