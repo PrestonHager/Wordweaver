@@ -16,6 +16,8 @@ Layout:
   FixedAnalyzer hands back fixed sentences, for tests.
 - `matching.py`: a ConceptIndex finds the Definitions whose Concept Reference is a sense.
 - `ordering.py`: puts words in the Language's Word Order by their Roles.
+- `features.py`: maps a word's Universal Dependencies features to the Values of its Paradigm, by Leipzig abbreviations,
+  and reports what the picked cell can't express.
 - `forward.py`: the forward pipeline, from AnalyzedSentences to ForwardSentences, whose tokens go into a Text as real Sentences.
 - `backward.py`: the backward pipeline, from a Sentence's Interlinear Gloss to a BackTranslation: its gloss line, its words with
   their roles, and a free translation a Realizer writes. English has a rule-based Realizer, and other Gloss Languages get the gloss line.
@@ -23,10 +25,8 @@ Layout:
 
 Where the rest of #27 goes:
 
-- #275 inflection: a feature-to-Value mapping module, used in forward.py's `_cell_values`, which picks each word's Paradigm cell.
-  Losses it reports go on ForwardSentence.
-- #276 Lexical Gaps: `Translator.fill_gap`, taking a forward.LexicalGap, in a `gaps.py`. Gaps are already reported, and stand in
-  the Sentence as Unknown Words.
+- #276 Lexical Gaps: done. `Translator.fill_gap` (in `gaps.py`) coins a word with the Word Generator, or gives an existing Entry
+  another Definition, with the gap's Concept Reference. Until then, gaps stand in the Sentence as Unknown Words.
 - #277 the real Analyzer: an `nlp_analyzer.py` with a class that has `analyze`, loading its models lazily.
 - #278 the Translator page: `page.py` in this package, added to the sidebar's Language section by `main.py` (ADR 0006).
   It changes a picked sense with `Translator.translate_analyzed`, so it doesn't analyze the text again.
@@ -39,10 +39,12 @@ Where the rest of #27 goes:
 from translator.analyzer import (PUNCTUATION_POS, AnalyzedSentence, AnalyzedToken, Analyzer, FixedAnalyzer, Role, SensePick, SensePicker,
                                  TopSensePicker)
 from translator.backward import BackTranslation, EnglishRealizer, GlossedWord, GlossLineRealizer, Realizer, WordKind
+from translator.features import DEFAULT_MAPPING, DEFAULT_TABLE, FeatureLoss, FeatureMapping
 from translator.forward import ForwardSentence, ForwardTranslation, LexicalGap, TranslatedWord
 from translator.matching import ConceptIndex, Match
 from translator.translator import Translator
 
-__all__ = ["PUNCTUATION_POS", "AnalyzedSentence", "AnalyzedToken", "Analyzer", "BackTranslation", "ConceptIndex", "EnglishRealizer",
-           "FixedAnalyzer", "ForwardSentence", "ForwardTranslation", "GlossLineRealizer", "GlossedWord", "LexicalGap", "Match", "Realizer",
-           "Role", "SensePick", "SensePicker", "TopSensePicker", "TranslatedWord", "Translator", "WordKind"]
+__all__ = ["DEFAULT_MAPPING", "DEFAULT_TABLE", "PUNCTUATION_POS", "AnalyzedSentence", "AnalyzedToken", "Analyzer", "BackTranslation",
+           "ConceptIndex", "EnglishRealizer", "FeatureLoss", "FeatureMapping", "FixedAnalyzer", "ForwardSentence", "ForwardTranslation",
+           "GlossLineRealizer", "GlossedWord", "LexicalGap", "Match", "Realizer", "Role", "SensePick", "SensePicker", "TopSensePicker",
+           "TranslatedWord", "Translator", "WordKind"]

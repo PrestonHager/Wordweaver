@@ -33,8 +33,18 @@ So it's a separate sub-project: it depends on the core domain, and the core neve
   Falling back would quietly translate a different meaning.
 - When several Entries have a Definition for the same sense, like synonyms, the first in the Lexicon is used, and the others are on the result.
 - Affixes can't be words, so they never match. Unfinished Entries do: the sense isn't missing, only the Form is.
-- Until #275 maps features to Values, each word uses its Paradigm's first cell, which is its own Form when it doesn't inflect.
-  `Texts.check_tokens` won't take no Values for an Entry that inflects, so "no Values" wasn't an option.
+- Each word's Paradigm cell comes from its Universal Dependencies features (#275, `translator/features.py`). A built-in table maps each
+  feature's values to Leipzig abbreviations, like `Number=Plur` to PL, and a Value matches by its abbreviation or by the Leipzig one for its name.
+  A Category is the one for a feature when any of its Values matches any of that feature's abbreviations, whatever the Category is called.
+  - A feature the word's Paradigm has no Category for is dropped quietly, even when another Part of Speech has one, like English verbs'
+    Number agreement in a Language that marks number only on nouns. Otherwise every English verb would report a loss.
+  - A feature whose Category is there but has no Value for it, like `Number=Dual` with only singular and plural, or whose Category another
+    feature already filled, is a `FeatureLoss` on the word and on `ForwardSentence.losses`. The cell uses the Category's first Value instead.
+  - A Category no feature fills uses its first Value, so a word that doesn't inflect still gets its one cell, which is its own Form.
+    `Texts.check_tokens` won't take no Values for an Entry that inflects, so "no Values" wasn't an option.
+  - The table isn't stored or user-editable. The Value abbreviations it matches are, so renaming PL is how a user steers it, and a stored
+    table would need file-format fields and a page for little gain. `translate_sentence` takes a `FeatureMapping` for a different table.
+  - Fused Values, like one marked `PST.PFV`, aren't split, so they only match a feature that maps to that whole abbreviation.
 - Ordering uses the Analyzer's roles, not `word_order_shift.reorder`'s guesses from Parts of Speech. Each word goes with the subject,
   verb, or object it depends on, keeping its native order inside that phrase. Anything that depends on none of them goes with the verb.
   A free Word Order, or a sentence with no verb, keeps the native order.
@@ -42,7 +52,6 @@ So it's a separate sub-project: it depends on the core domain, and the core neve
 
 ## Where the rest of #27 plugs in
 
-- **#275 inflection**: a feature-to-Value mapping, called from forward.py's `_cell_values`. Losses it reports go on `ForwardSentence`.
 - **#276 Lexical Gaps**: `Translator.fill_gap(gap, ...)`, taking a `LexicalGap` from the result, in a `gaps.py`. Filling it adds a Definition
   with the gap's Concept Reference through the Lexicon, and the next translation picks it up, since the Translator re-reads the Lexicon each time.
 - **#277 the real Analyzer**: a class with `analyze` in its own module, loading its models lazily, once. Nothing else changes.
