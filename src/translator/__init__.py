@@ -23,8 +23,8 @@ Where the rest of #27 goes:
 
 - #275 inflection: a feature-to-Value mapping module, used in forward.py's `_cell_values`, which picks each word's Paradigm cell.
   Losses it reports go on ForwardSentence.
-- #276 Lexical Gaps: `Translator.fill_gap`, taking a forward.LexicalGap, in a `gaps.py`. Gaps are already reported, and stand in
-  the Sentence as Unknown Words.
+- #276 Lexical Gaps: done. `Translator.fill_gap` (in `gaps.py`) coins a word with the Word Generator, or gives an existing Entry
+  another Definition, with the gap's Concept Reference. Until then, gaps stand in the Sentence as Unknown Words.
 - #277 the real Analyzer: an `nlp_analyzer.py` with a class that has `analyze`, loading its models lazily.
 - #278 the Translator page: `page.py` in this package, added to the sidebar's Language section by `main.py` (ADR 0006).
   It changes a picked sense with `Translator.translate_analyzed`, so it doesn't analyze the text again.
