@@ -19,7 +19,9 @@ and one sentence has to take about a second or less after loading.
   ranked list afterwards, so neither needs to change this module.
 - **Roles**: the sentence root is VERB when it's a verb or auxiliary. Its `nsubj`/`nsubjpass`/`csubj` dependents are SUBJECT and
   its `dobj`/`obj` dependents are OBJECT. Everything else, including subjects and objects of subordinate clauses, is OTHER and goes with its head.
-- **Errors**: `analyze` raises `ModelNotInstalledError` when spaCy or its pipeline is missing, and `senses.NotDownloadedError` when the wordnet is.
+- **Errors**: `make_analyzer()`, which the Translator page (#278) calls, checks everything is there without loading it. It, and `analyze`, raise
+  `SpacyNotInstalledError` (an `ImportError`) when spaCy is missing, `ModelNotInstalledError` (an `OSError`) when its pipeline is,
+  and `WordNetNotDownloadedError` (a `senses.NotDownloadedError` and an `OSError`) when the wordnet is, so the page only has to catch the built-in two.
   It doesn't analyze with no senses, since every word would then look like it was dropped.
 - **Loading**: spaCy is only imported on the first `analyze`, and the pipeline loads once behind a lock, about a second. NER is excluded,
   since it isn't used. After that, a sentence takes tens of milliseconds.

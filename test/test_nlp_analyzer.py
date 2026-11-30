@@ -7,6 +7,7 @@
 import os
 import time
 import unittest
+from unittest import mock
 
 # Add the parent directory to the path so we can import the module we want to test
 import sys
@@ -19,7 +20,8 @@ from lexicon import ConceptSource
 from senses import MemorySenses, NotDownloadedError, Sense, lookup_for
 from texts import PunctuationToken, WordToken
 from translator import AnalyzedToken, Role, Translator
-from translator.nlp_analyzer import DictionaryOrderRanker, LeskRanker, ModelNotInstalledError, SpacyAnalyzer, candidate_senses
+from translator.nlp_analyzer import (ENGLISH_MODEL, DictionaryOrderRanker, LeskRanker, ModelNotInstalledError, SpacyAnalyzer, SpacyNotInstalledError,
+                                     WordNetNotDownloadedError, candidate_senses, make_analyzer)
 from wordweaver_project import Project
 
 def oewn(id: str, lemmas: tuple[str, ...], pos: str, gloss: str) -> Sense:
@@ -101,9 +103,12 @@ class TestSpacyAnalyzerWithoutModels(unittest.TestCase):
         self.assertEqual(loads, ["xx_test_pipeline"])
 
     def test_a_missing_pipeline_says_so(self):
+        # An ImportError if spaCy isn't installed here either, and otherwise an OSError for the pipeline.
         analyzer = SpacyAnalyzer("xx_no_such_pipeline", small_wordnet())
         self.assertFalse(analyzer.is_installed())
-        with self.assertRaises(ModelNotInstalledError):
+        with self.assertRaises((SpacyNotInstalledError, ModelNotInstalledError)):
+            analyzer.check()
+        with self.assertRaises((SpacyNotInstalledError, ModelNotInstalledError)):
             analyzer.analyze("The dog sees the bank.")
 
     def test_a_wordnet_that_isnt_downloaded_says_so(self):
@@ -111,6 +116,53 @@ class TestSpacyAnalyzerWithoutModels(unittest.TestCase):
             raise AssertionError("It shouldn't load the pipeline")
         with self.assertRaises(NotDownloadedError):
             SpacyAnalyzer(lookup=NotDownloaded(lambda: []), load=load).analyze("The dog sees the bank.")
+
+def installed_except(*missing: str):
+    """Patch the module lookup so everything is installed but the `missing` modules."""
+    return mock.patch("translator.nlp_analyzer.find_spec", lambda name: None if name in missing else object())
+
+class TestMakeAnalyzer(unittest.TestCase):
+    """make_analyzer, which the Translator page calls. It catches ImportError and OSError to say how to install what's missing."""
+
+    def test_it_makes_the_english_analyzer_without_loading_it(self):
+        lookup = small_wordnet()
+        with installed_except(), mock.patch("translator.nlp_analyzer.lookup_for", lambda code: lookup if code == "en" else None):
+            analyzer = make_analyzer()
+        self.assertIsInstance(analyzer, SpacyAnalyzer)
+        self.assertEqual(analyzer.model, ENGLISH_MODEL)
+        self.assertIs(analyzer.lookup, lookup)
+        self.assertIsInstance(analyzer.ranker, LeskRanker)
+        self.assertIsNone(analyzer._nlp)
+        self.assertFalse(lookup.is_loaded)
+
+    def test_missing_spacy_is_an_import_error(self):
+        with installed_except("spacy"), mock.patch("translator.nlp_analyzer.lookup_for", lambda code: small_wordnet()):
+            with self.assertRaises(ImportError) as raised:
+                make_analyzer()
+        self.assertIsInstance(raised.exception, SpacyNotInstalledError)
+        self.assertIn("spaCy", str(raised.exception))
+
+    def test_a_missing_pipeline_is_an_os_error(self):
+        with installed_except(ENGLISH_MODEL), mock.patch("translator.nlp_analyzer.lookup_for", lambda code: small_wordnet()):
+            with self.assertRaises(OSError) as raised:
+                make_analyzer()
+        self.assertIsInstance(raised.exception, ModelNotInstalledError)
+        self.assertIn(ENGLISH_MODEL, str(raised.exception))
+
+    def test_a_missing_wordnet_is_an_os_error(self):
+        with installed_except(), mock.patch("translator.nlp_analyzer.lookup_for", lambda code: NotDownloaded(lambda: [])):
+            with self.assertRaises(OSError) as raised:
+                make_analyzer()
+        # It's still a NotDownloadedError, like the rest of the app's wordnet errors.
+        self.assertIsInstance(raised.exception, WordNetNotDownloadedError)
+        self.assertIsInstance(raised.exception, NotDownloadedError)
+
+    def test_a_missing_spacy_is_an_import_error_when_it_loads_too(self):
+        # If spaCy goes missing between make_analyzer and the first analyze, loading says so the same way.
+        analyzer = SpacyAnalyzer(lookup=small_wordnet())
+        with mock.patch.dict(sys.modules, {"spacy": None}):
+            with self.assertRaises(ImportError):
+                analyzer.analyze("The dog sees the bank.")
 
 def _real_analyzer_missing() -> str:
     """Why the slow tests can't run, or "" if they can."""

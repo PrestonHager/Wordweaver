@@ -39,8 +39,17 @@ SUBJECT_RELATIONS = frozenset({"nsubj", "nsubjpass", "nsubj:pass", "csubj", "csu
 OBJECT_RELATIONS = frozenset({"obj", "dobj"})
 VERB_POS = frozenset({"VERB", "AUX"})
 
-class ModelNotInstalledError(Exception):
-    """spaCy or its pipeline for the native language isn't installed. See the README's Translator section."""
+# The errors say what's missing, as the built-in error a caller would expect, so the Translator page (#278) can catch
+# ImportError and OSError and say how to install it. See the README's Translator section.
+
+class SpacyNotInstalledError(ImportError):
+    """spaCy itself isn't installed."""
+
+class ModelNotInstalledError(OSError):
+    """spaCy's pipeline for the native language isn't installed."""
+
+class WordNetNotDownloadedError(NotDownloadedError, OSError):
+    """The wordnet the senses come from hasn't been downloaded."""
 
 class SenseRanker(Protocol):
     """Orders a token's candidate senses, most likely first."""
@@ -108,18 +117,37 @@ class SpacyAnalyzer:
         """Whether spaCy and the pipeline are installed, without loading them. The wordnet is checked by `lookup.is_downloaded`."""
         return self._load is not None or self._nlp is not None or (find_spec("spacy") is not None and find_spec(self.model) is not None)
 
+    def check(self):
+        """Make sure spaCy, the pipeline, and the wordnet are all there, without loading any of them.
+
+        :raises SpacyNotInstalledError: An ImportError, if spaCy isn't installed.
+        :raises ModelNotInstalledError: An OSError, if the pipeline isn't installed.
+        :raises WordNetNotDownloadedError: An OSError, if the wordnet hasn't been downloaded.
+        """
+        if self._load is None and self._nlp is None:
+            if find_spec("spacy") is None:
+                raise SpacyNotInstalledError(_SPACY_MISSING)
+            if find_spec(self.model) is None:
+                raise ModelNotInstalledError(_model_missing(self.model))
+        self._check_wordnet()
+
     def analyze(self, text: str) -> list[AnalyzedSentence]:
         """Split the text into sentences and tag each token, with its senses ranked.
 
-        :raises ModelNotInstalledError: If spaCy or the pipeline isn't installed.
-        :raises NotDownloadedError: If the wordnet hasn't been downloaded, since every word would otherwise look like it has no sense.
+        :raises SpacyNotInstalledError: An ImportError, if spaCy isn't installed.
+        :raises ModelNotInstalledError: An OSError, if the pipeline isn't installed.
+        :raises WordNetNotDownloadedError: An OSError, if the wordnet hasn't been downloaded,
+            since every word would otherwise look like it has no sense.
         """
         if not text.strip():
             return []
-        if not self.lookup.is_downloaded():
-            raise NotDownloadedError(f"{self.lookup.name} hasn't been downloaded yet")
+        self._check_wordnet()
         doc = self._pipeline()(text)
         return [self._sentence(span) for span in doc.sents]
+
+    def _check_wordnet(self):
+        if not self.lookup.is_downloaded():
+            raise WordNetNotDownloadedError(f"{self.lookup.name} hasn't been downloaded yet")
 
     def _pipeline(self):
         with self._lock:
@@ -136,6 +164,19 @@ class SpacyAnalyzer:
                                 None if token.head.i == token.i else index.get(token.head.i))
                   for token in kept]
         return AnalyzedSentence(span.text.strip(), tuple(_with_senses(tokens, i, self.lookup, self.ranker) for i in range(len(tokens))))
+
+def make_analyzer() -> SpacyAnalyzer:
+    """The Analyzer the Translator page uses: English, Open English WordNet senses, and a Lesk ranking.
+
+    It checks everything is installed, but loads nothing: the pipeline loads on the first analyze.
+
+    :raises SpacyNotInstalledError: An ImportError, if spaCy isn't installed.
+    :raises ModelNotInstalledError: An OSError, if the English pipeline isn't installed.
+    :raises WordNetNotDownloadedError: An OSError, if Open English WordNet hasn't been downloaded.
+    """
+    analyzer = SpacyAnalyzer(ENGLISH_MODEL, lookup_for("en"), LeskRanker())
+    analyzer.check()
+    return analyzer
 
 def candidate_senses(lookup: SenseLookup, lemma: str, pos: str, text: str = "") -> list[Sense]:
     """A word's senses in `lookup` for its Universal Dependencies Part of Speech, in dictionary order.
@@ -176,12 +217,17 @@ def _spacy_load(model: str):
     try:
         import spacy  # pyright: ignore[reportMissingImports]  It's an optional dependency.
     except ImportError as e:
-        raise ModelNotInstalledError("spaCy isn't installed. Install the translator dependencies, see the README.") from e
+        raise SpacyNotInstalledError(_SPACY_MISSING) from e
     try:
         # The parser gives sentences and dependencies, so nothing else is needed. NER only slows it down.
         return spacy.load(model, exclude=["ner"])
     except OSError as e:
-        raise ModelNotInstalledError(f"The spaCy pipeline {model} isn't installed. See the README.") from e
+        raise ModelNotInstalledError(_model_missing(model)) from e
+
+_SPACY_MISSING = "spaCy isn't installed. Install the translator dependencies, see the README."
+
+def _model_missing(model: str) -> str:
+    return f"The spaCy pipeline {model} isn't installed. See the README."
 
 _WORD = re.compile(r"[^\W\d_]+")
 # Words too common to tell senses apart in a gloss.
@@ -199,4 +245,4 @@ def _signature(sense: Sense) -> set[str]:
     return words | {w[:-1] for w in words if len(w) > 3 and w.endswith("s")}
 
 __all__ = ["ENGLISH_MODEL", "DictionaryOrderRanker", "LeskRanker", "ModelNotInstalledError", "SENSE_POS", "SenseRanker", "SpacyAnalyzer",
-           "candidate_senses"]
+           "SpacyNotInstalledError", "WordNetNotDownloadedError", "candidate_senses", "make_analyzer"]
