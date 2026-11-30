@@ -26,6 +26,7 @@ from io import BytesIO
 from pathlib import Path
 
 import pathops
+from fontTools.agl import toUnicode
 from fontTools.fontBuilder import FontBuilder
 from fontTools.pens.cu2quPen import Cu2QuPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
@@ -225,11 +226,21 @@ def glyph_name(grapheme: Grapheme) -> str:
     """A glyph name for a Grapheme: its name in plain letters, digits and underscores, like "latin_small_letter_a".
 
     A name with nothing left after that, like one in another script, is named after its code point, like "uniE000".
+    So is a name that apps would read as some other character, like "sun" (☼) or "one" (1) for a Logogram: apps that copy
+    text out of a PDF go by glyph names (the Adobe Glyph List), so it gets its code point in front, like "uniE000.sun".
     """
     plain = unicodedata.normalize("NFKD", grapheme.name).encode("ascii", "ignore").decode()
     name = re.sub(r"[^A-Za-z0-9]+", "_", plain).strip("_")[:MAX_GLYPH_NAME_LENGTH]
-    if name and not name[0].isdigit():
-        return name
+    code_name = _code_point_name(grapheme)
+    if not name or name[0].isdigit():
+        return code_name
+    read_as = toUnicode(name)
+    if read_as and read_as != grapheme.text and code_name != name:
+        return f"{code_name}.{name}"[:MAX_GLYPH_NAME_LENGTH]
+    return name
+
+def _code_point_name(grapheme: Grapheme) -> str:
+    # The glyph name that stands for the Grapheme's code point, like "uniE000".
     if grapheme.code_point is None:
         return f"grapheme{grapheme.id}"
     return f"uni{grapheme.code_point:04X}" if grapheme.code_point <= 0xFFFF else f"u{grapheme.code_point:05X}"

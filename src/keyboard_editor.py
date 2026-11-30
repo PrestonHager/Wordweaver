@@ -11,9 +11,10 @@ from PyQt6.QtGui import QColor, QFont, QPainter, QPaintEvent, QPen, QShowEvent
 from PyQt6.QtWidgets import (QAbstractButton, QButtonGroup, QComboBox, QFileDialog, QHBoxLayout, QLineEdit, QMessageBox, QVBoxLayout,
                              QWidget)
 
-from keyboard import KEY_ROWS, Key, KeyboardLayout, Layer
+from keyboard import KEY_ROWS, KEYS, Key, KeyboardLayout, Layer
 from keyboard_export import KEYBOARD_FORMATS, KeyboardFormat
 from keyboard_suggestion import fill_suggested
+from orthography import WritingSystemType
 from script_fonts import script_fonts, set_text_font
 from script_text import ScriptWriter, TextLayout, WrittenText
 from theme import theme
@@ -38,6 +39,8 @@ FRAME_KEYS: tuple[tuple[tuple[tuple[str, float], ...], tuple[tuple[str, float], 
 )
 # Keys that are wider than one key.
 KEY_WIDTHS = {"BKSL": 1.5, "SPCE": 7.0}
+# How many Graphemes a Keyboard Layout can type without dead keys: every key on every layer.
+KEY_SPOTS = len(KEYS) * len(Layer)
 
 def _font(script: Script, point_size: int) -> QFont:
     # The Script's font, so Private Use Area Graphemes show. It's the app's own if the Script doesn't pick one.
@@ -146,6 +149,11 @@ class KeyboardLayoutCard(Card):
                        "what they do on a US keyboard, and type nothing with AltGr.", "muted", self)
         how_to.setWordWrap(True)
         self.content.addWidget(how_to)
+        # A logography has far more Logograms than there are keys, so it says what types them instead.
+        self.input_method_note = label("", "muted", self)
+        self.input_method_note.setWordWrap(True)
+        self.input_method_note.hide()
+        self.content.addWidget(self.input_method_note)
 
         # Then the name it's installed under, and the layers.
         name_row = QHBoxLayout()
@@ -364,8 +372,25 @@ class KeyboardLayoutCard(Card):
         for button in self.export_buttons.values():
             button.setEnabled(len(layout) > 0 or bool(layout.dead_keys()))
         self.suggest_button.setEnabled(len(self.script) > 0 and dead is None)
+        note = self.input_method_text()
+        self.input_method_note.setText(note)
+        self.input_method_note.setVisible(bool(note))
         self._fill_orthography_picker()
         self._fill_picker()
+
+    def input_method_text(self) -> str:
+        """What the card says when the Script has more to type than a keyboard has keys, like a logography, or "" if it doesn't."""
+        if self.script is None:
+            return ""
+        logographies = [o.name for _, o in self.suggestion_sources() if o.writing_system_type is WritingSystemType.LOGOGRAPHY]
+        count = len(self.script)
+        if not logographies and count <= KEY_SPOTS:
+            return ""
+        what = (f"{', '.join(logographies)} {'is a logography' if len(logographies) == 1 else 'are logographies'}" if logographies
+                else f"{self.script.name} has {count} Graphemes")
+        return (f"{what}, and a Keyboard Layout only has {KEY_SPOTS} keys across its layers. A logography is typed with an input method, "
+                "which finds a Logogram by its reading. Use this layout for what you type often, like punctuation, and export the font "
+                "so the Logograms show.")
 
     def suggestion_sources(self) -> list[tuple["Language", "Orthography"]]:
         """The Orthographies that write with the Script, each with its Language, primary ones first."""

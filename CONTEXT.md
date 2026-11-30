@@ -420,6 +420,8 @@ A Grapheme that writes a whole Entry through an Entry-level Spelling Rule, like 
 **Seeding** a logography adds one to the Orthography's Script for each finished Entry without an Entry-level rule, named after the Entry's first Gloss, with an automatic Private Use code point and the rule that links them.
 A Logogram is **undrawn** while it's a rule's only Grapheme, is in a Private Use Area, and has no Glyph, and those are drawn in the order of the rules.
 Undoing a seed removes its Logograms and their rules together, except for ones that have a Glyph or that something else uses by then.
+A logography seeded onto a shared Script can **move** to a Script of its own, taking the Graphemes it writes with and their Glyphs along,
+so it gets its own font and Keyboard Layout. A Grapheme another Orthography still writes with is copied instead of moved.
 _Avoid_: Logograph, character, ideogram (that's a sign for an idea, not a word)
 
 **Vowel Mark**:
