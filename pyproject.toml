@@ -20,10 +20,13 @@ dependencies = [
 
 # The Translator's real Analyzer (#277). Optional, so the app installs without it: `uv sync --extra translator`.
 # The English spaCy pipeline isn't on PyPI, so tool.uv.sources fetches it from spaCy's own release. Both work offline once installed.
+# anthropic and keyring are for the optional LLM sense picker (#280, ADR 0010), which is off until you turn it on.
 [project.optional-dependencies]
 translator = [
     "spacy>=3.8.18",
     "en-core-web-sm>=3.8.0",
+    "anthropic>=2.14.0",
+    "keyring>=25.0.0",
 ]
 
 [project.scripts]

@@ -8,14 +8,20 @@
 # Everything after that, matching senses to Definitions and ordering the words, is quick and reads the Lexicon,
 # so it runs here on the main thread. Changing a word's sense re-ranks that token's senses and runs only that part again,
 # with Translator.translate_analyzed, so the text isn't analyzed again.
+#
+# With the LLM sense picker turned on (#280, ADR 0010), the thread also asks it for each sentence's senses after analyzing,
+# and the page keeps its picks and explanations like senses picked by hand, so changing a sense doesn't ask it again.
+# If it fails, the built-in picker's senses are used and the page says why. Smoothing a back-translation runs on a thread too.
 
 import importlib
-from collections.abc import Callable
+import os
+from collections.abc import Callable, Sequence
 from dataclasses import replace
+from importlib.util import find_spec
 
 from PyQt6.QtCore import QThread, Qt, pyqtSignal
 from PyQt6.QtGui import QKeySequence, QShortcut
-from PyQt6.QtWidgets import (QButtonGroup, QComboBox, QDialog, QDialogButtonBox, QFrame, QGridLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
+from PyQt6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFrame, QGridLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
                              QListWidgetItem, QPlainTextEdit, QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
 
 from borrow_dialog import form_problems
@@ -29,10 +35,13 @@ from sense_picker import ensure_downloaded
 from senses import NotDownloadedError, Sense, lookup_for
 from texts import Sentence, Text
 from texts_page import text_font
-from translator.analyzer import AnalyzedSentence, Analyzer, FixedAnalyzer
+from translator.analyzer import AnalyzedSentence, Analyzer, FixedAnalyzer, SensePick, TopSensePicker
 from translator.forward import ForwardSentence, ForwardTranslation, LexicalGap, TranslatedWord
 from translator.gaps import gap_gloss
-from translator.backward import BackTranslation
+from translator.backward import BackTranslation, GlossedWord, Realizer, realizer_for
+from translator.llm import (API_KEY_VARIABLE, DEFAULT_MODEL, ClientFactory, LlmError, LlmRealizer, LlmSensePicker, api_key,
+                            keyring_available, save_api_key)
+from translator.settings import TranslatorSettings, translator_settings
 from translator.translator import Translator
 from widgets import Button, Card, FlowLayout, PageHeader, label
 from wordweaver_project import DEFAULT_GLOSS_LANGUAGE, Language, Project
@@ -63,6 +72,13 @@ HOW_IT_WORKS = (
     "Add the result to a Text, where its Sentences edit like any other.",
 )
 
+LLM_TITLE = "PICK SENSES WITH AN LLM"
+LLM_WARNING = ("Turning this on sends text to an outside service, Anthropic. Each sentence you translate goes there with its words' "
+               "candidate senses, and so does a Sentence's gloss when you smooth its translation back. Nothing else from your Project is sent. "
+               "It's an app setting, the same for every Project, and it's off until you turn it on. "
+               "Without it, the Translator works fully offline.")
+LLM_FALLBACK = "The LLM couldn't be used, so the built-in picker chose the senses"
+
 class AnalyzerUnavailable(Exception):
     """The offline Analyzer, or the NLP library or models it needs, isn't installed."""
 
@@ -89,6 +105,9 @@ def load_analyzer() -> Analyzer:
     except (ImportError, OSError, AttributeError) as e:
         raise AnalyzerUnavailable(str(e) or e.__class__.__name__) from e
 
+def _env_key() -> bool:
+    return bool(os.environ.get(API_KEY_VARIABLE, "").strip())
+
 def _plural(count: int, noun: str) -> str:
     return f"{count} {noun}{'' if count == 1 else 's'}"
 
@@ -109,13 +128,20 @@ def reranked(sentence: AnalyzedSentence, picks: dict[int, Sense]) -> AnalyzedSen
 class _AnalyzeThread(QThread):
     # Loads the Analyzer if it isn't yet, then analyzes the text. The page reads the results once it's finished.
 
-    def __init__(self, analyzer: Analyzer | None, load: Callable[[], Analyzer], text: str, parent: QWidget | None = None):
+    # With a `picker`, the LLM one, it then picks each sentence's senses with it, stopping at the first failure.
+
+    def __init__(self, analyzer: Analyzer | None, load: Callable[[], Analyzer], text: str, parent: QWidget | None = None,
+                 picker: LlmSensePicker | None = None):
         super().__init__(parent)
         self.analyzer = analyzer
         self.load = load
         self.text = text
+        self.picker = picker
         self.sentences: list[AnalyzedSentence] = []
         self.error: Exception | None = None
+        # The LLM's picks for each sentence's ambiguous tokens, and why it couldn't be used, if it couldn't.
+        self.llm_picks: list[dict[int, SensePick]] = []
+        self.llm_error: LlmError | None = None
 
     def run(self):
         try:
@@ -124,6 +150,66 @@ class _AnalyzeThread(QThread):
             self.sentences = self.analyzer.analyze(self.text)
         except Exception as e:  # The Analyzer is a third-party library, so anything it raises is shown rather than lost on the thread.
             self.error = e
+            return
+        if self.picker is not None:
+            self._pick(self.picker)
+
+    def _pick(self, picker: LlmSensePicker):
+        for sentence in self.sentences:
+            if self.llm_error is not None:
+                self.llm_picks.append({})
+                continue
+            try:
+                picks = picker.pick(sentence)
+            except Exception as e:  # Like a fake or future client that raises something other than LlmError. It falls back the same.
+                picker.last_error = LlmError(str(e) or e.__class__.__name__)
+                picks = []
+            self.llm_error = picker.last_error
+            # Only the ambiguous tokens' picks are the LLM's own. The rest are the built-in picker's anyway.
+            self.llm_picks.append({} if self.llm_error is not None else
+                                  {i: pick for i, pick in enumerate(picks) if pick is not None and len(sentence.tokens[i].senses) > 1})
+
+class _SmoothThread(QThread):
+    # Asks the LLM to smooth one back-translation's free translation. The card reads the result once it's finished.
+
+    def __init__(self, realizer: LlmRealizer, words: Sequence[GlossedWord], ending: str, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.realizer = realizer
+        self.words = words
+        self.ending = ending
+        self.translation = ""
+
+    def run(self):
+        try:
+            self.translation = self.realizer.realize(self.words, self.ending)
+        except Exception as e:  # The same as above: a client that raises something else still falls back.
+            self.realizer.last_error = LlmError(str(e) or e.__class__.__name__)
+            self.translation = self.realizer.base.realize(self.words, self.ending)
+
+class _RecordingRealizer:
+    # Writes the built-in free translation, and keeps what it was given, so the LLM can smooth it on a thread afterwards.
+
+    def __init__(self, base: Realizer):
+        self.base = base
+        self.words: Sequence[GlossedWord] = ()
+        self.ending = ""
+
+    def realize(self, words: Sequence[GlossedWord], ending: str) -> str:
+        self.words, self.ending = tuple(words), ending
+        return self.base.realize(words, ending)
+
+class _ExplainedPicker:
+    # The built-in picker, but a token whose top sense is the one the LLM picked gets the LLM's pick, with its explanation.
+    # Senses picked by hand are moved to the top by `reranked` first, so they win over the LLM's.
+
+    def __init__(self, explained: dict[int, dict[int, SensePick]]):
+        # The LLM's picks, by the id of the sentence they're for.
+        self.explained = explained
+
+    def pick(self, sentence: AnalyzedSentence) -> list[SensePick | None]:
+        picks = TopSensePicker().pick(sentence)
+        llm = self.explained.get(id(sentence), {})
+        return [llm[i] if pick is not None and i in llm and llm[i].sense == pick.sense else pick for i, pick in enumerate(picks)]
 
 class CoinWordDialog(QDialog):
     """Coin a word for a Lexical Gap: a Form from the Word Generator, which you can change or generate again, and a Part of Speech."""
@@ -310,12 +396,21 @@ class SentenceCard(Card):
             grid.setColumnStretch(1, 1)
             self.sense_pickers: dict[int, QComboBox] = {}
             self.loss_labels: list[QLabel] = []
+            # The LLM's explanation of the sense it picked, under that word, by the token's index.
+            self.explanation_labels: dict[int, QLabel] = {}
             row = 0
             for word in sentence.words:
                 grid.addWidget(label(word.source.text, "cardTitle", self), row, 0)
                 grid.addWidget(self._sense_picker(word, original.tokens[word.index].senses), row, 1)
                 grid.addWidget(self._result_label(word), row, 2)
                 row += 1
+                if word.pick.explanation:
+                    explanation = label(f"✦ Picked by the LLM: {word.pick.explanation}", "muted", self)
+                    explanation.setWordWrap(True)
+                    explanation.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+                    grid.addWidget(explanation, row, 1, 1, 2)
+                    self.explanation_labels[word.index] = explanation
+                    row += 1
                 # Grammatical features the Language can't express on this word, like a dual where it only has singular and plural.
                 for loss in word.lost:
                     lost = label(f"⚠ {loss.feature}={loss.value} can't be expressed: its {loss.category.name} uses {loss.used.name}", "error", self)
@@ -328,6 +423,7 @@ class SentenceCard(Card):
         else:
             self.sense_pickers = {}
             self.loss_labels: list[QLabel] = []
+            self.explanation_labels = {}
         if sentence.dropped:
             words = ", ".join(dict.fromkeys(t.text for t in sentence.dropped if not t.is_punctuation))
             if words:
@@ -436,11 +532,20 @@ class BackTranslationCard(Card):
     # The Sentence's free translation was filled.
     changed = pyqtSignal()  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
 
-    def __init__(self, parent: QWidget | None = None):
+    def __init__(self, parent: QWidget | None = None, settings: TranslatorSettings | None = None, make_client: ClientFactory | None = None):
+        """
+        :param settings: TranslatorSettings | None: Whether smoothing with the LLM is offered. None uses the app's.
+        :param make_client: ClientFactory | None: Makes the LLM client to smooth with. None uses the settings' Anthropic one.
+        """
         super().__init__(parent)
         self.project: Project | None = None
         self.language: Language | None = None
         self.back: BackTranslation | None = None
+        self.settings = settings if settings is not None else translator_settings
+        self.make_client = make_client
+        # The built-in free translation's input, kept for smoothing, and the thread smoothing it.
+        self._recorded: _RecordingRealizer | None = None
+        self.smoother: _SmoothThread | None = None
         self.content.addWidget(label("TRANSLATE A SENTENCE BACK", "section", self))
         how_to = label("Pick a Sentence to read it in your Gloss Language: word by word, and as a free translation "
                        "you can put in the Sentence.", "muted", self)
@@ -485,6 +590,15 @@ class BackTranslationCard(Card):
         self.free_translation.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.free_translation.setStyleSheet("font-size: 15px;")
         result.addWidget(self.free_translation)
+        smooth_row = QHBoxLayout()
+        self.smooth_note = label("", "muted", self.result)
+        self.smooth_note.setWordWrap(True)
+        smooth_row.addWidget(self.smooth_note, 1)
+        self.smooth_button = Button("Smooth with LLM", "wand-sparkles", "ghost", parent=self.result,
+                                    tooltip="Ask the LLM to make the free translation read naturally. This sends the Sentence's gloss to Anthropic.")
+        self.smooth_button.clicked.connect(self.smooth)
+        smooth_row.addWidget(self.smooth_button, 0, Qt.AlignmentFlag.AlignTop)
+        result.addLayout(smooth_row)
         fill_row = QHBoxLayout()
         self.current = label("", "muted", self.result)
         self.current.setWordWrap(True)
@@ -559,8 +673,11 @@ class BackTranslationCard(Card):
             self.result.hide()
             return
         gloss_language = self.project.gloss_language if self.project is not None else DEFAULT_GLOSS_LANGUAGE
-        self.back = Translator(language, FixedAnalyzer()).translate_back(sentence, gloss_language)
+        self._recorded = _RecordingRealizer(realizer_for(gloss_language))
+        self.back = Translator(language, FixedAnalyzer()).translate_back(sentence, gloss_language, self._recorded)
         back = self.back
+        self.smooth_note.setText("")
+        self._update_smoothing()
         self.sentence_text.setText(back.gloss.text or "(no words yet)")
         self.gloss_line.setText(back.gloss_line)
         self.incomplete.setVisible(not back.is_complete)
@@ -568,6 +685,57 @@ class BackTranslationCard(Card):
         self.current.setText(f"Its free translation now: {sentence.translation}" if sentence.translation else "It has no free translation yet.")
         self.fill_button.setEnabled(back.fills_translation)
         self.result.show()
+
+    # Smoothing with the LLM.
+
+    def is_smoothing(self) -> bool:
+        return self.smoother is not None
+
+    def _update_smoothing(self):
+        # Only offered with the LLM turned on, and while there's a translation to smooth.
+        on = self.settings.llm_enabled
+        self.smooth_button.setVisible(on)
+        self.smooth_button.setEnabled(on and not self.is_smoothing() and self.back is not None and bool(self.back.free_translation))
+        self.smooth_button.setText("Smoothing…" if self.is_smoothing() else "Smooth with LLM")
+        self.smooth_note.setVisible(bool(self.smooth_note.text()))
+
+    def smooth(self):
+        """Ask the LLM to smooth the free translation, on a thread. `wait_smoothing` blocks until it's done, for tests."""
+        recorded = self._recorded
+        if not self.settings.llm_enabled or self.is_smoothing() or self.back is None or recorded is None or not self.back.free_translation:
+            return
+        client = (self.make_client or self.settings.make_client)()
+        self.smoother = _SmoothThread(LlmRealizer(client, recorded.base), recorded.words, recorded.ending, self)
+        self.smoother.finished.connect(self._on_smoothed)
+        self.smooth_note.setText("Asking the LLM…")
+        self._update_smoothing()
+        self.smoother.start()
+
+    def wait_smoothing(self):
+        if self.smoother is not None:
+            self.smoother.wait()
+            self._on_smoothed()
+
+    def _on_smoothed(self):
+        thread = self.smoother
+        if thread is None or not thread.isFinished():
+            return
+        self.smoother = None
+        thread.deleteLater()
+        back = self.back
+        # The picked Sentence can change while it's asking. Then the answer is for another one, so it's dropped.
+        if back is None or tuple(thread.words) != tuple(self._recorded.words if self._recorded is not None else ()):
+            self._update_smoothing()
+            return
+        error = thread.realizer.last_error
+        if error is not None:
+            self.smooth_note.setText(f"The LLM couldn't be used, so this is the built-in translation: {error}")
+        else:
+            self.back = replace(back, free_translation=thread.translation)
+            self.free_translation.setText(thread.translation or "(nothing to translate)")
+            self.fill_button.setEnabled(self.back.fills_translation)
+            self.smooth_note.setText("✦ Smoothed by the LLM. Check it still says what the gloss does.")
+        self._update_smoothing()
 
     def fill(self):
         """Put the free translation in the picked Sentence."""
@@ -587,10 +755,14 @@ class TranslatorPage(QWidget):
     text_requested = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
 
     def __init__(self, parent: QWidget | None = None, analyzer: Analyzer | None = None,
-                 load: Callable[[], Analyzer] = load_analyzer, check: Callable[[], Exception | None] = check_analyzer):
+                 load: Callable[[], Analyzer] = load_analyzer, check: Callable[[], Exception | None] = check_analyzer,
+                 settings: TranslatorSettings | None = None, make_client: ClientFactory | None = None):
         """
         :param analyzer: Analyzer | None: The Analyzer to use. None loads the offline one with `load` the first time you translate.
         :param check: Callable[[], Exception | None]: Why `load` wouldn't work, or None, so the page can say how to install it before you try.
+        :param settings: TranslatorSettings | None: The app preferences for the LLM sense picker. None uses the app's own.
+        :param make_client: ClientFactory | None: Makes the LLM client when it's turned on. None uses the settings' Anthropic one.
+            Tests pass a fake, so nothing is sent.
         """
         super().__init__(parent)  # pyright: ignore[reportArgumentType]  PyQt6 stub bug, see pyproject.
         self.setObjectName("Page")
@@ -607,6 +779,11 @@ class TranslatorPage(QWidget):
         self.result: ForwardTranslation | None = None
         self.worker: _AnalyzeThread | None = None
         self.sentence_cards: list[SentenceCard] = []
+        self.settings = settings if settings is not None else translator_settings
+        self._make_client = make_client
+        # The LLM's picks in each sentence, by token, like senses picked by hand but with explanations, and why it couldn't be used.
+        self.llm_picks: dict[int, dict[int, SensePick]] = {}
+        self.llm_error: LlmError | None = None
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -744,8 +921,9 @@ class TranslatorPage(QWidget):
             line.setWordWrap(True)
             self.empty.content.addWidget(line)
         forward.addWidget(self.empty)
+        forward.addWidget(self._llm_card(body))
         # Translating back needs no Analyzer, only the Lexicon and Grammar.
-        self.back_panel = BackTranslationCard(body)
+        self.back_panel = BackTranslationCard(body, self.settings, self._make_client)
         self.back_panel.changed.connect(self.changed.emit)
         layout.addWidget(self.back_panel)
         layout.addStretch()
@@ -756,6 +934,99 @@ class TranslatorPage(QWidget):
         self.set_mode(FORWARD)
         self._check_analyzer()
         self._show_result()
+
+    def _llm_card(self, parent: QWidget) -> Card:
+        # The app setting for the LLM sense picker, with what turning it on sends where, said up front.
+        card = self.llm_card = Card(parent)
+        card.content.addWidget(label(LLM_TITLE, "section", card))
+        self.llm_checkbox = QCheckBox("Ask an LLM, Anthropic's Claude, to pick each word's sense and explain why", card)
+        self.llm_checkbox.setChecked(self.settings.llm_enabled)
+        self.llm_checkbox.toggled.connect(self.set_llm_enabled)
+        card.content.addWidget(self.llm_checkbox)
+        self.llm_warning = label(LLM_WARNING, "muted", card)
+        self.llm_warning.setWordWrap(True)
+        card.content.addWidget(self.llm_warning)
+        self.llm_options = QWidget(card)
+        options = QGridLayout(self.llm_options)
+        options.setContentsMargins(0, 4, 0, 0)
+        options.setHorizontalSpacing(12)
+        options.setColumnStretch(1, 1)
+        options.addWidget(label("Model", None, self.llm_options), 0, 0)
+        self.llm_model = QLineEdit(self.llm_options)
+        self.llm_model.setPlaceholderText(DEFAULT_MODEL)
+        self.llm_model.setText(self.settings.llm_model)
+        self.llm_model.setToolTip(f"The Anthropic model's ID. Leave it blank for {DEFAULT_MODEL}.")
+        self.llm_model.editingFinished.connect(self._save_llm_model)
+        options.addWidget(self.llm_model, 0, 1)
+        options.addWidget(label("API key", None, self.llm_options), 1, 0)
+        self.llm_key_status = label("", "muted", self.llm_options)
+        self.llm_key_status.setWordWrap(True)
+        options.addWidget(self.llm_key_status, 1, 1)
+        self.llm_key_button = Button("Save Key…", "key-round", "ghost", parent=self.llm_options,
+                                     tooltip="Keep the API key in your system's keyring, never in the Project")
+        self.llm_key_button.clicked.connect(self.save_llm_key)
+        options.addWidget(self.llm_key_button, 1, 2, Qt.AlignmentFlag.AlignTop)
+        card.content.addWidget(self.llm_options)
+        self.llm_status = label("", "error", card)
+        self.llm_status.setWordWrap(True)
+        self.llm_status.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        card.content.addWidget(self.llm_status)
+        self._update_llm()
+        return card
+
+    def set_llm_enabled(self, on: bool):
+        """Turn the LLM sense picker on or off. It's an app setting, so it's remembered for every Project."""
+        self.settings.llm_enabled = on
+        if self.llm_checkbox.isChecked() != on:
+            self.llm_checkbox.setChecked(on)
+        if not on:
+            self.llm_error = None
+        self._update_llm()
+        self.back_panel._update_smoothing()
+
+    def _save_llm_model(self):
+        self.settings.llm_model = self.llm_model.text()
+
+    def save_llm_key(self) -> bool:
+        """Ask for an API key and keep it in the OS keyring. A blank one deletes it there."""
+        key, ok = QInputDialog.getText(self, "Save API Key", "Your Anthropic API key. It's kept in your system's keyring, never in the Project. "
+                                       "Leave it blank to delete the saved one.", QLineEdit.EchoMode.Password)
+        if not ok:
+            return False
+        try:
+            save_api_key(key)
+        except LlmError as e:
+            self.llm_status.setText(str(e))
+            self._update_llm()
+            return False
+        self._update_llm()
+        return True
+
+    def _update_llm(self):
+        on = self.settings.llm_enabled
+        self.llm_options.setVisible(on)
+        self.llm_key_button.setVisible(keyring_available())
+        if find_spec("anthropic") is None:
+            self.llm_key_status.setText("The anthropic package isn't installed. Install it with: uv sync --extra translator")
+        elif api_key() is not None:
+            self.llm_key_status.setText(f"Found in {API_KEY_VARIABLE}." if _env_key() else "Found in the keyring.")
+        else:
+            self.llm_key_status.setText(f"None found. Set the {API_KEY_VARIABLE} environment variable"
+                                        + (", or save one in the keyring." if keyring_available() else ", then restart Wordweaver."))
+        if not on:
+            self.llm_status.setText("")
+        elif self.llm_error is not None:
+            self.llm_status.setText(f"{LLM_FALLBACK}: {self.llm_error}")
+        self.llm_status.setVisible(bool(self.llm_status.text()))
+
+    def make_client(self):
+        """The LLM client to ask, made fresh with the settings as they are now."""
+        return (self._make_client or self.settings.make_client)()
+
+    def use_client(self, make_client: ClientFactory | None):
+        """Make LLM clients with this from now on, for picking senses and smoothing, like a fake one in tests. None uses the settings' own."""
+        self._make_client = make_client
+        self.back_panel.make_client = make_client
 
     def set_mode(self, mode: str):
         """Show translating into the Language (FORWARD) or translating its Sentences back (BACK)."""
@@ -781,6 +1052,7 @@ class TranslatorPage(QWidget):
         self.back_panel.set_language(project, language)
         if changed:
             self.analyzed, self.picks, self.result = [], {}, None
+            self.llm_picks, self.llm_error = {}, None
             self.added_text = None
         self._fill_text_picker()
         self._show_result()
@@ -847,13 +1119,15 @@ class TranslatorPage(QWidget):
         if self.language is None or self.is_busy() or not text or not self.analyzer_available():
             return
         self.status.setText("Loading the Analyzer… The first time can take a little while." if self.analyzer is None else "Translating…")
-        self.worker = _AnalyzeThread(self.analyzer, self.load, text, self)
+        picker = LlmSensePicker(self.make_client()) if self.settings.llm_enabled else None
+        self.worker = _AnalyzeThread(self.analyzer, self.load, text, self, picker)
         self.worker.finished.connect(self._on_analyzed)
         self._update_buttons()
         self.worker.start()
 
     def wait(self):
-        """Wait for the text to be analyzed, and show the translation."""
+        """Wait for the text to be analyzed, and show the translation, and for a back-translation being smoothed."""
+        self.back_panel.wait_smoothing()
         if self.worker is not None:
             self.worker.wait()
             self._on_analyzed()
@@ -877,6 +1151,9 @@ class TranslatorPage(QWidget):
         self.analyzer = thread.analyzer
         self.analyzed = thread.sentences
         self.picks = {}
+        self.llm_picks = {i: picks for i, picks in enumerate(thread.llm_picks) if picks}
+        self.llm_error = thread.llm_error if thread.picker is not None else None
+        self._update_llm()
         self.added_text = None
         self.added.setText("")
         self._retranslate()
@@ -885,14 +1162,18 @@ class TranslatorPage(QWidget):
         else:
             gaps = len(self.gaps_card.gaps)
             self.status.setText(f"Translated {_plural(len(self.analyzed), 'sentence')}."
-                                + (f" {_plural(gaps, 'sense')} still {'needs' if gaps == 1 else 'need'} a word." if gaps else ""))
+                                + (f" {_plural(gaps, 'sense')} still {'needs' if gaps == 1 else 'need'} a word." if gaps else "")
+                                + (f" {LLM_FALLBACK}: {self.llm_error}" if self.llm_error is not None else ""))
 
     def _retranslate(self):
         if self.language is None:
             return
-        sentences = [reranked(sentence, self.picks.get(i, {})) for i, sentence in enumerate(self.analyzed)]
+        # The LLM's picks first, then the ones picked by hand over them.
+        sentences = [reranked(sentence, {**{t: p.sense for t, p in self.llm_picks.get(i, {}).items()}, **self.picks.get(i, {})})
+                     for i, sentence in enumerate(self.analyzed)]
+        picker = _ExplainedPicker({id(sentence): self.llm_picks.get(i, {}) for i, sentence in enumerate(sentences)})
         # translate_analyzed doesn't use the Analyzer, so any will do when it isn't loaded.
-        translator = Translator(self.language, self.analyzer if self.analyzer is not None else FixedAnalyzer())
+        translator = Translator(self.language, self.analyzer if self.analyzer is not None else FixedAnalyzer(), picker)
         self.result = translator.translate_analyzed(sentences) if sentences else None
         self._show_result()
 
@@ -901,7 +1182,8 @@ class TranslatorPage(QWidget):
         if not 0 <= sentence < len(self.analyzed):
             return
         picks = self.picks.setdefault(sentence, {})
-        if sense == self.analyzed[sentence].tokens[token].senses[0]:
+        llm = self.llm_picks.get(sentence, {}).get(token)
+        if sense == (llm.sense if llm is not None else self.analyzed[sentence].tokens[token].senses[0]):
             picks.pop(token, None)
         else:
             picks[token] = sense

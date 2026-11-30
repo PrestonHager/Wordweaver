@@ -41,6 +41,7 @@ ICONS = [
     "history",
     "import",
     "info",
+    "key-round",
     "keyboard",
     "languages",
     "lasso",

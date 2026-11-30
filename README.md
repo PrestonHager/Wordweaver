@@ -51,6 +51,7 @@ Printable PDF exports, like the dictionary and the Grammar Sketch, are set in [C
 It's © SIL International and licensed under the [SIL Open Font License 1.1][5], with the license next to the font in `OFL.txt`.
 The PDFs are made with [ReportLab][6], under the BSD license.
 The Translator's optional Analyzer uses [spaCy][8] and its `en_core_web_sm` pipeline, both under the MIT license.
+Its optional LLM sense picker uses Anthropic's `anthropic` SDK, under the Apache License 2.0, and `keyring`, under the MIT license.
 
 The passages in `src/translation_texts/` are in the public domain, or written for Wordweaver and released under [CC0 1.0][7].
 Each file says where its text is from and why it's free to use.
@@ -122,6 +123,10 @@ python -m spacy download en_core_web_sm
 
 Open English WordNet is the same download the Lexicon uses for Concept References. Download it from a Definition's sense picker,
 or from Python with `from senses import lookup_for; lookup_for("en").download()`, run from `src`.
+
+The same extra installs `anthropic` and `keyring` for the optional LLM sense picker, which is off until you turn it on in the Translator page.
+It reads its API key from `ANTHROPIC_API_KEY` or the OS keyring, never the Project. See ADR 0010 and the user guide's "Using an LLM to pick senses".
+Its tests use a fake client, so the suite never calls the API.
 
 The slow tests in `test/test_nlp_analyzer.py` run the real Analyzer, and skip when spaCy, its pipeline, or the wordnet isn't installed.
 Set `WORDWEAVER_SKIP_SLOW=1` to skip them anyway.
