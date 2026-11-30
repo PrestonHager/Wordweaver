@@ -50,6 +50,7 @@ They're licensed under [CC BY 4.0][3].
 Printable PDF exports, like the dictionary and the Grammar Sketch, are set in [Charis SIL][4], bundled in `src/fonts/charis_sil/`.
 It's © SIL International and licensed under the [SIL Open Font License 1.1][5], with the license next to the font in `OFL.txt`.
 The PDFs are made with [ReportLab][6], under the BSD license.
+The Translator's optional Analyzer uses [spaCy][8] and its `en_core_web_sm` pipeline, both under the MIT license.
 
 The passages in `src/translation_texts/` are in the public domain, or written for Wordweaver and released under [CC0 1.0][7].
 Each file says where its text is from and why it's free to use.
@@ -106,6 +107,24 @@ To lint the code, use `pylint`. It may need to be installed using `pip install p
 ```bash
 pylint --rcfile=pylintrc src
 ```
+
+### The Translator's Analyzer
+
+The Translator reads English with [spaCy][8] and Open English WordNet. spaCy is optional, so the app runs without it.
+Install it and its small English pipeline (about 12 MB) once, and then it works offline:
+
+```bash
+uv sync --extra translator
+# Or with pip:
+python -m pip install spacy
+python -m spacy download en_core_web_sm
+```
+
+Open English WordNet is the same download the Lexicon uses for Concept References. Download it from a Definition's sense picker,
+or from Python with `from senses import lookup_for; lookup_for("en").download()`, run from `src`.
+
+The slow tests in `test/test_nlp_analyzer.py` run the real Analyzer, and skip when spaCy, its pipeline, or the wordnet isn't installed.
+Set `WORDWEAVER_SKIP_SLOW=1` to skip them anyway.
 
 ### Changing the Project File Format
 
@@ -168,3 +187,4 @@ Instructions coming soon!
 [5]: https://openfontlicense.org
 [6]: https://www.reportlab.com/opensource/
 [7]: https://creativecommons.org/publicdomain/zero/1.0/
+[8]: https://spacy.io
