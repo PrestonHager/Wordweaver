@@ -29,6 +29,8 @@ COMPOSED_TIP = "Built from its Components' Glyphs, so it changes when they do. D
 GRAPHEME_POINT_SIZE = 18
 # How big a Glyph's em square is drawn in the table, in pixels.
 GLYPH_ICON_SIZE = 32
+# A Script with more Graphemes than this, like a logography, gets a box to find them by.
+SEARCH_THRESHOLD = 40
 
 def script_font(script: Script, point_size: int = GRAPHEME_POINT_SIZE) -> QFont:
     """The font a Script's Graphemes are shown in, which is the app's own if it doesn't pick one."""
@@ -292,6 +294,13 @@ class ScriptCard(Card):
         self.count = label("0", "badge")
         grapheme_title.addWidget(self.count)
         grapheme_title.addStretch()
+        self.search_input = QLineEdit(self)
+        self.search_input.setPlaceholderText("Find by name, code point, or character")
+        self.search_input.setToolTip("Show only the Graphemes whose name, code point, or character has this in it, like a Logogram's Gloss")
+        self.search_input.setClearButtonEnabled(True)
+        self.search_input.setMinimumWidth(240)
+        self.search_input.textChanged.connect(self._apply_search)
+        grapheme_title.addWidget(self.search_input)
         self.content.addLayout(grapheme_title)
         self.table = QTableWidget(0, 4, self)
         self.table.setHorizontalHeaderLabels(["Grapheme", "Name", "Code point", "Built from"])
@@ -346,6 +355,8 @@ class ScriptCard(Card):
         theme.changed.connect(self.refresh)
 
     def set_script(self, script: Script | None):
+        if script is not self.script:
+            self.search_input.clear()
         self.script = script
         self.code_point_input.clear()
         self.name_input.clear()
@@ -444,8 +455,33 @@ class ScriptCard(Card):
         if picked is not None and picked in script.graphemes:
             self.table.selectRow(script.graphemes.index(picked))
         self.table.blockSignals(False)
-        self.count.setText(str(len(script)))
+        self.search_input.setVisible(len(script) > SEARCH_THRESHOLD or bool(self.search_input.text()))
+        self._apply_search()
         self._update_buttons()
+
+    def matches(self, grapheme: Grapheme, text: str) -> bool:
+        """Whether a Grapheme fits what's typed in the search box: its name has it in it, or its code point, or it's the character."""
+        text = text.strip()
+        if not text:
+            return True
+        folded = text.casefold()
+        return (folded in grapheme.name.casefold() or (bool(grapheme.notation) and folded in grapheme.notation.casefold())
+                or text == grapheme.text)
+
+    def _apply_search(self):
+        # Hide the rows that don't fit the search, and say how many do.
+        script = self.script
+        if script is None:
+            return
+        text = self.search_input.text()
+        shown = 0
+        for row in range(self.table.rowCount()):
+            item = self.table.item(row, 0)
+            grapheme = script.get_grapheme(item.data(Qt.ItemDataRole.UserRole)) if item is not None else None
+            fits = grapheme is not None and self.matches(grapheme, text)
+            self.table.setRowHidden(row, not fits)
+            shown += fits
+        self.count.setText(f"{shown} of {len(script)}" if text.strip() else str(len(script)))
 
     def picked(self) -> Grapheme | None:
         if self.script is None:
@@ -895,6 +931,18 @@ class ScriptsPage(QWidget):
         scripts = list(project.scripts) if project is not None else []
         self.list_card.pick(scripts[0] if scripts else None)
         self._show_script(self.list_card.picked())
+
+    def refresh(self):
+        """Redraw the Scripts, keeping the picked one, after their Graphemes or Glyphs changed on another page, like seeding a logography."""
+        self.list_card.refresh()
+        self._update_header()
+        picked = self.list_card.picked()
+        if picked is not self.script_card.script:
+            self._show_script(picked)
+            return
+        self.script_card.refresh()
+        self.keyboard_card.refresh()
+        self._show_grapheme(self.script_card.picked())
 
     def _update_header(self):
         count = len(self.project.scripts) if self.project is not None else 0

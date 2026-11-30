@@ -5,7 +5,7 @@
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QBrush, QColor
-from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QFrame, QHBoxLayout, QHeaderView, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
+from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QFrame, QHBoxLayout, QHeaderView, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
                              QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from collation_card import CollationCard
@@ -21,6 +21,7 @@ from orthography import Orthography, SpelledPiece, SpellingRule, SpellingUnit, W
 from glyphs import Glyphs
 from script_fonts import script_fonts, set_text_font
 from script_text import ScriptWriter, WrittenTextDelegate, set_written
+from script_change_dialog import ScriptChangeDialog
 from scripts_page import script_font
 from sound_context import Context
 from spelling_reader import Candidate, TextReading
@@ -247,11 +248,15 @@ class OrthographyCard(Card):
     """One Orthography's Writing System Type and Spelling Rules."""
 
     changed = pyqtSignal()  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
+    # Sent once the Orthography writes with another Script, which every card on the page shows.
+    script_changed = pyqtSignal()  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         # The Project's Glyphs, which the page sets, so spellings are drawn with them.
         self.glyphs: Glyphs | None = None
+        # The Project, which the page sets, for moving the Orthography to another of its Scripts.
+        self.project: Project | None = None
         self.language: Language | None = None
         self.orthography: Orthography | None = None
 
@@ -262,6 +267,10 @@ class OrthographyCard(Card):
         settings = QHBoxLayout()
         self.script_label = label("", "muted", self)
         settings.addWidget(self.script_label)
+        self.move_script_button = Button("Move to Script…", "arrow-right-left", parent=self,
+                                         tooltip="Write with another Script, like one of its own, and bring its Graphemes and Glyphs along")
+        self.move_script_button.clicked.connect(self.move_to_script)
+        settings.addWidget(self.move_script_button)
         settings.addSpacing(16)
         settings.addWidget(label("Writing System Type", "muted", self))
         self.type_picker = QComboBox(self)
@@ -387,6 +396,7 @@ class OrthographyCard(Card):
         self.leave_out_button.setVisible(orthography.writing_system_type is WritingSystemType.ABJAD)
         self.title.setText(orthography.name)
         self.script_label.setText(f"Writes with {orthography.script.name}")
+        self.move_script_button.setEnabled(self.project is not None)
         self.type_picker.blockSignals(True)
         self.type_picker.setCurrentIndex(list(WritingSystemType).index(orthography.writing_system_type))
         self.type_picker.blockSignals(False)
@@ -472,6 +482,15 @@ class OrthographyCard(Card):
     def _show_error(self, message: str | None):
         self.error.setText(message or "")
         self.error.setVisible(message is not None)
+
+    def move_to_script(self):
+        """Open Move to Script, which makes the Orthography write with another Script and brings its Graphemes along."""
+        if self.project is None or self.orthography is None:
+            return
+        dialog = ScriptChangeDialog(self.project, self.orthography, self)
+        if dialog.exec() != QDialog.DialogCode.Accepted or dialog.change is None:
+            return
+        self.script_changed.emit()
 
     def _on_type_picked(self, index: int):
         if self.orthography is None or index < 0:
@@ -773,9 +792,11 @@ class OrthographyPage(QWidget):
         layout.addWidget(self.list_card)
         self.orthography_card = OrthographyCard(body)
         self.orthography_card.changed.connect(self._on_orthography_changed)
+        self.orthography_card.script_changed.connect(self._on_script_changed)
         layout.addWidget(self.orthography_card)
         self.entry_rules_card = EntryRulesCard(body)
         self.entry_rules_card.changed.connect(self._on_orthography_changed)
+        self.entry_rules_card.script_changed.connect(self._on_script_changed)
         layout.addWidget(self.entry_rules_card)
         self.input_method_card = InputMethodCard(body)
         self.input_method_card.changed.connect(self.changed.emit)
@@ -807,6 +828,7 @@ class OrthographyPage(QWidget):
                      self.read_card):
             card.glyphs = glyphs
         self.entry_rules_card.project = project
+        self.orthography_card.project = project
         self.list_card.set_language(project, language)
         self._update_header()
         # Start on the primary Orthography, so there's something to look at.
@@ -886,6 +908,11 @@ class OrthographyPage(QWidget):
         self.read_card.set_orthography(self.language, self.orthography_card.orthography)
         # The preview of how a Sentence is written follows the Spelling Rules too.
         self.conventions_card.refresh()
+        self.changed.emit()
+
+    def _on_script_changed(self):
+        # Every card shows the Orthography's Script, and the Scripts page and Lexicon show its Graphemes.
+        self.refresh()
         self.changed.emit()
 
     def _on_conventions_changed(self):

@@ -44,6 +44,8 @@ class EntryRulesCard(Card):
     """An Orthography's Entry-level Spelling Rules, with boxes to add, change, and remove them."""
 
     changed = pyqtSignal()  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
+    # Sent once a seed started the Orthography on a new Script, which every card on the page shows.
+    script_changed = pyqtSignal()  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
@@ -298,15 +300,20 @@ class EntryRulesCard(Card):
         """Open Seed from Unused Words, and remember what it added so it can be undone."""
         if self.language is None or self.orthography is None:
             return
-        dialog = SeedLogographyDialog(self.language, self.orthography, self)
-        if dialog.exec() != QDialog.DialogCode.Accepted or not dialog.seeded:
+        dialog = SeedLogographyDialog(self.language, self.orthography, self, self.project)
+        if dialog.exec() != QDialog.DialogCode.Accepted or not (dialog.seeded or dialog.script_change):
             return
         self.last_seed = dialog.seeded
-        self._show_note(f"Added {_plural(len(dialog.seeded), 'Logogram')}. Click Draw Logograms to draw their Glyphs.")
+        where = f" to {self.orthography.script.name}" if dialog.script_change is not None else ""
+        self._show_note(f"Added {_plural(len(dialog.seeded), 'Logogram')}{where}. Click Draw Logograms to draw their Glyphs, "
+                        f"then export {self.orthography.script.name}'s font on the Scripts page.")
         self._show_error(None)
         self.table.clearSelection()
         self.refresh()
-        self.changed.emit()
+        if dialog.script_change is not None:
+            self.script_changed.emit()
+        else:
+            self.changed.emit()
 
     def undo_seed(self):
         """Remove what the last seed added, keeping any Logogram that's been drawn or is used somewhere else since."""

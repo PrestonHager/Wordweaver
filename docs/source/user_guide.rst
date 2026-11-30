@@ -884,6 +884,8 @@ Adding Graphemes
 Add a Grapheme by its Unicode code point, written like ``U+0283``, ``0x283``, or just the character itself, like ``ʃ``.
 The name is optional. Without one, the Grapheme takes its Unicode name, like "latin small letter esh".
 Pick a Grapheme in the table to change its name or code point with **Update**, or take it out with **Remove**.
+A Script with more than 40 Graphemes, like a logography, has a search box over the table: type part of a name, like a Logogram's Gloss,
+a code point, like ``U+E01``, or the character itself, and the table shows only the Graphemes that fit, with how many it found.
 
 Invented scripts
 ~~~~~~~~~~~~~~~~
@@ -1055,6 +1057,10 @@ What goes in the font:
 - The Script's guide lines, which set the font's x-height, cap height, and line spacing.
 - A space, unless you've drawn one yourself.
 
+Each glyph is named after its Grapheme, in plain letters, like ``water``. A name that apps would read as a different character,
+like ``sun`` (☼) or ``one`` (1) for a Logogram named after its Gloss, gets its code point in front, like ``uniE000.sun``,
+so text copied out of a PDF made with the font comes out as the Logogram, not as something else.
+
 Holes and overlaps in a Glyph look the same in the font as in Wordweaver.
 A Grapheme keeps its code point in every export, so text you've already typed keeps working with a newer font. Uninstall the old version before you install a new one.
 
@@ -1098,6 +1104,10 @@ The key labeled **ISO**, between left Shift and Z, is only on ISO keyboards, lik
 Removing a Grapheme takes it off every key it was on.
 
 The **Name** is what the layout is called once it's installed. Leave it empty to use the Script's name.
+
+A Keyboard Layout has 196 spots, 49 keys on each of the 4 layers, so it can't type every Logogram of a logography with hundreds of them.
+For a Script a logography writes with, or one with more Graphemes than that, the card says so: a logography is typed with an input method,
+which finds a Logogram by its reading. Use the Keyboard Layout for what you type often, like punctuation, and export the font so the Logograms show.
 
 Suggested layouts
 ^^^^^^^^^^^^^^^^^
@@ -1215,6 +1225,20 @@ The primary Orthography's spelling is shown first everywhere, and it's the one t
 Each Orthography has a **Writing System Type**: alphabet, abjad, abugida, syllabary, logography, or featural.
 It's only a label that says how the Orthography uses its Script, and it doesn't change how anything is spelled.
 
+Moving an Orthography to another Script
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Click **Move to Script…** next to the Script an Orthography writes with to make it write with another one, or with a new Script of its own.
+That's how a logography started on a shared Script, like Latin, gets a font and a Keyboard Layout of its own.
+The Graphemes it writes with come along, with their Glyphs, code points, and Components, and its Entry Rules, Spelling Rules, punctuation, and Collation Order keep writing them,
+so text you've typed keeps working. The dialog says what it will do before you click **Move**:
+
+- A Grapheme only this Orthography writes with is **moved**. It's taken off the old Script's keyboard.
+- A Grapheme another Orthography still writes with, or that something staying behind is built from, is **copied**, and the copy keeps its Glyph and code point.
+  Tick **Copy them** to copy every Grapheme and leave the old Script as it was.
+  A copy of a Private Use Grapheme keeps its code point, so text typed with it still means the same, and both Scripts have that code point then.
+- A letter the other Script already has, like ``a`` in both, isn't brought along: the Orthography writes the other Script's own.
+
 Spelling Rules
 ~~~~~~~~~~~~~~
 
@@ -1290,6 +1314,11 @@ Set the Orthography's Writing System Type to logography, then click **Seed from 
 Each Entry that doesn't have an Entry Rule in this Orthography yet gets a new Grapheme in the Script, named after its first Gloss,
 with an automatic Private Use code point, and an Entry Rule that writes the Entry with it. These are its **Logograms**.
 The dialog says how many it will add and lists them. Pick a **Tag** or a **Part of Speech** to seed only those Entries.
+
+**Add them to** picks the Script they go in: the Orthography's own, or **A new Script of its own**, named after the Orthography.
+A new Script gives the Logograms a font and Keyboard Layout of their own, and the Orthography moves to it first, like **Move to Script…** does.
+When the Orthography's Script is shared with another Orthography or has other Graphemes, like the letters of a Latin preset, the dialog says so
+and picks a new Script for you.
 Entries without a Form yet are left out, and seeding again only adds the Entries that are still missing, so it never adds the same word twice.
 
 Next, click **Draw Logograms** to draw their Glyphs. The button says how many Logograms still have no Glyph.
@@ -1300,7 +1329,10 @@ Saving a Logogram empty skips it for now, and **Draw Logograms** comes back to i
 
 Seeding is one action, so if you seeded the wrong words, click **Undo Seed** to remove its Graphemes and their Entry Rules together.
 A Logogram you've drawn, or that's used somewhere else by then, like as a Component, by a Spelling Rule, or on the keyboard, is kept.
-**Undo Seed** is there until you pick another Orthography or close the app.
+**Undo Seed** is there until you pick another Orthography or close the app. It doesn't move the Orthography back to the Script it was on.
+
+Once they're drawn, the Logograms are on the **Scripts** page under the Orthography's Script, drawn from their Glyphs and named after their Glosses,
+and **Export Font** there makes a font with each one on its Private Use code point.
 
 Typing a logography
 ^^^^^^^^^^^^^^^^^^^

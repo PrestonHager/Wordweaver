@@ -260,7 +260,9 @@ class TestKeyboardCardLink(InputMethodTestCase):
         scripts.list_card.pick(self.glyphs)
         card = scripts.keyboard_card
         self.assertFalse(card.input_method_banner.isHidden())
-        self.assertIn("Glyphs in Testish is a logography", card.input_method_label.text())
+        self.assertIn("Glyphs is a logography", card.input_method_note.text())
+        self.assertIn("Open Input Method", card.input_method_note.text())
+        self.assertFalse(card.input_method_button.isHidden())
         card.input_method_button.click()
         self.assertIs(self.window.pages.currentWidget(), self.window.orthography_page)
         self.assertIs(self.window.orthography_page.list_card.picked(), self.logography)

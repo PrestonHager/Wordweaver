@@ -676,6 +676,19 @@ class Orthography:
                 ranks[capital.id] = ranks[small.id]
         return ranks
 
+    def _move_to(self, script: Script, new_ids: dict[int, int]):
+        # Write with another Script from now on (see script_change.py). The Graphemes it wrote with are there now,
+        # with the same IDs, or as the ones `new_ids` gives for them.
+        def ids(old: tuple[int, ...]) -> tuple[int, ...]:
+            return tuple(new_ids.get(id, id) for id in old)
+        for rule in self._rules:
+            rule._grapheme_ids = ids(rule._grapheme_ids)
+        for entry_rule in self._entry_rules.values():
+            entry_rule._grapheme_ids = ids(entry_rule._grapheme_ids)
+        self._collation = ids(self._collation)
+        self._script = script
+        self._conventions._move_to(script, new_ids)
+
     def __iter__(self) -> Iterator[SpellingRule]:
         return iter(list(self._rules))
 
