@@ -16,7 +16,7 @@ from dataclasses import replace
 
 from PyQt6.QtCore import QThread, Qt, pyqtSignal
 from PyQt6.QtGui import QKeySequence, QShortcut
-from PyQt6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFrame, QGridLayout, QHBoxLayout, QInputDialog, QLineEdit, QListWidget,
+from PyQt6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFrame, QGridLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
                              QListWidgetItem, QPlainTextEdit, QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
 
 from borrow_dialog import form_problems
@@ -296,7 +296,7 @@ class SentenceCard(Card):
             grid.setVerticalSpacing(6)
             grid.setColumnStretch(1, 1)
             self.sense_pickers: dict[int, QComboBox] = {}
-            self.loss_labels: list[QWidget] = []
+            self.loss_labels: list[QLabel] = []
             row = 0
             for word in sentence.words:
                 grid.addWidget(label(word.source.text, "cardTitle", self), row, 0)
@@ -314,7 +314,7 @@ class SentenceCard(Card):
             self.content.addLayout(grid)
         else:
             self.sense_pickers = {}
-            self.loss_labels = []
+            self.loss_labels: list[QLabel] = []
         if sentence.dropped:
             words = ", ".join(dict.fromkeys(t.text for t in sentence.dropped if not t.is_punctuation))
             if words:
