@@ -21,6 +21,7 @@ from shared_ancestor_dialog import SharedAncestorDialog
 from grammar_page import GrammarPage
 from icons import bind_icon, icon as make_icon
 from lexicon_page import LexiconPage
+from orthography import Orthography
 from orthography_page import OrthographyPage
 from pages import OverviewPage, WelcomePage
 from phonology_page import PhonologyPage
@@ -121,6 +122,7 @@ class App(QMainWindow):
         self.scripts_page = ScriptsPage(self.pages)
         # Orthographies write with the Scripts, and the Lexicon shows their spellings, so both follow Script edits.
         self.scripts_page.changed.connect(self._on_scripts_changed)
+        self.scripts_page.open_input_method.connect(self.open_input_method)
         self.orthography_page = OrthographyPage(self.pages)
         self.orthography_page.changed.connect(self._refresh_lexicon)
         # Coining a word in a Text adds an Entry, so the Lexicon follows Text edits.
@@ -411,6 +413,11 @@ class App(QMainWindow):
             self.overview_page.refresh(self.project, self.language)
         self.pages.setCurrentWidget(self.page_widgets[key])
         self.nav_buttons[key].setChecked(True)
+
+    def open_input_method(self, language: Language, orthography: Orthography):
+        """Go to a logography's input method on the Orthographies page, switching to its Language."""
+        self._open_page("orthographies", language)
+        self.orthography_page.show_input_method(orthography)
 
     def _on_language_picked(self, index: int):
         if self.project is None or index < 0:

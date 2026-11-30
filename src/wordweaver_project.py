@@ -648,7 +648,8 @@ class Project:
                     id=orthography.id, language_id=language.id, name=strings.index(orthography.name), script_id=orthography.script.id,
                     writing_system_type=int(orthography.writing_system_type), position=position,  # pyright: ignore[reportArgumentType]  WritingSystemType has the proto enum's values.
                     collation_ids=[grapheme.id for grapheme in orthography.collation],
-                    **_conventions_fields(orthography.conventions, strings)))
+                    **_conventions_fields(orthography.conventions, strings),
+                    **_input_method_fields(orthography)))
                 # Rules broken by a removed Grapheme are saved too, so fixing the Script doesn't lose them.
                 # A rule whose context lost its Phoneme or Class isn't saved, the same as an Allophone Rule.
                 for rule_position, rule in enumerate(orthography.rules):
@@ -661,7 +662,9 @@ class Project:
                 for rule_position, rule in enumerate(orthography.entry_rules):
                     contents.add_record(ChunkType.ENTRY_SPELLING_RULES, pb.EntrySpellingRule(
                         id=rule.id, orthography_id=orthography.id, entry_id=rule.entry_id,
-                        grapheme_ids=rule.grapheme_ids, position=rule_position))
+                        grapheme_ids=rule.grapheme_ids, position=rule_position,
+                        readings=[strings.index(key) for key in orthography.input_method.custom_readings(rule.id)],
+                        picks=orthography.input_method.picks(rule.id)))
                 for rule_position, rule in enumerate(orthography.composition_rules):
                     contents.add_record(ChunkType.COMPOSITION_RULES, pb.CompositionRule(
                         id=rule.id, orthography_id=orthography.id, position=rule_position,
@@ -1961,6 +1964,7 @@ def _load_orthographies(project: "Project", contents: FileContents, languages: d
                 else WritingSystemType.ALPHABET)
         orthography = Orthography(record.id, name, script, project._new_id, kind)
         _load_conventions(project, orthography.conventions, record, strings)
+        _load_input_method(orthography, record)
         _load_collation(project, orthography, record)
         language.orthographies._restore(orthography)
         orthographies[record.id] = orthography
@@ -2032,6 +2036,21 @@ def _load_entry_spelling_rules(project: "Project", contents: FileContents, ortho
             if grapheme is not None and grapheme.script_id != orthography.script.id:
                 raise CorruptFileError(f"Entry-level Spelling Rule {record.id} writes a Grapheme from another Script")
         orthography._restore_entry_rule(EntrySpellingRule(record.id, record.entry_id, tuple(record.grapheme_ids)))
+        # Files from before the input method have no custom readings or picks.
+        orthography.input_method._restore(record.id, (contents.strings[index] for index in record.readings), record.picks)
+
+def _input_method_fields(orthography: Orthography) -> dict:
+    # The Orthography record's fields for its input method. Files from before it read as the defaults.
+    method = orthography.input_method
+    return dict(reading_orthography_id=method.reading_orthography_id or 0,
+                no_form_readings=not method.form_readings, no_gloss_readings=not method.gloss_readings)
+
+def _load_input_method(orthography: Orthography, record: pb.Orthography):
+    # The other Orthography is checked when readings are made, since it may come later in the file or be removed since.
+    method = orthography.input_method
+    method.reading_orthography_id = record.reading_orthography_id or None
+    method.form_readings = not record.no_form_readings
+    method.gloss_readings = not record.no_gloss_readings
 
 def _conventions_fields(conventions: Conventions, strings: StringTable) -> dict:
     # The Orthography record's fields for its conventions. Broken Grapheme IDs are saved too, like broken rules.

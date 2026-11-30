@@ -124,6 +124,8 @@ class KeyboardLayoutCard(Card):
     """
 
     changed = pyqtSignal()  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
+    # Open Input Method was clicked, for this Language and logography.
+    open_input_method = pyqtSignal(object, object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
@@ -146,6 +148,20 @@ class KeyboardLayoutCard(Card):
                        "what they do on a US keyboard, and type nothing with AltGr.", "muted", self)
         how_to.setWordWrap(True)
         self.content.addWidget(how_to)
+
+        # A logography has too many Logograms for keys, so it points to its input method instead (#309).
+        self.input_method_banner = QWidget(self)
+        input_row = QHBoxLayout(self.input_method_banner)
+        input_row.setContentsMargins(0, 0, 0, 0)
+        self.input_method_label = label("", "muted", self.input_method_banner)
+        self.input_method_label.setWordWrap(True)
+        input_row.addWidget(self.input_method_label, 1)
+        self.input_method_button = Button("Open Input Method", "languages", tooltip="Go to the readings of its Logograms, and their exports",
+                                          parent=self.input_method_banner)
+        self.input_method_button.clicked.connect(self._open_input_method)
+        input_row.addWidget(self.input_method_button)
+        self.input_method_banner.setVisible(False)
+        self.content.addWidget(self.input_method_banner)
 
         # Then the name it's installed under, and the layers.
         name_row = QHBoxLayout()
@@ -328,10 +344,32 @@ class KeyboardLayoutCard(Card):
             self.set_layer(spot[1])
         self.refresh()
 
+    def logographies(self) -> list[tuple["Language", "Orthography"]]:
+        """The logographies written with the Script that have an input method, as (Language, Orthography)."""
+        from logogram_readings import has_input_method
+        if self.project is None or self.script is None:
+            return []
+        return [(language, orthography) for language in self.project.languages for orthography in language.orthographies.using(self.script)
+                if has_input_method(orthography)]
+
+    def _update_input_method_banner(self):
+        found = self.logographies()
+        self.input_method_banner.setVisible(bool(found))
+        if found:
+            language, orthography = found[0]
+            self.input_method_label.setText(f"{orthography.name} in {language.name} is a logography, so it's typed with its input method: "
+                                            "type a reading, then pick the Logogram. Its exports work in other apps.")
+
+    def _open_input_method(self):
+        found = self.logographies()
+        if found:
+            self.open_input_method.emit(*found[0])
+
     def refresh(self):
         layout = self.keyboard_layout
         if layout is None or self.script is None:
             return
+        self._update_input_method_banner()
         # A dead key that stopped being one, like when its Grapheme was removed, has no following keys to show.
         if self.dead_spot is not None and not layout.is_dead(*self.dead_spot):
             self.dead_spot = None

@@ -13,6 +13,8 @@ from composition_card import CompositionCard
 from context_picker import ContextSidePicker
 from conventions_card import ConventionsCard
 from entry_rules_card import EntryRulesCard
+from input_method_card import InputMethodCard
+from logogram_input import InputContext, LogogramInput
 from ipa_input import IpaLineEdit
 from lexicon import Form
 from orthography import Orthography, SpelledPiece, SpellingRule, SpellingUnit, WritingSystemType
@@ -632,6 +634,8 @@ class ReadBackCard(Card):
         self.text_input = QLineEdit(self)
         self.text_input.setPlaceholderText("Text to read, like shala")
         self.text_input.returnPressed.connect(self.read)
+        # A logography is typed by readings, like pinyin.
+        self.ime = LogogramInput(self.text_input, self.input_context)
         row.addWidget(self.text_input, 1)
         self.read_button = Button("Read", "scan-text", "primary", tooltip="Read the text back into Forms", parent=self)
         self.read_button.clicked.connect(self.read)
@@ -650,10 +654,16 @@ class ReadBackCard(Card):
         self.content.addWidget(self.list)
         theme.changed.connect(self._show)
 
+    def input_context(self) -> InputContext | None:
+        if self.language is None or self.orthography is None:
+            return None
+        return InputContext(self.language, self.orthography, self.glyphs)
+
     def set_orthography(self, language: Language | None, orthography: Orthography | None):
         """Show an Orthography. The typed text is kept and read again, so changing the rules shows what changed."""
         self.language = language
         self.orthography = orthography
+        self.ime.refresh()
         if orthography is not None:
             # A line edit can only show text, so drawn Graphemes come from the Glyphs loaded as a font.
             set_text_font(self.text_input, script_fonts.with_glyphs(script_font(orthography.script, READ_POINT_SIZE), self.glyphs, orthography.script))
@@ -744,6 +754,7 @@ class OrthographyPage(QWidget):
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         scroll = QScrollArea(self)
+        self.scroll_area = scroll
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -766,6 +777,9 @@ class OrthographyPage(QWidget):
         self.entry_rules_card = EntryRulesCard(body)
         self.entry_rules_card.changed.connect(self._on_orthography_changed)
         layout.addWidget(self.entry_rules_card)
+        self.input_method_card = InputMethodCard(body)
+        self.input_method_card.changed.connect(self.changed.emit)
+        layout.addWidget(self.input_method_card)
         self.composition_card = CompositionCard(body)
         self.composition_card.changed.connect(self._on_orthography_changed)
         layout.addWidget(self.composition_card)
@@ -789,7 +803,8 @@ class OrthographyPage(QWidget):
         self.language = language
         # Spellings are drawn with the Project's Glyphs on every card.
         glyphs = project.glyphs if project is not None else None
-        for card in (self.orthography_card, self.entry_rules_card, self.conventions_card, self.collation_card, self.gap_card, self.read_card):
+        for card in (self.orthography_card, self.entry_rules_card, self.input_method_card, self.conventions_card, self.collation_card, self.gap_card,
+                     self.read_card):
             card.glyphs = glyphs
         self.entry_rules_card.project = project
         self.list_card.set_language(project, language)
@@ -810,6 +825,12 @@ class OrthographyPage(QWidget):
         if self.language is not None:
             self.refresh()
 
+    def show_input_method(self, orthography: Orthography):
+        """Pick a logography and scroll to its input method, like from the Keyboard Layout card."""
+        self.list_card.pick(orthography)
+        self._show_orthography(orthography)
+        self.scroll_area.ensureWidgetVisible(self.input_method_card)
+
     def _update_header(self):
         name = self.language.name if self.language is not None else ""
         self.header.subtitle.setText(f"How {name} writes its Forms, in the Project's Scripts.")
@@ -819,10 +840,12 @@ class OrthographyPage(QWidget):
         if orthography is not self.orthography_card.orthography:
             self.orthography_card.set_orthography(self.language, orthography)
             self.entry_rules_card.set_orthography(self.language, orthography)
+            self.input_method_card.set_orthography(self.language, orthography)
             self.composition_card.set_orthography(orthography)
         else:
             self.orthography_card.refresh()
             self.entry_rules_card.refresh()
+            self.input_method_card.refresh()
             self.composition_card.refresh()
         if orthography is not self.conventions_card.orthography:
             self.conventions_card.set_orthography(self.language, orthography)
@@ -836,6 +859,9 @@ class OrthographyPage(QWidget):
         self.read_card.set_orthography(self.language, orthography)
         self.orthography_card.setVisible(orthography is not None)
         self.entry_rules_card.setVisible(orthography is not None)
+        # Only a logography has an input method, which the card works out for itself.
+        if orthography is None:
+            self.input_method_card.hide()
         self.composition_card.setVisible(orthography is not None)
         self.conventions_card.setVisible(orthography is not None)
         self.collation_card.setVisible(orthography is not None)
@@ -854,6 +880,8 @@ class OrthographyPage(QWidget):
         self.list_card.refresh()
         # Only a logography offers to seed itself from the Lexicon, so that follows the Writing System Type.
         self.entry_rules_card.refresh()
+        # New Entry Rules are new Logograms to type, and the Writing System Type says whether there's an input method.
+        self.input_method_card.refresh()
         self.gap_card.show_gaps(self.language, self.orthography_card.orthography)
         self.read_card.set_orthography(self.language, self.orthography_card.orthography)
         # The preview of how a Sentence is written follows the Spelling Rules too.
