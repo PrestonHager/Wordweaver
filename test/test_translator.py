@@ -16,7 +16,7 @@ from grammar import WordOrder
 from lexicon import AffixType, ConceptSource, MorphemeRole
 from senses import Sense
 from texts import PunctuationToken, UnknownWordToken, WordToken
-from translator import AnalyzedSentence, AnalyzedToken, FixedAnalyzer, Role, SensePick, Translator
+from translator import AnalyzedSentence, AnalyzedToken, FeatureMapping, FixedAnalyzer, Role, SensePick, Translator
 from wordweaver_project import Project
 
 def oewn(id: str, lemma: str, pos: str, gloss: str) -> Sense:
@@ -32,8 +32,9 @@ SEE = oewn("test-00000002-v", "see", "v", "perceive by sight")
 BIG = oewn("test-00000003-a", "big", "a", "above average in size")
 SWIM = oewn("test-00000004-v", "swim", "v", "travel through water")
 
-def word(text: str, pos: str, *senses: Sense, role: Role = Role.OTHER, head: int | None = None, lemma: str | None = None) -> AnalyzedToken:
-    return AnalyzedToken(text, lemma if lemma is not None else text.lower(), pos, role=role, head=head, senses=senses)
+def word(text: str, pos: str, *senses: Sense, role: Role = Role.OTHER, head: int | None = None, lemma: str | None = None,
+         features: dict[str, str] | None = None) -> AnalyzedToken:
+    return AnalyzedToken(text, lemma if lemma is not None else text.lower(), pos, features or {}, role, head, senses)
 
 def the(head: int) -> AnalyzedToken:
     return word("the", "DET", head=head)
@@ -224,13 +225,114 @@ class TestTranslator(unittest.TestCase):
         self.assertEqual(loaded.sentences[0].tokens, (WordToken(self.dog.id), UnknownWordToken("river"), WordToken(self.sees.id),
                                                       PunctuationToken(".")))
 
-    def test_an_inflecting_word_uses_its_first_cell_until_features_are_mapped(self):
-        number = self.grammar.add_category("number", [self.noun])
-        singular = self.grammar.add_value(number, "singular", "SG")
-        self.grammar.add_value(number, "plural", "PL")
+    # Inflection through Universal Dependencies features.
+
+    def inflect(self):
+        # Nouns mark number with a plural -s, and verbs mark tense with a past -ta, like the Paradigm tests in test_inflection.py.
+        self.number = self.grammar.add_category("number", [self.noun])
+        self.singular = self.grammar.add_value(self.number, "singular")
+        self.plural = self.grammar.add_value(self.number, "plural")
+        self.tense = self.grammar.add_category("tense", [self.verb])
+        self.present = self.grammar.add_value(self.tense, "present")
+        self.past = self.grammar.add_value(self.tense, "past")
+        for values, form in (([self.plural], "s"), ([self.past], "ta")):
+            affix = self.lexicon.add(form, [form])
+            self.lexicon.set_morpheme_role(affix, MorphemeRole.AFFIX, AffixType.SUFFIX)
+            part_of_speech = self.noun if values[0] is self.plural else self.verb
+            self.grammar.add_inflection_rule(self.grammar.default_inflection_class(part_of_speech), values, affix)
+
+    def dogs_saw_banks(self, dogs: dict[str, str], saw: dict[str, str], banks: dict[str, str]) -> AnalyzedSentence:
+        return AnalyzedSentence("The dogs saw the banks.", (
+            the(1), word("dogs", "NOUN", DOG, role=Role.SUBJECT, head=2, lemma="dog", features=dogs),
+            word("saw", "VERB", SEE, role=Role.VERB, lemma="see", features=saw),
+            the(4), word("banks", "NOUN", RIVER_BANK, role=Role.OBJECT, head=2, lemma="bank", features=banks), full_stop()))
+
+    def test_plural_and_past_tense_come_out_inflected(self):
+        self.inflect()
+        sentence = self.translate(self.dogs_saw_banks({"Number": "Plur"}, {"Tense": "Past", "VerbForm": "Fin"}, {"Number": "Plur"})).sentences[0]
+        self.assertEqual(sentence.tokens, (WordToken(self.dog.id, (self.plural.id,)), WordToken(self.shore.id, (self.plural.id,)),
+                                           WordToken(self.sees.id, (self.past.id,)), PunctuationToken(".")))
+        self.assertEqual(sentence.losses, ())
+        # The core renders the inflected Forms, and the Sentence saves like any other.
+        story = self.language.texts.add("Story")
+        added = sentence.add_to(story)
+        self.assertEqual(self.language.texts.spell(added).text(), "kanis rivas mirata.")
+        self.project.save(self.file)
+        self.assertEqual(Project.load(self.file).languages[0].texts.get(story.id).sentences[0].tokens, sentence.tokens)
+
+    def test_singular_and_present_use_those_values(self):
+        self.inflect()
+        sentence = self.translate(self.dogs_saw_banks({"Number": "Sing"}, {"Tense": "Pres"}, {})).sentences[0]
+        self.assertEqual([w.value_ids for w in sentence.words], [(self.singular.id,), (self.present.id,), (self.singular.id,)])
+
+    def test_an_unmarked_category_uses_its_first_value(self):
+        # The native word doesn't say, so the cell takes the Category's first Value, and that's no loss.
+        self.inflect()
         sentence = self.translate(dog_sees_bank(RIVER_BANK)).sentences[0]
-        self.assertEqual(sentence.tokens[0], WordToken(self.dog.id, (singular.id,)))
+        self.assertEqual(sentence.tokens[0], WordToken(self.dog.id, (self.singular.id,)))
+        self.assertEqual(sentence.losses, ())
         sentence.add_to(self.language.texts.add("Story"))
+
+    def test_a_feature_the_language_has_no_category_for_is_dropped_quietly(self):
+        self.inflect()
+        # Gender isn't marked at all, and number is marked on nouns but not on verbs, so the verb's agreement goes too.
+        sentence = self.translate(self.dogs_saw_banks({"Number": "Plur", "Gender": "Masc", "Typo": "Yes"},
+                                                      {"Tense": "Past", "Number": "Plur", "Person": "3"}, {})).sentences[0]
+        self.assertEqual([w.value_ids for w in sentence.words], [(self.plural.id,), (self.past.id,), (self.singular.id,)])
+        self.assertEqual(sentence.losses, ())
+
+    def test_a_word_that_does_not_inflect_ignores_its_features(self):
+        sentence = self.translate(self.dogs_saw_banks({"Number": "Plur"}, {"Tense": "Past"}, {"Number": "Plur"})).sentences[0]
+        self.assertEqual(sentence.tokens, self.words(self.dog, self.shore, self.sees))
+        self.assertEqual(sentence.losses, ())
+
+    def test_a_feature_the_cell_cannot_express_is_reported(self):
+        self.inflect()
+        sentence = self.translate(self.dogs_saw_banks({"Number": "Dual"}, {"Tense": "Fut"}, {"Number": "Plur"})).sentences[0]
+        # The cells fall back to the first Values, and the rest of the sentence still inflects.
+        self.assertEqual([w.value_ids for w in sentence.words], [(self.singular.id,), (self.present.id,), (self.plural.id,)])
+        self.assertEqual([(l.token.text, l.feature, l.value, l.category, l.used) for l in sentence.losses],
+                         [("dogs", "Number", "Dual", self.number, self.singular), ("saw", "Tense", "Fut", self.tense, self.present)])
+        self.assertEqual(sentence.words[0].lost, sentence.losses[:1])
+        self.assertEqual(str(sentence.losses[0]), '"dogs" is Number=Dual, but its number can only be singular here')
+        # A feature value the table has no row for is lost the same way, since the Language does have a Category for it.
+        sentence = self.translate(self.dogs_saw_banks({}, {"Tense": "Pqp"}, {})).sentences[0]
+        self.assertEqual([(l.feature, l.value) for l in sentence.losses], [("Tense", "Pqp")])
+
+    def test_losses_are_listed_for_the_whole_translation(self):
+        self.inflect()
+        translation = self.translate(self.dogs_saw_banks({"Number": "Dual"}, {}, {}), self.dogs_saw_banks({}, {}, {"Number": "Dual"}))
+        self.assertEqual([l.token.text for l in translation.losses], ["dogs", "banks"])
+
+    def test_two_features_in_one_category_lose_the_second(self):
+        tense_aspect = self.grammar.add_category("tense-aspect", [self.verb])
+        past = self.grammar.add_value(tense_aspect, "past")
+        self.grammar.add_value(tense_aspect, "perfective")
+        sentence = self.translate(self.dogs_saw_banks({}, {"Tense": "Past", "Aspect": "Perf"}, {})).sentences[0]
+        self.assertEqual(sentence.words[1].value_ids, (past.id,))
+        self.assertEqual([(l.feature, l.value, l.used) for l in sentence.losses], [("Aspect", "Perf", past)])
+
+    def test_values_match_by_abbreviation_or_by_name(self):
+        number = self.grammar.add_category("count", [self.noun])
+        self.grammar.add_value(number, "one", "SG")
+        many = self.grammar.add_value(number, "many", "pl")
+        aspect = self.grammar.add_category("aspect", [self.verb])
+        self.grammar.add_value(aspect, "simple", "")
+        # A custom abbreviation still matches by its name's Leipzig one, and UD's Perf takes the perfect when there's no perfective.
+        perfect = self.grammar.add_value(aspect, "perfect", "XX")
+        sentence = self.translate(self.dogs_saw_banks({"Number": "Plur"}, {"Aspect": "Perf"}, {})).sentences[0]
+        self.assertEqual([w.value_ids[0] for w in sentence.words[:2]], [many.id, perfect.id])
+
+    def test_a_different_table(self):
+        self.inflect()
+        mapping = FeatureMapping({"Number": {"Plur": ("PL",)}})
+        dogs = word("dogs", "NOUN", DOG, lemma="dog", features={"Number": "Plur", "Tense": "Past"})
+        cell, lost = mapping.cell(self.grammar.paradigm(self.dog), dogs)
+        self.assertEqual(cell.value_ids if cell else None, (self.plural.id,))
+        self.assertEqual(lost, ())
+        # Without a row for Number, the number Category isn't for any feature, so plural is dropped quietly.
+        cell, lost = FeatureMapping({}).cell(self.grammar.paradigm(self.dog), dogs)
+        self.assertEqual((cell.value_ids if cell else None, lost), ((self.singular.id,), ()))
 
     def test_a_paragraph_gives_a_sentence_each_and_blank_text_none(self):
         self.assertEqual(len(self.translate(dog_sees_bank(RIVER_BANK), dog_sees_bank(MONEY_BANK)).sentences), 2)
