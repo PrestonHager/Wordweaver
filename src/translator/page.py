@@ -296,13 +296,25 @@ class SentenceCard(Card):
             grid.setVerticalSpacing(6)
             grid.setColumnStretch(1, 1)
             self.sense_pickers: dict[int, QComboBox] = {}
-            for row, word in enumerate(sentence.words):
+            self.loss_labels: list[QWidget] = []
+            row = 0
+            for word in sentence.words:
                 grid.addWidget(label(word.source.text, "cardTitle", self), row, 0)
                 grid.addWidget(self._sense_picker(word, original.tokens[word.index].senses), row, 1)
                 grid.addWidget(self._result_label(word), row, 2)
+                row += 1
+                # Grammatical features the Language can't express on this word, like a dual where it only has singular and plural.
+                for loss in word.lost:
+                    lost = label(f"⚠ {loss.feature}={loss.value} can't be expressed: its {loss.category.name} uses {loss.used.name}", "error", self)
+                    lost.setWordWrap(True)
+                    lost.setToolTip(str(loss))
+                    grid.addWidget(lost, row, 1, 1, 2)
+                    self.loss_labels.append(lost)
+                    row += 1
             self.content.addLayout(grid)
         else:
             self.sense_pickers = {}
+            self.loss_labels = []
         if sentence.dropped:
             words = ", ".join(dict.fromkeys(t.text for t in sentence.dropped if not t.is_punctuation))
             if words:

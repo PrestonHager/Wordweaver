@@ -16,7 +16,7 @@ from PyQt6.QtCore import QEvent
 from PyQt6.QtWidgets import QApplication, QDialog, QInputDialog
 
 from grammar import WordOrder
-from lexicon import Form
+from lexicon import AffixType, Form, MorphemeRole
 from main import App
 from texts import PunctuationToken, UnknownWordToken, WordToken
 from theme import theme
@@ -199,6 +199,26 @@ class TestTranslatorPage(unittest.TestCase):
         picker.setCurrentIndex(0)
         self.assertEqual(self.page.picks, {0: {}})
         self.assertEqual(self.page.result.sentences[0].tokens[1], WordToken(self.treasury.id))
+
+    def test_features_the_language_cant_express_are_shown_on_their_word(self):
+        # Nouns mark number, singular or plural, so a dual can't be expressed and the word uses its singular.
+        number = self.grammar.add_category("number", [self.noun])
+        singular = self.grammar.add_value(number, "singular")
+        plural = self.grammar.add_value(number, "plural")
+        suffix = self.lexicon.add("ri", ["PL"])
+        self.lexicon.set_morpheme_role(suffix, MorphemeRole.AFFIX, AffixType.SUFFIX)
+        self.grammar.add_inflection_rule(self.grammar.default_inflection_class(self.noun), [plural], suffix)
+        self.analyzer.add("dual", AnalyzedSentence("The two dogs see.", (
+            the(2), word("two", "NUM", head=2), word("dogs", "NOUN", DOG, role=Role.SUBJECT, head=3, lemma="dog", features={"Number": "Dual"}),
+            word("see", "VERB", SEE, role=Role.VERB), full_stop())))
+        self.translate("dual")
+        assert self.page.result is not None
+        self.assertEqual(self.page.result.sentences[0].tokens[0], WordToken(self.dog.id, (singular.id,)))
+        [card] = self.page.sentence_cards
+        self.assertEqual([lost.text() for lost in card.loss_labels], ["⚠ Number=Dual can't be expressed: its number uses singular"])
+        self.assertEqual(card.loss_labels[0].toolTip(), str(self.page.result.losses[0]))
+        # A word that inflects shows its Values in the Interlinear Gloss.
+        self.assertEqual(card.columns[0].word.gloss, "dog.SG")
 
     def test_a_word_with_one_sense_has_nothing_to_pick(self):
         self.translate(BANK)

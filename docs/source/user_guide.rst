@@ -1600,6 +1600,8 @@ Type your text and click **Translate**, or press **Ctrl+Enter**. Each sentence g
 
 - The native sentence, and under it the translation laid out like an Interlinear Gloss, spelled in the primary Orthography, or in IPA.
 - **Words** lists each content word, the sense picked for it, and the Entry it became, like */riba/ 'bank'*. If several Entries have that sense, like synonyms, the first in the Lexicon is used, and the rest are named when you hover over it.
+- A word is inflected for what the native word marks, like a plural or a past tense, where the Language's Grammar has a Value for it.
+  If the word marks something the Language can't express on it, like a dual where nouns only have singular and plural, a red line under the word says so, and which Value it uses instead.
 - Words with no sense of their own, like *the*, are left out, and the card says which.
 
 The sense picked for a word is the one the Analyzer thought most likely. If it guessed wrong, pick another in the word's list, and the translation updates straight away, without reading the text again.
