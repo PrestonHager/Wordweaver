@@ -17,6 +17,8 @@ Layout:
 - `matching.py`: a ConceptIndex finds the Definitions whose Concept Reference is a sense.
 - `ordering.py`: puts words in the Language's Word Order by their Roles.
 - `forward.py`: the forward pipeline, from AnalyzedSentences to ForwardSentences, whose tokens go into a Text as real Sentences.
+- `backward.py`: the backward pipeline, from a Sentence's Interlinear Gloss to a BackTranslation: its gloss line, its words with
+  their roles, and a free translation a Realizer writes. English has a rule-based Realizer, and other Gloss Languages get the gloss line.
 - `translator.py`: the Translator, the public interface the UI uses: translate forward, translate back, and fill a Lexical Gap.
 
 Where the rest of #27 goes:
@@ -28,16 +30,19 @@ Where the rest of #27 goes:
 - #277 the real Analyzer: an `nlp_analyzer.py` with a class that has `analyze`, loading its models lazily.
 - #278 the Translator page: `page.py` in this package, added to the sidebar's Language section by `main.py` (ADR 0006).
   It changes a picked sense with `Translator.translate_analyzed`, so it doesn't analyze the text again.
-- #279 back-translation: `Translator.translate_back`, in a `backward.py` built on interlinear.py.
 - #280 the LLM sense picker: a second SensePicker, passed to the Translator. Its explanations go in SensePick.explanation.
-- #281 other Gloss Languages: an Analyzer for that language, whose senses are Open Multilingual Wordnet ones.
+  Smoothing a back-translation is a Realizer passed to `Translator.translate_back`.
+- #281 other Gloss Languages: an Analyzer for that language, whose senses are Open Multilingual Wordnet ones,
+  and a Realizer for it in `backward.realizer_for`.
 """
 
 from translator.analyzer import (PUNCTUATION_POS, AnalyzedSentence, AnalyzedToken, Analyzer, FixedAnalyzer, Role, SensePick, SensePicker,
                                  TopSensePicker)
+from translator.backward import BackTranslation, EnglishRealizer, GlossedWord, GlossLineRealizer, Realizer, WordKind
 from translator.forward import ForwardSentence, ForwardTranslation, LexicalGap, TranslatedWord
 from translator.matching import ConceptIndex, Match
 from translator.translator import Translator
 
-__all__ = ["PUNCTUATION_POS", "AnalyzedSentence", "AnalyzedToken", "Analyzer", "ConceptIndex", "FixedAnalyzer", "ForwardSentence",
-           "ForwardTranslation", "LexicalGap", "Match", "Role", "SensePick", "SensePicker", "TopSensePicker", "TranslatedWord", "Translator"]
+__all__ = ["PUNCTUATION_POS", "AnalyzedSentence", "AnalyzedToken", "Analyzer", "BackTranslation", "ConceptIndex", "EnglishRealizer",
+           "FixedAnalyzer", "ForwardSentence", "ForwardTranslation", "GlossLineRealizer", "GlossedWord", "LexicalGap", "Match", "Realizer",
+           "Role", "SensePick", "SensePicker", "TopSensePicker", "TranslatedWord", "Translator", "WordKind"]
