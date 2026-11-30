@@ -397,6 +397,8 @@ class Script:
         self.export_font_version = DEFAULT_FONT_VERSION
         # In the order the user sees them, like alphabetical order.
         self._graphemes: list[Grapheme] = []
+        # The same Graphemes by ID, so finding one stays quick in a logography with thousands.
+        self._by_id: dict[int, Grapheme] = {}
         self._keyboard_layout = KeyboardLayout(self)
 
     @property
@@ -485,8 +487,7 @@ class Script:
         if code_point is None:
             code_point = self._assigner.next()
         grapheme = Grapheme(self._new_id(), self.id, name, code_point)
-        grapheme._script = self
-        self._graphemes.append(grapheme)
+        self._append(grapheme)
         return grapheme
 
     def add_graphemes(self, code_points: list[int]) -> list[Grapheme]:
@@ -537,8 +538,7 @@ class Script:
         """
         self._check(grapheme)
         users = self.graphemes_using(grapheme)
-        self._graphemes.remove(grapheme)
-        grapheme._script = None
+        self._take(grapheme)
         for user in users:
             user._components = [c for c in user._components if c.grapheme_id != grapheme.id]
         self._keyboard_layout._forget(grapheme)
@@ -648,7 +648,7 @@ class Script:
         return False
 
     def get_grapheme(self, id: int) -> Grapheme | None:
-        return next((g for g in self._graphemes if g.id == id), None)
+        return self._by_id.get(id)
 
     def grapheme_for(self, code_point: int) -> Grapheme | None:
         """Find the Grapheme with a code point."""
@@ -701,8 +701,20 @@ class Script:
 
     def _restore(self, grapheme: Grapheme):
         # Put back a Grapheme loaded from a file, keeping its ID. They come back in their saved order.
+        self._append(grapheme)
+
+    def _append(self, grapheme: Grapheme):
+        # Put a Grapheme at the end of this Script, as its own.
         grapheme._script = self
+        grapheme._script_id = self.id
         self._graphemes.append(grapheme)
+        self._by_id[grapheme.id] = grapheme
+
+    def _take(self, grapheme: Grapheme):
+        # Take a Grapheme out of this Script. Its Glyph stays with it, for a move to another Script.
+        self._graphemes.remove(grapheme)
+        del self._by_id[grapheme.id]
+        grapheme._script = None
 
     def _assign_missing_code_points(self):
         # Files from before automatic code points can have Graphemes without one, so they get theirs on load.
@@ -789,7 +801,7 @@ class Scripts:
 
     def grapheme(self, id: int) -> Grapheme | None:
         """Find a Grapheme by ID in any Script."""
-        return next((g for s in self._scripts for g in s._graphemes if g.id == id), None)
+        return next((g for s in self._scripts if (g := s._by_id.get(id)) is not None), None)
 
     def _check(self, script: Script):
         if self.get(script.id) is not script:

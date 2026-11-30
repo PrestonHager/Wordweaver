@@ -5,12 +5,16 @@
 from collections.abc import Iterable
 
 from grammar import PartOfSpeech
+from interlinear import PRIMARY, OrthographyChoice
 from lexicon import Entry, Form
+from orthography import Orthography
+from texts import Sentence
 from translator.analyzer import AnalyzedSentence, Analyzer, SensePicker, TopSensePicker
+from translator.backward import BackTranslation, Realizer, realizer_for, translate_sentence_back
 from translator.forward import ForwardSentence, ForwardTranslation, LexicalGap, translate_sentence
 from translator.gaps import coin_word, reuse_entry
 from translator.matching import ConceptIndex, Match
-from wordweaver_project import Language
+from wordweaver_project import DEFAULT_GLOSS_LANGUAGE, Language
 
 class Translator:
     """Translates between native-language text and one Language's Sentences, with an Analyzer for the native language.
@@ -39,6 +43,19 @@ class Translator:
         """Translate sentences that were already analyzed, like ones with a sense picked by hand, without analyzing the text again."""
         index = ConceptIndex(self.language.lexicon)
         return ForwardTranslation(tuple(self._sentence(sentence, index) for sentence in sentences))
+
+    def translate_back(self, sentence: Sentence, gloss_language: str = DEFAULT_GLOSS_LANGUAGE, realizer: Realizer | None = None,
+                       orthography: Orthography | OrthographyChoice | None = PRIMARY) -> BackTranslation:
+        """Translate a Sentence of the Language back into the Gloss Language: its gloss line and a free translation.
+
+        Nothing is changed in the Language: use BackTranslation.fill to write the free translation into the Sentence.
+
+        :param gloss_language: str: The Project's Gloss Language, which picks the built-in Realizer (see backward.realizer_for).
+        :param realizer: Realizer | None: Writes the free translation instead of the built-in one, like an LLM smoothing it (#280).
+        :param orthography: The Orthography the Interlinear Gloss's first line is spelled in, as in interlinear_gloss.
+        """
+        realizer = realizer if realizer is not None else realizer_for(gloss_language)
+        return translate_sentence_back(self.language, sentence, realizer, orthography)
 
     def fill_gap(self, gap: LexicalGap, entry: Entry | None = None, *, form: Form | str | None = None,
                  part_of_speech: PartOfSpeech | None = None, syllables: tuple[int, int] = (1, 3), seed: int | None = None) -> Match:

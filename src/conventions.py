@@ -227,6 +227,13 @@ class Conventions:
         """Whether these are the conventions a new Orthography starts with: no capitals, marks as typed, and spaces."""
         return self._capitalization is Capitalization.NONE and self._word_break is WordBreak.SPACE and not self._punctuation
 
+    def _move_to(self, script: Script, new_ids: dict[int, int]):
+        # Its Orthography writes with another Script now, where its Graphemes have these IDs (see script_change.py).
+        self._script = script
+        if self._separator_id is not None:
+            self._separator_id = new_ids.get(self._separator_id, self._separator_id)
+        self._punctuation = {mark: tuple(new_ids.get(id, id) for id in ids) for mark, ids in self._punctuation.items()}
+
     def _check_graphemes(self, graphemes: Iterable[Grapheme | int]) -> tuple[int, ...]:
         ids = []
         for grapheme in graphemes:

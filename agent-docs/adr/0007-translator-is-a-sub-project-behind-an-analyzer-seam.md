@@ -63,7 +63,12 @@ So it's a separate sub-project: it depends on the core domain, and the core neve
 - **#277 the real Analyzer**: a class with `analyze` in its own module, loading its models lazily, once. Nothing else changes.
 - **#278 the Translator page**: `translator/page.py`, added to the sidebar's Language section by `main.py`, since it makes Sentences in the picked
   Language (ADR 0006). Changing a word's sense re-ranks that token's senses and calls `translate_analyzed`, so the text isn't analyzed again.
-- **#279 back-translation**: `Translator.translate_back(sentence)`, in a `backward.py` built on `interlinear.py`.
+- **#279 back-translation**: `Translator.translate_back(sentence, gloss_language, realizer)`, in `backward.py`, built on `interlinear.py`.
+  It gives a `BackTranslation`: the Sentence's Interlinear Gloss and gloss line, its `GlossedWord`s with the role each one has, and a free
+  translation, which `BackTranslation.fill(text)` writes into the Sentence. Roles come from `word_order_shift.reorder`, putting the Sentence
+  in SVO. A `Realizer` writes the free translation: a rule-based English one (articles, plural -s, past and future, agreement, a dropped
+  subject put back from the verb's person), or the gloss line for other Gloss Languages until #281. A Sentence whose roles can't be found,
+  like one with no verb or in a free Word Order, keeps its own order. Unknown Words are read as nouns, since they're mostly Lexical Gaps.
 - **#280 the LLM sense picker**: a second `SensePicker`, passed to the Translator. Its explanation goes in `SensePick.explanation`.
 - **#281 other Gloss Languages**: an Analyzer for that language, whose Senses come from Open Multilingual Wordnet, so they match the Concept
   References linked under that Gloss Language.

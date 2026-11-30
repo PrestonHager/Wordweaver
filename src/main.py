@@ -422,6 +422,9 @@ class App(QMainWindow):
         # The Overview shows which daughters are out of date, which edits on the other pages can change.
         elif key == "overview" and self.project is not None:
             self.overview_page.refresh(self.project, self.language)
+        # Seeding and drawing Logograms on the Orthographies page adds Graphemes and Glyphs to a Script, so the Scripts page catches up.
+        if key == "scripts":
+            self.scripts_page.refresh()
         self.pages.setCurrentWidget(self.page_widgets[key])
         self.nav_buttons[key].setChecked(True)
 

@@ -88,21 +88,21 @@ class FontExportTestCase(unittest.TestCase):
 class TestCharacterMap(FontExportTestCase):
     def test_every_drawn_grapheme_is_a_glyph_on_its_code_point(self):
         stem = self.drawn("stem", shape(box(100, 0, 300, 700)))
-        ring = self.drawn("ring", shape(box(0, 0, 600, 600), box(100, 100, 500, 500)))
+        ring = self.drawn("hoop", shape(box(0, 0, 600, 600), box(100, 100, 500, 500)))
         latin = self.drawn("a", shape(box(50, 0, 450, 500)), "a")
         font = self.export()
-        self.assertEqual(font.getGlyphOrder(), [".notdef", "space", "stem", "ring", "a"])
+        self.assertEqual(font.getGlyphOrder(), [".notdef", "space", "stem", "hoop", "a"])
         self.assertEqual(table(font, "maxp").numGlyphs, 5)
         mapping = cmap(font)
         self.assertEqual(mapping[code(stem)], "stem")
-        self.assertEqual(mapping[code(ring)], "ring")
+        self.assertEqual(mapping[code(ring)], "hoop")
         self.assertEqual(mapping[ord("a")], "a")
         self.assertEqual(mapping[0x20], "space")
         self.assertEqual(mapping[0xA0], "space")
         self.assertEqual(len(mapping), 5)
         # Automatic code points are in the Private Use Area.
         self.assertEqual((code(stem), code(ring)), (0xE000, 0xE001))
-        self.assertEqual(self.exported.glyph_names, {stem.id: "stem", ring.id: "ring", latin.id: "a"})
+        self.assertEqual(self.exported.glyph_names, {stem.id: "stem", ring.id: "hoop", latin.id: "a"})
         # The post table keeps the glyph names.
         self.assertEqual(table(font, "post").formatType, 2)
 
@@ -132,7 +132,7 @@ class TestCharacterMap(FontExportTestCase):
 
     def test_exporting_twice_keeps_the_code_points(self):
         stem = self.drawn("stem", shape(box(100, 0, 300, 700)))
-        ring = self.drawn("ring", shape(box(0, 0, 600, 600)))
+        ring = self.drawn("hoop", shape(box(0, 0, 600, 600)))
         first = cmap(self.export())
         # A Grapheme removed in between doesn't move the others, and a new one doesn't take its code point.
         self.script.remove_grapheme(stem)
@@ -173,20 +173,31 @@ class TestCharacterMap(FontExportTestCase):
 class TestGlyphNames(FontExportTestCase):
     def test_names_are_plain(self):
         self.assertEqual(glyph_name(self.script.add_grapheme("a")), "latin_small_letter_a")
-        self.assertEqual(glyph_name(self.script.add_grapheme("U+E100", "Tëst – one!")), "Test_one")
+        self.assertEqual(glyph_name(self.script.add_grapheme("U+E100", "Tëst – hoop!")), "Test_hoop")
         # Names with nothing left, or that start with a digit, are named after their code point.
         self.assertEqual(glyph_name(self.script.add_grapheme("U+E000", "ᚠ")), "uniE000")
         self.assertEqual(glyph_name(self.script.add_grapheme("U+E001", "2nd")), "uniE001")
         self.assertEqual(glyph_name(self.script.add_grapheme("U+F0000", "木")), "uF0000")
 
+    def test_names_apps_would_read_as_another_character_get_their_code_point(self):
+        # Apps that copy text out of a PDF read a glyph called "sun" as ☼ and "one" as 1, so a Logogram named after
+        # its Gloss gets its code point in front. A Grapheme whose name is read as itself keeps it.
+        self.assertEqual(glyph_name(self.script.add_grapheme("U+E000", "sun")), "uniE000.sun")
+        self.assertEqual(glyph_name(self.script.add_grapheme("U+E001", "one")), "uniE001.one")
+        self.assertEqual(glyph_name(self.script.add_grapheme("U+E002", "a")), "uniE002.a")
+        self.assertEqual(glyph_name(self.script.add_grapheme("U+E003", "big one")), "uniE003.big_one")
+        self.assertEqual(glyph_name(self.script.add_grapheme("U+E004", "uni0041")), "uniE004.uni0041")
+        self.assertEqual(glyph_name(self.script.add_grapheme("a", "a")), "a")
+        self.assertEqual(glyph_name(self.script.add_grapheme("U+E005", "water")), "water")
+
     def test_names_are_different(self):
-        self.drawn("a b", shape(box(0, 0, 10, 10)))
-        self.drawn("a-b", shape(box(0, 0, 10, 10)))
-        self.drawn("space", shape(box(0, 0, 10, 10)))
+        self.drawn("big dog", shape(box(0, 0, 10, 10)))
+        self.drawn("big-dog", shape(box(0, 0, 10, 10)))
+        self.drawn("notdef", shape(box(0, 0, 10, 10)))
         self.drawn("x" * 80, shape(box(0, 0, 10, 10)))
         self.drawn("x" * 81, shape(box(0, 0, 10, 10)))
         order = self.export().getGlyphOrder()
-        self.assertEqual(order[:5], [".notdef", "space", "a_b", "a_b.2", "space.2"])
+        self.assertEqual(order[:5], [".notdef", "space", "big_dog", "big_dog.2", "notdef"])
         self.assertEqual(order[5], "x" * 63)
         self.assertEqual(order[6], "x" * 61 + ".2")
         self.assertEqual(len(set(order)), len(order))
@@ -279,14 +290,14 @@ class TestOverlaps(FontExportTestCase):
 
     def test_holes_and_overlaps_fill_like_in_the_app(self):
         # A ring drawn with both contours running the same way is still a ring.
-        self.drawn("ring", shape(box(0, 0, 600, 600), box(100, 100, 500, 500)))
+        self.drawn("hoop", shape(box(0, 0, 600, 600), box(100, 100, 500, 500)))
         # Two boxes that cross leave a hole where they overlap, like the app shows them.
         self.drawn("cross", shape(box(0, 0, 200, 200), box(100, 100, 300, 300)))
         font = self.export()
-        self.assertAlmostEqual(area(font, "ring"), -(600 * 600 - 400 * 400))
+        self.assertAlmostEqual(area(font, "hoop"), -(600 * 600 - 400 * 400))
         self.assertAlmostEqual(area(font, "cross"), -(2 * 200 * 200 - 2 * 100 * 100))
         # The hole is its own counterclockwise contour, and nothing overlaps any more.
-        self.assertEqual(table(font, "glyf")["ring"].numberOfContours, 2)
+        self.assertEqual(table(font, "glyf")["hoop"].numberOfContours, 2)
 
     def test_contours_are_clockwise_outside(self):
         counterclockwise = Contour((Point(0, 0), Point(100, 0), Point(100, 100), Point(0, 100)))
@@ -297,14 +308,14 @@ class TestComposedGlyphs(FontExportTestCase):
     def setUp(self):
         super().setUp()
         self.stem = self.drawn("stem", shape(box(400, 0, 600, 800)))
-        self.bar = self.drawn("bar", shape(box(0, 300, 1000, 500)))
+        self.bar = self.drawn("beam", shape(box(0, 300, 1000, 500)))
         self.cross = self.script.add_grapheme(name="cross")
         self.script.add_component(self.cross, self.stem, placement=ComponentPlacement.OVER)
         self.script.add_component(self.cross, self.bar, placement=ComponentPlacement.OVER)
 
     def test_composed_graphemes_are_their_own_glyphs(self):
         font = self.export()
-        self.assertEqual(font.getGlyphOrder(), [".notdef", "space", "stem", "bar", "cross"])
+        self.assertEqual(font.getGlyphOrder(), [".notdef", "space", "stem", "beam", "cross"])
         self.assertEqual(cmap(font)[code(self.cross)], "cross")
         # A plain glyph, not a composite pointing at the others.
         self.assertFalse(table(font, "glyf")["cross"].isComposite())
@@ -317,11 +328,11 @@ class TestComposedGlyphs(FontExportTestCase):
         self.assertEqual(table(font, "glyf")["cross"].numberOfContours, 1)
 
     def test_holes_inside_a_component_are_kept(self):
-        ring = self.drawn("ring", shape(box(0, 0, 600, 600), box(100, 100, 500, 500)))
-        dotted = self.script.add_grapheme(name="dotted ring")
+        ring = self.drawn("hoop", shape(box(0, 0, 600, 600), box(100, 100, 500, 500)))
+        dotted = self.script.add_grapheme(name="dotted hoop")
         self.script.add_component(dotted, ring, placement=ComponentPlacement.OVER)
         self.script.add_component(dotted, self.drawn("dot", shape(box(250, 250, 350, 350))), placement=ComponentPlacement.OVER)
-        self.assertAlmostEqual(area(self.export(), "dotted_ring"), -(600 * 600 - 400 * 400 + 100 * 100))
+        self.assertAlmostEqual(area(self.export(), "dotted_hoop"), -(600 * 600 - 400 * 400 + 100 * 100))
 
     def test_composed_glyphs_follow_their_components(self):
         self.glyphs.set_outline(self.stem, shape(box(450, 0, 550, 700)))
@@ -358,7 +369,7 @@ class TestComposedGlyphs(FontExportTestCase):
 class TestInstructions(FontExportTestCase):
     def test_instructions(self):
         self.drawn("stem", shape(box(100, 0, 300, 700)))
-        self.drawn("ring", shape(box(0, 0, 600, 600)))
+        self.drawn("hoop", shape(box(0, 0, 600, 600)))
         self.export()
         text = self.exported.instructions
         self.assertTrue(text.startswith("Elvish 1.000\n"))
