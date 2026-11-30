@@ -14,14 +14,14 @@ The sidebar on the left of the window has a section for each thing a page can be
 - **Project** has the pages every Language shares: the **Overview**, with every Language and the family graph, the **Scripts** and their Glyphs,
   which any Language can write with, and **Project Settings…**, like the Gloss Language.
 - **Language** is headed by the Language picker, with a **+** button to add a Language.
-  Its pages edit only the picked Language: **Phonology**, **Phonotactics**, **Lexicon**, **Grammar**, **Orthographies**, and **Texts**.
+  Its pages edit only the picked Language: **Phonology**, **Phonotactics**, **Lexicon**, **Grammar**, **Orthographies**, **Texts**, and the **Translator**.
 - **Family** only shows for a Language with parents or daughters, since it's about the links between them.
   A daughter gets its **Sound Changes** page and **Intermediate Stages…**, with which Languages it descends from,
   and an *Out of date* badge when it needs Recalculating (hover over it to see which parents changed).
   A parent gets a **Changes into** button for each daughter, which switches to that daughter and opens its Sound Changes.
 
 When you pick another Language, you stay on the same page. If it's the Sound Changes page and the new Language has no parents, you go to the Overview instead.
-The **View** menu opens the pages too, with **Ctrl+1** to **Ctrl+9** in the sidebar's order.
+The **View** menu opens the pages too, with **Ctrl+1** to **Ctrl+9** in the sidebar's order, and **Ctrl+0** for the tenth.
 
 Typing IPA
 ----------
@@ -1574,6 +1574,53 @@ It's spelled the way the view shows the Sentences. Each Sentence is one numbered
 - A long Sentence wraps onto more rows, keeping each word's lines together.
 - The PDF is set in Charis SIL, saved inside the PDF, like the printable dictionary.
   A first line in a Script you made up is set in the Script's own font, made from its Glyphs the way **Export Font** makes it, and saved inside the PDF too.
+
+Translator
+----------
+
+The **Translator** page turns text in your Gloss Language, a sentence or a whole paragraph, into Sentences in the picked Language.
+It works offline, and it doesn't learn from your Language: it matches each word's exact sense to one of your Definitions,
+and puts the words in the Language's Word Order.
+
+It finds a word through the sense linked to its Definition (see `Concept Lists and Concept References`_), so link senses with **Link Sense…** in the Entry editor first.
+That's how *bank* the river side and *bank* the business can be two different words.
+
+Installing the Analyzer
+~~~~~~~~~~~~~~~~~~~~~~~
+
+The Translator reads your text with an Analyzer: an NLP library and its English language model, which find each word's lemma, its role in the sentence,
+and its likely senses. It's an optional part of Wordweaver, since the model is a big download.
+Until it's installed, the page says so, with the reason if it couldn't be loaded, and the **Translate** button is off. Once it's installed, restart Wordweaver.
+The first translation after starting loads the model, which can take a little while. The window stays responsive while it does.
+
+Translating
+~~~~~~~~~~~
+
+Type your text and click **Translate**, or press **Ctrl+Enter**. Each sentence gets a card:
+
+- The native sentence, and under it the translation laid out like an Interlinear Gloss, spelled in the primary Orthography, or in IPA.
+- **Words** lists each content word, the sense picked for it, and the Entry it became, like */riba/ 'bank'*. If several Entries have that sense, like synonyms, the first in the Lexicon is used, and the rest are named when you hover over it.
+- Words with no sense of their own, like *the*, are left out, and the card says which.
+
+The sense picked for a word is the one the Analyzer thought most likely. If it guessed wrong, pick another in the word's list, and the translation updates straight away, without reading the text again.
+
+Lexical Gaps
+~~~~~~~~~~~~
+
+A sense with no Definition in the Language is a Lexical Gap. It shows in red in the translation, and the **Lexical Gaps** card lists each one once, with two ways to fill it:
+
+- **Coin Word…** makes a new Entry with that sense. Its Form starts as one from the Word Generator, which you can change or **Generate** again,
+  and its Part of Speech starts as the one named like the sense's, like *noun*. Leave the Form blank to add it unfinished and give it a Form later on the Lexicon page.
+- **Use Entry…** gives an Entry you already have another Definition with that sense. Affixes aren't listed, since they can't be words on their own.
+
+Either way, the translation updates to use the word.
+
+Adding the result to a Text
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Pick a Text, or **New Text…**, and click **Add Sentences**. Each sentence becomes a real Sentence at the end of the Text, with the native sentence as its free translation,
+so it edits like any other on the Texts page. A Lexical Gap you didn't fill goes in as a word that isn't in the Lexicon, to coin there.
+**Open in Texts** shows the Text.
 
 Concept Lists and Concept References
 ------------------------------------

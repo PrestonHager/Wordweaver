@@ -32,7 +32,9 @@ from stages_dialog import StagesDialog
 from scripts_page import ScriptsPage
 from texts_page import TextsPage
 from theme import theme
+from translator.page import TranslatorPage
 from widgets import Button, label
+from texts import Text
 from wordweaver_project import Language, LanguageKind, Project, ProjectFileError
 
 # The sidebar's sections, each with its pages in order: key, label, and Lucide icon.
@@ -48,12 +50,17 @@ LANGUAGE_NAV = [
     ("grammar", "Grammar", "book-type"),
     ("orthographies", "Orthographies", "spell-check"),
     ("texts", "Texts", "scroll-text"),
+    ("translator", "Translator", "languages"),
 ]
 FAMILY_NAV = [
     ("sound_changes", "Sound Changes", "git-compare-arrows"),
 ]
 # Every page, in the sidebar's order, which the View menu's shortcuts follow too.
 NAV = PROJECT_NAV + LANGUAGE_NAV + FAMILY_NAV
+
+def nav_shortcut(number: int) -> str:
+    """The View menu's shortcut for the page at `number` in the sidebar, from 1: Ctrl+1 to Ctrl+9, then Ctrl+0 for the tenth."""
+    return f"Ctrl+{number % 10}" if number <= 10 else ""
 
 class App(QMainWindow):
     def __init__(self, project: Project | None=None):
@@ -130,9 +137,14 @@ class App(QMainWindow):
         self.sound_changes_page = SoundChangesPage(parent=self.pages)
         self.sound_changes_page.changed.connect(self._update_family_section)
         self.sound_changes_page.recalculate_requested.connect(self.recalculate)
+        # The Translator is a sub-project (ADR 0007). Filling a Lexical Gap adds an Entry, and adding Sentences changes a Text.
+        self.translator_page = TranslatorPage(self.pages)
+        self.translator_page.changed.connect(self._refresh_lexicon)
+        self.translator_page.text_requested.connect(self._open_text)
         self.page_widgets = {"overview": self.overview_page, "phonology": self.phonology_page, "phonotactics": self.phonotactics_page, "lexicon": self.lexicon_page,
                              "grammar": self.grammar_page, "scripts": self.scripts_page,
-                             "orthographies": self.orthography_page, "texts": self.texts_page, "sound_changes": self.sound_changes_page}
+                             "orthographies": self.orthography_page, "texts": self.texts_page,
+                             "translator": self.translator_page, "sound_changes": self.sound_changes_page}
         for page in self.page_widgets.values():
             self.pages.addWidget(page)
 
@@ -339,7 +351,7 @@ class App(QMainWindow):
 
         self.view_menu = QMenu("&View", self)
         for number, (key, text, icon_name) in enumerate(NAV, start=1):
-            self.menu_actions[key] = self._action(self.view_menu, f"&{text}", icon_name, f"Ctrl+{number}", lambda _=False, k=key: self._open_page(k))
+            self.menu_actions[key] = self._action(self.view_menu, f"&{text}", icon_name, nav_shortcut(number), lambda _=False, k=key: self._open_page(k))
         self.view_menu.addSeparator()
         self.menu_actions["theme"] = self._action(self.view_menu, "Toggle &Dark Mode", "moon", "Ctrl+Shift+L", self.toggle_theme)
         menubar.addMenu(self.view_menu)
@@ -356,7 +368,7 @@ class App(QMainWindow):
     def _update_main_view(self):
         # First, turn the menu actions on or off for whether a Project is open.
         has_project = self.project is not None
-        for key in ("close", "save", "save_as", "compact", "export_csv", "export_lift", "export_dictionary", "export_grammar_sketch", "seed", "settings", "copy", "overview", "phonology", "phonotactics", "lexicon", "grammar", "scripts", "orthographies", "texts"):
+        for key in ("close", "save", "save_as", "compact", "export_csv", "export_lift", "export_dictionary", "export_grammar_sketch", "seed", "settings", "copy", "overview", "phonology", "phonotactics", "lexicon", "grammar", "scripts", "orthographies", "texts", "translator"):
             self.menu_actions[key].setEnabled(has_project)
         self.menu_actions["paste"].setEnabled(has_project and pyperclip.paste() != '')
         # Then show the welcome page or the workspace.
@@ -398,6 +410,7 @@ class App(QMainWindow):
             self.scripts_page.set_project(self.project)
         self.orthography_page.set_language(self.project, self.language)
         self.texts_page.set_language(self.project, self.language)
+        self.translator_page.set_language(self.project, self.language)
         self.sound_changes_page.set_language(self.project, self.language)
         self._update_family_section()
 
@@ -411,6 +424,11 @@ class App(QMainWindow):
             self.overview_page.refresh(self.project, self.language)
         self.pages.setCurrentWidget(self.page_widgets[key])
         self.nav_buttons[key].setChecked(True)
+
+    def _open_text(self, text: Text):
+        # Show a Text on the Texts page, like one the Translator just added Sentences to.
+        self._open_page("texts")
+        self.texts_page.list_card.pick(text)
 
     def _on_language_picked(self, index: int):
         if self.project is None or index < 0:
@@ -835,6 +853,8 @@ class App(QMainWindow):
             if user_cache_path("Wordweaver", False).joinpath(Path(".editor")).exists():
                 self.logger.info("Removing cache file.")
                 user_cache_path("Wordweaver", False).joinpath(Path(".editor")).unlink()
+        # A thread still analyzing text for the Translator would crash the app if it were deleted while running.
+        self.translator_page.wait()
         return super().closeEvent(a0)
 
 def main():

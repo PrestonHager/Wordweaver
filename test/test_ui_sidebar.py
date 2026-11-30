@@ -55,12 +55,14 @@ class TestSidebarUI(unittest.TestCase):
         sections = [w.text() for w in sidebar.findChildren(QLabel) if w.property("role") == "section"]
         self.assertEqual(sections, ["PROJECT", "LANGUAGE", "FAMILY"])
         self.assertEqual([key for key, _, _ in PROJECT_NAV], ["overview", "scripts"])
-        self.assertEqual([key for key, _, _ in LANGUAGE_NAV], ["phonology", "phonotactics", "lexicon", "grammar", "orthographies", "texts"])
+        self.assertEqual([key for key, _, _ in LANGUAGE_NAV], ["phonology", "phonotactics", "lexicon", "grammar", "orthographies", "texts", "translator"])
         self.assertEqual([key for key, _, _ in FAMILY_NAV], ["sound_changes"])
         # Every page has a button and a View menu item, in the sidebar's order.
         self.assertEqual(set(self.window.nav_buttons), {key for key, _, _ in NAV})
         self.assertEqual(self.window.menu_actions["scripts"].shortcut().toString(), "Ctrl+2")
-        self.assertEqual(self.window.menu_actions["sound_changes"].shortcut().toString(), "Ctrl+9")
+        self.assertEqual(self.window.menu_actions["translator"].shortcut().toString(), "Ctrl+9")
+        # The tenth page gets Ctrl+0, since there's no Ctrl+10.
+        self.assertEqual(self.window.menu_actions["sound_changes"].shortcut().toString(), "Ctrl+0")
 
     def test_the_picker_heads_the_language_section(self):
         self.assertEqual(self.window.language_picker.currentText(), "Proto-Test")

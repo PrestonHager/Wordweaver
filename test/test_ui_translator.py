@@ -1,0 +1,363 @@
+# test/test_ui_translator.py
+
+import os
+import sys
+import threading
+import unittest
+from pathlib import Path
+
+# Run Qt without a screen, so this works in CI.
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+sys.path.append(str(Path(__file__).resolve().parent.parent / "src"))
+
+from unittest import mock
+
+from PyQt6.QtCore import QEvent
+from PyQt6.QtWidgets import QApplication, QDialog, QInputDialog
+
+from grammar import WordOrder
+from lexicon import Form
+from main import App
+from texts import PunctuationToken, UnknownWordToken, WordToken
+from theme import theme
+from translator import AnalyzedSentence, FixedAnalyzer, Role
+from translator.page import INSTALL_HELP, AnalyzerUnavailable, CoinWordDialog, UseEntryDialog, reranked
+from wordweaver_project import Project
+from test.test_translator import DOG, MONEY_BANK, RIVER, RIVER_BANK, SEE, full_stop, the, word, dog_sees_bank  # pyright: ignore[reportMissingImports]  Run from the repo root, like unittest discover.
+
+app = QApplication.instance() or QApplication([])
+
+BANK = "The dog sees the bank."
+RIVER_TEXT = "The dog sees the river."
+
+def dog_sees_river() -> AnalyzedSentence:
+    return AnalyzedSentence(RIVER_TEXT, (
+        the(1), word("dog", "NOUN", DOG, role=Role.SUBJECT, head=2), word("sees", "VERB", SEE, role=Role.VERB, lemma="see"),
+        the(4), word("river", "NOUN", RIVER, role=Role.OBJECT, head=2), full_stop()))
+
+class CountingAnalyzer(FixedAnalyzer):
+    """A FixedAnalyzer that counts its calls and remembers which thread made them."""
+
+    def __init__(self):
+        super().__init__()
+        self.calls = 0
+        self.threads: list[threading.Thread] = []
+
+    def analyze(self, text):
+        self.calls += 1
+        self.threads.append(threading.current_thread())
+        return super().analyze(text)
+
+class TestTranslatorPage(unittest.TestCase):
+    def setUp(self):
+        theme.mode = "light"
+        theme.apply(app)
+        self.project = Project("Test Project")
+        self.language = self.project.add_language("Testish")
+        self.language.inventory.set_symbols(["p", "t", "k", "m", "n", "l", "r", "b", "o", "a", "i", "u"])
+        self.language.phonotactics.add_syllable_structure("CV")
+        self.lexicon, self.grammar = self.language.lexicon, self.language.grammar
+        self.grammar.word_order = WordOrder.SOV
+        self.noun = self.grammar.add_part_of_speech("noun")
+        self.verb = self.grammar.add_part_of_speech("verb")
+        self.dog = self.entry("kani", "dog", DOG, self.noun)
+        self.sees = self.entry("mira", "see", SEE, self.verb)
+        self.shore = self.entry("riba", "bank", RIVER_BANK, self.noun)
+        self.treasury = self.entry("banko", "bank", MONEY_BANK, self.noun)
+        self.analyzer = CountingAnalyzer()
+        # The Analyzer ranks the money sense of "bank" first.
+        self.analyzer.add(BANK, dog_sees_bank(MONEY_BANK, RIVER_BANK))
+        self.analyzer.add(RIVER_TEXT, dog_sees_river())
+        self.analyzer.add(f"{BANK} {RIVER_TEXT}", dog_sees_bank(MONEY_BANK, RIVER_BANK), dog_sees_river())
+        self.window = App(self.project)
+        self.page = self.window.translator_page
+        self.page.set_analyzer(self.analyzer)
+
+    def tearDown(self):
+        self.window.project = None
+        self.window.deleteLater()
+        # Really delete it now, since there's no event loop to do it, so later tests don't restyle a pile of old windows.
+        app.sendPostedEvents(None, QEvent.Type.DeferredDelete.value)
+
+    def entry(self, form, gloss, sense, part_of_speech):
+        entry = self.lexicon.add(Form.parse(form, self.language.inventory.symbols), [gloss])
+        self.lexicon.set_concept_reference(entry, entry.definitions[0], sense.reference)
+        self.grammar.set_part_of_speech(entry, part_of_speech)
+        return entry
+
+    def translate(self, text: str):
+        self.page.input.setPlainText(text)
+        self.page.translate_button.click()
+        self.page.wait()
+
+    def column_texts(self, card) -> list[str]:
+        return [column.word.text for column in card.columns]
+
+    # Opening the page.
+
+    def test_the_page_is_in_the_language_section(self):
+        self.window.nav_buttons["translator"].click()
+        self.assertIs(self.window.pages.currentWidget(), self.page)
+        self.assertIs(self.page.language, self.language)
+        self.assertIn("Testish", self.page.header.subtitle.text())
+        # Nothing's translated yet, so it says how it works, and there's nothing to save.
+        self.assertFalse(self.page.empty.isHidden())
+        self.assertTrue(self.page.save_card.isHidden())
+        self.assertTrue(self.page.gaps_card.isHidden())
+        self.assertFalse(self.page.translate_button.isEnabled())
+        self.page.input.setPlainText(BANK)
+        self.assertTrue(self.page.translate_button.isEnabled())
+
+    def test_without_an_analyzer_it_says_how_to_install_one(self):
+        self.page.set_analyzer(None)
+        self.page.installed = lambda: False
+        self.page.input.setPlainText(BANK)
+        self.page.refresh()
+        self.assertFalse(self.page.install_card.isHidden())
+        self.assertEqual(self.page.install_text.text(), INSTALL_HELP)
+        self.assertFalse(self.page.translate_button.isEnabled())
+        self.page.translate()
+        self.assertFalse(self.page.is_busy())
+
+    def test_an_analyzer_that_fails_to_load_says_why(self):
+        self.page.set_analyzer(None)
+        self.page.installed = lambda: True
+
+        def load():
+            raise AnalyzerUnavailable("No module named 'spacy'")
+        self.page.load = load
+        self.page.refresh()
+        self.assertTrue(self.page.install_card.isHidden())
+        self.translate(BANK)
+        self.assertFalse(self.page.install_card.isHidden())
+        self.assertIn("spacy", self.page.install_error.text())
+        self.assertIsNone(self.page.result)
+
+    def test_the_analyzer_is_loaded_once_on_the_first_translation(self):
+        self.page.set_analyzer(None)
+        self.page.installed = lambda: True
+        loads = []
+        self.page.load = lambda: loads.append(1) or self.analyzer
+        self.translate(BANK)
+        self.translate(RIVER_TEXT)
+        self.assertEqual(loads, [1])
+        self.assertIs(self.page.analyzer, self.analyzer)
+
+    # Translating.
+
+    def test_translating_a_sentence(self):
+        self.translate(BANK)
+        self.assertEqual(self.analyzer.calls, 1)
+        # Analyzing runs off the main thread, so the window doesn't freeze while a real Analyzer loads its models.
+        self.assertIsNot(self.analyzer.threads[0], threading.main_thread())
+        self.assertFalse(self.page.is_busy())
+        assert self.page.result is not None
+        [sentence] = self.page.result.sentences
+        # SOV, with the money sense of bank, which the Analyzer ranked first.
+        self.assertEqual(sentence.tokens, (WordToken(self.dog.id), WordToken(self.treasury.id), WordToken(self.sees.id), PunctuationToken(".")))
+        [card] = self.page.sentence_cards
+        self.assertEqual(self.column_texts(card), ["kani", "banko", "mira."])
+        self.assertEqual(card.native.text(), BANK)
+        self.assertEqual(sorted(card.sense_pickers), [1, 2, 4])
+        self.assertTrue(self.page.empty.isHidden())
+        self.assertFalse(self.page.save_card.isHidden())
+        self.assertTrue(self.page.gaps_card.isHidden())
+        self.assertIn("Translated 1 sentence", self.page.status.text())
+
+    def test_translating_a_paragraph(self):
+        self.translate(f"{BANK} {RIVER_TEXT}")
+        assert self.page.result is not None
+        self.assertEqual(len(self.page.result.sentences), 2)
+        self.assertEqual([self.column_texts(card) for card in self.page.sentence_cards], [["kani", "banko", "mira."], ["kani", "river", "mira."]])
+        self.assertIn("2 Sentences", self.page.save_note.text())
+
+    def test_text_the_analyzer_finds_nothing_in(self):
+        self.translate("Hmm")
+        self.assertIsNone(self.page.result)
+        self.assertEqual(self.page.sentence_cards, [])
+        self.assertIn("no sentences", self.page.status.text())
+
+    # Changing a sense.
+
+    def test_changing_a_sense_translates_again_without_analyzing_again(self):
+        self.translate(BANK)
+        [card] = self.page.sentence_cards
+        picker = card.sense_pickers[4]
+        self.assertEqual([picker.itemData(i) for i in range(picker.count())], [MONEY_BANK, RIVER_BANK])
+        self.assertEqual(picker.currentData(), MONEY_BANK)
+        picker.setCurrentIndex(1)
+        self.assertEqual(self.analyzer.calls, 1)
+        assert self.page.result is not None
+        self.assertEqual(self.page.result.sentences[0].tokens[1], WordToken(self.shore.id))
+        # The new card still lists the senses in the Analyzer's order, with the picked one current.
+        [card] = self.page.sentence_cards
+        self.assertEqual(self.column_texts(card), ["kani", "riba", "mira."])
+        picker = card.sense_pickers[4]
+        self.assertEqual([picker.itemData(i) for i in range(picker.count())], [MONEY_BANK, RIVER_BANK])
+        self.assertEqual(picker.currentData(), RIVER_BANK)
+        # Picking the top one again goes back to what the Analyzer had.
+        picker.setCurrentIndex(0)
+        self.assertEqual(self.page.picks, {0: {}})
+        self.assertEqual(self.page.result.sentences[0].tokens[1], WordToken(self.treasury.id))
+
+    def test_a_word_with_one_sense_has_nothing_to_pick(self):
+        self.translate(BANK)
+        self.assertFalse(self.page.sentence_cards[0].sense_pickers[1].isEnabled())
+
+    def test_reranking_moves_the_picked_sense_to_the_top(self):
+        sentence = dog_sees_bank(MONEY_BANK, RIVER_BANK)
+        self.assertIs(reranked(sentence, {}), sentence)
+        self.assertEqual(reranked(sentence, {4: RIVER_BANK}).tokens[4].senses, (RIVER_BANK, MONEY_BANK))
+        # A sense that isn't a candidate leaves the token as it was.
+        self.assertEqual(reranked(sentence, {4: RIVER}).tokens[4].senses, (MONEY_BANK, RIVER_BANK))
+
+    def test_edits_elsewhere_show_on_the_way_back_in(self):
+        # The page translates again when it's shown, so the window has to be.
+        self.window.show()
+        self.window.nav_buttons["translator"].click()
+        self.translate(RIVER_TEXT)
+        self.window.nav_buttons["lexicon"].click()
+        river = self.entry("lumi", "river", RIVER, self.noun)
+        self.window.nav_buttons["translator"].click()
+        assert self.page.result is not None
+        self.assertEqual(self.page.result.sentences[0].tokens[1], WordToken(river.id))
+        self.assertEqual(self.analyzer.calls, 1)
+
+    def test_picking_another_language_drops_the_translation_but_keeps_the_text(self):
+        self.translate(BANK)
+        other = self.project.add_language("Other")
+        self.window._update_project_view()
+        self.window.language_picker.setCurrentIndex(self.window.language_picker.findText("Other"))
+        self.assertIs(self.page.language, other)
+        self.assertIsNone(self.page.result)
+        self.assertEqual(self.page.sentence_cards, [])
+        self.assertEqual(self.page.input.toPlainText(), BANK)
+
+    # Lexical Gaps.
+
+    def test_lexical_gaps_are_listed_with_fill_actions(self):
+        self.translate(RIVER_TEXT)
+        self.assertFalse(self.page.gaps_card.isHidden())
+        self.assertEqual([gap.sense for gap in self.page.gaps_card.gaps], [RIVER])
+        self.assertEqual(len(self.page.gaps_card.coin_buttons), 1)
+        self.assertEqual(len(self.page.gaps_card.reuse_buttons), 1)
+        self.assertEqual(self.page.result.sentences[0].tokens[1], UnknownWordToken("river"))  # pyright: ignore[reportOptionalMemberAccess]
+        self.assertIn("still needs a word", self.page.status.text())
+
+    def test_the_same_gap_twice_is_listed_once(self):
+        self.analyzer.add("twice", dog_sees_river(), dog_sees_river())
+        self.translate("twice")
+        self.assertEqual(len(self.page.gaps_card.gaps), 1)
+        self.assertEqual(self.page.gaps_card.count.text(), "1")
+
+    def test_coining_a_word_fills_the_gap(self):
+        self.translate(RIVER_TEXT)
+        changed = mock.Mock()
+        self.page.changed.connect(changed)
+        dialogs = []
+
+        def accept(dialog):
+            dialogs.append(dialog)
+            # It starts with a Form from the Word Generator, and the Part of Speech named like the sense's.
+            self.assertTrue(dialog.form())
+            self.assertIs(dialog.part_of_speech(), self.noun)
+            dialog.form_input.setText("lumi")
+            return QDialog.DialogCode.Accepted
+        with mock.patch.object(CoinWordDialog, "exec", new=accept):
+            self.page.gaps_card.coin_buttons[0].click()
+        self.assertEqual(len(dialogs), 1)
+        river = next(e for e in self.lexicon if e.glosses == ("river",))
+        self.assertEqual(river.form, Form(["l", "u", "m", "i"]))
+        self.assertEqual(river.part_of_speech_id, self.noun.id)
+        self.assertEqual(river.definitions[0].concept_reference, RIVER.reference)
+        changed.assert_called()
+        assert self.page.result is not None
+        self.assertEqual(self.page.result.gaps, ())
+        self.assertEqual(self.page.result.sentences[0].tokens[1], WordToken(river.id))
+        self.assertTrue(self.page.gaps_card.isHidden())
+        self.assertEqual(self.column_texts(self.page.sentence_cards[0]), ["kani", "lumi", "mira."])
+        self.assertIn("/lumi/", self.page.status.text())
+        self.assertEqual(self.analyzer.calls, 1)
+
+    def test_cancelling_the_coin_dialog_changes_nothing(self):
+        self.translate(RIVER_TEXT)
+        before = len(self.lexicon)
+        with mock.patch.object(CoinWordDialog, "exec", return_value=QDialog.DialogCode.Rejected):
+            self.page.gaps_card.coin_buttons[0].click()
+        self.assertEqual(len(self.lexicon), before)
+        self.assertEqual(len(self.page.gaps_card.gaps), 1)
+
+    def test_the_coin_dialog_generates_forms(self):
+        self.translate(RIVER_TEXT)
+        dialog = CoinWordDialog(self.language, self.page.gaps_card.gaps[0], self.page)
+        self.assertEqual(self.language.phonotactics.check(dialog.form()), [])
+        # A Form that breaks the Phonotactics is flagged, but can still be coined.
+        dialog.form_input.setText("kkk")
+        self.assertTrue(dialog.problems.text())
+        dialog.generate_button.click()
+        self.assertEqual(dialog.problems.text(), "")
+
+    def test_using_an_entry_fills_the_gap(self):
+        self.translate(RIVER_TEXT)
+
+        def accept(dialog):
+            # Affixes can't be words, so they aren't listed, and the search narrows the list.
+            dialog.search_box.setText("bank")
+            self.assertEqual(dialog.entry_list.count(), 2)
+            dialog.pick(self.shore)
+            return QDialog.DialogCode.Accepted
+        with mock.patch.object(UseEntryDialog, "exec", new=accept):
+            self.page.gaps_card.reuse_buttons[0].click()
+        self.assertEqual([d.concept_reference for d in self.shore.definitions], [RIVER_BANK.reference, RIVER.reference])
+        assert self.page.result is not None
+        self.assertEqual(self.page.result.sentences[0].tokens[1], WordToken(self.shore.id))
+        self.assertTrue(self.page.gaps_card.isHidden())
+
+    # Adding to a Text.
+
+    def test_adding_to_a_text(self):
+        story = self.language.texts.add("Story")
+        self.window._refresh_lexicon()
+        self.page.refresh()
+        self.translate(f"{BANK} {RIVER_TEXT}")
+        self.assertEqual(self.page.picked_text(), story)
+        added = self.page.add_to_text()
+        self.assertIs(added, story)
+        sentences = story.sentences
+        self.assertEqual([s.translation for s in sentences], [BANK, RIVER_TEXT])
+        self.assertEqual(sentences[0].tokens, (WordToken(self.dog.id), WordToken(self.treasury.id), WordToken(self.sees.id), PunctuationToken(".")))
+        # The gap goes in as an unknown word, to coin on the Texts page.
+        self.assertEqual(sentences[1].tokens[1], UnknownWordToken("river"))
+        self.assertIn("Added 2 Sentences to Story", self.page.added.text())
+        # Open in Texts shows it there.
+        self.assertFalse(self.page.open_text_button.isHidden())
+        self.page.open_text_button.click()
+        self.assertIs(self.window.pages.currentWidget(), self.window.texts_page)
+        self.assertIs(self.window.texts_page.list_card.picked(), story)
+        self.assertEqual(self.window.texts_page.text_card.list.count(), 2)
+
+    def test_adding_to_a_new_text(self):
+        self.translate(BANK)
+        self.assertEqual(self.page.text_picker.currentText(), "New Text…")
+        with mock.patch.object(QInputDialog, "getText", return_value=("Translations", True)) as ask:
+            self.page.add_button.click()
+        self.assertEqual(ask.call_args.kwargs["text"], "Translation 1")
+        text = self.language.texts.find("Translations")
+        assert text is not None
+        self.assertEqual(len(text), 1)
+        self.assertEqual(self.page.text_picker.currentText(), "Translations")
+
+    def test_a_new_text_needs_a_name_no_other_text_has(self):
+        self.language.texts.add("Story")
+        self.translate(BANK)
+        self.page.text_picker.setCurrentIndex(self.page.text_picker.findText("New Text…"))
+        with mock.patch.object(QInputDialog, "getText", return_value=("Story", True)):
+            self.assertIsNone(self.page.add_to_text())
+        self.assertTrue(self.page.save_error.text())
+        self.assertFalse(self.page.save_error.isHidden())
+        with mock.patch.object(QInputDialog, "getText", return_value=("", False)):
+            self.assertIsNone(self.page.add_to_text())
+        self.assertEqual(len(self.language.texts), 1)
+
+if __name__ == "__main__":
+    unittest.main()
