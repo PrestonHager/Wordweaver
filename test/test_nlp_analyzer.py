@@ -8,6 +8,7 @@
 import os
 import time
 import unittest
+from types import SimpleNamespace
 from unittest import mock
 
 # Add the parent directory to the path so we can import the module we want to test
@@ -92,17 +93,17 @@ class FakeDoc:
     """Just enough of a spaCy Doc for SpacyAnalyzer: one sentence of tokens, each its own root."""
 
     def __init__(self, words: list[tuple[str, str]]):
-        tokens = []
-        for i, (text, pos) in enumerate(words):
-            token = type("Token", (), {})()
-            token.i, token.text, token.lemma_, token.pos_, token.dep_, token.is_space = i, text, text.lower(), pos, "dep", False
-            token.morph = type("Morph", (), {"to_dict": lambda self: {}})()
-            tokens.append(token)
+        tokens = [SimpleNamespace(i=i, text=text, lemma_=text.lower(), pos_=pos, dep_="dep", is_space=False,
+                                  morph=SimpleNamespace(to_dict=dict))
+                  for i, (text, pos) in enumerate(words)]
         for token in tokens:
             token.head = token
-        sentence = type("Span", (list,), {})(tokens)
-        sentence.text = " ".join(text for text, _ in words)
-        self.sents = [sentence]
+        self.sents = [FakeSpan(tokens, " ".join(text for text, _ in words))]
+
+class FakeSpan(list):
+    def __init__(self, tokens: list, text: str):
+        super().__init__(tokens)
+        self.text = text
 
 class TestLowercaseProperNouns(unittest.TestCase):
     def analyze(self, *words: tuple[str, str]):
