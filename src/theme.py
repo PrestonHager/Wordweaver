@@ -113,6 +113,9 @@ QFrame#IpaPalette QTabWidget::pane {{ border: none; border-top: 1px solid {borde
 QFrame#IpaPalette QTabBar::tab {{ background: transparent; color: {muted}; border: none; border-radius: 6px; padding: 4px 8px; margin: 0 2px 4px 0; }}
 QFrame#IpaPalette QTabBar::tab:hover {{ background: {hover}; color: {text}; }}
 QFrame#IpaPalette QTabBar::tab:selected {{ background: {accent_soft}; color: {accent}; font-weight: 600; }}
+QFrame#CandidatePopup {{ background: {surface}; border: 1px solid {border}; border-radius: 8px; }}
+QWidget#CandidateRow {{ border-radius: 6px; }}
+QWidget#CandidateRow[highlighted="true"] {{ background: {accent_soft}; }}
 QComboBox::drop-down {{ border: none; width: 24px; }}
 QComboBox::down-arrow {{ image: url("{chevron}"); width: 14px; height: 14px; }}
 QComboBox QAbstractItemView {{ background: {surface}; border: 1px solid {border}; selection-background-color: {accent_soft}; selection-color: {text}; outline: none; padding: 4px; }}

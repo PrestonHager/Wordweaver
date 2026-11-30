@@ -424,6 +424,12 @@ A logography seeded onto a shared Script can **move** to a Script of its own, ta
 so it gets its own font and Keyboard Layout. A Grapheme another Orthography still writes with is copied instead of moved.
 _Avoid_: Logograph, character, ideogram (that's a sign for an idea, not a word)
 
+**Reading**:
+What you type to get a Logogram in a logography's **Input Method**, like pinyin for Chinese, written with the letters a to z only.
+Each Logogram's default readings are its Entry's Form romanized, its spelling in another Orthography of the Language you pick, and its first Gloss, and you can add custom ones.
+Typing a reading offers the Logograms it could be as **candidates**, exact readings first, then the ones you've picked most.
+_Avoid_: Code, key, romanization (that's one kind of reading)
+
 **Vowel Mark**:
 A Grapheme an abugida puts on a consonant for the vowel after it in the same syllable, like ि for /i/ in Devanagari.
 The **Inherent Vowel** is the one a consonant letter carries without a mark, written as a Vowel Mark rule with no Graphemes.

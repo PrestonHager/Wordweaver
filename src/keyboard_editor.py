@@ -127,6 +127,8 @@ class KeyboardLayoutCard(Card):
     """
 
     changed = pyqtSignal()  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
+    # Open Input Method was clicked, for this Language and logography.
+    open_input_method = pyqtSignal(object, object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
@@ -149,11 +151,20 @@ class KeyboardLayoutCard(Card):
                        "what they do on a US keyboard, and type nothing with AltGr.", "muted", self)
         how_to.setWordWrap(True)
         self.content.addWidget(how_to)
-        # A logography has far more Logograms than there are keys, so it says what types them instead.
-        self.input_method_note = label("", "muted", self)
+        # A logography has far more Logograms than there are keys, so it says what types them instead,
+        # with a button to its input method when it has one (#309).
+        self.input_method_banner = QWidget(self)
+        input_row = QHBoxLayout(self.input_method_banner)
+        input_row.setContentsMargins(0, 0, 0, 0)
+        self.input_method_note = label("", "muted", self.input_method_banner)
         self.input_method_note.setWordWrap(True)
-        self.input_method_note.hide()
-        self.content.addWidget(self.input_method_note)
+        input_row.addWidget(self.input_method_note, 1)
+        self.input_method_button = Button("Open Input Method", "languages", tooltip="Go to the readings of its Logograms, and their exports",
+                                          parent=self.input_method_banner)
+        self.input_method_button.clicked.connect(self._open_input_method)
+        input_row.addWidget(self.input_method_button)
+        self.input_method_banner.setVisible(False)
+        self.content.addWidget(self.input_method_banner)
 
         # Then the name it's installed under, and the layers.
         name_row = QHBoxLayout()
@@ -336,6 +347,19 @@ class KeyboardLayoutCard(Card):
             self.set_layer(spot[1])
         self.refresh()
 
+    def logographies(self) -> list[tuple["Language", "Orthography"]]:
+        """The logographies written with the Script that have an input method, as (Language, Orthography)."""
+        from logogram_readings import has_input_method
+        if self.project is None or self.script is None:
+            return []
+        return [(language, orthography) for language in self.project.languages for orthography in language.orthographies.using(self.script)
+                if has_input_method(orthography)]
+
+    def _open_input_method(self):
+        found = self.logographies()
+        if found:
+            self.open_input_method.emit(*found[0])
+
     def refresh(self):
         layout = self.keyboard_layout
         if layout is None or self.script is None:
@@ -375,6 +399,8 @@ class KeyboardLayoutCard(Card):
         note = self.input_method_text()
         self.input_method_note.setText(note)
         self.input_method_note.setVisible(bool(note))
+        self.input_method_banner.setVisible(bool(note))
+        self.input_method_button.setVisible(bool(self.logographies()))
         self._fill_orthography_picker()
         self._fill_picker()
 
@@ -388,8 +414,9 @@ class KeyboardLayoutCard(Card):
             return ""
         what = (f"{', '.join(logographies)} {'is a logography' if len(logographies) == 1 else 'are logographies'}" if logographies
                 else f"{self.script.name} has {count} Graphemes")
+        open_it = " Open Input Method to set their readings and export it for other apps." if self.logographies() else ""
         return (f"{what}, and a Keyboard Layout only has {KEY_SPOTS} keys across its layers. A logography is typed with an input method, "
-                "which finds a Logogram by its reading. Use this layout for what you type often, like punctuation, and export the font "
+                f"which finds a Logogram by its reading.{open_it} Use this layout for what you type often, like punctuation, and export the font "
                 "so the Logograms show.")
 
     def suggestion_sources(self) -> list[tuple["Language", "Orthography"]]:

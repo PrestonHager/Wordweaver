@@ -1334,6 +1334,148 @@ A Logogram you've drawn, or that's used somewhere else by then, like as a Compon
 Once they're drawn, the Logograms are on the **Scripts** page under the Orthography's Script, drawn from their Glyphs and named after their Glosses,
 and **Export Font** there makes a font with each one on its Private Use code point.
 
+Typing a logography
+^^^^^^^^^^^^^^^^^^^
+
+A logography has hundreds of Logograms, too many for a key each, so it's typed the way Chinese is typed with pinyin:
+type a **reading** of the word, then pick its Logogram from a list of candidates.
+
+Every Logogram gets readings of its own, from its Entry:
+
+* its **Form**, written in plain letters, like /ʔəˈŋa/ as ``qenga``;
+* its **spelling** in another Orthography of the Language, like a Latin romanization, if you pick one;
+* its **first Gloss**, like ``sun``. A leading "to" or article, and what's in brackets, are left out, so "to eat (food)" is ``eat``.
+
+The **Input Method** card on the Orthographies page, under Entry Rules, lists every Logogram with its readings.
+Tick or untick **Form** and **First Gloss**, and pick an Orthography under **Spelling in**, to choose which readings every Logogram gets.
+To add your own, like an alternative spelling, pick a Logogram, type its readings separated by commas, and click **Set Readings**.
+Readings are saved with the Project, and older Projects get the readings from the Form and the first Gloss.
+
+A reading is typed with the letters a to z only, since the digits pick a candidate. Capitals, accents, spaces and punctuation are left out,
+so ``Šárka`` is ``sarka``. IPA is written in letters with this table, and everything else, like length, stress and tone, is left out:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Typed as
+     - IPA
+   * - ``a``
+     - ʌ, æ, ɐ, ɑ
+   * - ``b``
+     - ʙ, ɓ
+   * - ``c``
+     - ǀ, ǂ
+   * - ``ch``
+     - t͡ʃ, tʃ, t͡ɕ, tɕ
+   * - ``d``
+     - ɖ, ɗ
+   * - ``dh``
+     - ð
+   * - ``dz``
+     - d͡z
+   * - ``e``
+     - ɘ, ə, ɛ, ɜ
+   * - ``er``
+     - ɚ, ɝ
+   * - ``f``
+     - ɸ
+   * - ``g``
+     - ɡ, ɢ, ɠ, ʛ
+   * - ``gh``
+     - ɣ
+   * - ``h``
+     - ħ, ʕ, ɦ, ʜ, ʢ, ʰ
+   * - ``hl``
+     - ɬ
+   * - ``hy``
+     - ç
+   * - ``i``
+     - ɨ, ɪ
+   * - ``j``
+     - d͡ʒ, dʒ, d͡ʑ, dʑ, ɟ, ʄ
+   * - ``kh``
+     - χ
+   * - ``l``
+     - ɺ, ɮ, ɭ, ʟ, ɫ, ˡ
+   * - ``ly``
+     - ʎ
+   * - ``m``
+     - ɱ
+   * - ``n``
+     - ɳ, ɴ, ⁿ
+   * - ``ng``
+     - ŋ
+   * - ``ny``
+     - ɲ
+   * - ``o``
+     - ø, ɵ, ɤ, œ, ɞ, ɔ, ɶ, ɒ
+   * - ``p``
+     - ʘ
+   * - ``q``
+     - ʔ, ʡ, ǃ
+   * - ``r``
+     - ʀ, ɾ, ɽ, ʁ, ɹ, ɻ
+   * - ``sh``
+     - ʃ, ʂ, ɕ, ɧ
+   * - ``t``
+     - ʈ
+   * - ``th``
+     - θ
+   * - ``ts``
+     - t͡s
+   * - ``u``
+     - y, ʉ, ɯ, ʏ, ʊ
+   * - ``v``
+     - ⱱ, β, ʋ
+   * - ``w``
+     - ɰ, ɥ, ʷ
+   * - ``wh``
+     - ʍ
+   * - ``x``
+     - ǁ
+   * - ``y``
+     - ʝ, j, ʲ
+   * - ``zh``
+     - ʒ, ʐ, ʑ
+
+Other letters keep their usual reading, except that a Gloss or a Latin spelling isn't IPA, so its ``y`` and ``j`` stay as they are.
+
+In a text box written in the logography, like the words box on the Texts page with the logography picked, the **Read Back** box,
+or the **Try it** box on the Input Method card, typing a reading shows its candidates under the cursor:
+
+* Ones whose reading is exactly what you typed come first, then ones whose reading starts with it.
+  Among those, the ones you've picked most often come first, then the ones with the shorter reading.
+* **Space** picks the first candidate, and **1** to **9** pick that one. **↓** and **↑** move to another, and to the next page.
+* **Enter** keeps the letters you typed, and **Escape** takes them out.
+* **Backspace** takes a letter off the reading.
+
+The Logogram goes in as its Private Use character, so it shows in the Script's font, and the Texts page reads it back as its Entry.
+The button at the end of the box turns the input method off, to type plain letters, and on again.
+
+Typing a logography in other apps
+"""""""""""""""""""""""""""""""""
+
+The Input Method card exports the readings for your system's own input methods, so you can type the Logograms anywhere with the Script's exported font.
+Each export has its install steps, which Wordweaver shows after you save it. The candidates start in the same order as in Wordweaver.
+
+* **Linux (fcitx5)** saves a table for fcitx5 and its ``.conf`` next to it. Turn the table into fcitx5's format with
+  ``libime_tabledict name.fcitx5.txt name.main.dict`` (from the libime package, ``libime-bin`` on Debian and Ubuntu),
+  copy ``name.main.dict`` into ``~/.local/share/fcitx5/table/`` and ``name.conf`` into ``~/.local/share/fcitx5/inputmethod/``,
+  restart fcitx5 with ``fcitx5 -r``, and add it in Fcitx Configuration, with **Only Show Current Language** unticked.
+* **Linux (IBus)** saves an ibus-table source. Turn it into a table with ``ibus-table-createdb -n name.db -s name.txt``,
+  copy ``name.db`` into ``~/.local/share/ibus-table/byo-tables/``, run ``ibus restart``, and add it in IBus Preferences,
+  or on GNOME in **Settings ▸ Keyboard ▸ Input Sources**, where it's under **Other**.
+* **macOS (.inputplugin)** saves the table format macOS installs on its own, with no app to build.
+  Double-click it, or copy it into ``~/Library/Input Methods``, log out and back in,
+  then add it in **System Settings ▸ Keyboard ▸ Text Input**, with **Edit**, then **+**.
+* **Windows (Rime)**: Windows' own input methods can't load a table of readings. Microsoft Pinyin and the Japanese IME's user dictionaries
+  only take pinyin or kana readings, and a new input method would be a program you'd have to build and sign.
+  So Windows gets the two plain-text files of Rime, a free input method that installs like any app (Weasel, from rime.im).
+  Copy ``name.schema.yaml`` and ``name.dict.yaml`` into Weasel's User Folder, add ``name`` to the ``schema_list`` in ``default.custom.yaml``,
+  and pick **Deploy**. The same files work with Rime on a Mac (Squirrel) and on Linux (ibus-rime or fcitx5-rime).
+
+On the Scripts page, the Keyboard Layout card of a Script that a logography writes with says so, and **Open Input Method** goes to this card.
+
 Blocks and featural scripts
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

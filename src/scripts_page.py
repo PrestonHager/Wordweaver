@@ -913,6 +913,7 @@ class ScriptsPage(QWidget):
         layout.addWidget(self.components_card)
         self.keyboard_card = KeyboardLayoutCard(body)
         self.keyboard_card.changed.connect(self.changed.emit)
+        self.open_input_method = self.keyboard_card.open_input_method
         layout.addWidget(self.keyboard_card)
         self.empty = EmptyState("pen-tool", "Pick a Script", "Pick a Script above to see its Graphemes, or add one.", body)
         layout.addWidget(self.empty)

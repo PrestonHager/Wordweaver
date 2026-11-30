@@ -13,9 +13,13 @@ from interlinear import interlinear_gloss
 from glyphs import Glyphs
 from interlinear_view import InterlinearView
 from ipa_input import IpaLineEdit
+from logogram_input import InputContext, LogogramInput
+from logogram_readings import has_input_method
 from lexicon import Form
 from orthography import Orthography
+from script_fonts import script_fonts, set_text_font
 from script_text import ScriptWriter, WrittenText, WrittenTextDelegate, set_written
+from scripts_page import script_font
 from seed_text_dialog import SeedTextDialog, WordsYouNeedDialog
 from seed_texts import add_missing_words, missing_words, seed_text, seed_texts
 from texts import ResolvedToken, Sentence, SpelledSentence, Text, UnknownWordToken, WordToken, join_tokens
@@ -30,6 +34,9 @@ UNKNOWN_TIP = "This word isn't in the Lexicon yet. Pick it below to coin it as a
 CARRY_TIP = ("Rebuild this Text in each daughter Language when it's Recalculated, with its words in the daughter's Forms. "
              "Unticking it leaves the daughters' copies as Texts of their own.")
 EDITED_NOTE = "Edited by hand, so Recalculating keeps it"
+WORDS_PLACEHOLDER = "Words, in IPA or spelled, like ʃati mira."
+# The size Logograms are typed at in the words box.
+WORDS_POINT_SIZE = 16
 STALE_TIP = "This word's Values don't pick a cell of its Paradigm any more, so it shows the Entry's own Form."
 
 def _plural(count: int, noun: str) -> str:
@@ -315,8 +322,10 @@ class TextCard(Card):
 
         # Now the boxes to type a Sentence and its free translation.
         self.words_input = QLineEdit(self)
-        self.words_input.setPlaceholderText("Words, in IPA or spelled, like ʃati mira.")
+        self.words_input.setPlaceholderText(WORDS_PLACEHOLDER)
         self.words_input.returnPressed.connect(self.save_sentence)
+        # Shown in a logography, the words are typed by their readings, like pinyin.
+        self.ime = LogogramInput(self.words_input, self.input_context)
         self.content.addWidget(self.words_input)
         row = QHBoxLayout()
         self.translation_input = QLineEdit(self)
@@ -399,6 +408,27 @@ class TextCard(Card):
         self.list.setCurrentItem(None)
         self.refresh()
 
+    def input_context(self) -> InputContext | None:
+        """What the words box is typed in, for its input method: the Orthography the Sentences are shown in."""
+        orthography = self.orthography()
+        if self.language is None or orthography is None:
+            return None
+        return InputContext(self.language, orthography, self.glyphs)
+
+    def _update_words_input(self):
+        # In a logography with an input method, the box shows Logograms in the Script's font. Otherwise it's left as it is.
+        orthography = self.orthography()
+        if has_input_method(orthography):
+            assert orthography is not None
+            set_text_font(self.words_input, script_fonts.with_glyphs(script_font(orthography.script, WORDS_POINT_SIZE), self.glyphs,
+                                                                     orthography.script))
+            self.words_input.setPlaceholderText("Words, typed by their readings, like sun then Space.")
+        else:
+            self.words_input.setFont(QFont())
+            self.words_input.setStyleSheet("")
+            self.words_input.setPlaceholderText(WORDS_PLACEHOLDER)
+        self.ime.refresh()
+
     def orthography(self) -> Orthography | None:
         """The Orthography the Sentences are shown in, or None for IPA."""
         if self.language is None:
@@ -425,6 +455,7 @@ class TextCard(Card):
         self.title.setText(self.text.name)
         self._fill_carried()
         self._fill_view_picker()
+        self._update_words_input()
         self._fill_list()
         self._fill_words()
 
@@ -596,6 +627,7 @@ class TextCard(Card):
         self.error.setVisible(message is not None)
 
     def _on_view_picked(self):
+        self._update_words_input()
         self._fill_list()
         self._fill_words()
         self._fill_inputs()

@@ -1333,7 +1333,7 @@ class PunctuationMark(_message.Message):
     def __init__(self, mark: _Optional[int] = ..., grapheme_ids: _Optional[_Iterable[int]] = ...) -> None: ...
 
 class Orthography(_message.Message):
-    __slots__ = ("id", "language_id", "name", "script_id", "writing_system_type", "position", "collation_ids", "capitalization", "word_break", "separator_id", "punctuation")
+    __slots__ = ("id", "language_id", "name", "script_id", "writing_system_type", "position", "collation_ids", "capitalization", "word_break", "separator_id", "punctuation", "reading_orthography_id", "no_form_readings", "no_gloss_readings")
     ID_FIELD_NUMBER: _ClassVar[int]
     LANGUAGE_ID_FIELD_NUMBER: _ClassVar[int]
     NAME_FIELD_NUMBER: _ClassVar[int]
@@ -1345,6 +1345,9 @@ class Orthography(_message.Message):
     WORD_BREAK_FIELD_NUMBER: _ClassVar[int]
     SEPARATOR_ID_FIELD_NUMBER: _ClassVar[int]
     PUNCTUATION_FIELD_NUMBER: _ClassVar[int]
+    READING_ORTHOGRAPHY_ID_FIELD_NUMBER: _ClassVar[int]
+    NO_FORM_READINGS_FIELD_NUMBER: _ClassVar[int]
+    NO_GLOSS_READINGS_FIELD_NUMBER: _ClassVar[int]
     id: int
     language_id: int
     name: int
@@ -1356,7 +1359,10 @@ class Orthography(_message.Message):
     word_break: WordBreak
     separator_id: int
     punctuation: _containers.RepeatedCompositeFieldContainer[PunctuationMark]
-    def __init__(self, id: _Optional[int] = ..., language_id: _Optional[int] = ..., name: _Optional[int] = ..., script_id: _Optional[int] = ..., writing_system_type: _Optional[_Union[WritingSystemType, str]] = ..., position: _Optional[int] = ..., collation_ids: _Optional[_Iterable[int]] = ..., capitalization: _Optional[_Union[Capitalization, str]] = ..., word_break: _Optional[_Union[WordBreak, str]] = ..., separator_id: _Optional[int] = ..., punctuation: _Optional[_Iterable[_Union[PunctuationMark, _Mapping]]] = ...) -> None: ...
+    reading_orthography_id: int
+    no_form_readings: bool
+    no_gloss_readings: bool
+    def __init__(self, id: _Optional[int] = ..., language_id: _Optional[int] = ..., name: _Optional[int] = ..., script_id: _Optional[int] = ..., writing_system_type: _Optional[_Union[WritingSystemType, str]] = ..., position: _Optional[int] = ..., collation_ids: _Optional[_Iterable[int]] = ..., capitalization: _Optional[_Union[Capitalization, str]] = ..., word_break: _Optional[_Union[WordBreak, str]] = ..., separator_id: _Optional[int] = ..., punctuation: _Optional[_Iterable[_Union[PunctuationMark, _Mapping]]] = ..., reading_orthography_id: _Optional[int] = ..., no_form_readings: _Optional[bool] = ..., no_gloss_readings: _Optional[bool] = ...) -> None: ...
 
 class OrthographyTable(_message.Message):
     __slots__ = ("records",)
@@ -1391,18 +1397,22 @@ class SpellingRuleTable(_message.Message):
     def __init__(self, records: _Optional[_Iterable[_Union[SpellingRule, _Mapping]]] = ...) -> None: ...
 
 class EntrySpellingRule(_message.Message):
-    __slots__ = ("id", "orthography_id", "entry_id", "grapheme_ids", "position")
+    __slots__ = ("id", "orthography_id", "entry_id", "grapheme_ids", "position", "readings", "picks")
     ID_FIELD_NUMBER: _ClassVar[int]
     ORTHOGRAPHY_ID_FIELD_NUMBER: _ClassVar[int]
     ENTRY_ID_FIELD_NUMBER: _ClassVar[int]
     GRAPHEME_IDS_FIELD_NUMBER: _ClassVar[int]
     POSITION_FIELD_NUMBER: _ClassVar[int]
+    READINGS_FIELD_NUMBER: _ClassVar[int]
+    PICKS_FIELD_NUMBER: _ClassVar[int]
     id: int
     orthography_id: int
     entry_id: int
     grapheme_ids: _containers.RepeatedScalarFieldContainer[int]
     position: int
-    def __init__(self, id: _Optional[int] = ..., orthography_id: _Optional[int] = ..., entry_id: _Optional[int] = ..., grapheme_ids: _Optional[_Iterable[int]] = ..., position: _Optional[int] = ...) -> None: ...
+    readings: _containers.RepeatedScalarFieldContainer[int]
+    picks: int
+    def __init__(self, id: _Optional[int] = ..., orthography_id: _Optional[int] = ..., entry_id: _Optional[int] = ..., grapheme_ids: _Optional[_Iterable[int]] = ..., position: _Optional[int] = ..., readings: _Optional[_Iterable[int]] = ..., picks: _Optional[int] = ...) -> None: ...
 
 class EntrySpellingRuleTable(_message.Message):
     __slots__ = ("records",)

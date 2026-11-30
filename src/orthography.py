@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 from block_composition import CompositionRule, check_layout, layouts_in
 from conventions import Conventions, capital_pairs
 from entry_spelling import EntrySpellingRule, entry_rules_spelling
+from input_method import InputMethod
 from lexicon import Entry, Form
 from phoneme_classes import PhonemeClasses
 from phonology import PhonemeInventory
@@ -232,6 +233,8 @@ class Orthography:
         self._composition_rules: list[CompositionRule] = []
         # The Collation Order, as Grapheme IDs. Empty means the Script's Grapheme order.
         self._collation: tuple[int, ...] = ()
+        # How a logography is typed: the readings of its Logograms. See input_method.py.
+        self._input_method = InputMethod()
 
     @property
     def id(self) -> int:
@@ -417,6 +420,11 @@ class Orthography:
             pieces.append(SpelledPiece(position, rule.phonemes, rule, graphemes))
             position += len(rule.phonemes)
         return Spelling(form, tuple(pieces))
+
+    @property
+    def input_method(self) -> InputMethod:
+        """The input method settings, with the custom readings and picks of the Logograms its Entry-level rules write."""
+        return self._input_method
 
     @property
     def entry_rules(self) -> list[EntrySpellingRule]:

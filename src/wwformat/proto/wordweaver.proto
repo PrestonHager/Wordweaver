@@ -1179,6 +1179,14 @@ message Orthography {
   uint64 separator_id = 12;
   // Marks written with their own Graphemes, in order. Marks not here are written as typed.
   repeated PunctuationMark punctuation = 13;
+  // Fields 20-29 are the input method of a logography (#309). Files from before it leave them out,
+  // which reads as the default readings: the Form and the first Gloss are on, and no other Orthography's spelling.
+  // Another Orthography of the same Language whose spelling of each Entry is a reading, or 0 for none.
+  // An ID that isn't one of the Language's Orthographies any more is ignored.
+  uint64 reading_orthography_id = 20;
+  // Whether the Form and the first Gloss are left out of the readings. They're "off" fields so 0 means on.
+  bool no_form_readings = 21;
+  bool no_gloss_readings = 22;
 }
 
 // Chunk ORTHOGRAPHIES.
@@ -1232,6 +1240,10 @@ message EntrySpellingRule {
   repeated uint64 grapheme_ids = 4;
   // The order they were added in. It doesn't change spelling.
   uint32 position = 5;
+  // Fields 6-9 are the input method of a logography (#309): the custom readings you added to the Logogram,
+  // as reading keys (the letters a-z), and how many times you've picked it, which ranks it among the candidates.
+  repeated uint32 readings = 6;
+  uint32 picks = 7;
 }
 
 // Chunk ENTRY_SPELLING_RULES.
