@@ -3,7 +3,7 @@
 # The forward pipeline: native-language sentences in, Sentence tokens in a Language out.
 # 1. Pick each token's sense (analyzer.SensePicker).
 # 2. Match the sense to a Definition through its Concept Reference (matching.py). A sense with none is a Lexical Gap.
-# 3. Pick each word's Paradigm cell. Until #275 maps Universal Dependencies features to Values, that's the Entry's first cell.
+# 3. Pick each word's Paradigm cell by mapping its Universal Dependencies features to Values (features.py), and note what's lost.
 # 4. Put the words in the Language's Word Order, using the roles the Analyzer found (ordering.py).
 # 5. Build the tokens, which go into a Text as a real Sentence (ForwardSentence.add_to).
 
@@ -15,6 +15,7 @@ from lexicon import Definition, Entry
 from senses import Sense
 from texts import PunctuationToken, Sentence, Text, Token, UnknownWordToken, WordToken
 from translator.analyzer import AnalyzedSentence, AnalyzedToken, SensePick
+from translator.features import DEFAULT_MAPPING, FeatureLoss, FeatureMapping
 from translator.matching import ConceptIndex, Match
 from translator.ordering import arrange
 
@@ -36,6 +37,7 @@ class TranslatedWord:
 
     `index` is its token's place in the native sentence. It has either a `match`, the Entry and Definition its sense found,
     or a `gap`. `others` are the other Entries the sense matched, like synonyms, for picking a different one.
+    `value_ids` are the Values of the Paradigm cell its features picked, and `lost` the features that cell can't express.
     """
     index: int
     source: AnalyzedToken
@@ -43,6 +45,7 @@ class TranslatedWord:
     match: Match | None
     others: tuple[Match, ...] = ()
     value_ids: tuple[int, ...] = ()
+    lost: tuple[FeatureLoss, ...] = ()
 
     @property
     def sense(self) -> Sense:
@@ -93,6 +96,14 @@ class ForwardSentence:
         """The Lexical Gaps, in native order."""
         return tuple(gap for gap in (word.gap for word in self.words) if gap is not None)
 
+    @property
+    def losses(self) -> tuple[FeatureLoss, ...]:
+        """What the native sentence marks that the Language has a Category for but couldn't express, in native order.
+
+        Features the Language doesn't mark on a word at all aren't here: they're dropped quietly.
+        """
+        return tuple(loss for word in self.words for loss in word.lost)
+
     def add_to(self, text: Text, index: int | None = None) -> Sentence:
         """Add it to a Text of the same Language as a real Sentence, at the end or at `index`.
 
@@ -110,6 +121,11 @@ class ForwardTranslation:
         """Every Lexical Gap, in order. The same sense can come up more than once."""
         return tuple(gap for sentence in self.sentences for gap in sentence.gaps)
 
+    @property
+    def losses(self) -> tuple[FeatureLoss, ...]:
+        """Every feature that couldn't be expressed, in order. See ForwardSentence.losses."""
+        return tuple(loss for sentence in self.sentences for loss in sentence.losses)
+
     def add_to(self, text: Text, index: int | None = None) -> list[Sentence]:
         """Add every sentence to a Text as real Sentences, in order, at the end or starting at `index`."""
         added = []
@@ -117,8 +133,11 @@ class ForwardTranslation:
             added.append(sentence.add_to(text, None if index is None else index + len(added)))
         return added
 
-def translate_sentence(sentence: AnalyzedSentence, picks: Sequence[SensePick | None], index: ConceptIndex, grammar: Grammar) -> ForwardSentence:
+def translate_sentence(sentence: AnalyzedSentence, picks: Sequence[SensePick | None], index: ConceptIndex, grammar: Grammar,
+                       mapping: FeatureMapping = DEFAULT_MAPPING) -> ForwardSentence:
     """Translate one analyzed sentence, given its token's picks (see SensePicker.pick), with the Lexicon's Concept References and the Grammar.
+
+    `mapping` maps each word's Universal Dependencies features to its Paradigm's Values.
 
     :raises ValueError: If there isn't one pick per token.
     """
@@ -139,18 +158,19 @@ def translate_sentence(sentence: AnalyzedSentence, picks: Sequence[SensePick | N
             continue
         matches = index.matches(pick.sense.reference)
         match = matches[0] if matches else None
-        values = _cell_values(grammar, match.entry) if match is not None else ()
-        words[i] = TranslatedWord(i, token, pick, match, tuple(matches[1:]), values)
+        values, lost = _cell_values(grammar, match.entry, token, mapping) if match is not None else ((), ())
+        words[i] = TranslatedWord(i, token, pick, match, tuple(matches[1:]), values, lost)
     order = arrange(tokens, words, grammar.word_order)
     built: list[Token] = [PunctuationToken(t.text) for t in tokens[:start]]
     built += [words[i].token for i in order]
     built += [PunctuationToken(t.text) for t in tokens[end:]]
     return ForwardSentence(sentence, tuple(words[i] for i in sorted(words)), tuple(built), tuple(dropped))
 
-def _cell_values(grammar: Grammar, entry: Entry) -> tuple[int, ...]:
-    # The Paradigm cell the word uses. Until #275 maps the token's features to Values, that's the first cell,
-    # which is the Entry's own Form when it doesn't inflect, and its first Values otherwise, like singular.
-    cells = grammar.paradigm(entry).cells
-    return cells[0].value_ids if cells else ()
+def _cell_values(grammar: Grammar, entry: Entry, token: AnalyzedToken,
+                 mapping: FeatureMapping) -> tuple[tuple[int, ...], tuple[FeatureLoss, ...]]:
+    # The Values of the Paradigm cell the word uses, picked by its features, and what the cell can't express.
+    # An Entry that doesn't inflect has one cell with no Values, which is its own Form.
+    cell, lost = mapping.cell(grammar.paradigm(entry), token)
+    return (cell.value_ids if cell is not None else ()), lost
 
 __all__ = ["ForwardSentence", "ForwardTranslation", "LexicalGap", "TranslatedWord", "translate_sentence"]
