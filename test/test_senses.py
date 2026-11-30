@@ -2,6 +2,7 @@
 
 import subprocess
 import tempfile
+from pathlib import Path
 import unittest
 from types import SimpleNamespace
 
@@ -139,6 +140,21 @@ class TestOmwSenses(unittest.TestCase):
             self.assertEqual(omw.get("omw-fr-09213565-n").lemmas, ("rive",))
             self.assertIsNone(omw.get("i0"))
             self.assertIsNone(omw.get("omw-fr-00000000-n"))
+
+    def test_a_missing_data_folder_is_made(self):
+        # A fresh install has no Wordweaver data folder yet, and wn only makes the last folder of the path.
+        import wn
+        config = wn.config  # pyright: ignore[reportPrivateImportUsage]  wn documents config but leaves it out of __all__.
+        before = config.data_directory
+        try:
+            with tempfile.TemporaryDirectory() as temp:
+                for lookup in (WordNetSenses(data_dir=Path(temp) / "Wordweaver" / "wordnet"),
+                               OmwSenses("omw-fr:2.0", "French", Path(temp) / "Wordweaver" / "omw")):
+                    self.assertFalse(lookup.is_downloaded())
+                self.assertTrue((Path(temp) / "Wordweaver" / "wordnet").is_dir())
+                self.assertTrue((Path(temp) / "Wordweaver" / "omw").is_dir())
+        finally:
+            config.data_directory = before
 
     def test_lookup_for_other_gloss_languages(self):
         french = lookup_for("fr")
