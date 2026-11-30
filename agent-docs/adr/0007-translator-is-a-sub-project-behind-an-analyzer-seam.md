@@ -49,6 +49,13 @@ So it's a separate sub-project: it depends on the core domain, and the core neve
   verb, or object it depends on, keeping its native order inside that phrase. Anything that depends on none of them goes with the verb.
   A free Word Order, or a sentence with no verb, keeps the native order.
 - Punctuation at either end of a sentence stays there. Punctuation inside it is dropped, since one Sentence is one clause for now.
+- The page (#278) analyzes on a `QThread`, since the real Analyzer loads its models the first time, and runs the rest of the pipeline on the main thread,
+  since it reads the Lexicon and is quick. It keeps the sentences as the Analyzer read them and the senses picked by hand, and re-ranks those tokens
+  for `translate_analyzed`, so the sense pickers keep listing senses in the Analyzer's order.
+- The page finds the real Analyzer by importing `translator.nlp_analyzer` and calling its `make_analyzer()`, which raises an ImportError or OSError
+  when spaCy, its pipeline, or the wordnet is missing (ADR 0008). Since it loads nothing, the page calls it up front, when it's set up and shown,
+  to say what's missing before you try, and offers to download the wordnet itself, since that's the one part it can fetch.
+- Coining a word from the page starts its Part of Speech on the Language's one named like the sense's, like noun, so the word can inflect.
 
 ## Where the rest of #27 plugs in
 

@@ -14,14 +14,14 @@ The sidebar on the left of the window has a section for each thing a page can be
 - **Project** has the pages every Language shares: the **Overview**, with every Language and the family graph, the **Scripts** and their Glyphs,
   which any Language can write with, and **Project Settings…**, like the Gloss Language.
 - **Language** is headed by the Language picker, with a **+** button to add a Language.
-  Its pages edit only the picked Language: **Phonology**, **Phonotactics**, **Lexicon**, **Grammar**, **Orthographies**, and **Texts**.
+  Its pages edit only the picked Language: **Phonology**, **Phonotactics**, **Lexicon**, **Grammar**, **Orthographies**, **Texts**, and the **Translator**.
 - **Family** only shows for a Language with parents or daughters, since it's about the links between them.
   A daughter gets its **Sound Changes** page and **Intermediate Stages…**, with which Languages it descends from,
   and an *Out of date* badge when it needs Recalculating (hover over it to see which parents changed).
   A parent gets a **Changes into** button for each daughter, which switches to that daughter and opens its Sound Changes.
 
 When you pick another Language, you stay on the same page. If it's the Sound Changes page and the new Language has no parents, you go to the Overview instead.
-The **View** menu opens the pages too, with **Ctrl+1** to **Ctrl+9** in the sidebar's order.
+The **View** menu opens the pages too, with **Ctrl+1** to **Ctrl+9** in the sidebar's order, and **Ctrl+0** for the tenth.
 
 Typing IPA
 ----------
@@ -1748,6 +1748,88 @@ It's spelled the way the view shows the Sentences. Each Sentence is one numbered
 - A long Sentence wraps onto more rows, keeping each word's lines together.
 - The PDF is set in Charis SIL, saved inside the PDF, like the printable dictionary.
   A first line in a Script you made up is set in the Script's own font, made from its Glyphs the way **Export Font** makes it, and saved inside the PDF too.
+
+Translator
+----------
+
+The **Translator** page turns text in your Gloss Language, a sentence or a whole paragraph, into Sentences in the picked Language.
+It works offline, and it doesn't learn from your Language: it matches each word's exact sense to one of your Definitions,
+and puts the words in the Language's Word Order.
+
+It finds a word through the sense linked to its Definition (see `Concept Lists and Concept References`_), so link senses with **Link Sense…** in the Entry editor first.
+That's how *bank* the river side and *bank* the business can be two different words.
+
+Installing the Analyzer
+~~~~~~~~~~~~~~~~~~~~~~~
+
+The Translator reads your text with an Analyzer: `spaCy <https://spacy.io>`_ and its small English pipeline, ``en_core_web_sm`` (about 12 MB),
+find each word's lemma and its role in the sentence, and Open English WordNet gives its likely senses.
+They're an optional part of Wordweaver, so the rest of the app runs without them. Install them once, and then translating works offline.
+
+From Wordweaver's folder, with `uv <https://docs.astral.sh/uv/>`_:
+
+.. code-block:: bash
+
+    uv sync --extra translator
+
+Or with pip:
+
+.. code-block:: bash
+
+    python -m pip install spacy
+    python -m spacy download en_core_web_sm
+
+Open English WordNet is the same download the Lexicon uses for Concept References. If it isn't downloaded yet, the Translator page has a
+**Download Open English WordNet** button, or you can download it from **Link Sense…** in the Entry editor. It needs the internet once.
+
+Until everything's installed, the page says what's missing, like *spaCy isn't installed*, and the **Translate** button is off.
+After installing spaCy, restart Wordweaver. **Check Again** looks again without restarting, like after downloading the wordnet another way.
+The first translation after starting loads the pipeline, which can take a little while. The window stays responsive while it does.
+Translating Sentences back doesn't need any of this.
+
+Translating
+~~~~~~~~~~~
+
+Type your text and click **Translate**, or press **Ctrl+Enter**. Each sentence gets a card:
+
+- The native sentence, and under it the translation laid out like an Interlinear Gloss, spelled in the primary Orthography, or in IPA.
+- **Words** lists each content word, the sense picked for it, and the Entry it became, like */riba/ 'bank'*. If several Entries have that sense, like synonyms, the first in the Lexicon is used, and the rest are named when you hover over it.
+- A word is inflected for what the native word marks, like a plural or a past tense, where the Language's Grammar has a Value for it.
+  If the word marks something the Language can't express on it, like a dual where nouns only have singular and plural, a red line under the word says so, and which Value it uses instead.
+- Words with no sense of their own, like *the*, are left out, and the card says which.
+
+The sense picked for a word is the one the Analyzer thought most likely. If it guessed wrong, pick another in the word's list, and the translation updates straight away, without reading the text again.
+
+Lexical Gaps
+~~~~~~~~~~~~
+
+A sense with no Definition in the Language is a Lexical Gap. It shows in red in the translation, and the **Lexical Gaps** card lists each one once, with two ways to fill it:
+
+- **Coin Word…** makes a new Entry with that sense. Its Form starts as one from the Word Generator, which you can change or **Generate** again,
+  and its Part of Speech starts as the one named like the sense's, like *noun*. Leave the Form blank to add it unfinished and give it a Form later on the Lexicon page.
+- **Use Entry…** gives an Entry you already have another Definition with that sense. Affixes aren't listed, since they can't be words on their own.
+
+Either way, the translation updates to use the word.
+
+Adding the result to a Text
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Pick a Text, or **New Text…**, and click **Add Sentences**. Each sentence becomes a real Sentence at the end of the Text, with the native sentence as its free translation,
+so it edits like any other on the Texts page. A Lexical Gap you didn't fill goes in as a word that isn't in the Lexicon, to coin there.
+**Open in Texts** shows the Text.
+
+Translating Sentences back
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Click **Back from** *your Language* at the top of the page to read a Sentence in your Gloss Language. This doesn't need the Analyzer.
+Pick a Text and one of its Sentences, and the page shows:
+
+- **Word by word**: each word's Gloss, with its Values' abbreviations, like *dog-PL see-PST*, from its Interlinear Gloss.
+  If a word isn't in the Lexicon or doesn't fit its Paradigm, a red line says so.
+- **Free translation**: a smooth sentence made from those Glosses, like *The dogs saw.* English gets a proper sentence.
+  Other Gloss Languages, set in **Project Settings…**, get the word-by-word line for now.
+
+Click **Fill Translation** to put it in the Sentence's free translation, replacing the one it has. The button is off when they're already the same.
 
 Concept Lists and Concept References
 ------------------------------------

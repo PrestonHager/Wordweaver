@@ -22,14 +22,18 @@ Layout:
 - `backward.py`: the backward pipeline, from a Sentence's Interlinear Gloss to a BackTranslation: its gloss line, its words with
   their roles, and a free translation a Realizer writes. English has a rule-based Realizer, and other Gloss Languages get the gloss line.
 - `translator.py`: the Translator, the public interface the UI uses: translate forward, translate back, and fill a Lexical Gap.
+- `page.py`: the Translator page. It isn't imported here, so loading the package doesn't load Qt.
 
 Where the rest of #27 goes:
 
 - #276 Lexical Gaps: done. `Translator.fill_gap` (in `gaps.py`) coins a word with the Word Generator, or gives an existing Entry
   another Definition, with the gap's Concept Reference. Until then, gaps stand in the Sentence as Unknown Words.
-- #277 the real Analyzer: an `nlp_analyzer.py` with a class that has `analyze`, loading its models lazily.
-- #278 the Translator page: `page.py` in this package, added to the sidebar's Language section by `main.py` (ADR 0006).
+- #277 the real Analyzer: an `nlp_analyzer.py` with a class that has `analyze`, loading its models lazily,
+  and a `make_analyzer()` the page calls, raising ImportError or OSError when the library or models are missing.
+- #278 the Translator page: done. `page.py` in this package, added to the sidebar's Language section by `main.py` (ADR 0006).
   It changes a picked sense with `Translator.translate_analyzed`, so it doesn't analyze the text again.
+  It checks and loads the real Analyzer with `make_analyzer()` from `nlp_analyzer.py`, and says how to install what's missing.
+  Picking a Sentence of a Text on the page translates it back, and can fill its free translation.
 - #280 the LLM sense picker: a second SensePicker, passed to the Translator. Its explanations go in SensePick.explanation.
   Smoothing a back-translation is a Realizer passed to `Translator.translate_back`.
 - #281 other Gloss Languages: an Analyzer for that language, whose senses are Open Multilingual Wordnet ones,
