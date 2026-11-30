@@ -21,7 +21,7 @@ from main import App
 from texts import PunctuationToken, UnknownWordToken, WordToken
 from theme import theme
 from translator import AnalyzedSentence, FixedAnalyzer, Role
-from translator.page import INSTALL_HELP, AnalyzerUnavailable, CoinWordDialog, UseEntryDialog, reranked
+from translator.page import BACK, INSTALL_HELP, AnalyzerUnavailable, CoinWordDialog, UseEntryDialog, reranked
 from wordweaver_project import Project
 from test.test_translator import DOG, MONEY_BANK, RIVER, RIVER_BANK, SEE, full_stop, the, word, dog_sees_bank  # pyright: ignore[reportMissingImports]  Run from the repo root, like unittest discover.
 
@@ -378,6 +378,76 @@ class TestTranslatorPage(unittest.TestCase):
         with mock.patch.object(QInputDialog, "getText", return_value=("", False)):
             self.assertIsNone(self.page.add_to_text())
         self.assertEqual(len(self.language.texts), 1)
+
+    # Translating back.
+
+    def back_sentence(self, translation: str = ""):
+        # A Text with the Sentence kani banko mira., "the dog sees the bank" in SOV.
+        story = self.language.texts.add("Story")
+        sentence = story.add_sentence((WordToken(self.dog.id), WordToken(self.treasury.id), WordToken(self.sees.id), PunctuationToken(".")),
+                                      translation)
+        self.page.refresh()
+        self.page.back_button.click()
+        return story, sentence
+
+    def test_the_back_view_needs_no_analyzer(self):
+        self.page.set_analyzer(None)
+        self.page.installed = lambda: False
+        self.back_sentence()
+        self.assertEqual(self.page.mode, BACK)
+        self.assertTrue(self.page.forward_panel.isHidden())
+        self.assertFalse(self.page.back_panel.isHidden())
+        self.assertEqual(self.page.back_button.text(), "Back from Testish")
+        self.assertFalse(self.page.back_panel.result.isHidden())
+        self.page.forward_button.click()
+        self.assertFalse(self.page.forward_panel.isHidden())
+        self.assertTrue(self.page.back_panel.isHidden())
+
+    def test_a_sentence_is_translated_back_and_can_fill_its_translation(self):
+        story, sentence = self.back_sentence()
+        back = self.page.back_panel
+        self.assertEqual(back.picked_sentence(), sentence)
+        self.assertEqual(back.sentence_picker.currentText(), "1. kani banko mira.")
+        self.assertEqual(back.gloss_line.text(), "dog bank see")
+        self.assertEqual(back.free_translation.text(), "The dog sees the bank.")
+        self.assertTrue(back.incomplete.isHidden())
+        self.assertEqual(back.current.text(), "It has no free translation yet.")
+        changed = mock.Mock()
+        self.page.changed.connect(changed)
+        self.assertTrue(back.fill_button.isEnabled())
+        back.fill_button.click()
+        self.assertEqual(sentence.translation, "The dog sees the bank.")
+        changed.assert_called_once()
+        # It's filled now, so there's nothing left to fill.
+        self.assertFalse(back.fill_button.isEnabled())
+        self.assertIn("The dog sees the bank.", back.current.text())
+
+    def test_translating_back_uses_the_projects_gloss_language(self):
+        self.project.gloss_language = "fr"
+        self.back_sentence("Le chien voit la banque.")
+        back = self.page.back_panel
+        assert back.back is not None
+        # Only English has a Realizer of its own, so French gets the gloss line.
+        self.assertEqual(back.free_translation.text(), back.back.free_translation)
+        self.assertNotEqual(back.free_translation.text(), "The dog sees the bank.")
+
+    def test_a_word_that_cant_be_glossed_is_flagged(self):
+        story, sentence = self.back_sentence()
+        story.add_sentence((WordToken(self.dog.id), UnknownWordToken("lumi")))
+        back = self.page.back_panel
+        back.refresh()
+        back.sentence_picker.setCurrentIndex(1)
+        self.assertEqual(back.sentence_picker.currentText(), "2. kani lumi")
+        self.assertFalse(back.incomplete.isHidden())
+
+    def test_the_back_view_says_when_there_is_nothing_to_translate(self):
+        self.page.back_button.click()
+        back = self.page.back_panel
+        self.assertIn("no Texts yet", back.nothing.text())
+        self.assertTrue(back.result.isHidden())
+        self.language.texts.add("Empty")
+        self.page.refresh()
+        self.assertEqual(back.nothing.text(), "This Text has no Sentences yet.")
 
 if __name__ == "__main__":
     unittest.main()

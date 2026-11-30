@@ -16,7 +16,7 @@ from dataclasses import replace
 
 from PyQt6.QtCore import QThread, Qt, pyqtSignal
 from PyQt6.QtGui import QKeySequence, QShortcut
-from PyQt6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFrame, QGridLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
+from PyQt6.QtWidgets import (QButtonGroup, QComboBox, QDialog, QDialogButtonBox, QFrame, QGridLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
                              QListWidgetItem, QPlainTextEdit, QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
 
 from borrow_dialog import form_problems
@@ -32,9 +32,10 @@ from texts_page import text_font
 from translator.analyzer import AnalyzedSentence, Analyzer, FixedAnalyzer
 from translator.forward import ForwardSentence, ForwardTranslation, LexicalGap, TranslatedWord
 from translator.gaps import gap_gloss
+from translator.backward import BackTranslation
 from translator.translator import Translator
 from widgets import Button, Card, FlowLayout, PageHeader, label
-from wordweaver_project import Language, Project
+from wordweaver_project import DEFAULT_GLOSS_LANGUAGE, Language, Project
 
 # The module the real, offline Analyzer lives in (#277). It's optional, so the page works without it, and says how to get it.
 # It should have a `make_analyzer()` that returns an Analyzer, loading its models lazily,
@@ -47,6 +48,9 @@ INSTALL_HELP = ("The Translator reads your text with an offline Analyzer: an NLP
                 "Once it's installed, translating works offline.")
 GAP_TIP = "No Definition in the Lexicon has this sense yet. Fill it under Lexical Gaps to translate it."
 NEW_TEXT = "New Text…"
+# The page's two modes.
+FORWARD = "forward"
+BACK = "back"
 HOW_IT_WORKS = (
     "Link senses to your Definitions with Link Sense… in the Entry editor. The Translator finds a word by the sense linked to it, "
     "so bank the river side and bank the business can be different words.",
@@ -416,6 +420,155 @@ class GapsCard(Card):
         self.count.setText(str(len(self.gaps)))
         self.setVisible(bool(self.gaps))
 
+class BackTranslationCard(Card):
+    """Pick a Sentence of one of the Language's Texts and see it translated back: its gloss line and a free translation,
+    which can fill the Sentence's own free translation."""
+
+    # The Sentence's free translation was filled.
+    changed = pyqtSignal()  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.project: Project | None = None
+        self.language: Language | None = None
+        self.back: BackTranslation | None = None
+        self.content.addWidget(label("TRANSLATE A SENTENCE BACK", "section", self))
+        how_to = label("Pick a Sentence to read it in your Gloss Language: word by word, and as a free translation "
+                       "you can put in the Sentence.", "muted", self)
+        how_to.setWordWrap(True)
+        self.content.addWidget(how_to)
+        pickers = QHBoxLayout()
+        self.text_picker = QComboBox(self)
+        self.text_picker.setMinimumWidth(160)
+        self.text_picker.setToolTip("The Text the Sentence is in")
+        self.text_picker.currentIndexChanged.connect(self._fill_sentence_picker)
+        pickers.addWidget(self.text_picker)
+        self.sentence_picker = QComboBox(self)
+        self.sentence_picker.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.sentence_picker.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.sentence_picker.setMinimumContentsLength(24)
+        self.sentence_picker.currentIndexChanged.connect(self._show_back)
+        pickers.addWidget(self.sentence_picker, 1)
+        self.content.addLayout(pickers)
+        self.nothing = label("", "muted", self)
+        self.nothing.setWordWrap(True)
+        self.content.addWidget(self.nothing)
+
+        self.result = QWidget(self)
+        result = QVBoxLayout(self.result)
+        result.setContentsMargins(0, 4, 0, 0)
+        result.setSpacing(4)
+        self.sentence_text = label("", "cardTitle", self.result)
+        self.sentence_text.setWordWrap(True)
+        result.addWidget(self.sentence_text)
+        result.addWidget(label("WORD BY WORD", "section", self.result))
+        self.gloss_line = label("", "ipa", self.result)
+        self.gloss_line.setWordWrap(True)
+        self.gloss_line.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        result.addWidget(self.gloss_line)
+        self.incomplete = label("Some words aren't in the Lexicon or don't fit their Paradigm, so they show as ? or as typed.", "error", self.result)
+        self.incomplete.setWordWrap(True)
+        result.addWidget(self.incomplete)
+        result.addSpacing(6)
+        result.addWidget(label("FREE TRANSLATION", "section", self.result))
+        self.free_translation = label("", None, self.result)
+        self.free_translation.setWordWrap(True)
+        self.free_translation.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.free_translation.setStyleSheet("font-size: 15px;")
+        result.addWidget(self.free_translation)
+        fill_row = QHBoxLayout()
+        self.current = label("", "muted", self.result)
+        self.current.setWordWrap(True)
+        fill_row.addWidget(self.current, 1)
+        self.fill_button = Button("Fill Translation", "check", "primary", parent=self.result,
+                                  tooltip="Put this free translation in the Sentence, replacing the one it has")
+        self.fill_button.clicked.connect(self.fill)
+        fill_row.addWidget(self.fill_button, 0, Qt.AlignmentFlag.AlignTop)
+        result.addLayout(fill_row)
+        self.content.addWidget(self.result)
+        self.result.hide()
+
+    def set_language(self, project: Project | None, language: Language | None):
+        self.project = project
+        self.language = language
+        self.refresh()
+
+    def refresh(self):
+        """List the Texts and Sentences again, keeping the picked ones, and translate the picked Sentence back again."""
+        picked = self.text_picker.currentData()
+        self.text_picker.blockSignals(True)
+        self.text_picker.clear()
+        for text in self.language.texts if self.language is not None else ():
+            self.text_picker.addItem(text.name, text.id)
+        index = self.text_picker.findData(picked) if picked is not None else -1
+        self.text_picker.setCurrentIndex(index if index >= 0 else 0)
+        self.text_picker.blockSignals(False)
+        self._fill_sentence_picker()
+
+    def picked_text(self) -> Text | None:
+        id = self.text_picker.currentData()
+        return self.language.texts.get(id) if self.language is not None and id is not None else None
+
+    def picked_sentence(self) -> Sentence | None:
+        text = self.picked_text()
+        id = self.sentence_picker.currentData()
+        return text.get_sentence(id) if text is not None and id is not None else None
+
+    def pick(self, text: Text, sentence: Sentence):
+        """Pick a Sentence of a Text and translate it back."""
+        self.text_picker.setCurrentIndex(self.text_picker.findData(text.id))
+        self.sentence_picker.setCurrentIndex(self.sentence_picker.findData(sentence.id))
+
+    def _fill_sentence_picker(self):
+        picked = self.sentence_picker.currentData()
+        text = self.picked_text()
+        self.sentence_picker.blockSignals(True)
+        self.sentence_picker.clear()
+        if text is not None and self.language is not None:
+            for number, sentence in enumerate(text.sentences, start=1):
+                line = self.language.texts.spell(sentence, self.language.orthographies.primary).text()
+                self.sentence_picker.addItem(f"{number}. {line or '(no words yet)'}", sentence.id)
+        index = self.sentence_picker.findData(picked) if picked is not None else -1
+        self.sentence_picker.setCurrentIndex(index if index >= 0 else 0)
+        self.sentence_picker.blockSignals(False)
+        self.text_picker.setEnabled(self.text_picker.count() > 0)
+        self.sentence_picker.setEnabled(self.sentence_picker.count() > 0)
+        name = self.language.name if self.language is not None else "This Language"
+        if self.text_picker.count() == 0:
+            self.nothing.setText(f"{name} has no Texts yet. Write one on the Texts page, or translate into {name} and add it to a Text.")
+        elif self.sentence_picker.count() == 0:
+            self.nothing.setText("This Text has no Sentences yet.")
+        else:
+            self.nothing.setText("")
+        self.nothing.setVisible(bool(self.nothing.text()))
+        self._show_back()
+
+    def _show_back(self):
+        sentence, language = self.picked_sentence(), self.language
+        if sentence is None or language is None:
+            self.back = None
+            self.result.hide()
+            return
+        gloss_language = self.project.gloss_language if self.project is not None else DEFAULT_GLOSS_LANGUAGE
+        self.back = Translator(language, FixedAnalyzer()).translate_back(sentence, gloss_language)
+        back = self.back
+        self.sentence_text.setText(back.gloss.text or "(no words yet)")
+        self.gloss_line.setText(back.gloss_line)
+        self.incomplete.setVisible(not back.is_complete)
+        self.free_translation.setText(back.free_translation or "(nothing to translate)")
+        self.current.setText(f"Its free translation now: {sentence.translation}" if sentence.translation else "It has no free translation yet.")
+        self.fill_button.setEnabled(back.fills_translation)
+        self.result.show()
+
+    def fill(self):
+        """Put the free translation in the picked Sentence."""
+        text = self.picked_text()
+        if self.back is None or text is None or not self.back.fills_translation:
+            return
+        self.back.fill(text)
+        self._show_back()
+        self.changed.emit()
+
 class TranslatorPage(QWidget):
     """Translate native-language text into the picked Language, and add it to a Text as real Sentences."""
 
@@ -460,6 +613,28 @@ class TranslatorPage(QWidget):
         self.header = PageHeader("Translator", "", body)
         layout.addWidget(self.header)
 
+        # Two ways to go: into the Language from the Gloss Language, or a Sentence of the Language back.
+        modes = QHBoxLayout()
+        modes.setSpacing(6)
+        self.forward_button = Button("Into the Language", "languages", "tool", parent=body)
+        self.back_button = Button("Back from the Language", "arrow-right-left", "tool", parent=body)
+        self.mode_group = QButtonGroup(self)
+        for button in (self.forward_button, self.back_button):
+            button.setCheckable(True)
+            self.mode_group.addButton(button)
+            modes.addWidget(button)
+        modes.addStretch()
+        self.forward_button.setChecked(True)
+        self.forward_button.clicked.connect(lambda: self.set_mode(FORWARD))
+        self.back_button.clicked.connect(lambda: self.set_mode(BACK))
+        layout.addLayout(modes)
+
+        self.forward_panel = QWidget(body)
+        forward = QVBoxLayout(self.forward_panel)
+        forward.setContentsMargins(0, 0, 0, 0)
+        forward.setSpacing(16)
+        layout.addWidget(self.forward_panel)
+
         # Without an Analyzer, nothing can be translated, so say how to get one first.
         self.install_card = Card(body)
         install_title = QHBoxLayout()
@@ -472,7 +647,7 @@ class TranslatorPage(QWidget):
         self.install_error.setWordWrap(True)
         self.install_error.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.install_card.content.addWidget(self.install_error)
-        layout.addWidget(self.install_card)
+        forward.addWidget(self.install_card)
 
         # The text to translate.
         input_card = Card(body)
@@ -493,7 +668,7 @@ class TranslatorPage(QWidget):
         input_card.content.addLayout(row)
         for keys in ("Ctrl+Return", "Ctrl+Enter"):
             QShortcut(QKeySequence(keys), self.input, self.translate)
-        layout.addWidget(input_card)
+        forward.addWidget(input_card)
 
         # Saving the result into a Text.
         self.save_card = Card(body)
@@ -525,18 +700,18 @@ class TranslatorPage(QWidget):
         self.save_error.setWordWrap(True)
         self.save_card.content.addWidget(self.save_error)
         self.added_text: Text | None = None
-        layout.addWidget(self.save_card)
+        forward.addWidget(self.save_card)
 
         self.gaps_card = GapsCard(body)
         self.gaps_card.coin_requested.connect(self.coin_word)
         self.gaps_card.reuse_requested.connect(self.use_entry)
-        layout.addWidget(self.gaps_card)
+        forward.addWidget(self.gaps_card)
 
         self.sentences_widget = QWidget(body)
         self.sentences_layout = QVBoxLayout(self.sentences_widget)
         self.sentences_layout.setContentsMargins(0, 0, 0, 0)
         self.sentences_layout.setSpacing(16)
-        layout.addWidget(self.sentences_widget)
+        forward.addWidget(self.sentences_widget)
 
         # Until something's translated, say how it works, since it relies on senses linked to the Definitions.
         self.empty = Card(body)
@@ -545,12 +720,27 @@ class TranslatorPage(QWidget):
             line = label(f"{number}.  {step}", None, self.empty)
             line.setWordWrap(True)
             self.empty.content.addWidget(line)
-        layout.addWidget(self.empty)
+        forward.addWidget(self.empty)
+        # Translating back needs no Analyzer, only the Lexicon and Grammar.
+        self.back_panel = BackTranslationCard(body)
+        self.back_panel.changed.connect(self.changed.emit)
+        layout.addWidget(self.back_panel)
         layout.addStretch()
         # Wrapped labels can make the layout hand the cards spare height, so they keep to what they need and the stretch takes the rest.
         for card in body.findChildren(Card):
             card.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
+        self.mode = FORWARD
+        self.set_mode(FORWARD)
         self._show_result()
+
+    def set_mode(self, mode: str):
+        """Show translating into the Language (FORWARD) or translating its Sentences back (BACK)."""
+        self.mode = mode
+        (self.forward_button if mode == FORWARD else self.back_button).setChecked(True)
+        self.forward_panel.setVisible(mode == FORWARD)
+        self.back_panel.setVisible(mode == BACK)
+        if mode == BACK:
+            self.back_panel.refresh()
 
     # Setting up.
 
@@ -561,7 +751,10 @@ class TranslatorPage(QWidget):
         self.language = language
         name = language.name if language is not None else "the Language"
         self.header.subtitle.setText(f"Translate text in your Gloss Language into {name}, check the sense of each word, "
-                                     "and add the result to a Text.")
+                                     f"and add the result to a Text. Or translate {name}'s Sentences back.")
+        self.forward_button.setText(f"Into {name}")
+        self.back_button.setText(f"Back from {name}")
+        self.back_panel.set_language(project, language)
         if changed:
             self.analyzed, self.picks, self.result = [], {}, None
             self.added_text = None
@@ -577,6 +770,7 @@ class TranslatorPage(QWidget):
     def refresh(self):
         """Translate the same analyzed text again, after the Lexicon or Grammar changed somewhere else."""
         self._fill_text_picker()
+        self.back_panel.refresh()
         if self.analyzed:
             self._retranslate()
         else:
@@ -806,5 +1000,5 @@ class TranslatorPage(QWidget):
         if self.added_text is not None:
             self.text_requested.emit(self.added_text)
 
-__all__ = ["ANALYZER_MODULE", "INSTALL_HELP", "AnalyzerUnavailable", "CoinWordDialog", "GapsCard", "SentenceCard", "TranslatorPage", "UseEntryDialog",
+__all__ = ["ANALYZER_MODULE", "BACK", "FORWARD", "INSTALL_HELP", "AnalyzerUnavailable", "BackTranslationCard", "CoinWordDialog", "GapsCard", "SentenceCard", "TranslatorPage", "UseEntryDialog",
            "analyzer_installed", "load_analyzer", "reranked"]

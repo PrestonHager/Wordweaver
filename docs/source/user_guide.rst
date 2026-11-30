@@ -1656,6 +1656,19 @@ Pick a Text, or **New Text…**, and click **Add Sentences**. Each sentence beco
 so it edits like any other on the Texts page. A Lexical Gap you didn't fill goes in as a word that isn't in the Lexicon, to coin there.
 **Open in Texts** shows the Text.
 
+Translating Sentences back
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Click **Back from** *your Language* at the top of the page to read a Sentence in your Gloss Language. This doesn't need the Analyzer.
+Pick a Text and one of its Sentences, and the page shows:
+
+- **Word by word**: each word's Gloss, with its Values' abbreviations, like *dog-PL see-PST*, from its Interlinear Gloss.
+  If a word isn't in the Lexicon or doesn't fit its Paradigm, a red line says so.
+- **Free translation**: a smooth sentence made from those Glosses, like *The dogs saw.* English gets a proper sentence.
+  Other Gloss Languages, set in **Project Settings…**, get the word-by-word line for now.
+
+Click **Fill Translation** to put it in the Sentence's free translation, replacing the one it has. The button is off when they're already the same.
+
 Concept Lists and Concept References
 ------------------------------------
 
