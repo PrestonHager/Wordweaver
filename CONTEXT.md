@@ -124,7 +124,7 @@ _Avoid_: Translation, key
 
 **Gloss Language**:
 The Project-level setting for which natural language Glosses are written in, as a code like `en`.
-It defaults to English and decides which open dictionary is searched for Concept References.
+It defaults to English and decides which open dictionary is searched for Concept References, and which language the Translator reads.
 _Avoid_: Native language (fine in casual talk), locale
 
 **Concept Reference**:

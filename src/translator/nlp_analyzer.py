@@ -1,12 +1,12 @@
 # translator/nlp_analyzer.py
 #
 # The real Analyzer (#277): spaCy for tokens, lemmas, Parts of Speech, features, and dependencies,
-# then Open English WordNet senses for each content word, ranked by a Sense Ranker.
+# then wordnet senses for each content word, ranked by a Sense Ranker.
 #
 # Three parts can be swapped on their own:
-# - the spaCy pipeline, by its package name, which picks the native language (#281 passes another one),
+# - the spaCy pipeline, by its package name, which picks the native language,
 # - the SenseLookup the candidate senses come from (senses.lookup_for, so they're the same Senses and Concept References
-#   the Lexicon links to; #281 passes an Open Multilingual Wordnet one),
+#   the Lexicon links to: Open English WordNet for English, Open Multilingual Wordnet for the other Gloss Languages, #281),
 # - the SenseRanker that orders them (LeskRanker by default; #280's LLM picks from the ranked list afterwards, as a SensePicker).
 #
 # Nothing is imported or loaded until the first analyze, and then only once. spaCy and its model are an optional
@@ -18,11 +18,22 @@ from collections.abc import Callable, Sequence
 from importlib.util import find_spec
 from typing import Any, Protocol
 
-from senses import NotDownloadedError, Sense, SenseLookup, lookup_for
+from senses import OMW_LANGUAGES, NotDownloadedError, Sense, SenseLookup, lookup_for
 from translator.analyzer import AnalyzedSentence, AnalyzedToken, Role
 
 # The spaCy pipeline for English. The small one is fast and accurate enough for tags and dependencies, and is about 12 MB.
 ENGLISH_MODEL = "en_core_web_sm"
+
+# The Gloss Languages the Translator reads, by primary language subtag, and the spaCy pipeline for each (#281).
+# A Gloss Language needs both a pipeline here and a wordnet in senses.lookup_for, so its senses are the ones the Lexicon links to.
+# These are the ones we've tested. To add another one that spaCy and Open Multilingual Wordnet both have, like Italian or Portuguese:
+# add its small pipeline here and to the `translator` extra and tool.uv.sources in pyproject.toml, and give it a slow test
+# in test/test_nlp_analyzer.py. Each is about 15 MB, and they all install with the extra.
+SPACY_PIPELINES = {
+    "en": ENGLISH_MODEL,
+    "es": "es_core_news_sm",
+    "fr": "fr_core_news_sm",
+}
 
 # The wordnet parts of speech each Universal Dependencies one can have senses in. Other words, like "the" or "and", get no senses.
 # Adjectives are "a" for head adjectives and "s" for satellites. Proper nouns, numbers and auxiliaries are left out,
@@ -50,6 +61,12 @@ class ModelNotInstalledError(OSError):
 
 class WordNetNotDownloadedError(NotDownloadedError, OSError):
     """The wordnet the senses come from hasn't been downloaded."""
+
+class UnsupportedGlossLanguageError(OSError):
+    """There's no pipeline or no wordnet for the Gloss Language, so there's nothing to install that could read it.
+
+    It's an OSError, like a missing pipeline, so a caller that catches those shows its message rather than guessing in English.
+    """
 
 class SenseRanker(Protocol):
     """Orders a token's candidate senses, most likely first."""
@@ -165,18 +182,44 @@ class SpacyAnalyzer:
                   for token in kept]
         return AnalyzedSentence(span.text.strip(), tuple(_with_senses(tokens, i, self.lookup, self.ranker) for i in range(len(tokens))))
 
-def make_analyzer() -> SpacyAnalyzer:
-    """The Analyzer the Translator page uses: English, Open English WordNet senses, and a Lesk ranking.
+def make_analyzer(gloss_language: str = "en") -> SpacyAnalyzer:
+    """The Analyzer the Translator page uses for a Project's Gloss Language, like "en" or "es-MX": its spaCy pipeline,
+    the senses senses.lookup_for gives it, and a Lesk ranking.
 
     It checks everything is installed, but loads nothing: the pipeline loads on the first analyze.
 
+    :raises UnsupportedGlossLanguageError: An OSError, if the Translator can't read the Gloss Language. See SPACY_PIPELINES.
     :raises SpacyNotInstalledError: An ImportError, if spaCy isn't installed.
-    :raises ModelNotInstalledError: An OSError, if the English pipeline isn't installed.
-    :raises WordNetNotDownloadedError: An OSError, if Open English WordNet hasn't been downloaded.
+    :raises ModelNotInstalledError: An OSError, if the Gloss Language's pipeline isn't installed.
+    :raises WordNetNotDownloadedError: An OSError, if its wordnet hasn't been downloaded.
     """
-    analyzer = SpacyAnalyzer(ENGLISH_MODEL, lookup_for("en"), LeskRanker())
+    model = pipeline_for(gloss_language)
+    lookup = lookup_for(gloss_language)
+    if model is None or lookup is None:
+        raise UnsupportedGlossLanguageError(_unsupported(gloss_language))
+    analyzer = SpacyAnalyzer(model, lookup, LeskRanker())
     analyzer.check()
     return analyzer
+
+def pipeline_for(gloss_language: str) -> str | None:
+    """The spaCy pipeline's package name for a Gloss Language code, or None if the Translator doesn't read it."""
+    return SPACY_PIPELINES.get(_primary(gloss_language))
+
+def supported_gloss_languages() -> list[tuple[str, str]]:
+    """Every Gloss Language the Translator reads, as (name, code), with English first."""
+    others = sorted((OMW_LANGUAGES[code][0], code) for code in SPACY_PIPELINES if code in OMW_LANGUAGES)
+    return [("English", "en"), *others]
+
+def _primary(gloss_language: str) -> str:
+    return gloss_language.strip().split("-")[0].lower()
+
+def _unsupported(gloss_language: str) -> str:
+    code = gloss_language.strip() or "(none)"
+    known = OMW_LANGUAGES.get(_primary(gloss_language))
+    language = f"{known[0]} ({code})" if known else code
+    names = ", ".join(name for name, _ in supported_gloss_languages())
+    return (f"The Translator can't read the Gloss Language {language} yet. It reads {names}. "
+            "Change the Gloss Language in Project Settings, or see the README to add one.")
 
 def candidate_senses(lookup: SenseLookup, lemma: str, pos: str, text: str = "") -> list[Sense]:
     """A word's senses in `lookup` for its Universal Dependencies Part of Speech, in dictionary order.
@@ -194,7 +237,10 @@ def candidate_senses(lookup: SenseLookup, lemma: str, pos: str, text: str = "") 
 
 def _with_senses(tokens: Sequence[AnalyzedToken], index: int, lookup: SenseLookup, ranker: SenseRanker) -> AnalyzedToken:
     token = tokens[index]
-    candidates = candidate_senses(lookup, token.lemma, token.pos, token.text)
+    # The small pipelines sometimes tag a common noun as a proper noun, like Spanish's "El perro vio...". A real proper noun is
+    # capitalized in every Gloss Language we read, so an all-lowercase one is looked up as a noun. Its Part of Speech stays as tagged.
+    pos = "NOUN" if token.pos == "PROPN" and token.text.islower() else token.pos
+    candidates = candidate_senses(lookup, token.lemma, pos, token.text)
     if not candidates:
         return token
     return AnalyzedToken(token.text, token.lemma, token.pos, token.features, token.role, token.head,
@@ -227,7 +273,7 @@ def _spacy_load(model: str):
 _SPACY_MISSING = "spaCy isn't installed. Install the translator dependencies, see the README."
 
 def _model_missing(model: str) -> str:
-    return f"The spaCy pipeline {model} isn't installed. See the README."
+    return f"The spaCy pipeline {model} isn't installed. Install the translator dependencies, or run python -m spacy download {model}. See the README."
 
 _WORD = re.compile(r"[^\W\d_]+")
 # Words too common to tell senses apart in a gloss.
@@ -244,5 +290,6 @@ def _signature(sense: Sense) -> set[str]:
     words -= _STOP_WORDS
     return words | {w[:-1] for w in words if len(w) > 3 and w.endswith("s")}
 
-__all__ = ["ENGLISH_MODEL", "DictionaryOrderRanker", "LeskRanker", "ModelNotInstalledError", "SENSE_POS", "SenseRanker", "SpacyAnalyzer",
-           "SpacyNotInstalledError", "WordNetNotDownloadedError", "candidate_senses", "make_analyzer"]
+__all__ = ["ENGLISH_MODEL", "SPACY_PIPELINES", "DictionaryOrderRanker", "LeskRanker", "ModelNotInstalledError", "SENSE_POS", "SenseRanker",
+           "SpacyAnalyzer", "SpacyNotInstalledError", "UnsupportedGlossLanguageError", "WordNetNotDownloadedError", "candidate_senses",
+           "make_analyzer", "pipeline_for", "supported_gloss_languages"]

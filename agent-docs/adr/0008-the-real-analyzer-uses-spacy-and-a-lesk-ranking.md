@@ -43,3 +43,4 @@ and one sentence has to take about a second or less after loading.
 - Lesk is sparse: short glosses often share no words with the sentence, and then the most common sense wins. The UI (#278) lets the user change it.
 - A stray overlap can promote a wrong sense. Only content words count, and common words in glosses are ignored, to keep that rare.
 - The slow tests in `test/test_nlp_analyzer.py` skip when spaCy, its pipeline, or the wordnet is missing, or when `WORDWEAVER_SKIP_SLOW` is set.
+- Other Gloss Languages (#281) use the same Analyzer with another pipeline and Open Multilingual Wordnet senses. See ADR 0009.

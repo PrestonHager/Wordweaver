@@ -32,8 +32,9 @@ Where the rest of #27 goes:
   It changes a picked sense with `Translator.translate_analyzed`, so it doesn't analyze the text again.
 - #280 the LLM sense picker: a second SensePicker, passed to the Translator. Its explanations go in SensePick.explanation.
   Smoothing a back-translation is a Realizer passed to `Translator.translate_back`.
-- #281 other Gloss Languages: an Analyzer for that language, whose senses are Open Multilingual Wordnet ones,
-  and a Realizer for it in `backward.realizer_for`.
+- #281 other Gloss Languages: done. `nlp_analyzer.make_analyzer(gloss_language)` picks the language's spaCy pipeline from
+  `SPACY_PIPELINES` and its Open Multilingual Wordnet senses, and says when it can't read a Gloss Language (ADR 0009).
+  Back-translation's free translation is the gloss line for any Gloss Language without a Realizer in `backward.realizer_for`.
 """
 
 from translator.analyzer import (PUNCTUATION_POS, AnalyzedSentence, AnalyzedToken, Analyzer, FixedAnalyzer, Role, SensePick, SensePicker,
