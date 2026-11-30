@@ -32,7 +32,7 @@ Where the rest of #27 goes:
   and a `make_analyzer()` the page calls, raising ImportError or OSError when the library or models are missing.
 - #278 the Translator page: done. `page.py` in this package, added to the sidebar's Language section by `main.py` (ADR 0006).
   It changes a picked sense with `Translator.translate_analyzed`, so it doesn't analyze the text again.
-  It loads the real Analyzer with `make_analyzer()` from `nlp_analyzer.py`, and says how to install it when that's missing.
+  It checks and loads the real Analyzer with `make_analyzer()` from `nlp_analyzer.py`, and says how to install what's missing.
   Picking a Sentence of a Text on the page translates it back, and can fill its free translation.
 - #280 the LLM sense picker: a second SensePicker, passed to the Translator. Its explanations go in SensePick.explanation.
   Smoothing a back-translation is a Realizer passed to `Translator.translate_back`.

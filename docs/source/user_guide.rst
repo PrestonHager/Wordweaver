@@ -1762,10 +1762,30 @@ That's how *bank* the river side and *bank* the business can be two different wo
 Installing the Analyzer
 ~~~~~~~~~~~~~~~~~~~~~~~
 
-The Translator reads your text with an Analyzer: an NLP library and its English language model, which find each word's lemma, its role in the sentence,
-and its likely senses. It's an optional part of Wordweaver, since the model is a big download.
-Until it's installed, the page says so, with the reason if it couldn't be loaded, and the **Translate** button is off. Once it's installed, restart Wordweaver.
-The first translation after starting loads the model, which can take a little while. The window stays responsive while it does.
+The Translator reads your text with an Analyzer: `spaCy <https://spacy.io>`_ and its small English pipeline, ``en_core_web_sm`` (about 12 MB),
+find each word's lemma and its role in the sentence, and Open English WordNet gives its likely senses.
+They're an optional part of Wordweaver, so the rest of the app runs without them. Install them once, and then translating works offline.
+
+From Wordweaver's folder, with `uv <https://docs.astral.sh/uv/>`_:
+
+.. code-block:: bash
+
+    uv sync --extra translator
+
+Or with pip:
+
+.. code-block:: bash
+
+    python -m pip install spacy
+    python -m spacy download en_core_web_sm
+
+Open English WordNet is the same download the Lexicon uses for Concept References. If it isn't downloaded yet, the Translator page has a
+**Download Open English WordNet** button, or you can download it from **Link Sense…** in the Entry editor. It needs the internet once.
+
+Until everything's installed, the page says what's missing, like *spaCy isn't installed*, and the **Translate** button is off.
+After installing spaCy, restart Wordweaver. **Check Again** looks again without restarting, like after downloading the wordnet another way.
+The first translation after starting loads the pipeline, which can take a little while. The window stays responsive while it does.
+Translating Sentences back doesn't need any of this.
 
 Translating
 ~~~~~~~~~~~

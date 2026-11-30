@@ -21,7 +21,9 @@ from main import App
 from texts import PunctuationToken, UnknownWordToken, WordToken
 from theme import theme
 from translator import AnalyzedSentence, FixedAnalyzer, Role
-from translator.page import BACK, INSTALL_HELP, AnalyzerUnavailable, CoinWordDialog, UseEntryDialog, reranked
+from translator import nlp_analyzer
+from translator.page import (BACK, INSTALL_HELP, AnalyzerUnavailable, CoinWordDialog, UseEntryDialog, check_analyzer, load_analyzer, needs_wordnet,
+                             reranked)
 from wordweaver_project import Project
 from test.test_translator import DOG, MONEY_BANK, RIVER, RIVER_BANK, SEE, full_stop, the, word, dog_sees_bank  # pyright: ignore[reportMissingImports]  Run from the repo root, like unittest discover.
 
@@ -108,25 +110,67 @@ class TestTranslatorPage(unittest.TestCase):
         self.page.input.setPlainText(BANK)
         self.assertTrue(self.page.translate_button.isEnabled())
 
-    def test_without_an_analyzer_it_says_how_to_install_one(self):
+    def no_analyzer(self, problem: Exception | None):
+        # No Analyzer loaded yet, and `problem` is why the offline one can't be.
+        self.page.check = lambda: problem
         self.page.set_analyzer(None)
-        self.page.installed = lambda: False
+
+    def test_without_an_analyzer_it_says_how_to_install_one(self):
+        self.no_analyzer(AnalyzerUnavailable("spaCy isn't installed."))
         self.page.input.setPlainText(BANK)
-        self.page.refresh()
         self.assertFalse(self.page.install_card.isHidden())
         self.assertEqual(self.page.install_text.text(), INSTALL_HELP)
+        self.assertIn("uv sync --extra translator", INSTALL_HELP)
+        self.assertIn("python -m spacy download en_core_web_sm", INSTALL_HELP)
+        self.assertEqual(self.page.install_error.text(), "Not ready yet: spaCy isn't installed.")
+        self.assertTrue(self.page.download_button.isHidden())
         self.assertFalse(self.page.translate_button.isEnabled())
         self.page.translate()
         self.assertFalse(self.page.is_busy())
+        # Once it's installed, Check Again finds it.
+        self.page.check = lambda: None
+        self.page.recheck_button.click()
+        self.assertTrue(self.page.install_card.isHidden())
+        self.assertTrue(self.page.translate_button.isEnabled())
+
+    def test_the_real_analyzer_says_when_spacy_is_missing(self):
+        # The real make_analyzer, with spaCy missing whether or not it's installed here.
+        real_find_spec = nlp_analyzer.find_spec
+        with mock.patch.object(nlp_analyzer, "find_spec", side_effect=lambda name, *a: None if name == "spacy" else real_find_spec(name, *a)):
+            with self.assertRaises(AnalyzerUnavailable) as raised:
+                load_analyzer()
+            self.assertIsInstance(raised.exception.__cause__, ImportError)
+            self.assertIsInstance(raised.exception.__cause__, nlp_analyzer.SpacyNotInstalledError)
+            self.assertIs(type(check_analyzer()), AnalyzerUnavailable)
+            # The page checks with the real one by default.
+            self.page.check = check_analyzer
+            self.page.set_analyzer(None)
+        self.assertFalse(self.page.install_card.isHidden())
+        self.assertIn("spaCy isn't installed", self.page.install_error.text())
+        self.assertFalse(needs_wordnet(self.page.problem))
+        self.assertTrue(self.page.download_button.isHidden())
+        self.page.input.setPlainText(BANK)
+        self.assertFalse(self.page.translate_button.isEnabled())
+
+    def test_a_missing_wordnet_can_be_downloaded_from_the_page(self):
+        problem = AnalyzerUnavailable("Open English WordNet hasn't been downloaded yet")
+        problem.__cause__ = nlp_analyzer.WordNetNotDownloadedError("Open English WordNet hasn't been downloaded yet")
+        self.no_analyzer(problem)
+        self.assertTrue(needs_wordnet(self.page.problem))
+        self.assertFalse(self.page.download_button.isHidden())
+        self.page.check = lambda: None
+        with mock.patch("translator.page.ensure_downloaded", return_value=True) as download:
+            self.page.download_button.click()
+        download.assert_called_once()
+        self.assertTrue(self.page.install_card.isHidden())
+        self.assertEqual(self.page.status.text(), "The Analyzer is ready.")
 
     def test_an_analyzer_that_fails_to_load_says_why(self):
-        self.page.set_analyzer(None)
-        self.page.installed = lambda: True
+        self.no_analyzer(None)
 
         def load():
             raise AnalyzerUnavailable("No module named 'spacy'")
         self.page.load = load
-        self.page.refresh()
         self.assertTrue(self.page.install_card.isHidden())
         self.translate(BANK)
         self.assertFalse(self.page.install_card.isHidden())
@@ -134,8 +178,7 @@ class TestTranslatorPage(unittest.TestCase):
         self.assertIsNone(self.page.result)
 
     def test_the_analyzer_is_loaded_once_on_the_first_translation(self):
-        self.page.set_analyzer(None)
-        self.page.installed = lambda: True
+        self.no_analyzer(None)
         loads = []
         self.page.load = lambda: loads.append(1) or self.analyzer
         self.translate(BANK)
@@ -391,8 +434,7 @@ class TestTranslatorPage(unittest.TestCase):
         return story, sentence
 
     def test_the_back_view_needs_no_analyzer(self):
-        self.page.set_analyzer(None)
-        self.page.installed = lambda: False
+        self.no_analyzer(AnalyzerUnavailable("spaCy isn't installed."))
         self.back_sentence()
         self.assertEqual(self.page.mode, BACK)
         self.assertTrue(self.page.forward_panel.isHidden())

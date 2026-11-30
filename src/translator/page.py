@@ -10,7 +10,6 @@
 # with Translator.translate_analyzed, so the text isn't analyzed again.
 
 import importlib
-import importlib.util
 from collections.abc import Callable
 from dataclasses import replace
 
@@ -26,7 +25,8 @@ from interlinear_view import InterlinearColumn
 from ipa_input import IpaLineEdit
 from lexicon import Entry, Form, SearchField
 from script_text import ScriptWriter
-from senses import Sense
+from sense_picker import ensure_downloaded
+from senses import NotDownloadedError, Sense, lookup_for
 from texts import Sentence, Text
 from texts_page import text_font
 from translator.analyzer import AnalyzedSentence, Analyzer, FixedAnalyzer
@@ -37,15 +37,19 @@ from translator.translator import Translator
 from widgets import Button, Card, FlowLayout, PageHeader, label
 from wordweaver_project import DEFAULT_GLOSS_LANGUAGE, Language, Project
 
-# The module the real, offline Analyzer lives in (#277). It's optional, so the page works without it, and says how to get it.
-# It should have a `make_analyzer()` that returns an Analyzer, loading its models lazily,
-# and raises ImportError or OSError when the NLP library or its models aren't installed.
+# The module the real, offline Analyzer lives in (#277, ADR 0008). Its `make_analyzer()` checks spaCy, its English pipeline,
+# and Open English WordNet are there without loading them, and raises an ImportError or OSError saying which isn't.
 ANALYZER_MODULE = "translator.nlp_analyzer"
 INSTALL_TITLE = "The Analyzer isn't installed"
-INSTALL_HELP = ("The Translator reads your text with an offline Analyzer: an NLP library and its English language model. "
-                "It's an optional part of Wordweaver, since the model is a big download. "
-                "Install it as the User Guide's Translator section says, then restart Wordweaver. "
-                "Once it's installed, translating works offline.")
+INSTALL_HELP = ("The Translator reads your text with spaCy, its small English pipeline (about 12 MB), and Open English WordNet. "
+                "They're optional, so install them once, then restart Wordweaver. After that, translating works offline.\n\n"
+                "From Wordweaver's folder:\n"
+                "    uv sync --extra translator\n"
+                "Or with pip:\n"
+                "    python -m pip install spacy\n"
+                "    python -m spacy download en_core_web_sm\n\n"
+                "Open English WordNet is the same download the Lexicon uses for Concept References. "
+                "Click Download Open English WordNet below, or download it from Link Sense… in the Entry editor.")
 GAP_TIP = "No Definition in the Lexicon has this sense yet. Fill it under Lexical Gaps to translate it."
 NEW_TEXT = "New Text…"
 # The page's two modes.
@@ -62,12 +66,17 @@ HOW_IT_WORKS = (
 class AnalyzerUnavailable(Exception):
     """The offline Analyzer, or the NLP library or models it needs, isn't installed."""
 
-def analyzer_installed() -> bool:
-    """Whether the offline Analyzer's module is there, without loading it or its models."""
+def check_analyzer() -> "AnalyzerUnavailable | None":
+    """Why the offline Analyzer can't be used, or None if it can. It's quick, since `make_analyzer` loads nothing."""
     try:
-        return importlib.util.find_spec(ANALYZER_MODULE) is not None
-    except (ImportError, ValueError):
-        return False
+        load_analyzer()
+    except AnalyzerUnavailable as e:
+        return e
+    return None
+
+def needs_wordnet(problem: Exception | None) -> bool:
+    """Whether the problem is only that Open English WordNet hasn't been downloaded, which the page can do itself."""
+    return problem is not None and isinstance(problem.__cause__, NotDownloadedError)
 
 def load_analyzer() -> Analyzer:
     """Load the offline Analyzer. It can take a while the first time, so call it off the main thread.
@@ -578,10 +587,10 @@ class TranslatorPage(QWidget):
     text_requested = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
 
     def __init__(self, parent: QWidget | None = None, analyzer: Analyzer | None = None,
-                 load: Callable[[], Analyzer] = load_analyzer, installed: Callable[[], bool] = analyzer_installed):
+                 load: Callable[[], Analyzer] = load_analyzer, check: Callable[[], Exception | None] = check_analyzer):
         """
         :param analyzer: Analyzer | None: The Analyzer to use. None loads the offline one with `load` the first time you translate.
-        :param installed: Callable[[], bool]: Whether `load` can work, so the page can say how to install it before you try.
+        :param check: Callable[[], Exception | None]: Why `load` wouldn't work, or None, so the page can say how to install it before you try.
         """
         super().__init__(parent)  # pyright: ignore[reportArgumentType]  PyQt6 stub bug, see pyproject.
         self.setObjectName("Page")
@@ -589,7 +598,9 @@ class TranslatorPage(QWidget):
         self.language: Language | None = None
         self.analyzer = analyzer
         self.load = load
-        self.installed = installed
+        self.check = check
+        # Why the offline Analyzer can't be used, from `check` or a failed load, or None.
+        self.problem: Exception | None = None
         # The text as the Analyzer read it, the senses picked by hand in each sentence, and what that translates to.
         self.analyzed: list[AnalyzedSentence] = []
         self.picks: dict[int, dict[int, Sense]] = {}
@@ -641,12 +652,24 @@ class TranslatorPage(QWidget):
         install_title.addWidget(label(INSTALL_TITLE, "cardTitle", self.install_card), 1)
         self.install_card.content.addLayout(install_title)
         self.install_text = label(INSTALL_HELP, "muted", self.install_card)
+        self.install_text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.install_text.setWordWrap(True)
         self.install_card.content.addWidget(self.install_text)
         self.install_error = label("", "error", self.install_card)
         self.install_error.setWordWrap(True)
         self.install_error.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.install_card.content.addWidget(self.install_error)
+        download_row = QHBoxLayout()
+        self.download_button = Button("Download Open English WordNet", "download", parent=self.install_card,
+                                      tooltip="Download the wordnet the senses come from. It needs the internet once.")
+        self.download_button.clicked.connect(self.download_wordnet)
+        download_row.addWidget(self.download_button)
+        self.recheck_button = Button("Check Again", "refresh-cw", "ghost", parent=self.install_card,
+                                     tooltip="See whether the Analyzer is installed now")
+        self.recheck_button.clicked.connect(self.check_again)
+        download_row.addWidget(self.recheck_button)
+        download_row.addStretch()
+        self.install_card.content.addLayout(download_row)
         forward.addWidget(self.install_card)
 
         # The text to translate.
@@ -731,6 +754,7 @@ class TranslatorPage(QWidget):
             card.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         self.mode = FORWARD
         self.set_mode(FORWARD)
+        self._check_analyzer()
         self._show_result()
 
     def set_mode(self, mode: str):
@@ -764,8 +788,7 @@ class TranslatorPage(QWidget):
     def set_analyzer(self, analyzer: Analyzer | None):
         """Use this Analyzer from now on, like a FixedAnalyzer in tests. None loads the offline one again the next time."""
         self.analyzer = analyzer
-        self.install_error.setText("")
-        self._update_buttons()
+        self._check_analyzer()
 
     def refresh(self):
         """Translate the same analyzed text again, after the Lexicon or Grammar changed somewhere else."""
@@ -779,11 +802,39 @@ class TranslatorPage(QWidget):
     def showEvent(self, a0):
         # Definitions and Texts change on other pages, so the translation is redone on the way in. It doesn't analyze again.
         super().showEvent(a0)
+        # The Analyzer can be installed while Wordweaver runs, so it's checked again too, unless it's loaded already.
+        if self.analyzer is None and not self.is_busy():
+            self._check_analyzer()
         if self.language is not None:
             self.refresh()
 
     def analyzer_available(self) -> bool:
-        return self.analyzer is not None or self.installed()
+        return self.analyzer is not None or self.problem is None
+
+    def _check_analyzer(self):
+        # Whether the offline Analyzer can be loaded, checked when the page is set up or shown, not on every keystroke.
+        self.problem = None if self.analyzer is not None else self.check()
+        self._show_problem()
+
+    def _show_problem(self):
+        problem = self.problem
+        self.install_error.setText(f"Not ready yet: {problem}" if problem is not None else "")
+        self.download_button.setVisible(needs_wordnet(problem))
+        self._update_buttons()
+
+    def check_again(self):
+        """See whether the Analyzer can be loaded now, like after installing it."""
+        self._check_analyzer()
+        if self.problem is None:
+            self.status.setText("The Analyzer is ready.")
+
+    def download_wordnet(self) -> bool:
+        """Download Open English WordNet, asking first, then check the Analyzer again."""
+        lookup = lookup_for("en")
+        if lookup is None or not ensure_downloaded(lookup, self):
+            return False
+        self.check_again()
+        return True
 
     # Translating.
 
@@ -816,8 +867,8 @@ class TranslatorPage(QWidget):
         thread.deleteLater()
         if thread.error is not None:
             if isinstance(thread.error, AnalyzerUnavailable):
-                self.install_error.setText(f"It couldn't be loaded: {thread.error}")
-                self.install_card.show()
+                self.problem = thread.error
+                self._show_problem()
                 self.status.setText("The Analyzer isn't installed.")
             else:
                 self.status.setText(f"Couldn't translate: {thread.error}")
@@ -879,7 +930,7 @@ class TranslatorPage(QWidget):
 
     def _update_buttons(self):
         available = self.analyzer_available()
-        self.install_card.setVisible(not available or bool(self.install_error.text()))
+        self.install_card.setVisible(not available)
         self.install_error.setVisible(bool(self.install_error.text()))
         busy = self.is_busy()
         self.input.setReadOnly(busy)
@@ -1001,4 +1052,4 @@ class TranslatorPage(QWidget):
             self.text_requested.emit(self.added_text)
 
 __all__ = ["ANALYZER_MODULE", "BACK", "FORWARD", "INSTALL_HELP", "AnalyzerUnavailable", "BackTranslationCard", "CoinWordDialog", "GapsCard", "SentenceCard", "TranslatorPage", "UseEntryDialog",
-           "analyzer_installed", "load_analyzer", "reranked"]
+           "check_analyzer", "load_analyzer", "needs_wordnet", "reranked"]
