@@ -16,14 +16,14 @@ Layout:
   FixedAnalyzer hands back fixed sentences, for tests.
 - `matching.py`: a ConceptIndex finds the Definitions whose Concept Reference is a sense.
 - `ordering.py`: puts words in the Language's Word Order by their Roles.
+- `features.py`: maps a word's Universal Dependencies features to the Values of its Paradigm, by Leipzig abbreviations,
+  and reports what the picked cell can't express.
 - `forward.py`: the forward pipeline, from AnalyzedSentences to ForwardSentences, whose tokens go into a Text as real Sentences.
 - `translator.py`: the Translator, the public interface the UI uses: translate forward, translate back, and fill a Lexical Gap.
 - `page.py`: the Translator page. It isn't imported here, so loading the package doesn't load Qt.
 
 Where the rest of #27 goes:
 
-- #275 inflection: a feature-to-Value mapping module, used in forward.py's `_cell_values`, which picks each word's Paradigm cell.
-  Losses it reports go on ForwardSentence.
 - #276 Lexical Gaps: done. `Translator.fill_gap` (in `gaps.py`) coins a word with the Word Generator, or gives an existing Entry
   another Definition, with the gap's Concept Reference. Until then, gaps stand in the Sentence as Unknown Words.
 - #277 the real Analyzer: an `nlp_analyzer.py` with a class that has `analyze`, loading its models lazily,
@@ -38,9 +38,11 @@ Where the rest of #27 goes:
 
 from translator.analyzer import (PUNCTUATION_POS, AnalyzedSentence, AnalyzedToken, Analyzer, FixedAnalyzer, Role, SensePick, SensePicker,
                                  TopSensePicker)
+from translator.features import DEFAULT_MAPPING, DEFAULT_TABLE, FeatureLoss, FeatureMapping
 from translator.forward import ForwardSentence, ForwardTranslation, LexicalGap, TranslatedWord
 from translator.matching import ConceptIndex, Match
 from translator.translator import Translator
 
-__all__ = ["PUNCTUATION_POS", "AnalyzedSentence", "AnalyzedToken", "Analyzer", "ConceptIndex", "FixedAnalyzer", "ForwardSentence",
-           "ForwardTranslation", "LexicalGap", "Match", "Role", "SensePick", "SensePicker", "TopSensePicker", "TranslatedWord", "Translator"]
+__all__ = ["DEFAULT_MAPPING", "DEFAULT_TABLE", "PUNCTUATION_POS", "AnalyzedSentence", "AnalyzedToken", "Analyzer", "ConceptIndex", "FeatureLoss",
+           "FeatureMapping", "FixedAnalyzer", "ForwardSentence", "ForwardTranslation", "LexicalGap", "Match", "Role", "SensePick", "SensePicker",
+           "TopSensePicker", "TranslatedWord", "Translator"]
