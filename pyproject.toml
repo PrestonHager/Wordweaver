@@ -19,11 +19,14 @@ dependencies = [
 ]
 
 # The Translator's real Analyzer (#277). Optional, so the app installs without it: `uv sync --extra translator`.
-# The English spaCy pipeline isn't on PyPI, so tool.uv.sources fetches it from spaCy's own release. Both work offline once installed.
+# spaCy's pipelines, one per Gloss Language the Translator reads (#281), aren't on PyPI, so tool.uv.sources fetches them from spaCy's own releases.
+# They all work offline once installed. To support another Gloss Language, see translator/nlp_analyzer.py's SPACY_PIPELINES.
 [project.optional-dependencies]
 translator = [
     "spacy>=3.8.18",
     "en-core-web-sm>=3.8.0",
+    "es-core-news-sm>=3.8.0",
+    "fr-core-news-sm>=3.8.0",
 ]
 
 [project.scripts]
@@ -39,6 +42,8 @@ packages = ["src/main.py"]
 [tool.uv.sources]
 ipapy = { git = "https://github.com/PrestonHager/ipapy", rev = "v0.0.10.0" }
 en-core-web-sm = { url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" }
+es-core-news-sm = { url = "https://github.com/explosion/spacy-models/releases/download/es_core_news_sm-3.8.0/es_core_news_sm-3.8.0-py3-none-any.whl" }
+fr-core-news-sm = { url = "https://github.com/explosion/spacy-models/releases/download/fr_core_news_sm-3.8.0/fr_core_news_sm-3.8.0-py3-none-any.whl" }
 
 [dependency-groups]
 dev = [
