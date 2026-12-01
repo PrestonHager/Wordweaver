@@ -15,6 +15,7 @@
 
 import importlib
 import os
+import sys
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 from importlib.util import find_spec
@@ -46,19 +47,34 @@ from translator.translator import Translator
 from widgets import Button, Card, FlowLayout, PageHeader, label
 from wordweaver_project import DEFAULT_GLOSS_LANGUAGE, Language, Project
 
-# The module the real, offline Analyzer lives in (#277, ADR 0008). Its `make_analyzer()` checks spaCy, its English pipeline,
-# and Open English WordNet are there without loading them, and raises an ImportError or OSError saying which isn't.
+# The module the real, offline Analyzer lives in (#277, ADR 0008). Its `make_analyzer(gloss_language)` checks spaCy, the Gloss Language's
+# pipeline, and its wordnet are there without loading them, and raises an ImportError or OSError saying which isn't (ADR 0009).
 ANALYZER_MODULE = "translator.nlp_analyzer"
 INSTALL_TITLE = "The Analyzer isn't installed"
-INSTALL_HELP = ("The Translator reads your text with spaCy, its small English pipeline (about 12 MB), and Open English WordNet. "
-                "They're optional, so install them once, then restart Wordweaver. After that, translating works offline.\n\n"
-                "From Wordweaver's folder:\n"
-                "    uv sync --extra translator\n"
-                "Or with pip:\n"
-                "    python -m pip install spacy\n"
-                "    python -m spacy download en_core_web_sm\n\n"
-                "Open English WordNet is the same download the Lexicon uses for Concept References. "
-                "Click Download Open English WordNet below, or download it from Link Sense… in the Entry editor.")
+UNSUPPORTED_TITLE = "The Translator can't read this Gloss Language yet"
+
+def install_help(gloss_language: str = DEFAULT_GLOSS_LANGUAGE) -> str:
+    """How to install the Analyzer for a Gloss Language: spaCy, its pipeline, and its wordnet."""
+    pipeline = _pipeline_for(gloss_language) or "en_core_web_sm"
+    lookup = lookup_for(gloss_language)
+    wordnet = lookup.name if lookup is not None else "Open English WordNet"
+    return ("The Translator reads your text with spaCy, the small pipeline for your Gloss Language (about 12 to 16 MB), "
+            f"and {wordnet}. They're optional, so install them once, then restart Wordweaver. After that, translating works offline.\n\n"
+            "From Wordweaver's folder:\n"
+            "    uv sync --extra translator\n"
+            "Or with pip:\n"
+            "    python -m pip install spacy\n"
+            f"    python -m spacy download {pipeline}\n\n"
+            f"{wordnet} is the same download the Lexicon uses for Concept References. "
+            f"Click Download {wordnet} below, or download it from Link Sense… in the Entry editor.")
+
+def _pipeline_for(gloss_language: str) -> str | None:
+    try:
+        return importlib.import_module(ANALYZER_MODULE).pipeline_for(gloss_language)
+    except (ImportError, AttributeError):
+        return None
+
+INSTALL_HELP = install_help()
 GAP_TIP = "No Definition in the Lexicon has this sense yet. Fill it under Lexical Gaps to translate it."
 NEW_TEXT = "New Text…"
 # The page's two modes.
@@ -82,28 +98,33 @@ LLM_FALLBACK = "The LLM couldn't be used, so the built-in picker chose the sense
 class AnalyzerUnavailable(Exception):
     """The offline Analyzer, or the NLP library or models it needs, isn't installed."""
 
-def check_analyzer() -> "AnalyzerUnavailable | None":
-    """Why the offline Analyzer can't be used, or None if it can. It's quick, since `make_analyzer` loads nothing."""
+class GlossLanguageUnsupported(AnalyzerUnavailable):
+    """The offline Analyzer can't read the Project's Gloss Language, so installing things won't help."""
+
+def check_analyzer(gloss_language: str = DEFAULT_GLOSS_LANGUAGE) -> "AnalyzerUnavailable | None":
+    """Why the offline Analyzer can't be used for a Gloss Language, or None if it can. It's quick, since `make_analyzer` loads nothing."""
     try:
-        load_analyzer()
+        load_analyzer(gloss_language)
     except AnalyzerUnavailable as e:
         return e
     return None
 
 def needs_wordnet(problem: Exception | None) -> bool:
-    """Whether the problem is only that Open English WordNet hasn't been downloaded, which the page can do itself."""
+    """Whether the problem is only that the wordnet hasn't been downloaded, which the page can do itself."""
     return problem is not None and isinstance(problem.__cause__, NotDownloadedError)
 
-def load_analyzer() -> Analyzer:
-    """Load the offline Analyzer. It can take a while the first time, so call it off the main thread.
+def load_analyzer(gloss_language: str = DEFAULT_GLOSS_LANGUAGE) -> Analyzer:
+    """Load the offline Analyzer for a Gloss Language. It can take a while the first time, so call it off the main thread.
 
+    :raises GlossLanguageUnsupported: If the Analyzer can't read the Gloss Language.
     :raises AnalyzerUnavailable: If it, or the NLP library or models it needs, isn't installed.
     """
     try:
         module = importlib.import_module(ANALYZER_MODULE)
-        return module.make_analyzer()
+        return module.make_analyzer(gloss_language)
     except (ImportError, OSError, AttributeError) as e:
-        raise AnalyzerUnavailable(str(e) or e.__class__.__name__) from e
+        unsupported = isinstance(e, getattr(sys.modules.get(ANALYZER_MODULE), "UnsupportedGlossLanguageError", ()))
+        raise (GlossLanguageUnsupported if unsupported else AnalyzerUnavailable)(str(e) or e.__class__.__name__) from e
 
 def _env_key() -> bool:
     return bool(os.environ.get(API_KEY_VARIABLE, "").strip())
@@ -137,6 +158,8 @@ class _AnalyzeThread(QThread):
         self.load = load
         self.text = text
         self.picker = picker
+        # The Gloss Language `load` loads the Analyzer for.
+        self.gloss_language = DEFAULT_GLOSS_LANGUAGE
         self.sentences: list[AnalyzedSentence] = []
         self.error: Exception | None = None
         # The LLM's picks for each sentence's ambiguous tokens, and why it couldn't be used, if it couldn't.
@@ -755,11 +778,13 @@ class TranslatorPage(QWidget):
     text_requested = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
 
     def __init__(self, parent: QWidget | None = None, analyzer: Analyzer | None = None,
-                 load: Callable[[], Analyzer] = load_analyzer, check: Callable[[], Exception | None] = check_analyzer,
+                 load: Callable[[str], Analyzer] = load_analyzer, check: Callable[[str], Exception | None] = check_analyzer,
                  settings: TranslatorSettings | None = None, make_client: ClientFactory | None = None):
         """
-        :param analyzer: Analyzer | None: The Analyzer to use. None loads the offline one with `load` the first time you translate.
-        :param check: Callable[[], Exception | None]: Why `load` wouldn't work, or None, so the page can say how to install it before you try.
+        :param analyzer: Analyzer | None: The Analyzer to use, whatever the Gloss Language.
+            None loads the offline one for the Project's Gloss Language with `load` the first time you translate.
+        :param check: Callable[[str], Exception | None]: Why `load` wouldn't work for a Gloss Language, or None,
+            so the page can say how to install it before you try.
         :param settings: TranslatorSettings | None: The app preferences for the LLM sense picker. None uses the app's own.
         :param make_client: ClientFactory | None: Makes the LLM client when it's turned on. None uses the settings' Anthropic one.
             Tests pass a fake, so nothing is sent.
@@ -771,6 +796,8 @@ class TranslatorPage(QWidget):
         self.analyzer = analyzer
         self.load = load
         self.check = check
+        # The Gloss Language the page loaded `analyzer` for, so it loads another one when that changes. None for one it was given.
+        self.analyzer_gloss_language: str | None = None
         # Why the offline Analyzer can't be used, from `check` or a failed load, or None.
         self.problem: Exception | None = None
         # The text as the Analyzer read it, the senses picked by hand in each sentence, and what that translates to.
@@ -826,7 +853,8 @@ class TranslatorPage(QWidget):
         # Without an Analyzer, nothing can be translated, so say how to get one first.
         self.install_card = Card(body)
         install_title = QHBoxLayout()
-        install_title.addWidget(label(INSTALL_TITLE, "cardTitle", self.install_card), 1)
+        self.install_title = label(INSTALL_TITLE, "cardTitle", self.install_card)
+        install_title.addWidget(self.install_title, 1)
         self.install_card.content.addLayout(install_title)
         self.install_text = label(INSTALL_HELP, "muted", self.install_card)
         self.install_text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -1050,6 +1078,7 @@ class TranslatorPage(QWidget):
         self.forward_button.setText(f"Into {name}")
         self.back_button.setText(f"Back from {name}")
         self.back_panel.set_language(project, language)
+        self._follow_gloss_language()
         if changed:
             self.analyzed, self.picks, self.result = [], {}, None
             self.llm_picks, self.llm_error = {}, None
@@ -1060,7 +1089,18 @@ class TranslatorPage(QWidget):
     def set_analyzer(self, analyzer: Analyzer | None):
         """Use this Analyzer from now on, like a FixedAnalyzer in tests. None loads the offline one again the next time."""
         self.analyzer = analyzer
+        self.analyzer_gloss_language = None
         self._check_analyzer()
+
+    @property
+    def gloss_language(self) -> str:
+        return self.project.gloss_language if self.project is not None else DEFAULT_GLOSS_LANGUAGE
+
+    def _follow_gloss_language(self):
+        # The Gloss Language can change in Project Settings. An Analyzer the page loaded reads only the old one, so it goes,
+        # and the next translation loads the new one. What was analyzed already stays, since its senses are still the ones it had.
+        if self.analyzer_gloss_language is not None and self.analyzer_gloss_language != self.gloss_language and not self.is_busy():
+            self.set_analyzer(None)
 
     def refresh(self):
         """Translate the same analyzed text again, after the Lexicon or Grammar changed somewhere else."""
@@ -1075,6 +1115,7 @@ class TranslatorPage(QWidget):
         # Definitions and Texts change on other pages, so the translation is redone on the way in. It doesn't analyze again.
         super().showEvent(a0)
         # The Analyzer can be installed while Wordweaver runs, so it's checked again too, unless it's loaded already.
+        self._follow_gloss_language()
         if self.analyzer is None and not self.is_busy():
             self._check_analyzer()
         if self.language is not None:
@@ -1085,12 +1126,19 @@ class TranslatorPage(QWidget):
 
     def _check_analyzer(self):
         # Whether the offline Analyzer can be loaded, checked when the page is set up or shown, not on every keystroke.
-        self.problem = None if self.analyzer is not None else self.check()
+        self.problem = None if self.analyzer is not None else self.check(self.gloss_language)
         self._show_problem()
 
     def _show_problem(self):
         problem = self.problem
-        self.install_error.setText(f"Not ready yet: {problem}" if problem is not None else "")
+        unsupported = isinstance(problem, GlossLanguageUnsupported)
+        # Installing won't help with a Gloss Language the Analyzer can't read, so then it only says which ones it can.
+        self.install_title.setText(UNSUPPORTED_TITLE if unsupported else INSTALL_TITLE)
+        self.install_text.setText(install_help(self.gloss_language))
+        self.install_text.setVisible(not unsupported)
+        self.install_error.setText(str(problem) if unsupported else f"Not ready yet: {problem}" if problem is not None else "")
+        lookup = lookup_for(self.gloss_language)
+        self.download_button.setText(f"Download {lookup.name if lookup is not None else 'the wordnet'}")
         self.download_button.setVisible(needs_wordnet(problem))
         self._update_buttons()
 
@@ -1101,8 +1149,8 @@ class TranslatorPage(QWidget):
             self.status.setText("The Analyzer is ready.")
 
     def download_wordnet(self) -> bool:
-        """Download Open English WordNet, asking first, then check the Analyzer again."""
-        lookup = lookup_for("en")
+        """Download the Gloss Language's wordnet, asking first, then check the Analyzer again."""
+        lookup = lookup_for(self.gloss_language)
         if lookup is None or not ensure_downloaded(lookup, self):
             return False
         self.check_again()
@@ -1119,8 +1167,10 @@ class TranslatorPage(QWidget):
         if self.language is None or self.is_busy() or not text or not self.analyzer_available():
             return
         self.status.setText("Loading the Analyzer… The first time can take a little while." if self.analyzer is None else "Translating…")
+        gloss_language = self.gloss_language
         picker = LlmSensePicker(self.make_client()) if self.settings.llm_enabled else None
-        self.worker = _AnalyzeThread(self.analyzer, self.load, text, self, picker)
+        self.worker = _AnalyzeThread(self.analyzer, lambda: self.load(gloss_language), text, self, picker)
+        self.worker.gloss_language = gloss_language
         self.worker.finished.connect(self._on_analyzed)
         self._update_buttons()
         self.worker.start()
@@ -1143,11 +1193,14 @@ class TranslatorPage(QWidget):
             if isinstance(thread.error, AnalyzerUnavailable):
                 self.problem = thread.error
                 self._show_problem()
-                self.status.setText("The Analyzer isn't installed.")
+                self.status.setText("The Translator can't read this Gloss Language yet." if isinstance(thread.error, GlossLanguageUnsupported)
+                                    else "The Analyzer isn't installed.")
             else:
                 self.status.setText(f"Couldn't translate: {thread.error}")
             self._update_buttons()
             return
+        if self.analyzer is None:
+            self.analyzer_gloss_language = thread.gloss_language
         self.analyzer = thread.analyzer
         self.analyzed = thread.sentences
         self.picks = {}
@@ -1333,5 +1386,6 @@ class TranslatorPage(QWidget):
         if self.added_text is not None:
             self.text_requested.emit(self.added_text)
 
-__all__ = ["ANALYZER_MODULE", "BACK", "FORWARD", "INSTALL_HELP", "AnalyzerUnavailable", "BackTranslationCard", "CoinWordDialog", "GapsCard", "SentenceCard", "TranslatorPage", "UseEntryDialog",
-           "check_analyzer", "load_analyzer", "needs_wordnet", "reranked"]
+__all__ = ["ANALYZER_MODULE", "BACK", "FORWARD", "INSTALL_HELP", "UNSUPPORTED_TITLE", "AnalyzerUnavailable", "BackTranslationCard", "CoinWordDialog",
+           "GapsCard", "GlossLanguageUnsupported", "SentenceCard", "TranslatorPage", "UseEntryDialog", "check_analyzer", "install_help",
+           "load_analyzer", "needs_wordnet", "reranked"]

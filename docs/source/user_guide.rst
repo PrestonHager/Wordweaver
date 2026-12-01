@@ -1762,8 +1762,18 @@ That's how *bank* the river side and *bank* the business can be two different wo
 Installing the Analyzer
 ~~~~~~~~~~~~~~~~~~~~~~~
 
-The Translator reads your text with an Analyzer: `spaCy <https://spacy.io>`_ and its small English pipeline, ``en_core_web_sm`` (about 12 MB),
-find each word's lemma and its role in the sentence, and Open English WordNet gives its likely senses.
+The Translator reads your text in the Project's Gloss Language with an Analyzer: `spaCy <https://spacy.io>`_ and its small pipeline
+for that language find each word's lemma and its role in the sentence, and the wordnet your Concept References come from gives its likely senses.
+It reads these Gloss Languages:
+
+- **English** (``en``), with ``en_core_web_sm`` and Open English WordNet.
+- **French** (``fr``), with ``fr_core_news_sm`` and Open Multilingual Wordnet's French wordnet.
+- **Spanish** (``es``), with ``es_core_news_sm`` and Open Multilingual Wordnet's Spanish wordnet.
+
+For any other Gloss Language, the page says it can't read it yet, rather than guessing.
+Open Multilingual Wordnet doesn't know which sense of a word is the most common, so in French and Spanish the first sense picked is more often wrong
+than in English. Check each word's sense, and pick another where it guessed wrong.
+
 They're an optional part of Wordweaver, so the rest of the app runs without them. Install them once, and then translating works offline.
 
 From Wordweaver's folder, with `uv <https://docs.astral.sh/uv/>`_:
@@ -1779,8 +1789,10 @@ Or with pip:
     python -m pip install spacy
     python -m spacy download en_core_web_sm
 
-Open English WordNet is the same download the Lexicon uses for Concept References. If it isn't downloaded yet, the Translator page has a
-**Download Open English WordNet** button, or you can download it from **Link Sense…** in the Entry editor. It needs the internet once.
+With pip, download your Gloss Language's pipeline in place of ``en_core_web_sm``, like ``es_core_news_sm``. uv installs all three.
+
+The wordnet is the same download the Lexicon uses for Concept References. If it isn't downloaded yet, the Translator page has a
+button to download it, like **Download Open English WordNet**, or you can download it from **Link Sense…** in the Entry editor. It needs the internet once.
 
 Until everything's installed, the page says what's missing, like *spaCy isn't installed*, and the **Translate** button is off.
 After installing spaCy, restart Wordweaver. **Check Again** looks again without restarting, like after downloading the wordnet another way.

@@ -27,8 +27,8 @@ from translator import nlp_analyzer
 from translator.llm import LlmError
 from translator.page import LLM_WARNING
 from translator.settings import translator_settings
-from translator.page import (BACK, INSTALL_HELP, AnalyzerUnavailable, CoinWordDialog, UseEntryDialog, check_analyzer, load_analyzer, needs_wordnet,
-                             reranked)
+from translator.page import (BACK, INSTALL_HELP, INSTALL_TITLE, UNSUPPORTED_TITLE, AnalyzerUnavailable, CoinWordDialog, GlossLanguageUnsupported,
+                             UseEntryDialog, check_analyzer, install_help, load_analyzer, needs_wordnet, reranked)
 from wordweaver_project import Project
 from test.test_translator import DOG, MONEY_BANK, RIVER, RIVER_BANK, SEE, full_stop, the, word, dog_sees_bank  # pyright: ignore[reportMissingImports]  Run from the repo root, like unittest discover.
 
@@ -144,7 +144,7 @@ class TestTranslatorPage(unittest.TestCase):
 
     def no_analyzer(self, problem: Exception | None):
         # No Analyzer loaded yet, and `problem` is why the offline one can't be.
-        self.page.check = lambda: problem
+        self.page.check = lambda gloss_language: problem
         self.page.set_analyzer(None)
 
     def test_without_an_analyzer_it_says_how_to_install_one(self):
@@ -160,7 +160,7 @@ class TestTranslatorPage(unittest.TestCase):
         self.page.translate()
         self.assertFalse(self.page.is_busy())
         # Once it's installed, Check Again finds it.
-        self.page.check = lambda: None
+        self.page.check = lambda gloss_language: None
         self.page.recheck_button.click()
         self.assertTrue(self.page.install_card.isHidden())
         self.assertTrue(self.page.translate_button.isEnabled())
@@ -190,7 +190,7 @@ class TestTranslatorPage(unittest.TestCase):
         self.no_analyzer(problem)
         self.assertTrue(needs_wordnet(self.page.problem))
         self.assertFalse(self.page.download_button.isHidden())
-        self.page.check = lambda: None
+        self.page.check = lambda gloss_language: None
         with mock.patch("translator.page.ensure_downloaded", return_value=True) as download:
             self.page.download_button.click()
         download.assert_called_once()
@@ -200,7 +200,7 @@ class TestTranslatorPage(unittest.TestCase):
     def test_an_analyzer_that_fails_to_load_says_why(self):
         self.no_analyzer(None)
 
-        def load():
+        def load(gloss_language):
             raise AnalyzerUnavailable("No module named 'spacy'")
         self.page.load = load
         self.assertTrue(self.page.install_card.isHidden())
@@ -212,11 +212,53 @@ class TestTranslatorPage(unittest.TestCase):
     def test_the_analyzer_is_loaded_once_on_the_first_translation(self):
         self.no_analyzer(None)
         loads = []
-        self.page.load = lambda: loads.append(1) or self.analyzer
+        self.page.load = lambda gloss_language: loads.append(gloss_language) or self.analyzer
         self.translate(BANK)
         self.translate(RIVER_TEXT)
-        self.assertEqual(loads, [1])
+        self.assertEqual(loads, ["en"])
         self.assertIs(self.page.analyzer, self.analyzer)
+
+    def test_it_loads_the_analyzer_for_the_projects_gloss_language(self):
+        self.no_analyzer(None)
+        loads = []
+        self.page.load = lambda gloss_language: loads.append(gloss_language) or self.analyzer
+        self.project.gloss_language = "es"
+        self.translate(BANK)
+        self.assertEqual(loads, ["es"])
+        # Changing the Gloss Language loads the new one's Analyzer the next time.
+        self.project.gloss_language = "fr"
+        self.page.set_language(self.project, self.language)
+        self.assertIsNone(self.page.analyzer)
+        self.translate(BANK)
+        self.assertEqual(loads, ["es", "fr"])
+
+    def test_an_analyzer_it_was_given_is_kept_whatever_the_gloss_language(self):
+        self.project.gloss_language = "fr"
+        self.page.set_language(self.project, self.language)
+        self.assertIs(self.page.analyzer, self.analyzer)
+
+    def test_an_unsupported_gloss_language_says_so_instead_of_how_to_install(self):
+        self.project.gloss_language = "de"
+        self.page.check = check_analyzer
+        self.page.set_analyzer(None)
+        self.assertIsInstance(self.page.problem, GlossLanguageUnsupported)
+        self.assertFalse(self.page.install_card.isHidden())
+        self.assertEqual(self.page.install_title.text(), UNSUPPORTED_TITLE)
+        self.assertTrue(self.page.install_text.isHidden())
+        self.assertIn("can't read the Gloss Language de", self.page.install_error.text())
+        self.assertIn("English, French, Spanish", self.page.install_error.text())
+        self.assertTrue(self.page.download_button.isHidden())
+        self.page.input.setPlainText(BANK)
+        self.assertFalse(self.page.translate_button.isEnabled())
+
+    def test_the_install_help_names_the_gloss_languages_pipeline_and_wordnet(self):
+        self.assertIn("python -m spacy download es_core_news_sm", install_help("es"))
+        self.assertIn("Open Multilingual Wordnet (Spanish)", install_help("es"))
+        self.project.gloss_language = "es"
+        self.no_analyzer(AnalyzerUnavailable("Open Multilingual Wordnet (Spanish) hasn't been downloaded yet"))
+        self.assertEqual(self.page.install_text.text(), install_help("es"))
+        self.assertEqual(self.page.install_title.text(), INSTALL_TITLE)
+        self.assertEqual(self.page.download_button.text(), "Download Open Multilingual Wordnet (Spanish)")
 
     # Translating.
 
