@@ -52,6 +52,7 @@ It's © SIL International and licensed under the [SIL Open Font License 1.1][5],
 The PDFs are made with [ReportLab][6], under the BSD license.
 The Translator's optional Analyzer uses [spaCy][8] and its `en_core_web_sm` pipeline, both under the MIT license,
 its Spanish pipeline `es_core_news_sm`, under the GPL 3.0, and its French pipeline `fr_core_news_sm`, under the LGPL for Linguistic Resources.
+Its optional LLM sense picker uses Anthropic's `anthropic` SDK, under the Apache License 2.0, and `keyring`, under the MIT license.
 
 The passages in `src/translation_texts/` are in the public domain, or written for Wordweaver and released under [CC0 1.0][7].
 Each file says where its text is from and why it's free to use.
@@ -138,6 +139,10 @@ or from Python with `from senses import lookup_for; lookup_for("es").download()`
 To add a Gloss Language that both spaCy and Open Multilingual Wordnet have, like Italian or Portuguese, add its pipeline to `SPACY_PIPELINES`
 in `src/translator/nlp_analyzer.py`, add the pipeline's wheel to the `translator` extra and `tool.uv.sources` in `pyproject.toml`,
 and give it a slow test in `test/test_nlp_analyzer.py`, like Spanish's.
+
+The same extra installs `anthropic` and `keyring` for the optional LLM sense picker, which is off until you turn it on in the Translator page.
+It reads its API key from `ANTHROPIC_API_KEY` or the OS keyring, never the Project. See ADR 0010 and the user guide's "Using an LLM to pick senses".
+Its tests use a fake client, so the suite never calls the API.
 
 The slow tests in `test/test_nlp_analyzer.py` run the real Analyzer for each Gloss Language, and skip when spaCy, its pipeline,
 or the wordnet isn't installed. Set `WORDWEAVER_SKIP_SLOW=1` to skip them anyway.

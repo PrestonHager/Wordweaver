@@ -1,7 +1,9 @@
 # test/test_ui_translator.py
 
+import json
 import os
 import sys
+import tempfile
 import threading
 import unittest
 from pathlib import Path
@@ -12,7 +14,7 @@ sys.path.append(str(Path(__file__).resolve().parent.parent / "src"))
 
 from unittest import mock
 
-from PyQt6.QtCore import QEvent
+from PyQt6.QtCore import QEvent, QSettings
 from PyQt6.QtWidgets import QApplication, QDialog, QInputDialog
 
 from grammar import WordOrder
@@ -22,6 +24,9 @@ from texts import PunctuationToken, UnknownWordToken, WordToken
 from theme import theme
 from translator import AnalyzedSentence, FixedAnalyzer, Role
 from translator import nlp_analyzer
+from translator.llm import LlmError
+from translator.page import LLM_WARNING
+from translator.settings import translator_settings
 from translator.page import (BACK, INSTALL_HELP, INSTALL_TITLE, UNSUPPORTED_TITLE, AnalyzerUnavailable, CoinWordDialog, GlossLanguageUnsupported,
                              UseEntryDialog, check_analyzer, install_help, load_analyzer, needs_wordnet, reranked)
 from wordweaver_project import Project
@@ -50,10 +55,32 @@ class CountingAnalyzer(FixedAnalyzer):
         self.threads.append(threading.current_thread())
         return super().analyze(text)
 
+class FakeLlm:
+    """A fake LLM client: it answers with `answer`, or raises `error`, and counts the calls and their threads. Nothing is sent."""
+
+    def __init__(self):
+        self.answer: dict = {"picks": [{"word": 5, "sense": 2, "explanation": "Dogs see river banks."}]}
+        self.error: Exception | None = None
+        self.prompts: list[str] = []
+        self.threads: list[threading.Thread] = []
+
+    def complete(self, system, prompt, schema):
+        self.prompts.append(prompt)
+        self.threads.append(threading.current_thread())
+        if self.error is not None:
+            raise self.error
+        return json.dumps(self.answer)
+
 class TestTranslatorPage(unittest.TestCase):
     def setUp(self):
         theme.mode = "light"
         theme.apply(app)
+        # The app's settings go to a file of the test's own, so the LLM starts off whatever this computer has.
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp_dir.cleanup)
+        translator_settings.use(QSettings(os.path.join(self.temp_dir.name, "settings.ini"), QSettings.Format.IniFormat))
+        self.llm = FakeLlm()
+        self.made_clients = 0
         self.project = Project("Test Project")
         self.language = self.project.add_language("Testish")
         self.language.inventory.set_symbols(["p", "t", "k", "m", "n", "l", "r", "b", "o", "a", "i", "u"])
@@ -74,6 +101,11 @@ class TestTranslatorPage(unittest.TestCase):
         self.window = App(self.project)
         self.page = self.window.translator_page
         self.page.set_analyzer(self.analyzer)
+        self.page.use_client(self.make_client)
+
+    def make_client(self):
+        self.made_clients += 1
+        return self.llm
 
     def tearDown(self):
         self.window.project = None
@@ -532,6 +564,116 @@ class TestTranslatorPage(unittest.TestCase):
         self.language.texts.add("Empty")
         self.page.refresh()
         self.assertEqual(back.nothing.text(), "This Text has no Sentences yet.")
+
+    # The LLM sense picker.
+
+    def test_the_llm_is_off_by_default_and_nothing_is_sent(self):
+        self.assertFalse(translator_settings.llm_enabled)
+        self.assertFalse(self.page.llm_checkbox.isChecked())
+        self.assertTrue(self.page.llm_options.isHidden())
+        self.translate(BANK)
+        self.assertEqual(self.made_clients, 0)
+        self.assertEqual(self.llm.prompts, [])
+        assert self.page.result is not None
+        self.assertEqual(self.page.result.sentences[0].tokens[1], WordToken(self.treasury.id))
+        self.assertEqual(self.page.sentence_cards[0].explanation_labels, {})
+
+    def test_the_setting_says_it_sends_text_to_an_outside_service(self):
+        self.assertEqual(self.page.llm_warning.text(), LLM_WARNING)
+        self.assertIn("sends text to an outside service", LLM_WARNING)
+        self.assertIn("Nothing else from your Project is sent", LLM_WARNING)
+        self.assertIn("app setting", LLM_WARNING)
+
+    def test_turning_it_on_is_an_app_setting(self):
+        self.page.llm_checkbox.setChecked(True)
+        self.assertTrue(translator_settings.llm_enabled)
+        self.assertFalse(self.page.llm_options.isHidden())
+        self.page.llm_model.setText("claude-other")
+        self.page.llm_model.editingFinished.emit()
+        self.assertEqual(translator_settings.llm_model, "claude-other")
+        # Nothing of it is in the Project.
+        self.assertFalse(any("llm" in name.lower() for name in vars(self.project)))
+
+    def test_with_it_on_the_llm_picks_the_sense_and_explains_it(self):
+        self.page.llm_checkbox.setChecked(True)
+        self.translate(BANK)
+        # It's asked once, on the thread, not the main one, so the window doesn't freeze while it waits.
+        self.assertEqual(len(self.llm.prompts), 1)
+        self.assertIsNot(self.llm.threads[0], threading.main_thread())
+        self.assertIn("Sentence: The dog sees the bank.", self.llm.prompts[0])
+        assert self.page.result is not None
+        self.assertEqual(self.page.result.sentences[0].tokens[1], WordToken(self.shore.id))
+        [card] = self.page.sentence_cards
+        self.assertEqual(card.sense_pickers[4].currentData(), RIVER_BANK)
+        self.assertEqual(card.explanation_labels[4].text(), "✦ Picked by the LLM: Dogs see river banks.")
+        self.assertEqual(sorted(card.explanation_labels), [4])
+        self.assertTrue(self.page.llm_status.isHidden())
+
+    def test_a_sense_picked_by_hand_wins_without_asking_again(self):
+        self.page.llm_checkbox.setChecked(True)
+        self.translate(BANK)
+        self.page.sentence_cards[0].sense_pickers[4].setCurrentIndex(0)
+        assert self.page.result is not None
+        self.assertEqual(self.page.result.sentences[0].tokens[1], WordToken(self.treasury.id))
+        self.assertEqual(self.page.sentence_cards[0].explanation_labels, {})
+        # Picking the LLM's sense again puts its pick back, explanation and all.
+        self.page.sentence_cards[0].sense_pickers[4].setCurrentIndex(1)
+        self.assertEqual(self.page.picks, {0: {}})
+        self.assertIn(4, self.page.sentence_cards[0].explanation_labels)
+        self.page.refresh()
+        self.assertEqual(len(self.llm.prompts), 1)
+
+    def test_when_the_llm_fails_it_falls_back_and_says_so(self):
+        self.page.llm_checkbox.setChecked(True)
+        self.llm.error = LlmError("Couldn't reach Anthropic. Check your internet connection.")
+        self.translate(f"{BANK} {RIVER_TEXT}")
+        assert self.page.result is not None
+        # The built-in picker's sense, and the second sentence isn't asked about once the first failed.
+        self.assertEqual(self.page.result.sentences[0].tokens[1], WordToken(self.treasury.id))
+        self.assertEqual(len(self.llm.prompts), 1)
+        self.assertIn("The LLM couldn't be used, so the built-in picker chose the senses: Couldn't reach Anthropic.", self.page.status.text())
+        self.assertFalse(self.page.llm_status.isHidden())
+        self.assertIn("Couldn't reach Anthropic.", self.page.llm_status.text())
+        # Turning it off clears it.
+        self.page.llm_checkbox.setChecked(False)
+        self.assertTrue(self.page.llm_status.isHidden())
+
+    def test_a_client_that_raises_anything_falls_back_too(self):
+        self.page.llm_checkbox.setChecked(True)
+        self.llm.error = RuntimeError("boom")
+        self.translate(BANK)
+        assert self.page.result is not None
+        self.assertEqual(self.page.result.sentences[0].tokens[1], WordToken(self.treasury.id))
+        self.assertIn("boom", self.page.status.text())
+
+    def test_smoothing_a_back_translation(self):
+        self.back_sentence()
+        back = self.page.back_panel
+        # It's only offered with the LLM on.
+        self.assertTrue(back.smooth_button.isHidden())
+        self.page.llm_checkbox.setChecked(True)
+        self.assertFalse(back.smooth_button.isHidden())
+        self.llm.answer = {"translation": "The dog spots the bank."}
+        back.smooth_button.click()
+        back.wait_smoothing()
+        self.assertEqual(self.llm.prompts, ["Gloss: dog bank see\nRough translation: The dog sees the bank."])
+        self.assertIsNot(self.llm.threads[0], threading.main_thread())
+        self.assertEqual(back.free_translation.text(), "The dog spots the bank.")
+        self.assertIn("Smoothed by the LLM", back.smooth_note.text())
+        story = self.language.texts.get(back.text_picker.currentData())
+        back.fill_button.click()
+        self.assertEqual(story.sentences[0].translation, "The dog spots the bank.")
+
+    def test_smoothing_that_fails_keeps_the_built_in_translation(self):
+        self.back_sentence()
+        self.page.llm_checkbox.setChecked(True)
+        back = self.page.back_panel
+        self.llm.error = LlmError("No network")
+        back.smooth()
+        back.wait_smoothing()
+        self.assertEqual(back.free_translation.text(), "The dog sees the bank.")
+        self.assertIn("The LLM couldn't be used", back.smooth_note.text())
+        self.assertIn("No network", back.smooth_note.text())
 
 if __name__ == "__main__":
     unittest.main()

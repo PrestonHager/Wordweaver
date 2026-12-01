@@ -70,7 +70,7 @@ So it's a separate sub-project: it depends on the core domain, and the core neve
   in SVO. A `Realizer` writes the free translation: a rule-based English one (articles, plural -s, past and future, agreement, a dropped
   subject put back from the verb's person), or the gloss line for other Gloss Languages until #281. A Sentence whose roles can't be found,
   like one with no verb or in a free Word Order, keeps its own order. Unknown Words are read as nouns, since they're mostly Lexical Gaps.
-- **#280 the LLM sense picker**: a second `SensePicker`, passed to the Translator. Its explanation goes in `SensePick.explanation`.
+- **#280 the LLM sense picker**: a second `SensePicker`, passed to the Translator. Its explanation goes in `SensePick.explanation`. Done, see ADR 0010.
 - **#281 other Gloss Languages**: an Analyzer for that language, whose Senses come from Open Multilingual Wordnet, so they match the Concept
   References linked under that Gloss Language.
 

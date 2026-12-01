@@ -22,6 +22,9 @@ Layout:
 - `backward.py`: the backward pipeline, from a Sentence's Interlinear Gloss to a BackTranslation: its gloss line, its words with
   their roles, and a free translation a Realizer writes. English has a rule-based Realizer, and other Gloss Languages get the gloss line.
 - `translator.py`: the Translator, the public interface the UI uses: translate forward, translate back, and fill a Lexical Gap.
+- `llm.py`: the optional LLM (#280, ADR 0010): LlmSensePicker, a second SensePicker with an explanation for each pick, and LlmRealizer,
+  which smooths a back-translation. Both sit on an LlmClient, which AnthropicClient implements, and fall back to the built-in ones on failure.
+- `settings.py`: the app setting that turns the LLM on, which is off by default and kept in QSettings, never in the Project.
 - `page.py`: the Translator page. It isn't imported here, so loading the package doesn't load Qt.
 
 Where the rest of #27 goes:
@@ -34,8 +37,8 @@ Where the rest of #27 goes:
   It changes a picked sense with `Translator.translate_analyzed`, so it doesn't analyze the text again.
   It checks and loads the real Analyzer with `make_analyzer()` from `nlp_analyzer.py`, and says how to install what's missing.
   Picking a Sentence of a Text on the page translates it back, and can fill its free translation.
-- #280 the LLM sense picker: a second SensePicker, passed to the Translator. Its explanations go in SensePick.explanation.
-  Smoothing a back-translation is a Realizer passed to `Translator.translate_back`.
+- #280 the LLM sense picker: done. `llm.LlmSensePicker`, a second SensePicker, whose explanations go in SensePick.explanation,
+  and `llm.LlmRealizer`, passed to `Translator.translate_back`. The page asks it on its analyzing thread, only with the setting on.
 - #281 other Gloss Languages: done. `nlp_analyzer.make_analyzer(gloss_language)` picks the language's spaCy pipeline from
   `SPACY_PIPELINES` and its Open Multilingual Wordnet senses, and says when it can't read a Gloss Language (ADR 0009).
   Back-translation's free translation is the gloss line for any Gloss Language without a Realizer in `backward.realizer_for`.

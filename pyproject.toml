@@ -21,12 +21,15 @@ dependencies = [
 # The Translator's real Analyzer (#277). Optional, so the app installs without it: `uv sync --extra translator`.
 # spaCy's pipelines, one per Gloss Language the Translator reads (#281), aren't on PyPI, so tool.uv.sources fetches them from spaCy's own releases.
 # They all work offline once installed. To support another Gloss Language, see translator/nlp_analyzer.py's SPACY_PIPELINES.
+# anthropic and keyring are for the optional LLM sense picker (#280, ADR 0010), which is off until you turn it on.
 [project.optional-dependencies]
 translator = [
     "spacy>=3.8.18",
     "en-core-web-sm>=3.8.0",
     "es-core-news-sm>=3.8.0",
     "fr-core-news-sm>=3.8.0",
+    "anthropic>=2.14.0",
+    "keyring>=25.0.0",
 ]
 
 [project.scripts]

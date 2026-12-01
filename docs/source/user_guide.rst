@@ -1810,7 +1810,7 @@ Type your text and click **Translate**, or press **Ctrl+Enter**. Each sentence g
   If the word marks something the Language can't express on it, like a dual where nouns only have singular and plural, a red line under the word says so, and which Value it uses instead.
 - Words with no sense of their own, like *the*, are left out, and the card says which.
 
-The sense picked for a word is the one the Analyzer thought most likely. If it guessed wrong, pick another in the word's list, and the translation updates straight away, without reading the text again.
+The sense picked for a word is the one the Analyzer thought most likely, or the LLM's pick if you turned it on (see `Using an LLM to pick senses`_). If it guessed wrong, pick another in the word's list, and the translation updates straight away, without reading the text again.
 
 Lexical Gaps
 ~~~~~~~~~~~~
@@ -1842,6 +1842,41 @@ Pick a Text and one of its Sentences, and the page shows:
   Other Gloss Languages, set in **Project Settings…**, get the word-by-word line for now.
 
 Click **Fill Translation** to put it in the Sentence's free translation, replacing the one it has. The button is off when they're already the same.
+
+Using an LLM to pick senses
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Picking each word's sense is the hardest step, and the built-in picker only goes by which words a sense's definition shares with the sentence.
+You can turn on an LLM, Anthropic's Claude, to pick the senses instead and say why. It's off until you turn it on, and the Translator works fully without it.
+
+.. warning::
+
+   Turning it on sends text to an outside service, Anthropic. Each sentence you translate goes there, with the candidate senses of its words that have more than one.
+   When you click **Smooth with LLM**, the Sentence's word-by-word gloss and its free translation go there too.
+   Nothing else from your Project is sent: not its name, your Language's name, its words, or its other Texts.
+   What Anthropic does with it is up to its own terms, so leave it off for anything you want to keep private.
+
+To turn it on, scroll to **Pick senses with an LLM** at the bottom of the Translator page and tick the box. It's an app setting, like the theme,
+so it's the same for every Project you open, and it's never saved in a Project file.
+
+It needs:
+
+- The ``anthropic`` package, which ``uv sync --extra translator`` installs. With pip, ``python -m pip install anthropic``.
+- An Anthropic API key. Set the ``ANTHROPIC_API_KEY`` environment variable before starting Wordweaver, or click **Save Key…** to keep it in your
+  system's keyring, which needs the ``keyring`` package (``uv sync --extra translator`` installs that too). The key is never saved in the Project or in the app's settings file.
+- The internet, each time you translate.
+
+**Model** is the Claude model it asks, ``claude-sonnet-5-5`` unless you pick another. Leave it blank to go back to that one.
+
+With it on, **Translate** asks the LLM once a sentence, after reading the text, and the window stays responsive while it waits.
+Words with only one sense aren't asked about. Each word the LLM picked says why under its sense, like *✦ Picked by the LLM: a dog is more likely to see a river bank.*
+You can still pick another sense, and picking the LLM's again brings its explanation back, without asking it again.
+
+If it can't be used, like with no internet or no API key, the senses come from the built-in picker instead, and the page says why next to the
+translation and on the setting. Translating still works.
+
+Translating back, **Smooth with LLM** asks it to make the free translation read naturally. Check that it still says what the gloss does,
+then **Fill Translation** as usual. If it fails, the built-in free translation stays.
 
 Concept Lists and Concept References
 ------------------------------------
