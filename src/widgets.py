@@ -4,9 +4,10 @@
 
 from collections.abc import Callable
 
-from PyQt6.QtCore import QEvent, QMargins, QObject, QPoint, QRect, QSize, Qt, pyqtSignal
-from PyQt6.QtGui import QGuiApplication
-from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QLayout, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget
+from PyQt6.QtCore import QEvent, QMargins, QObject, QPoint, QPointF, QRect, QSize, Qt, pyqtSignal
+from PyQt6.QtGui import QGuiApplication, QWheelEvent
+from PyQt6.QtWidgets import (QAbstractSlider, QAbstractSpinBox, QApplication, QComboBox, QFrame, QHBoxLayout, QLabel, QLayout, QPushButton,
+                             QScrollArea, QScrollBar, QSizePolicy, QVBoxLayout, QWidget)
 
 from icons import bind_icon
 
@@ -325,5 +326,45 @@ def fit_to_screen(dialog: QWidget, body: DialogBody, widen: Callable[[bool], Non
     body.set_max_height(max(available.height() - rest, 0))
     dialog.resize(measure().boundedTo(available))
 
+class WheelGuard(QObject):
+    """Leaves the mouse wheel to the page under dropdowns, number boxes, and sliders until you click into them.
+
+    Without it, scrolling a page past one of them turns its value, and you can't tell what it was.
+    """
+
+    def eventFilter(self, a0: QObject | None, a1: QEvent | None) -> bool:
+        if not isinstance(a0, QWidget) or a1 is None or not _takes_the_wheel(a0):
+            return False
+        if a1.type() == QEvent.Type.Polish and a0.focusPolicy() == Qt.FocusPolicy.WheelFocus:
+            # Qt focuses a WheelFocus widget before the wheel reaches it, so the wheel alone would never pass by.
+            a0.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        elif a1.type() == QEvent.Type.Wheel and not a0.hasFocus():
+            _pass_up(a0, a1)  # pyright: ignore[reportArgumentType]  It's a QWheelEvent.
+            return True
+        return False
+
+def _pass_up(widget: QWidget, event: QWheelEvent):
+    # Hand the wheel to each parent in turn until one takes it, like the page's scroll area.
+    # Qt does this itself only for a real wheel, so doing it here works the same for every one.
+    position = event.position()
+    parent = widget.parentWidget()
+    while parent is not None:
+        position = QPointF(widget.mapToParent(position.toPoint()))
+        moved = QWheelEvent(position, event.globalPosition(), event.pixelDelta(), event.angleDelta(), event.buttons(),
+                            event.modifiers(), event.phase(), event.inverted())
+        QApplication.sendEvent(parent, moved)
+        if moved.isAccepted() or parent.isWindow():
+            break
+        widget, parent = parent, parent.parentWidget()
+
+def _takes_the_wheel(widget: QWidget) -> bool:
+    # Scroll bars are sliders too, but turning them is the scrolling.
+    return isinstance(widget, (QComboBox, QAbstractSpinBox, QAbstractSlider)) and not isinstance(widget, QScrollBar)
+
+def guard_wheel(app: QApplication):
+    """Give the whole app the WheelGuard, once."""
+    if app.findChild(WheelGuard) is None:
+        app.installEventFilter(WheelGuard(app))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug, see pyproject.
+
 __all__ = ["Button", "Card", "Chip", "DialogBody", "EmptyState", "FlowLayout", "PageHeader", "available_size", "fit_to_screen",
-           "label", "hline"]
+           "guard_wheel", "label", "hline", "WheelGuard"]

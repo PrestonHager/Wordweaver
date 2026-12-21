@@ -34,7 +34,7 @@ from scripts_page import ScriptsPage
 from texts_page import TextsPage
 from theme import theme
 from translator.page import TranslatorPage
-from widgets import Button, label
+from widgets import Button, guard_wheel, label
 from texts import Text
 from wordweaver_project import Language, LanguageKind, Project, ProjectFileError
 
@@ -77,6 +77,8 @@ class App(QMainWindow):
 
         # Construct GUI
         self.logger.debug("Constructing GUI")
+        # Scrolling a page over a dropdown scrolls the page, everywhere in the app.
+        guard_wheel(QApplication.instance())  # pyright: ignore[reportArgumentType]  There's always a QApplication by now.
         self.setWindowTitle("Wordweaver")
         self.resize(1240, 800)
         self.setMinimumSize(900, 600)
