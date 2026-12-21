@@ -39,10 +39,10 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from ipa3 import UNICODE_TO_IPA
 from ipa3.ipachar import IPAConsonant, IPAVowel
 
 from pdf_document import Block, Document, Heading, PageBreak, Paragraph, Run, Table
+from phonology import ipa_char
 from phonology_const import BACKNESS, HEIGHTS, MANNERS, PLACES, PULMONIC_CONSONANTS, VOWELS
 from phonotactics import PhonotacticConstraint, StressRule, Syllable, write_syllables
 
@@ -187,7 +187,7 @@ def _chart_label(name: str) -> str:
 
 def _description(symbol: str) -> str:
     # Like "voiceless palato-alveolar sibilant-affricate", for sounds that aren't on the charts.
-    char = UNICODE_TO_IPA.get(symbol)
+    char = ipa_char(symbol)
     if char is None:
         return ""
     return str(char.name).removesuffix(" consonant").removesuffix(" vowel") + (" vowel" if isinstance(char, IPAVowel) else "")
@@ -232,8 +232,8 @@ def phoneme_inventory(context: SketchContext) -> list[Block]:
     symbols = language.inventory.symbols
     if not symbols:
         return [Paragraph.plain(f"{language.name} has no Phonemes yet.")]
-    consonants = [s for s in symbols if isinstance(UNICODE_TO_IPA.get(s), IPAConsonant)]
-    vowels = [s for s in symbols if isinstance(UNICODE_TO_IPA.get(s), IPAVowel)]
+    consonants = [s for s in symbols if isinstance(ipa_char(s), IPAConsonant)]
+    vowels = [s for s in symbols if isinstance(ipa_char(s), IPAVowel)]
     blocks: list[Block] = [Paragraph.plain(
         f"{language.name} has {_count(len(symbols), 'Phoneme')}: {_count(len(consonants), 'consonant')} and {_count(len(vowels), 'vowel')}.")]
     chart = _consonant_chart(set(symbols))

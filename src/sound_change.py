@@ -13,6 +13,7 @@ from allophones import is_valid_allophone
 from language_change import REGULAR, ChangeKind, Draft, LanguageChange, Scope
 from lexicon import LENGTH_MARK, Form
 from phoneme_classes import PhonemeClass
+from phonology import TIE_BARS
 from phonotactics import Phonotactics, SyllablePart
 from sound_context import ANYWHERE, WORD_BOUNDARY, Context, ContextSide, Segment, Sound, WordBoundary, rewrite
 from syllable_context import ANY_SYLLABLE, NO_EDIT, Outcome, SuprasegmentalEdit, SyllableConditions, ToneTest, has_marks, run, split_tone
@@ -26,8 +27,6 @@ NOTHING = ("∅", "0", "Ø")
 ARROWS = ("->", "→", ">")
 # What a Class name runs on with after its capital letter, like the f in Nf.
 _NAME_CHARS = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
-# Tie bars join two letters into one sound, like the affricate t͡s.
-_TIE_BARS = "͜͡"
 # What ends a run of IPA sounds in the notation.
 _SPECIAL = set("#[]_/>{}") | set(NOTHING)
 # The syllable positions you can write in braces, like {Coda}, by their lowercase name.
@@ -417,7 +416,7 @@ def _join_marks(sounds: Sequence[str]) -> list[str]:
     # A mark on its own belongs to the sound before it, and so does the sound after a tie bar.
     joined: list[str] = []
     for sound in sounds:
-        if joined and (unicodedata.combining(sound[0]) or joined[-1][-1] in _TIE_BARS):
+        if joined and (unicodedata.combining(sound[0]) or joined[-1][-1] in TIE_BARS):
             joined[-1] += sound
         else:
             joined.append(sound)

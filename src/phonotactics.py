@@ -10,7 +10,7 @@ from ipa3.ipachar import IPAConsonant
 
 from lexicon import LENGTH_MARK, Form
 from phoneme_classes import PhonemeClass, PhonemeClasses
-from phonology import Phoneme, PhonemeInventory
+from phonology import Phoneme, PhonemeInventory, is_non_syllabic
 from suprasegmentals import Suprasegmentals
 
 # The IPA primary stress mark, written before the stressed syllable.
@@ -832,6 +832,8 @@ class Phonotactics:
                     if self.uses_length and structure.long_positions:
                         long = tuple(k for k, i in enumerate(position_indexes)
                                      if structure.allows_length(i) and rng.random() < LENGTH_CHANCE)
+                    if not has_syllabic_nucleus(chosen, parts):
+                        return None
                     syllable = Syllable(tuple(chosen), structure, tuple(position_indexes),
                                         tuple(part for part in parts if part is not None), long=long)
                     # Match constraints can be checked early too, since a pair only counts once both its syllables are here.
@@ -884,7 +886,7 @@ class Phonotactics:
         fallback = None
         for structure, positions, sets in usable:
             filled = _fill(phonemes, positions, sets)
-            if filled is None:
+            if filled is None or not has_syllabic_nucleus(phonemes, [positions[i].part for i in filled]):
                 continue
             syllable = Syllable(phonemes, structure, filled, tuple(positions[i].part for i in filled), long=long)
             if all(positions[filled[i]].allows_length for i in long):
@@ -939,6 +941,13 @@ def _form_of(syllables: list[Syllable]) -> Form:
     # Join syllables back into a Form, with the ː on long Phonemes.
     return Form(symbol for syllable in syllables for symbol in syllable.symbols)
 
+def has_syllabic_nucleus(phonemes: Iterable[str], parts: Iterable[SyllablePart | None]) -> bool:
+    """Check that a syllable's Nucleus has a sound that can carry it.
+
+    A non-syllabic vowel like /e̯/ fills a vowel position, but only next to a syllabic one, as in the diphthong /ae̯/.
+    """
+    return any(part is SyllablePart.NUCLEUS and not is_non_syllabic(phoneme) for phoneme, part in zip(phonemes, parts))
+
 def _fill(phonemes: tuple[str, ...], positions: list[Position], sets: list[set[str]]) -> tuple[int, ...] | None:
     # Put each Phoneme in a position, left to right, skipping optional positions when we have to.
     # Return which position each Phoneme went in, or None if they don't fit.
@@ -956,6 +965,6 @@ def _fill(phonemes: tuple[str, ...], positions: list[Position], sets: list[set[s
         return None
     return walk(0, 0)
 
-__all__ = ["CantSyllabify", "ConstraintAtom", "ConstraintViolation", "IPAFeature", "LENGTH_MARK", "LengthNotAllowed", "PhonotacticConstraint", "Phonotactics", "Position",
+__all__ = ["CantSyllabify", "has_syllabic_nucleus", "ConstraintAtom", "ConstraintViolation", "IPAFeature", "LENGTH_MARK", "LengthNotAllowed", "PhonotacticConstraint", "Phonotactics", "Position",
            "STRESS_MARK", "StressRule", "tone_mark", "Syllable", "SyllablePart", "SyllablePosition", "SyllableStructure", "ConstraintMode", "Violation",
            "parse_notation", "write_notation", "write_syllables"]

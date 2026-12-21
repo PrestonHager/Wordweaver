@@ -10,6 +10,7 @@ from ipa3 import UNICODE_TO_IPA
 from ipa3.ipachar import IPAChar, IPAConsonant, IPAVowel
 
 from lexicon import LENGTH_MARK, Form
+from phonology import ipa_char
 from phonotactics import CantSyllabify, Phonotactics, Violation, parse_notation
 
 # What each repair costs. Adding a sound is cheaper than dropping one, since a borrower usually keeps as much of the word as it can,
@@ -109,9 +110,9 @@ def closest_phonemes(symbol: str, symbols: list[str]) -> list[str]:
     return [candidate for _, _, candidate in sorted(scored)]
 
 def _ipa(symbol: str) -> IPAChar | None:
-    # A Phoneme as ipa3 sees it. A symbol with extra marks, like tʰ, is read as its first consonant or vowel.
-    char = UNICODE_TO_IPA.get(symbol)
-    if isinstance(char, (IPAConsonant, IPAVowel)):
+    # A Phoneme as ipa3 sees it, like tʰ with its aspiration. Any other symbol with extra marks is read as its first consonant or vowel.
+    char = ipa_char(symbol)
+    if char is not None:
         return char
     chars = (UNICODE_TO_IPA.get(c) for c in symbol)
     return next((c for c in chars if isinstance(c, (IPAConsonant, IPAVowel))), None)

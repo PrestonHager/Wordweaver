@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from enum import Enum, IntEnum
 from typing import TYPE_CHECKING, Protocol, TypeVar
 
-from phonology import is_valid_phoneme
+from phonology import TIE_BARS, is_ipa_diacritic, is_valid_phoneme
 from tags import Tag, Tags
 
 # The Grammar module imports this one, so we only import it back for type checking.
@@ -19,8 +19,12 @@ LENGTH_MARK = "ː"
 # What a check passed to Lexicon.failing finds wrong with a Form.
 V = TypeVar("V")
 
-# Tie bars join two letters into one sound, like the affricate /t͡s/.
-_TIE_BARS = "͜͡"
+def _take_diacritics(text: str, start: int, end: int) -> int:
+    # Where a Phoneme starting at `start` ends once it has the IPA diacritics after it, like the ʰ after p.
+    # Only a Phoneme takes them, so marks like the ʰ in a tone written ⁽ʰⁱᵍʰ⁾ stay apart.
+    while end < len(text) and is_ipa_diacritic(text[end]) and is_valid_phoneme(text[start:end]):
+        end += 1
+    return end
 
 class Form:
     """How an Entry is said, as a sequence of Phonemes written as IPA symbols."""
@@ -34,9 +38,13 @@ class Form:
 
         Anything that doesn't match one of `symbols` becomes one Phoneme per letter, keeping any combining marks with it.
         Letters joined by a tie bar, like t͡s, stay together.
+        IPA diacritics after a Phoneme stay with it too, like the ʰ in pʰ, so a Phoneme that isn't in `symbols` stays whole.
+        A Phoneme written another way in Unicode, like ã as a and a combining tilde, becomes the way `symbols` writes it.
         Spaces are ignored.
         """
         symbols = sorted({s for s in symbols if s}, key=len, reverse=True)
+        # The same Phonemes with their marks composed, for matching however a Form writes them.
+        composed = {unicodedata.normalize("NFC", s): s for s in reversed(symbols)}
         text = "".join(text.split())
         phonemes = []
         i = 0
@@ -49,11 +57,16 @@ class Form:
                 end = i + 1
                 while end < len(text) and unicodedata.combining(text[end]):
                     end += 1
-                    if text[end - 1] in _TIE_BARS and end < len(text):
+                    if text[end - 1] in TIE_BARS and end < len(text):
                         end += 1
-                match = text[i:end]
-            phonemes.append(match)
-            i += len(match)
+            else:
+                end = i + len(match)
+            end = _take_diacritics(text, i, end)
+            phoneme = text[i:end]
+            if phoneme != match:
+                phoneme = composed.get(unicodedata.normalize("NFC", phoneme), phoneme)
+            phonemes.append(phoneme)
+            i = end
         return cls(phonemes)
 
     @property
