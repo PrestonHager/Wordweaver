@@ -18,6 +18,7 @@ If you're looking for a guide on how to use the application, please see the `Use
 If you're looking to contribute to the project, please see the `Contributing <contributing>`_ page.
 We need devlopers, designers, writers, and artists to help make Wordweaver the best it can be.
 If you want to use the application's features in your own project, please see the `API Reference <api_reference>`_.
+To work on a project from a program or an AI agent, see the `Wordweaver API <wordweaver_api>`_.
 
 .. toctree::
    :maxdepth: 1
@@ -25,6 +26,7 @@ If you want to use the application's features in your own project, please see th
 
    installation
    user_guide
+   wordweaver_api
    contributing
    api_reference
 
