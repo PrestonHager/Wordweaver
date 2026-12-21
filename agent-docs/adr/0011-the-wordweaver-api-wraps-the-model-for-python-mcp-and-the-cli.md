@@ -76,7 +76,7 @@ The definition said names and shapes could improve as long as every change is wr
 - **`set_language(stress="none")`** stops using Stress. Any other `stress` turns Stress on with that rule.
 - **Added operations**: `get_link` and `script` (the resources' reads), `remove_syllable_structure`, `remove_allophone_rule`,
   and `move_orthography(copy=False)`, which is the Script Change dialog's Copy option. From the gaps: `set_script`, `set_source`,
-  `grapheme_history` and `derive_glyph`.
+  `script_descent` and `derive_glyph`.
 - **Descriptors are set whole.** `set_language(descriptors=)`, `add_script(descriptors=)` and `set_script(descriptors=)` take the full list,
   `[{"name": "Era", "value": "Bronze Age"}]`, which replaces what's there, so an agent never has to address one by index.
 - **A Source Grapheme in another Script** is named by `source` and `source_script`, since Grapheme names are only unique-ish within a Script.

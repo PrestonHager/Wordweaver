@@ -37,7 +37,7 @@ class TestSourceGraphemes(unittest.TestCase):
         self.assertIs(scripts.source_of(self.ka), self.road)
         self.assertEqual(self.ka.source_id, self.road.id)
         self.assertEqual(scripts.source_chain(self.ki), [self.ka, self.road])
-        self.assertEqual(scripts.derived_from(self.road), [self.ka])
+        self.assertEqual(scripts.evolved_into(self.road), [self.ka])
         scripts.set_source(self.ki, None)
         self.assertEqual(scripts.source_chain(self.ki), [])
 
@@ -64,6 +64,21 @@ class TestSourceGraphemes(unittest.TestCase):
         scripts.set_source(self.ki, self.ka)
         scripts.remove(self.runes)
         self.assertEqual(len(scripts), 1)
+
+    def test_a_script_change_keeps_sources(self):
+        from orthography import WritingSystemType
+        from script_change import change_script
+        scripts = self.project.scripts
+        scripts.set_source(self.ka, self.road)
+        language = self.project.languages[0]
+        orthography = language.orthographies.add("Runic", self.runes, WritingSystemType.SYLLABARY)
+        orthography.add_rule(("k", "a"), [self.ka])
+        new = scripts.add("New Runes")
+        # A copy evolved from the same source, and a move keeps its own.
+        copied = change_script(self.project, orthography, new, copy=True).copied
+        self.assertEqual([g.name for g in copied], ["ka"])
+        self.assertIs(scripts.source_of(new.graphemes[0]), self.road)
+        self.assertIs(scripts.source_of(self.ka), self.road)
 
     def test_sources_are_saved(self):
         scripts = self.project.scripts

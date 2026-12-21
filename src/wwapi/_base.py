@@ -20,7 +20,7 @@ from wordweaver_project import Language, Project
 from writing import Grapheme, Script, code_point_notation, parse_code_point
 from wwapi.errors import Ambiguous, Conflict, Invalid, NotFound, WWError
 from wwapi.resolve import Ref, as_id, candidates, resolve
-from wwapi.shapes import language_shape, out_of_date_names
+from wwapi.shapes import descriptor_list, language_shape, out_of_date_names
 from wwformat import ProjectFileError
 
 F = TypeVar("F", bound=Callable[..., Any])
@@ -103,10 +103,6 @@ def descriptor_pairs(descriptors: list[dict]) -> list[tuple[str, str]]:
             raise Invalid(f"Descriptor {number + 1} should be like {{\"name\": \"Era\", \"value\": \"Bronze Age\"}}, not {item!r}")
         pairs.append((item["name"], item.get("value", "")))
     return pairs
-
-def descriptor_list(descriptors) -> list[dict]:
-    """A Language's or Script's Descriptors as the API gives them back, in their order."""
-    return [{"name": d.name, "value": d.value} for d in descriptors]
 
 def has_gloss(entry: Entry, gloss: str) -> bool:
     """Whether one of an Entry's Definitions has this Gloss, ignoring case."""
@@ -260,4 +256,3 @@ class Base:
                 raise NotFound(f"{script.name} has no Grapheme at {ref.strip().upper()}")
             return grapheme
         return resolve("Grapheme", script.graphemes, ref, where=f" in {script.name}")
-

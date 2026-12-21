@@ -3,7 +3,8 @@
 """Glyph Derivation: redrawing a Grapheme's Glyph from its Source Grapheme's, with named steps, the way a Script's shapes wear down over time.
 
 Each step is a line of text, like "rotate 90" or "drop_strokes 2". They run in order on the source Glyph's pieces: a Freehand Glyph's
-shapes and pen strokes, then any contours drawn with Bézier tools. Rotating, mirroring and scaling go about the middle of all the points.
+shapes and pen strokes, then any contours drawn with Bézier tools. Rotating, mirroring and scaling go about the middle of all the points,
+and ones in a row go about the same middle and are put back on the em grid once, so turning there and back gives what you started with.
 
 - ``drop_strokes N …``: take out pieces, counted from 1 in that order.
 - ``simplify [T]``: take out the points of the drawn shapes and strokes within T em units of a straight line (20 by default).
@@ -50,13 +51,10 @@ class DerivationStep:
     axis: str | None = None
 
     def __str__(self) -> str:
-        words = [self.kind.value] + [_number_text(n) for n in self.numbers] + ([self.axis] if self.axis else [])
+        words = [self.kind.value] + [str(_whole(float(n))) for n in self.numbers] + ([self.axis] if self.axis else [])
         if self.kind is StepKind.SCALE and len(self.numbers) == 2 and self.numbers[0] == self.numbers[1]:
             words = words[:2]
         return " ".join(words)
-
-def _number_text(number: float) -> str:
-    return str(int(number)) if float(number).is_integer() else str(number)
 
 STEP_NAMES = ", ".join(kind.value for kind in StepKind)
 
@@ -192,6 +190,8 @@ def _apply(pieces: _Pieces, step: DerivationStep) -> _Pieces:
         if any(n > count for n in step.numbers):
             raise ValueError(f"There {'is' if count == 1 else 'are'} only {count} piece{'' if count == 1 else 's'} to drop from")
         drop = {int(n) - 1 for n in step.numbers}
+        if len(drop) >= count:
+            raise ValueError("That would drop every piece, and leave nothing to draw")
         drawing = pieces.drawing
         offset = 0
         if drawing is not None:
@@ -219,26 +219,57 @@ def _apply(pieces: _Pieces, step: DerivationStep) -> _Pieces:
             if len(on_curve) >= 2:
                 corners.append(Contour(on_curve))
         return _Pieces(None, tuple(corners))
-    cx, cy = _middle(pieces)
-    if kind is StepKind.ROTATE:
+    raise AssertionError(f"{kind} is turned with _matrix")
+
+# A 2×2 matrix (a, b, c, d) for x' = a·x + b·y, y' = c·x + d·y, about a middle point.
+Matrix = tuple[float, float, float, float]
+IDENTITY: Matrix = (1.0, 0.0, 0.0, 1.0)
+
+def _matrix(step: DerivationStep) -> Matrix | None:
+    """The matrix for a rotate, mirror or scale step, or None for the other steps."""
+    if step.kind is StepKind.ROTATE:
         angle = math.radians(step.numbers[0])
         cos, sin = math.cos(angle), math.sin(angle)
-        return pieces.mapped(lambda x, y: (cx + (x - cx) * cos - (y - cy) * sin, cy + (x - cx) * sin + (y - cy) * cos))
-    if kind is StepKind.MIRROR:
-        if step.axis == "vertical":
-            return pieces.mapped(lambda x, y: (x, 2 * cy - y))
-        return pieces.mapped(lambda x, y: (2 * cx - x, y))
-    sx, sy = step.numbers
-    return pieces.mapped(lambda x, y: (cx + (x - cx) * sx, cy + (y - cy) * sy))
+        return cos, -sin, sin, cos
+    if step.kind is StepKind.MIRROR:
+        return (1.0, 0.0, 0.0, -1.0) if step.axis == "vertical" else (-1.0, 0.0, 0.0, 1.0)
+    if step.kind is StepKind.SCALE:
+        return step.numbers[0], 0.0, 0.0, step.numbers[1]
+    return None
+
+def _then(first: Matrix, second: Matrix) -> Matrix:
+    """The matrix for `first`, then `second`."""
+    a, b, c, d = second
+    e, f, g, h = first
+    return a * e + b * g, a * f + b * h, c * e + d * g, c * f + d * h
+
+def _turn(pieces: _Pieces, matrix: Matrix) -> _Pieces:
+    if all(abs(x - y) < 1e-12 for x, y in zip(matrix, IDENTITY)):
+        return pieces
+    cx, cy = _middle(pieces)
+    a, b, c, d = matrix
+    return pieces.mapped(lambda x, y: (cx + a * (x - cx) + b * (y - cy), cy + c * (x - cx) + d * (y - cy)))
+
+def _run(pieces: _Pieces, steps: Iterable[DerivationStep]) -> _Pieces:
+    # Rotate, mirror and scale steps in a row are put together and turned about one middle point, then put on the grid once,
+    # so "rotate 45; rotate -45" gives back what it started with, and "rotate 30; rotate 30" is "rotate 60".
+    matrix = IDENTITY
+    for step in steps:
+        turn = _matrix(step)
+        if turn is not None:
+            matrix = _then(matrix, turn)
+            continue
+        pieces = _turn(pieces, matrix)
+        matrix = IDENTITY
+        pieces = _apply(pieces, step)
+    return _turn(pieces, matrix)
 
 def derived_outline(glyphs: Glyphs, source: Grapheme, steps: Iterable[DerivationStep]) -> tuple[Outline, FreehandDrawing | None]:
     """What the steps make of the source's Glyph, without changing anything: the outline, and the drawing if it's still freehand.
 
     :raises ValueError: If the source has no Glyph, a step doesn't fit it, or the result goes off the em grid.
     """
-    pieces = _pieces_of(glyphs, source)
-    for step in steps:
-        pieces = _apply(pieces, step)
+    pieces = _run(_pieces_of(glyphs, source), steps)
     if pieces.drawing is not None:
         return Outline(pieces.drawing.fit().contours + pieces.contours), pieces.drawing
     return Outline(pieces.contours), None

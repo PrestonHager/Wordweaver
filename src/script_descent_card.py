@@ -84,7 +84,7 @@ class SourceCard(Card):
             self.chain.setText("Evolved from " + " ← ".join(project.scripts.describe(g) for g in chain))
         else:
             self.chain.setText("No Source Grapheme yet.")
-        derived = scripts.derived_from(grapheme)
+        derived = scripts.evolved_into(grapheme)
         self.descendants.setText(("Evolved into: " + ", ".join(project.scripts.describe(g) for g in derived)) if derived else "")
         self.descendants.setVisible(bool(derived))
         # Start the pickers on its source, or on its own Script.

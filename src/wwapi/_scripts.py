@@ -10,7 +10,8 @@ from glyph_derivation import derive_glyph, parse_steps
 from glyphs import Outline
 from pen_stroke import DEFAULT_STROKE_WIDTH, PenStroke
 from writing import Grapheme, Script, WritingDirection, code_point_notation
-from wwapi._base import Base, descriptor_list, descriptor_pairs, model_errors, mutation, operation
+from wwapi._base import Base, descriptor_pairs, model_errors, mutation, operation
+from wwapi.shapes import descriptor_list
 from wwapi.errors import Invalid, NotFound
 from wwapi.resolve import Ref, parse_enum
 
@@ -64,6 +65,8 @@ class ScriptsMixin(Base):
 
     def _new_script_name(self, name: str, script: Script | None = None) -> str:
         name = name.strip()
+        if not name:
+            raise Invalid("A Script needs a name")
         if any(other is not script and other.name.casefold() == name.casefold() for other in self._project.scripts):
             raise Invalid(f"There's already a Script named {name}")
         return name
@@ -115,7 +118,9 @@ class ScriptsMixin(Base):
         new_name = self._new_script_name(rename, script) if rename is not None else None
         pairs = descriptor_pairs(descriptors) if descriptors is not None else None
         with model_errors():
+            # Everything is checked before anything changes, so a bad argument leaves the Script as it was.
             if pairs is not None:
+                Descriptors(pairs)
                 script.descriptors.replace(pairs)
             if new_name is not None:
                 self._project.scripts.rename(script, new_name)
@@ -162,15 +167,15 @@ class ScriptsMixin(Base):
         """
         target = self._script(script)
         found = self._grapheme(target, grapheme)
-        origin = self._source(target, source, source_script) if source is not None else None
+        found_source = self._source(target, source, source_script) if source is not None else None
         with model_errors():
-            self._project.scripts.set_source(found, origin)
+            self._project.scripts.set_source(found, found_source)
         return grapheme_shape(self._project, target, found)
 
     @operation()
-    def grapheme_history(self, script: Ref, grapheme: Ref) -> dict:
+    def script_descent(self, script: Ref, grapheme: Ref) -> dict:
         """A Grapheme's Script descent: the chain of Source Graphemes it evolved from, its source first and back to the oldest,
-        and the Graphemes that evolved from it.
+        and the Graphemes that evolved from it, under `evolved_into`.
 
         :param script: The Script's name or ID.
         :param grapheme: The Grapheme's name, ID or code point.
@@ -183,7 +188,7 @@ class ScriptsMixin(Base):
             home = scripts.script_of(g)
             return grapheme_shape(self._project, home, g) if home is not None else {"id": g.id, "name": g.name}
         return {"grapheme": shape(found), "chain": [shape(g) for g in scripts.source_chain(found)],
-                "derived": [shape(g) for g in scripts.derived_from(found)]}
+                "evolved_into": [shape(g) for g in scripts.evolved_into(found)]}
 
     @mutation
     def derive_glyph(self, script: Ref, grapheme: Ref, steps: list[str], source: Ref | None = None, source_script: Ref | None = None) -> dict:
@@ -204,13 +209,13 @@ class ScriptsMixin(Base):
         target = self._script(script)
         found = self._grapheme(target, grapheme)
         if source is not None:
-            origin = self._source(target, source, source_script)
+            found_source = self._source(target, source, source_script)
         else:
-            origin = self._project.scripts.source_of(found)
-            if origin is None:
+            found_source = self._project.scripts.source_of(found)
+            if found_source is None:
                 raise Invalid(f"{found.name} has no Source Grapheme to derive its Glyph from. Give it one with set_source, or pass source")
         with model_errors():
-            derive_glyph(self._project.glyphs, origin, found, parse_steps(steps))
+            derive_glyph(self._project.glyphs, found_source, found, parse_steps(steps))
         return grapheme_shape(self._project, target, found)
 
     @mutation

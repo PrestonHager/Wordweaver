@@ -41,6 +41,10 @@ class TestDescriptors(unittest.TestCase):
         self.ww.add_script("Pictures")
         with self.assertRaises(Invalid):
             self.ww.set_script("Pictures", rename="old runes")
+        # A failed call changes nothing.
+        with self.assertRaises(Invalid):
+            self.ww.set_script("Old Runes", rename="  ", descriptors=[{"name": "Era", "value": "Late"}])
+        self.assertEqual(self.ww.script("Old Runes")["descriptors"], [{"name": "Region", "value": "North"}])
 
 class TestScriptDescent(unittest.TestCase):
     def setUp(self):
@@ -57,9 +61,9 @@ class TestScriptDescent(unittest.TestCase):
         # Without source_script, the source is in the same Script.
         ki = self.ww.add_grapheme("Runes", "ki", source="ka")
         self.assertEqual(ki["source"]["name"], "ka")
-        history = self.ww.grapheme_history("Runes", "ki")
+        history = self.ww.script_descent("Runes", "ki")
         self.assertEqual([(g["script"], g["name"]) for g in history["chain"]], [("Runes", "ka"), ("Pictures", "road")])
-        self.assertEqual([g["name"] for g in self.ww.grapheme_history("Pictures", "road")["derived"]], ["ka"])
+        self.assertEqual([g["name"] for g in self.ww.script_descent("Pictures", "road")["evolved_into"]], ["ka"])
 
     def test_set_and_clear_a_source(self):
         self.ww.add_grapheme("Runes", "ka")

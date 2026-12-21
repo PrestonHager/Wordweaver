@@ -87,8 +87,7 @@ class DocsMixin(LanguagesMixin, LexiconMixin):
             lines = [f"# {language.name}", "", f"*{language.kind}*", ""]
             if language.description:
                 lines += [language.description, ""]
-            if language.descriptors:
-                lines += table(["Descriptor", "Value"], [[d.name, d.value] for d in language.descriptors]) + [""]
+            lines += _descriptor_table(language.descriptors)
             parents, daughters = descents.parents(language), descents.daughters(language)
             if parents:
                 lines += ["Descends from " + ", ".join(language_link(p) for p in parents) + "."]
@@ -166,8 +165,7 @@ class DocsMixin(LanguagesMixin, LexiconMixin):
         for script in project.scripts:
             name = script_files[script.id]
             lines = [f"# {script.name}", "", f"*{script.direction}*", ""]
-            if script.descriptors:
-                lines += table(["Descriptor", "Value"], [[d.name, d.value] for d in script.descriptors]) + [""]
+            lines += _descriptor_table(script.descriptors)
             lines += [f"![{script.name}]({name}.svg)", ""]
             lines += table(["Grapheme", "Code point", "Drawn", "Source"],
                            [[g.name, f"U+{g.code_point:04X}" if g.code_point is not None else "", "yes" if project.glyphs.get(g) is not None else "no",
@@ -215,6 +213,10 @@ class DocsMixin(LanguagesMixin, LexiconMixin):
         width, height = columns * cell_width, rows * cell_height
         return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{width // 10}" height="{height // 10}" viewBox="0 0 {width} {height}">'
                 f'<g fill="black" fill-rule="evenodd">{"".join(parts)}</g></svg>\n')
+
+def _descriptor_table(descriptors) -> list[str]:
+    """A Language's or Script's Descriptors as a table, or nothing if it has none."""
+    return table(["Descriptor", "Value"], [[d.name, d.value] for d in descriptors]) + [""] if descriptors else []
 
 def _grouped(items: list, group_by: str | None, line) -> list[str]:
     """Index lines for Languages or Scripts, under a heading for each value of a Descriptor if there's one to group by."""

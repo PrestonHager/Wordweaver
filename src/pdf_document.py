@@ -405,5 +405,5 @@ def _page_number(canvas, doc):
     canvas.drawCentredString(doc.pagesize[0] / 2, doc.bottomMargin / 2, str(doc.page))
     canvas.restoreState()
 
-__all__ = ["FONT_DIR", "FONT_NAME", "HANGING_INDENT", "Block", "Cell", "Document", "Heading", "InterlinearBlock", "PageBreak", "Paragraph", "Run", "descriptor_paragraphs",
-           "SMALL_CAPS_SCALE", "Table", "register_fonts", "render_pdf"]
+__all__ = ["FONT_DIR", "FONT_NAME", "HANGING_INDENT", "Block", "Cell", "Document", "Heading", "InterlinearBlock", "PageBreak", "Paragraph", "Run",
+           "SMALL_CAPS_SCALE", "Table", "descriptor_paragraphs", "register_fonts", "render_pdf"]

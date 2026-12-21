@@ -87,6 +87,9 @@ class TestDerivingGlyphs(unittest.TestCase):
         self.assertEqual(glyph.drawing.strokes, (STEM,))
         with self.assertRaises(ValueError):
             self.derive(self.tee, "drop_strokes 3")
+        # Dropping every piece would leave nothing to draw.
+        with self.assertRaises(ValueError):
+            self.derive(self.tee, "drop_strokes 1 2")
 
     def test_mirror_and_rotate_about_the_middle(self):
         # The square's middle is (200, 200).
@@ -99,6 +102,19 @@ class TestDerivingGlyphs(unittest.TestCase):
         assert flipped.drawing is not None
         # The bar goes to the bottom and the stem still runs from 700 to 0.
         self.assertEqual(flipped.drawing.strokes[0].points, ((100, 0), (500, 0)))
+
+    def test_turns_add_up_without_drifting(self):
+        there_and_back = self.derive(self.tee, "rotate 45; rotate -45")
+        assert there_and_back.drawing is not None
+        self.assertEqual(there_and_back.drawing.strokes, (BAR, STEM))
+        twice = self.derive(self.tee, "rotate 30; rotate 30").drawing
+        once = self.derive(self.tee, "rotate 60").drawing
+        assert twice is not None and once is not None
+        self.assertEqual(twice.strokes, once.strokes)
+        # A mirror and a scale in between turn about the same middle.
+        mixed = self.derive(self.tee, "rotate 20; mirror; scale 0.5; scale 2; mirror; rotate -20").drawing
+        assert mixed is not None
+        self.assertEqual(mixed.strokes, (BAR, STEM))
 
     def test_scale(self):
         glyph = self.derive(self.box, "scale 2 0.5")

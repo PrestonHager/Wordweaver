@@ -154,6 +154,8 @@ def change_script(project: Project, orthography: Orthography, target: Script, co
     for grapheme in change.copied:
         code_point = grapheme.code_point if grapheme.code_point is not None and target.grapheme_for(grapheme.code_point) is None else None
         copy_of = target.add_grapheme(code_point, grapheme.name)
+        # It evolved from the same Source Grapheme as the one it copies, which stays where it is.
+        copy_of._source_id = grapheme._source_id
         new_ids[grapheme.id] = copy_of.id
         copies.append((grapheme, copy_of))
     # Components point at Graphemes in their own Script, so the moved ones and copies point at what's in the target now.

@@ -857,8 +857,8 @@ class Scripts:
             source = self.source_of(source)
         return chain
 
-    def derived_from(self, source: Grapheme) -> list[Grapheme]:
-        """The Graphemes that name this one as their source, in Script order."""
+    def evolved_into(self, source: Grapheme) -> list[Grapheme]:
+        """The Graphemes that evolved from this one, which name it as their source, in Script order."""
         return [g for script in self._scripts for g in script if g._source_id == source.id]
 
     def _check(self, script: Script):

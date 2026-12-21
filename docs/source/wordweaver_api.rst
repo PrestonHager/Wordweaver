@@ -163,7 +163,7 @@ Writing
 - ``set_script(name, rename, direction, descriptors)``: Edit a Script.
 - ``graphemes(script)``, ``add_grapheme(script, name, code_point, source, source_script)``: Graphemes. Without a code point, one in the Private Use Area.
 - ``set_source(script, grapheme, source, source_script)``: Say which Grapheme it evolved from, in any Script, or ``null`` for none.
-- ``grapheme_history(script, grapheme)``: The chain of Source Graphemes back from it, and the Graphemes that evolved from it.
+- ``script_descent(script, grapheme)``: The chain of Source Graphemes back from it, and the Graphemes that evolved from it.
 - ``derive_glyph(script, grapheme, steps)``: Redraw its Glyph from its source's, with steps like ``["simplify 20", "rotate 90"]``.
 - ``draw_glyph(script, grapheme, strokes, width, smoothness)``: A Freehand Glyph from pen strokes on the 1000-unit em grid.
 - ``glyph(script, grapheme)``: The Glyph's strokes and outline.
