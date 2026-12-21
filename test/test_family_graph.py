@@ -14,7 +14,7 @@ from PyQt6.QtGui import QColor, QHelpEvent
 from PyQt6.QtTest import QTest
 from PyQt6.QtWidgets import QApplication, QScrollArea, QToolTip, QWidget
 
-from family_graph import FamilyGraph, crossings, family_layout
+from family_graph import MIN_NODE_WIDTH, NODE_WIDTH, FamilyGraph, crossings, family_layout
 from main import App
 from pages import LanguageCard
 from theme import theme
@@ -128,6 +128,13 @@ class TestFamilyGraph(unittest.TestCase):
         wait_for_single_click()
         self.assertEqual(picked, [self.east])
 
+    def test_a_double_click_across_two_boxes_picks_nothing(self):
+        picked = []
+        self.graph.language_picked.connect(picked.append)
+        click(self.graph, self.graph.node_rect(self.east).center().toPoint())
+        QTest.mouseDClick(self.graph, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, self.graph.node_rect(self.west).center().toPoint())  # pyright: ignore[reportArgumentType, reportCallIssue]  PyQt6 stub bug.
+        self.assertEqual(picked, [])
+
     def test_clicking_a_box_finds_its_language(self):
         found = []
         self.graph.language_found.connect(found.append)
@@ -190,8 +197,8 @@ class TestFamilyGraphFits(unittest.TestCase):
         self.assertEqual(self.page_scroll().horizontalScrollBar().maximum(), 0)
         self.assertEqual(page.family_scroll.horizontalScrollBar().maximum(), 0)
         width = page.family_graph.node_rect(languages[0]).width()
-        self.assertLess(width, 180)
-        self.assertGreaterEqual(width, 130)
+        self.assertLess(width, NODE_WIDTH)
+        self.assertGreaterEqual(width, MIN_NODE_WIDTH)
         # The cards wrap to the page's width, so the header's buttons aren't cut off.
         self.assertLessEqual(page.cards_box.width(), self.page_scroll().viewport().width())
 
@@ -200,16 +207,21 @@ class TestFamilyGraphFits(unittest.TestCase):
         page = self.window.overview_page
         self.assertEqual(self.page_scroll().horizontalScrollBar().maximum(), 0)
         self.assertGreater(page.family_scroll.horizontalScrollBar().maximum(), 0)
-        self.assertEqual(page.family_graph.node_rect(languages[0]).width(), 130)
+        self.assertEqual(page.family_graph.node_rect(languages[0]).width(), MIN_NODE_WIDTH)
         # The graph's card keeps room for the whole graph and its scroll bar, so nothing is cut off at the bottom.
         self.assertGreaterEqual(page.family_scroll.viewport().height(), page.family_graph.height())
         # It starts in the middle, so the Proto-Language on top is in view.
         bar = page.family_scroll.horizontalScrollBar()
         self.assertEqual(bar.value(), bar.maximum() // 2)
+        # Once you scroll it, resizing keeps it where you put it.
+        bar.triggerAction(bar.SliderAction.SliderToMinimum)
+        self.window.resize(920, 800)
+        app.processEvents()
+        self.assertEqual(bar.value(), 0)
 
     def test_a_wide_window_gives_the_boxes_their_full_width(self):
         languages = self.show(5, 1800)
-        self.assertEqual(self.window.overview_page.family_graph.node_rect(languages[0]).width(), 180)
+        self.assertEqual(self.window.overview_page.family_graph.node_rect(languages[0]).width(), NODE_WIDTH)
 
 class TestFamilyGraphOnOverview(unittest.TestCase):
     def setUp(self):
@@ -235,13 +247,15 @@ class TestFamilyGraphOnOverview(unittest.TestCase):
         daughter = self.project.add_daughter(self.proto, "Test")
         self.window._update_project_view()
         graph = self.window.overview_page.family_graph
+        found = []
+        graph.language_found.connect(found.append)
         double_click(graph, graph.node_rect(daughter).center().toPoint())
         wait_for_single_click()
         self.assertIs(self.window.language, daughter)
         self.assertIs(self.window.pages.currentWidget(), self.window.lexicon_page)
         self.assertEqual(self.window.language_picker.currentText(), "Test")
-        # A double-click only edits it, so its card doesn't flash too.
-        self.assertFalse(self.card(daughter).flashing)
+        # A double-click only edits it, so it doesn't look for its card too.
+        self.assertEqual(found, [])
 
     def card(self, language):
         return next(card for card in self.window.overview_page.cards_box.findChildren(LanguageCard) if card.language is language)
@@ -262,6 +276,7 @@ class TestFamilyGraphOnOverview(unittest.TestCase):
         app.processEvents()
         graph = page.family_graph
         first = daughters[0]
+        title = self.card(first).title.geometry()
         click(graph, graph.node_rect(first).center().toPoint())
         wait_for_single_click()
         # It stays on the Overview, scrolled to the card, which flashes.
@@ -274,6 +289,8 @@ class TestFamilyGraphOnOverview(unittest.TestCase):
         self.assertLessEqual(top + card.height(), viewport.height())
         self.assertTrue(card.flashing)
         self.assertIs(graph.marked, first)
+        # The thicker border doesn't move what's inside.
+        self.assertEqual(card.title.geometry(), title)
         # The flash is gone after a moment, and the mark stays.
         QTest.qWait(2200)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, the stubs list qWait as a method.
         self.assertFalse(card.flashing)

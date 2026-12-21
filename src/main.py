@@ -78,7 +78,9 @@ class App(QMainWindow):
         # Construct GUI
         self.logger.debug("Constructing GUI")
         # Scrolling a page over a dropdown scrolls the page, everywhere in the app.
-        guard_wheel(QApplication.instance())  # pyright: ignore[reportArgumentType]  There's always a QApplication by now.
+        app = QApplication.instance()
+        assert isinstance(app, QApplication)
+        guard_wheel(app)
         self.setWindowTitle("Wordweaver")
         self.resize(1240, 800)
         self.setMinimumSize(900, 600)

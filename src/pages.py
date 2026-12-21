@@ -14,6 +14,8 @@ from wordweaver_project import Language, LanguageKind, Project
 
 # How many symbols a Language card shows before cutting off.
 PREVIEW_SYMBOLS = 18
+# The room inside a Language card's border, in pixels.
+CARD_PADDING = 16
 # How long a card found from the family graph keeps its accent border, then how long that takes to fade, in milliseconds.
 FLASH_MS = 1100
 FADE_MS = 400
@@ -65,7 +67,7 @@ class LanguageCard(Card):
         :param follows: bool: Whether any of its Loanwords follow their source, so it can be Recalculated without parents.
         :param shared: list[str] | None: Its suggested shared ancestors, in words, like "Alpha and Beta start with the same 2 Changes".
         """
-        super().__init__(page, padding=16, spacing=10)
+        super().__init__(page, padding=CARD_PADDING, spacing=10)
         self.language = language
         self.setObjectName("LanguageCard")
         self.setFixedWidth(300)
@@ -196,13 +198,16 @@ class LanguageCard(Card):
         self._fade.setEndValue(QColor(theme.color("border")))
         self._fade.start()
 
-    def _set_border(self, color):
-        # A 2px border all the way through, so the card's contents don't shift as it fades.
+    def _set_border(self, color: QColor):
+        # The colors come from the theme, but a fade needs every step in between, so it's styled here and not in theme.py.
+        # The border is 1px thicker than a card's, so the padding is 1px thinner and the contents don't move.
         self.setStyleSheet(f"QFrame#LanguageCard {{ border: 2px solid {QColor(color).name()}; }}")
+        self.content.setContentsMargins(*[CARD_PADDING - 1] * 4)
 
     def _end_flash(self):
         self.flashing = False
         self.setStyleSheet("")
+        self.content.setContentsMargins(*[CARD_PADDING] * 4)
 
 class OverviewPage(QWidget):
     """The Project at a glance: every Language as a card."""
@@ -302,7 +307,7 @@ class OverviewPage(QWidget):
         add.clicked.connect(self.add_requested)
         self.cards.addWidget(add)
         self.family_graph.set_project(project, current)
-        self.family_scroll.fit()
+        self.family_scroll.recenter()
         self.family_section.setVisible(len(project.descents) > 0)
 
 __all__ = ["WelcomePage", "OverviewPage"]

@@ -5,7 +5,7 @@
 from collections.abc import Callable
 
 from PyQt6.QtCore import QEvent, QMargins, QObject, QPoint, QPointF, QRect, QSize, Qt, pyqtSignal
-from PyQt6.QtGui import QFont, QFontMetrics, QGuiApplication, QWheelEvent
+from PyQt6.QtGui import QFont, QFontMetrics, QGuiApplication, QResizeEvent, QWheelEvent
 from PyQt6.QtWidgets import (QAbstractSlider, QAbstractSpinBox, QApplication, QComboBox, QFrame, QHBoxLayout, QLabel, QLayout, QPushButton,
                              QScrollArea, QScrollBar, QSizePolicy, QVBoxLayout, QWidget)
 
@@ -70,7 +70,7 @@ class Button(QPushButton):
         """The button's text, even when it's cut off with "…"."""
         return self._full_text
 
-    def resizeEvent(self, e):
+    def resizeEvent(self, e: QResizeEvent | None):
         super().resizeEvent(e)
         self._elide()
 
@@ -378,8 +378,10 @@ class WheelGuard(QObject):
         if a1.type() == QEvent.Type.Polish and a0.focusPolicy() == Qt.FocusPolicy.WheelFocus:
             # Qt focuses a WheelFocus widget before the wheel reaches it, so the wheel alone would never pass by.
             a0.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        elif a1.type() == QEvent.Type.Wheel and not a0.hasFocus():
-            _pass_up(a0, a1)  # pyright: ignore[reportArgumentType]  It's a QWheelEvent.
+        elif isinstance(a1, QWheelEvent) and not a0.hasFocus():
+            _pass_up(a0, a1)
+            # Accepted, so Qt doesn't pass a real wheel up a second time on its own.
+            a1.accept()
             return True
         return False
 

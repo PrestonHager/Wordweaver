@@ -7,7 +7,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 from PyQt6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QTimer, pyqtSignal
-from PyQt6.QtGui import QColor, QFont, QFontMetrics, QMouseEvent, QPainter, QPainterPath, QPen, QPolygonF
+from PyQt6.QtGui import QColor, QFont, QFontMetrics, QMouseEvent, QPainter, QPainterPath, QPen, QPolygonF, QResizeEvent
 from PyQt6.QtWidgets import QApplication, QFrame, QScrollArea, QSizePolicy, QToolTip, QWidget
 
 from descent import Descent
@@ -128,6 +128,10 @@ def crossings(layout: FamilyLayout) -> int:
                 count += 1
     return count
 
+def _row_width(row: tuple[int, ...], node_width: int) -> int:
+    # How wide a row is with boxes `node_width` wide. Waypoints only need room for a line to pass.
+    return sum(node_width if id >= 0 else WAYPOINT_WIDTH for id in row) + max(len(row) - 1, 0) * COLUMN_GAP
+
 class FamilyGraph(QWidget):
     """Draws a Project's Languages as a family tree, or a graph when a Language has several parents.
 
@@ -154,9 +158,9 @@ class FamilyGraph(QWidget):
         self._pressing = False
         self._marked: int | None = None
         # A click waits to see whether it's the start of a double-click, so a double-click doesn't find the card too.
-        self._click = QTimer(self)
-        self._click.setSingleShot(True)
-        self._click.timeout.connect(self._clicked)
+        self._single_click = QTimer(self)
+        self._single_click.setSingleShot(True)
+        self._single_click.timeout.connect(self._clicked)
         self._clicked_id: int | None = None
         self._node_width = NODE_WIDTH
         theme.changed.connect(self.update)
@@ -192,17 +196,17 @@ class FamilyGraph(QWidget):
         for row in self._layout.generations:
             nodes = sum(1 for id in row if id >= 0)
             if nodes:
-                room = width - 4 - sum(WAYPOINT_WIDTH for id in row if id < 0) - max(len(row) - 1, 0) * COLUMN_GAP
-                node_width = min(node_width, room // nodes)
+                # The room left for boxes is what the row would take with boxes of no width.
+                node_width = min(node_width, int(width - 4 - _row_width(row, 0)) // nodes)
         node_width = max(node_width, MIN_NODE_WIDTH)
         if node_width != self._node_width:
             self._node_width = node_width
             self._place()
 
     def _place(self):
-        # Each row is centered on the widest one. Waypoints only need room for a line to pass.
+        # Each row is centered on the widest one.
         def width_of(row: tuple[int, ...]) -> float:
-            return sum(self._node_width if id >= 0 else WAYPOINT_WIDTH for id in row) + max(len(row) - 1, 0) * COLUMN_GAP
+            return _row_width(row, self._node_width)
         width = max((width_of(row) for row in self._layout.generations), default=0)
         self._rects = {}
         for r, row in enumerate(self._layout.generations):
@@ -269,7 +273,7 @@ class FamilyGraph(QWidget):
         # Only a press and release in the same place counts, so dragging off a box, or onto one, cancels.
         if language is not None and language.id == pressed:
             self._clicked_id = language.id
-            self._click.start(QApplication.doubleClickInterval())
+            self._single_click.start(QApplication.doubleClickInterval())
         elif language is None and pressed is None and self._marked is not None:
             self._marked = None
             self.update()
@@ -278,9 +282,11 @@ class FamilyGraph(QWidget):
         if a0 is None or a0.button() != Qt.MouseButton.LeftButton:
             return
         # The first click of it is still waiting, so it never finds the card.
-        self._click.stop()
+        waiting = self._single_click.isActive()
+        self._single_click.stop()
         language = self.language_at(a0.position())
-        if language is not None:
+        # Both clicks have to be on the same box, so one that lands on its neighbor edits nothing.
+        if language is not None and waiting and language.id == self._clicked_id:
             self.language_picked.emit(language)
 
     def _clicked(self):
@@ -425,9 +431,26 @@ class FamilyGraphScroll(QScrollArea):
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         # A graph that scrolls starts in the middle, where the oldest Languages usually are, instead of at its left edge.
+        # It stays centered as the window resizes until you scroll it, and only a new layout centers it again.
+        self._recenter = True
         bar = self.horizontalScrollBar()
         assert bar is not None
-        bar.rangeChanged.connect(lambda _, maximum: bar.setValue(maximum // 2))
+        bar.rangeChanged.connect(self._center)
+        # Once you scroll it yourself, it stays where you put it.
+        bar.actionTriggered.connect(self._stop_centering)
+
+    def recenter(self):
+        """Fit the graph again after its Languages change, scrolled back to the middle."""
+        self._recenter = True
+        self.fit()
+
+    def _center(self, _minimum: int, maximum: int):
+        bar = self.horizontalScrollBar()
+        if self._recenter and bar is not None:
+            bar.setValue(maximum // 2)
+
+    def _stop_centering(self, _action: int):
+        self._recenter = False
 
     def fit(self):
         """Fit the graph to the width there is, after its Languages change or this resizes."""
@@ -437,7 +460,7 @@ class FamilyGraphScroll(QScrollArea):
         scrolls = self.graph.width() > viewport.width()
         self.setFixedHeight(self.graph.height() + (bar.sizeHint().height() if scrolls else 0))
 
-    def resizeEvent(self, a0):
+    def resizeEvent(self, a0: QResizeEvent | None):
         super().resizeEvent(a0)
         self.fit()
 
