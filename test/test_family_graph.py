@@ -16,6 +16,7 @@ from PyQt6.QtWidgets import QApplication, QScrollArea, QToolTip, QWidget
 
 from family_graph import FamilyGraph, crossings, family_layout
 from main import App
+from pages import LanguageCard
 from theme import theme
 from wordweaver_project import LanguageKind, Project
 
@@ -24,6 +25,16 @@ app = QApplication.instance() or QApplication([])
 def click(widget: QWidget, point: QPoint):
     # The stubs only list QTest.mouseClick for a QWindow, but it takes a QWidget too.
     QTest.mouseClick(widget, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, point)  # pyright: ignore[reportArgumentType, reportCallIssue]  PyQt6 stub bug.
+
+def double_click(widget: QWidget, point: QPoint):
+    # Qt sends a press and release, then a double-click and release, the way a real double-click comes in.
+    click(widget, point)
+    QTest.mouseDClick(widget, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, point)  # pyright: ignore[reportArgumentType, reportCallIssue]  PyQt6 stub bug.
+
+def wait_for_single_click():
+    # A click only counts as a single click once a double-click can't follow it.
+    interval = QApplication.doubleClickInterval()
+    QTest.qWait(interval + 50)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, the stubs list qWait as a method.
 
 class TestFamilyLayout(unittest.TestCase):
     def test_no_links_puts_every_language_in_one_row(self):
@@ -103,19 +114,31 @@ class TestFamilyGraph(unittest.TestCase):
         self.assertGreater(creole.top(), self.graph.node_rect(self.west).bottom())
         self.assertGreater(creole.top(), self.graph.node_rect(self.east).bottom())
 
-    def test_clicking_a_box_picks_its_language(self):
-        picked = []
+    def test_double_clicking_a_box_picks_its_language(self):
+        picked, found = [], []
         self.graph.language_picked.connect(picked.append)
+        self.graph.language_found.connect(found.append)
         center = self.graph.node_rect(self.east).center().toPoint()
-        click(self.graph, center)
+        double_click(self.graph, center)
+        wait_for_single_click()
         self.assertEqual(picked, [self.east])
-        # Clicking between the boxes picks nothing.
-        click(self.graph, QPoint(1, self.graph.height() - 1))
+        self.assertEqual(found, [])
+        # Double-clicking between the boxes picks nothing.
+        double_click(self.graph, QPoint(1, self.graph.height() - 1))
+        wait_for_single_click()
         self.assertEqual(picked, [self.east])
 
+    def test_clicking_a_box_finds_its_language(self):
+        found = []
+        self.graph.language_found.connect(found.append)
+        click(self.graph, self.graph.node_rect(self.east).center().toPoint())
+        wait_for_single_click()
+        self.assertEqual(found, [self.east])
+        self.assertIs(self.graph.marked, self.east)
+
     def test_tooltip_gives_the_kind_and_parents(self):
-        self.assertEqual(self.graph.tooltip(self.creole), "Creole (Creole)\nDescends from West, East\nClick to edit it")
-        self.assertEqual(self.graph.tooltip(self.proto), "Proto-Test (Proto-Language)\nClick to edit it")
+        self.assertEqual(self.graph.tooltip(self.creole), "Creole (Creole)\nDescends from West, East\nClick to find its card, double-click to edit it")
+        self.assertEqual(self.graph.tooltip(self.proto), "Proto-Test (Proto-Language)\nClick to find its card, double-click to edit it")
         # Hovering over a box shows it.
         self.graph.show()
         point = self.graph.node_rect(self.creole).center().toPoint()
@@ -208,15 +231,77 @@ class TestFamilyGraphOnOverview(unittest.TestCase):
         self.assertFalse(page.family_section.isHidden())
         self.assertEqual(page.family_graph.graph_layout.generations, ((self.proto.id,), (daughter.id,)))
 
-    def test_clicking_a_language_opens_it_for_editing(self):
+    def test_double_clicking_a_language_opens_it_for_editing(self):
         daughter = self.project.add_daughter(self.proto, "Test")
         self.window._update_project_view()
         graph = self.window.overview_page.family_graph
-        center = graph.node_rect(daughter).center().toPoint()
-        click(graph, center)
+        double_click(graph, graph.node_rect(daughter).center().toPoint())
+        wait_for_single_click()
         self.assertIs(self.window.language, daughter)
         self.assertIs(self.window.pages.currentWidget(), self.window.lexicon_page)
         self.assertEqual(self.window.language_picker.currentText(), "Test")
+        # A double-click only edits it, so its card doesn't flash too.
+        self.assertFalse(self.card(daughter).flashing)
+
+    def card(self, language):
+        return next(card for card in self.window.overview_page.cards_box.findChildren(LanguageCard) if card.language is language)
+
+    def test_clicking_a_language_finds_its_card(self):
+        daughters = [self.project.add_daughter(self.proto, f"Daughter {i}") for i in range(6)]
+        self.window._update_project_view()
+        self.window.resize(1240, 800)
+        self.window.show()
+        app.processEvents()
+        page = self.window.overview_page
+        scroll = page.findChild(QScrollArea)
+        assert scroll is not None
+        # Start at the bottom, where the graph is, so the first card is out of view.
+        bar = scroll.verticalScrollBar()
+        assert bar is not None
+        bar.setValue(bar.maximum())
+        app.processEvents()
+        graph = page.family_graph
+        first = daughters[0]
+        click(graph, graph.node_rect(first).center().toPoint())
+        wait_for_single_click()
+        # It stays on the Overview, scrolled to the card, which flashes.
+        self.assertIs(self.window.pages.currentWidget(), page)
+        card = self.card(first)
+        viewport = scroll.viewport()
+        assert viewport is not None
+        top = card.mapToGlobal(QPoint()).y() - viewport.mapToGlobal(QPoint()).y()
+        self.assertGreaterEqual(top, 0)
+        self.assertLessEqual(top + card.height(), viewport.height())
+        self.assertTrue(card.flashing)
+        self.assertIs(graph.marked, first)
+        # The flash is gone after a moment, and the mark stays.
+        QTest.qWait(2200)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, the stubs list qWait as a method.
+        self.assertFalse(card.flashing)
+        self.assertIs(graph.marked, first)
+
+    def test_the_mark_moves_or_clears_with_the_next_click(self):
+        first, second = self.project.add_daughter(self.proto, "First"), self.project.add_daughter(self.proto, "Second")
+        self.window._update_project_view()
+        graph = self.window.overview_page.family_graph
+        click(graph, graph.node_rect(first).center().toPoint())
+        wait_for_single_click()
+        click(graph, graph.node_rect(second).center().toPoint())
+        wait_for_single_click()
+        self.assertIs(graph.marked, second)
+        # Empty space, between the rows, clears it.
+        click(graph, QPoint(2, graph.node_rect(second).top().__int__() - 10))
+        wait_for_single_click()
+        self.assertIsNone(graph.marked)
+
+    def test_dragging_off_a_box_does_nothing(self):
+        daughter = self.project.add_daughter(self.proto, "Test")
+        self.window._update_project_view()
+        graph = self.window.overview_page.family_graph
+        QTest.mousePress(graph, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, graph.node_rect(daughter).center().toPoint())  # pyright: ignore[reportArgumentType, reportCallIssue]  PyQt6 stub bug.
+        QTest.mouseRelease(graph, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(1, 1))  # pyright: ignore[reportArgumentType, reportCallIssue]  PyQt6 stub bug.
+        wait_for_single_click()
+        self.assertIsNone(graph.marked)
+        self.assertFalse(self.card(daughter).flashing)
 
     def test_kind_changes_show_in_the_graph(self):
         daughter = self.project.add_daughter(self.proto, "Test")

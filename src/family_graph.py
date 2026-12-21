@@ -6,9 +6,9 @@
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from PyQt6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, pyqtSignal
+from PyQt6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QFontMetrics, QMouseEvent, QPainter, QPainterPath, QPen, QPolygonF
-from PyQt6.QtWidgets import QFrame, QScrollArea, QSizePolicy, QToolTip, QWidget
+from PyQt6.QtWidgets import QApplication, QFrame, QScrollArea, QSizePolicy, QToolTip, QWidget
 
 from descent import Descent
 from theme import theme
@@ -132,10 +132,12 @@ class FamilyGraph(QWidget):
     """Draws a Project's Languages as a family tree, or a graph when a Language has several parents.
 
     Each box shows a Language's name and Language Kind, and arrows run from parent to daughter.
-    Clicking a box sends `language_picked` with that Language.
+    Clicking a box marks it and its links, and sends `language_found` to find its card.
+    Clicking empty space clears the mark. Double-clicking a box sends `language_picked`, to edit that Language.
     """
 
     language_picked = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
+    language_found = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)  # pyright: ignore[reportArgumentType]  PyQt6 stub bug, see pyproject.
@@ -149,6 +151,13 @@ class FamilyGraph(QWidget):
         self._routes: dict[tuple[int, int], tuple[int, ...]] = {}
         self._hovered: int | None = None
         self._pressed: int | None = None
+        self._pressing = False
+        self._marked: int | None = None
+        # A click waits to see whether it's the start of a double-click, so a double-click doesn't find the card too.
+        self._click = QTimer(self)
+        self._click.setSingleShot(True)
+        self._click.timeout.connect(self._clicked)
+        self._clicked_id: int | None = None
         self._node_width = NODE_WIDTH
         theme.changed.connect(self.update)
 
@@ -165,7 +174,14 @@ class FamilyGraph(QWidget):
                                      ((descent.parent_id, descent.daughter_id) for descent in project.descents))
         self._routes = dict(zip(self._layout.links, self._layout.waypoints))
         self._hovered = self._pressed = None
+        if self._marked is not None and self._language(self._marked) is None:
+            self._marked = None
         self._place()
+
+    @property
+    def marked(self) -> Language | None:
+        """The Language last clicked, if it's still marked."""
+        return self._language(self._marked) if self._marked is not None else None
 
     def fit_width(self, width: int):
         """Make the boxes as wide as they can be, up to NODE_WIDTH, with the widest row still fitting in `width` pixels.
@@ -243,15 +259,36 @@ class FamilyGraph(QWidget):
             return
         language = self.language_at(a0.position())
         self._pressed = language.id if language is not None else None
+        self._pressing = True
 
     def mouseReleaseEvent(self, a0: QMouseEvent | None):
-        if a0 is None or a0.button() != Qt.MouseButton.LeftButton:
+        if a0 is None or a0.button() != Qt.MouseButton.LeftButton or not self._pressing:
             return
         language = self.language_at(a0.position())
-        pressed, self._pressed = self._pressed, None
-        # Only a press and release on the same box counts, so dragging off one cancels.
+        pressed, self._pressed, self._pressing = self._pressed, None, False
+        # Only a press and release in the same place counts, so dragging off a box, or onto one, cancels.
         if language is not None and language.id == pressed:
+            self._clicked_id = language.id
+            self._click.start(QApplication.doubleClickInterval())
+        elif language is None and pressed is None and self._marked is not None:
+            self._marked = None
+            self.update()
+
+    def mouseDoubleClickEvent(self, a0: QMouseEvent | None):
+        if a0 is None or a0.button() != Qt.MouseButton.LeftButton:
+            return
+        # The first click of it is still waiting, so it never finds the card.
+        self._click.stop()
+        language = self.language_at(a0.position())
+        if language is not None:
             self.language_picked.emit(language)
+
+    def _clicked(self):
+        language = self._language(self._clicked_id) if self._clicked_id is not None else None
+        if language is not None:
+            self._marked = language.id
+            self.update()
+            self.language_found.emit(language)
 
     def event(self, a0: QEvent | None) -> bool:
         # Each box's tooltip says where the Language came from.
@@ -271,7 +308,7 @@ class FamilyGraph(QWidget):
         parents = self._project.descents.parents(language)
         if parents:
             lines.append("Descends from " + ", ".join(parent.name for parent in parents))
-        lines.append("Click to edit it")
+        lines.append("Click to find its card, double-click to edit it")
         return "\n".join(lines)
 
     # Drawing: the links first, so the boxes sit on top of them.
@@ -290,13 +327,17 @@ class FamilyGraph(QWidget):
 
     def _paint_links(self, painter: QPainter):
         assert self._project is not None
-        color = QColor(theme.color("muted"))
-        painter.setPen(QPen(color, 1.5))
+        muted, accent = QColor(theme.color("muted")), QColor(theme.color("accent"))
         descents = list(self._project.descents)
-        for descent in descents:
+        # The marked Language's links are drawn last, so they sit on top of the others.
+        def is_marked(d: Descent) -> bool:
+            return self._marked in (d.parent_id, d.daughter_id)
+        for descent in sorted(descents, key=is_marked):
             parent, daughter = self._language(descent.parent_id), self._language(descent.daughter_id)
             if parent is None or daughter is None:
                 continue
+            color = accent if is_marked(descent) else muted
+            painter.setPen(QPen(color, 2.5 if is_marked(descent) else 1.5))
             # Spread the ends out when a box has several links, so they don't sit on top of each other.
             start = self._port(self.node_rect(parent), descent, [d for d in descents if d.parent_id == parent.id], bottom=True)
             end = self._port(self.node_rect(daughter), descent, [d for d in descents if d.daughter_id == daughter.id], bottom=False)
@@ -338,7 +379,10 @@ class FamilyGraph(QWidget):
         current = language is self._current
         hovered = language.id == self._hovered
         fill = theme.color("accent_soft" if current else "surface")
-        if current:
+        # The marked box gets a thicker outline, which stands apart from the filled box of the one being edited.
+        if language.id == self._marked:
+            pen = QPen(QColor(theme.color("accent")), 3)
+        elif current:
             pen = QPen(QColor(theme.color("accent")), 2)
         elif hovered:
             pen = QPen(QColor(theme.color("accent")), 1.5)
