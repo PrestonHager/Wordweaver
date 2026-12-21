@@ -20,7 +20,7 @@ def stress_of(language: "Language") -> str | None:
     return enum_name(language.phonotactics.stress_rule)
 
 def language_shape(project: "Project", language: "Language") -> dict:
-    """A Language: its settings, sounds, family and how many Entries it has."""
+    """A Language: its settings, Phonemes, family and how many Entries it has."""
     descents = project.descents
     return {
         "id": language.id,

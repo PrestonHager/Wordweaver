@@ -19,14 +19,11 @@ from urllib.parse import quote, unquote
 
 import wwapi
 from wwapi.errors import WWError
-from wwapi.introspect import Operation, input_schema, operations
+from wwapi.introspect import Operation, input_schema, operations, schema_problem
 from wwapi.project import WWProject
 
 PROTOCOL_VERSION = "2025-06-18"
 SERVER_NAME = "wordweaver"
-
-# Operations that aren't tools: the server has one project, opened when it starts.
-NOT_TOOLS = frozenset()
 
 INSTRUCTIONS = """This server edits one Wordweaver conlang project through Wordweaver's own model, so every change follows the app's rules.
 Languages, Scripts and Orthographies are named by name or ID, and Entries by ID or by a Gloss that's unique in their Lexicon.
@@ -45,7 +42,7 @@ RESOURCE_NOT_FOUND = -32002
 
 RESOURCE_TEMPLATES = [
     {"uriTemplate": "ww://language/{name}", "name": "language", "title": "Language",
-     "description": "One Language: its settings, sounds, family and how many Entries it has. Like ww_language.", "mimeType": "application/json"},
+     "description": "One Language: its settings, Phonemes, family and how many Entries it has. Like ww_language.", "mimeType": "application/json"},
     {"uriTemplate": "ww://link/{parent}/{daughter}", "name": "link", "title": "Descent link",
      "description": "One Descent link, with its Changes in order and its Intermediate Stages.", "mimeType": "application/json"},
     {"uriTemplate": "ww://script/{name}", "name": "script", "title": "Script",
@@ -83,7 +80,7 @@ class Server:
     def __init__(self, project: WWProject, log: Callable[[str], None] = lambda message: print(message, file=sys.stderr)):
         self.project = project
         self.log = log
-        self.operations = {tool_name(op): op for op in operations(WWProject) if op.name not in NOT_TOOLS}
+        self.operations = {tool_name(op): op for op in operations(WWProject)}
         self.methods: dict[str, Callable[[dict], Any]] = {
             "initialize": self._initialize,
             "ping": lambda params: {},
@@ -140,19 +137,27 @@ class Server:
         if operation is None:
             raise RpcError(INVALID_PARAMS, f"Unknown tool {name}")
         arguments = dict(params.get("arguments") or {})
-        save = bool(arguments.pop("save", True)) if operation.kind == "mutate" else False
+        save = arguments.pop("save", True) if operation.kind == "mutate" else False
+        if not isinstance(save, bool):
+            return self._tool_error(f"Bad arguments for {name}: save has to be true or false, not {json.dumps(save)}")
         known = {param.name for param in operation.params}
         unknown = sorted(set(arguments) - known)
         missing = [param.name for param in operation.params if param.required and param.name not in arguments]
         if unknown or missing:
             problems = ([f"unknown arguments {', '.join(unknown)}"] if unknown else []) + ([f"missing {', '.join(missing)}"] if missing else [])
             return self._tool_error(f"Bad arguments for {name}: {'; '.join(problems)}. It takes: {', '.join(sorted(known)) or 'nothing'}")
+        # Check the arguments against the schema tools/list gave, so a wrong type is an error before anything changes.
+        properties = input_schema(operation)["properties"]
+        for key, value in arguments.items():
+            problem = schema_problem(properties[key], value)
+            if problem is not None:
+                return self._tool_error(f"Bad arguments for {name}: {key}: {problem}")
         try:
             result = getattr(self.project, operation.name)(**arguments)
         except WWError as error:
             return self._tool_error(str(error))
-        except (TypeError, ValueError, KeyError) as error:
-            # The model's own checks, which the API didn't turn into a WWError, and arguments of the wrong type.
+        except Exception as error:
+            # Anything else that went wrong in the operation is still the tool's answer, so the agent sees it.
             self.log(traceback.format_exc())
             return self._tool_error(f"{type(error).__name__}: {error}")
         if save:

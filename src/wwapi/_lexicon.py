@@ -45,7 +45,7 @@ class LexiconMixin(Base):
         """Add an Entry to a Language's Lexicon, with one Definition.
 
         :param language: The Language's name or ID.
-        :param form: How it's said, in IPA. It's split into the Language's Phonemes, and every sound has to be in its Phoneme Inventory.
+        :param form: How it's said, in IPA. It's split into the Language's Phonemes, and each one has to be in its Phoneme Inventory.
             An empty Form makes an unfinished Entry.
         :param glosses: The Definition's Glosses, like ["dog", "hound"]. It needs at least one.
         :param description: A longer description for the Definition.

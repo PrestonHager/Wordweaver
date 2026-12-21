@@ -11,11 +11,11 @@ from wwapi._base import model_errors, operation
 from wwapi._changes import family_order
 from wwapi._lexicon import LexiconMixin
 from wwapi._scripts import svg_path
-from wwapi._sounds import SoundsMixin
+from wwapi._languages import LanguagesMixin
 from wwapi.shapes import stress_of
 
-# The folders docs writes in. Pages it wrote before that are gone now are removed from these, and nothing else is touched.
-FOLDERS = ("languages", "links", "derivations", "scripts")
+# The list of files docs wrote last time, in the folder, so running it again removes only its own pages that are gone now.
+MANIFEST = ".wordweaver-docs"
 # How many Glyphs a script sheet puts in a row.
 SHEET_COLUMNS = 8
 
@@ -33,17 +33,18 @@ def table(headers: list[str], rows: list[list]) -> list[str]:
     lines += ["| " + " | ".join(cell(value) for value in row) + " |" for row in rows]
     return lines
 
-class DocsMixin(SoundsMixin, LexiconMixin):
+class DocsMixin(LanguagesMixin, LexiconMixin):
     # Docs reads the family tree and follows Etymons the same way the operations do, so it builds on their mixins.
 
     @operation()
     def docs(self, folder: str) -> dict:
-        """Write Markdown pages about the project into a folder: an index, a page per Language (sounds, Phoneme Classes, stress,
+        """Write Markdown pages about the project into a folder: an index, a page per Language (Phoneme Inventory, Phoneme Classes, stress,
         Phonotactics, Allophones and Lexicon), a page per Descent link (its Changes in order), the family tree as Mermaid,
         a derivation table per root Language (each root Entry's Forms in every Language below it), and a sheet per Script with
         an SVG of its Glyphs.
 
-        Running it again rewrites the pages, and removes the ones it wrote before for things that are gone. Other files in the folder are left alone.
+        Running it again rewrites the pages, and removes the ones it wrote before for things that are gone. It keeps the list of
+        what it wrote in a .wordweaver-docs file there, and other files in the folder are left alone.
 
         :param folder: The folder to write in. It's made if it isn't there.
         """
@@ -91,7 +92,7 @@ class DocsMixin(SoundsMixin, LexiconMixin):
                 lines += [""]
             if descents.is_out_of_date(language):
                 lines += ["**Out of date**: Recalculate it to bring in its parents' changes.", ""]
-            lines += ["## Sounds", "", "Phonemes: " + (" ".join(f"/{s}/" for s in language.inventory.symbols) or "none yet"), ""]
+            lines += ["## Phonemes", "", "Phoneme Inventory: " + (" ".join(f"/{s}/" for s in language.inventory.symbols) or "none yet"), ""]
             stress = stress_of(language)
             lines += [f"Stress: {stress if stress is not None else 'not used'}", ""]
             classes = [c for c in language.classes if c.symbols]
@@ -167,17 +168,23 @@ class DocsMixin(SoundsMixin, LexiconMixin):
 
         with model_errors():
             os.makedirs(folder, exist_ok=True)
-            for sub in FOLDERS:
-                directory = os.path.join(folder, sub)
-                if os.path.isdir(directory):
-                    for file in os.listdir(directory):
-                        if file.endswith((".md", ".svg")) and f"{sub}/{file}" not in pages:
-                            os.remove(os.path.join(directory, file))
+            manifest = os.path.join(folder, MANIFEST)
+            if os.path.exists(manifest):
+                with open(manifest, encoding="utf-8") as file:
+                    written_before = [line.strip() for line in file if line.strip()]
+                for name in written_before:
+                    # Only plain relative paths, so a hand-edited manifest can't remove anything outside the folder.
+                    if name not in pages and ".." not in name.split("/") and not os.path.isabs(name):
+                        target = os.path.join(folder, *name.split("/"))
+                        if os.path.isfile(target):
+                            os.remove(target)
             for name, text in pages.items():
                 target = os.path.join(folder, *name.split("/"))
                 os.makedirs(os.path.dirname(target), exist_ok=True)
                 with open(target, "w", encoding="utf-8", newline="\n") as file:
                     file.write(text)
+            with open(manifest, "w", encoding="utf-8", newline="\n") as file:
+                file.write("".join(f"{name}\n" for name in pages))
         return {"folder": folder, "files": list(pages)}
 
     def _sheet(self, script) -> str:

@@ -1,6 +1,6 @@
-# wwapi/_sounds.py
+# wwapi/_languages.py
 
-"""Languages and sounds: the family, each Language's settings, Phoneme Inventory, Phoneme Classes, Phonotactics and Allophones."""
+"""Languages and their Phonemes: the family, each Language's settings, Phoneme Inventory, Phoneme Classes, Phonotactics and Allophones."""
 
 from typing import Literal
 
@@ -15,7 +15,7 @@ from wwapi.shapes import allophone_rule_shape, class_shape, language_shape, link
 # What `stress` takes to turn Stress off.
 NO_STRESS = "none"
 
-class SoundsMixin(Base):
+class LanguagesMixin(Base):
     # The family.
 
     @mutation
@@ -128,7 +128,7 @@ class SoundsMixin(Base):
             lines.append(f"    L{descent.parent_id} --> L{descent.daughter_id}")
         return {"mermaid": "\n".join(lines)}
 
-    # Sounds.
+    # Phonemes.
 
     @mutation
     def set_phonemes(self, language: Ref, ipa: list[str]) -> dict:

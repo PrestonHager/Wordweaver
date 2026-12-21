@@ -139,11 +139,15 @@ class ChangesMixin(Base):
 
         :param parent: The parent's name or ID.
         :param daughter: The daughter's name or ID.
-        :param change: A Change on the link, by its index, or the notation of a new Sound Change to try, like "s > h / _#".
+        :param change: A Change on the link, by its index (digits count as an index), or the notation of a new Sound Change to try,
+            like "s > h / _#".
         :param at: For new notation, where in the order to try it. By default, on the end.
         """
         descent = self._descent(parent, daughter)
         descents = self._project.descents
+        if isinstance(change, str) and change.strip().isdigit():
+            # From the CLI, or a client that sends every argument as a string. No notation is only digits.
+            change = int(change.strip())
         with model_errors():
             if isinstance(change, int):
                 rows = descents.preview_change(self._change(descent, change))
@@ -202,7 +206,7 @@ class ChangesMixin(Base):
 
     @operation()
     def check(self, expectations: list[dict]) -> dict:
-        """Check that Entries have the Forms you expect, like a test for a family's sound laws.
+        """Check that Entries have the Forms you expect, like a test for a family's Regular Changes.
 
         Each expectation is {"language", "gloss", "form"}. Gives back the ones that don't match, with the Forms the Entries with
         that Gloss do have (none if no Entry has it). Recalculate first, since daughters only change then.

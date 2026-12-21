@@ -71,12 +71,12 @@ class OrthographyMixin(Base):
         """
         target = self._language(language)
         found = self._orthography(target, orthography)
-        sounds = Form.parse(phonemes, target.inventory.symbols).phonemes if isinstance(phonemes, str) else tuple(p.strip() for p in phonemes)
+        phonemes_spelled = Form.parse(phonemes, target.inventory.symbols).phonemes if isinstance(phonemes, str) else tuple(p.strip() for p in phonemes)
         written = [self._grapheme(found.script, ref) for ref in graphemes]
         spelling_unit = parse_enum("spelling unit", SpellingUnit, unit)
         context = Context(self._side(target, before), self._side(target, after))
         with model_errors():
-            rule = found.add_rule(sounds, written, context, spelling_unit)
+            rule = found.add_rule(phonemes_spelled, written, context, spelling_unit)
         return rule_shape(found, rule)
 
     @mutation

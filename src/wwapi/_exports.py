@@ -1,6 +1,6 @@
 # wwapi/_exports.py
 
-"""The app's exports: a Lexicon as CSV, a printable dictionary and a Grammar Sketch as PDF, and a Script as a font.
+"""The app's exports: a Lexicon as CSV, a Printable Dictionary and a Grammar Sketch as PDF, and a Script as a font.
 
 Each one uses the same code as the app's Export menu, so the files are the same as the app makes.
 """
@@ -29,7 +29,7 @@ class ExportsMixin(Base):
 
     @operation()
     def export_dictionary_pdf(self, language: Ref, path: str, conlang_to_native: bool = True, native_to_conlang: bool = True) -> dict:
-        """Write a Language's printable dictionary to a PDF: a title page, the Entries sorted by their primary Orthography's spelling,
+        """Write a Language's Printable Dictionary to a PDF: a title page, the Entries sorted by their primary Orthography's spelling,
         and an index sorted by Gloss.
 
         :param language: The Language's name or ID.

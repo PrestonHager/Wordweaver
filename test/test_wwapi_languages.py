@@ -1,4 +1,4 @@
-# test/test_wwapi_sounds.py
+# test/test_wwapi_languages.py
 
 import json
 import sys
@@ -36,7 +36,7 @@ class TestLanguages(SoundsCase):
         self.assertEqual(result["out_of_date_languages"], ["Sea"])
         json.dumps(result)
 
-    def test_add_daughter_links_it_and_copies_the_sounds(self):
+    def test_add_daughter_links_it_and_copies_the_phonemes(self):
         self.ww.add_daughter("Proto-Sea", "Sea", "dialect", "The island dialect")
         sea = self.ww.language("Sea")
         self.assertEqual(sea["parents"], ["Proto-Sea"])
@@ -218,6 +218,23 @@ class TestMcpSaving(SoundsCase):
         self.assertIn("save", tools["ww_add_language"]["inputSchema"]["properties"])
         self.assertNotIn("save", tools["ww_language"]["inputSchema"]["properties"])
         self.assertEqual(tools["ww_add_language"]["inputSchema"]["properties"]["kind"]["default"], "language")
+
+    def test_arguments_of_the_wrong_type_are_an_error_before_anything_changes(self):
+        server = Server(self.ww)
+        result = self.call(server, "ww_add_entry", language="Proto-Sea", form="ta", glosses="dog", save=False)
+        self.assertTrue(result["isError"])
+        self.assertIn("glosses", result["content"][0]["text"])
+        self.assertEqual(self.ww.entries("Proto-Sea"), [])
+        self.assertTrue(self.call(server, "ww_add_language", name=123, save=False)["isError"])
+        self.assertTrue(self.call(server, "ww_add_language", name="Land", save="false")["isError"])
+        self.assertNotIn("Land", self.ww.summary()["languages"])
+
+class TestNames(SoundsCase):
+    def test_a_name_of_only_digits_is_found_when_no_id_matches(self):
+        self.ww.add_language("1066")
+        self.assertEqual(self.ww.language("1066")["name"], "1066")
+        proto_sea = self.ww.language("Proto-Sea")
+        self.assertEqual(self.ww.language(str(proto_sea["id"]))["name"], "Proto-Sea")
 
 if __name__ == "__main__":
     unittest.main()

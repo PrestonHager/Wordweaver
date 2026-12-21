@@ -53,7 +53,8 @@ def mutation(method: F) -> F:
 
 @contextlib.contextmanager
 def model_errors() -> Iterator[None]:
-    """Turn the model's own errors into Invalid, with the model's message, so callers see one kind of error for a broken rule."""
+    """Turn the model's own errors into WWErrors, with the model's message: a broken rule or a file that can't be written is Invalid,
+    and a missing record (KeyError) is NotFound. Callers then see one kind of error."""
     try:
         yield
     except WWError:
@@ -221,7 +222,7 @@ class Base:
         raise Ambiguous(f"{len(found)} Entries in {language.name} have the Gloss {ref!r}, so name one by ID: {candidates(found, describe)}")
 
     def _form(self, language: Language, text: str) -> Form:
-        """IPA text as a Form of the Language's Phonemes. Every sound has to be in its Phoneme Inventory."""
+        """IPA text as a Form of the Language's Phonemes. Each one has to be in its Phoneme Inventory."""
         symbols = language.inventory.symbols
         form = Form.parse(text, symbols)
         check = check_form(form, symbols)

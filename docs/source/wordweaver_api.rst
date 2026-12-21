@@ -116,12 +116,12 @@ Project
 - ``family_tree(format="mermaid")``: The family as a Mermaid flowchart, or as JSON with ``format="json"``.
 - ``docs(folder)``: Markdown pages about the project (see below).
 
-Languages and sounds
-~~~~~~~~~~~~~~~~~~~~
+Languages and Phonemes
+~~~~~~~~~~~~~~~~~~~~~~
 
 - ``languages()``, ``language(name)``: Every Language, or one.
 - ``add_language(name, kind, description)``: A new root Language. Kinds: language, proto-language, dialect, creole.
-- ``add_daughter(parent, name, kind, description)``: A daughter, starting with a copy of the parent's sounds.
+- ``add_daughter(parent, name, kind, description)``: A daughter, starting with a copy of the parent's Phonemes.
 - ``link(parent, daughter)``, ``unlink(parent, daughter)``: Add a second parent, like a creole's, or detach one.
 - ``set_language(name, kind, description, stress, rename)``: Edit a Language. ``stress`` is a rule like penultimate, or none.
 - ``set_phonemes``, ``add_phoneme``, ``remove_phoneme``: The Phoneme Inventory.
@@ -134,7 +134,7 @@ Lexicon
 
 - ``entries(language, search, gloss)``: The Lexicon, or the Entries that match.
 - ``entry(language, entry)``: One Entry, with its Definitions, Etymons and Competing Forms.
-- ``add_entry(language, form, glosses, description)``: A new Entry. Its Form has to use the Inventory's sounds.
+- ``add_entry(language, form, glosses, description)``: A new Entry. Its Form can only use Phonemes in the Phoneme Inventory.
 - ``set_entry(language, entry, form, glosses, description)``: Edit an Entry. Edits to inherited Entries are kept as Exceptions.
 - ``remove_entry(language, entry)``: Remove a hand-made Entry.
 - ``borrow(language, entry, borrower, follow_source)``: A Loanword, adapted to the borrower.
@@ -153,7 +153,7 @@ Changes
 - ``preview(parent, daughter, change, at)``: What a Change, or notation you're trying, does to each Entry.
 - ``trace(parent, daughter, entry)``: One Entry, step by step through the link.
 - ``recalculate(language)``: One Language, or every out-of-date one, parents first.
-- ``check(expectations)``: Which expected Forms don't match, so sound laws can be tested.
+- ``check(expectations)``: Which expected Forms don't match, so Regular Changes can be tested.
 
 Writing
 ~~~~~~~
@@ -179,6 +179,6 @@ The exports use the same code as the app's Export menu:
 ``export_lexicon_csv(language, path)``, ``export_dictionary_pdf(language, path)``, ``export_grammar_sketch_pdf(language, path)``
 and ``export_font(script, path)``.
 
-``docs(folder)`` writes Markdown about the whole project: an index, a page per Language with its sounds and Lexicon,
+``docs(folder)`` writes Markdown about the whole project: an index, a page per Language with its Phonemes and Lexicon,
 a page per link with its Changes in order, the family tree, a table per root Language of each word's Forms in its descendants,
 and a sheet per Script with an SVG of its Glyphs. Run it again after changes: it rewrites its pages and leaves your own files alone.

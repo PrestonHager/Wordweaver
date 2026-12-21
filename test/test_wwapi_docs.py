@@ -101,13 +101,15 @@ class TestDocs(unittest.TestCase):
         self.assertEqual({name: self.read(name) for name in again["files"]}, before)
 
     def test_running_it_again_drops_pages_that_are_gone_but_keeps_other_files(self):
-        with open(path.join(self.folder, "notes.md"), "w", encoding="utf-8") as file:
-            file.write("my notes")
+        for name in ("notes.md", "languages/my-notes.md"):
+            with open(path.join(self.folder, name), "w", encoding="utf-8") as file:
+                file.write("my notes")
         self.ww.set_language("Island", rename="Isle")
         self.ww.docs(self.folder)
         self.assertFalse(path.exists(path.join(self.folder, "languages/island.md")))
         self.assertTrue(path.exists(path.join(self.folder, "languages/isle.md")))
         self.assertTrue(path.exists(path.join(self.folder, "notes.md")))
+        self.assertTrue(path.exists(path.join(self.folder, "languages/my-notes.md")))
 
     def test_names_that_make_the_same_file_name_get_their_ids(self):
         self.ww.add_language("Sea!")
@@ -116,6 +118,15 @@ class TestDocs(unittest.TestCase):
         self.assertIn(f"languages/sea-{sea_bang['id']}.md", files)
         self.assertIn("languages/sea.md", files)
         self.assertEqual(len(os.listdir(path.join(self.folder, "languages"))), 4)
+
+    def test_it_never_removes_files_outside_the_folder(self):
+        outside = path.join(self.temp_dir.name, "keep.md")
+        with open(outside, "w", encoding="utf-8") as file:
+            file.write("keep")
+        with open(path.join(self.folder, ".wordweaver-docs"), "a", encoding="utf-8") as file:
+            file.write("../keep.md\n")
+        self.ww.docs(self.folder)
+        self.assertTrue(path.exists(outside))
 
 if __name__ == "__main__":
     unittest.main()

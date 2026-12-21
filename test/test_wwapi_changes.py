@@ -98,6 +98,8 @@ class TestPreviewAndTrace(unittest.TestCase):
         rows = self.ww.preview("Proto-Test", "Test", 0)
         dog = self.ww.entry("Proto-Test", "dog")
         self.assertEqual(rows, [{"entry_id": dog["id"], "gloss": "dog", "before": "kata", "after": "kada", "problem": None}])
+        # From the CLI, an index comes as digits.
+        self.assertEqual(self.ww.preview("Proto-Test", "Test", "0"), rows)
 
     def test_preview_notation_that_isnt_on_the_link_yet(self):
         rows = self.ww.preview("Proto-Test", "Test", "s > t")

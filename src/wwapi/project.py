@@ -13,10 +13,10 @@ from wwapi._exports import ExportsMixin
 from wwapi._lexicon import LexiconMixin
 from wwapi._orthography import OrthographyMixin
 from wwapi._scripts import ScriptsMixin
-from wwapi._sounds import SoundsMixin
+from wwapi._languages import LanguagesMixin
 from wwapi.errors import Conflict, Invalid
 
-class WWProject(DocsMixin, SoundsMixin, LexiconMixin, ChangesMixin, ScriptsMixin, OrthographyMixin, ExportsMixin):
+class WWProject(DocsMixin, LanguagesMixin, LexiconMixin, ChangesMixin, ScriptsMixin, OrthographyMixin, ExportsMixin):
     """One open Wordweaver project, with every API operation as a method.
 
     Every method returns plain data (dicts, lists, strings and numbers), and every change goes through Wordweaver's model,

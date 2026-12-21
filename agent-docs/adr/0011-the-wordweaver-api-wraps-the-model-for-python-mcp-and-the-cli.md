@@ -6,20 +6,22 @@ and get exactly the app's results. It's the definition from the world bible's `t
 ## Decision
 
 - **One class, `WWProject`, in the `src/wwapi/` package.** `wwapi.open(path)` and `wwapi.new(name, path=None)` make one. Each area of
-  operations is a mixin in its own module (`_sounds`, `_lexicon`, `_changes`, `_scripts`, `_orthography`, `_exports`, `_docs`), all on
+  operations is a mixin in its own module (`_languages`, `_lexicon`, `_changes`, `_scripts`, `_orthography`, `_exports`, `_docs`), all on
   `_base.Base`, which holds the file, finding records, and the errors. Every operation calls the model's own public methods
   (`Project`, `Descents`, `Lexicon`, `Orthography`, `Scripts`, `Glyphs`, `logography_seed`, `script_change`, `exports`), never the
   file format, so validation, Exceptions and Recalculation are the app's. `WWProject.project` hands out the model for anything else.
 - **Plain data out.** Every operation returns dicts and lists of strings, numbers and booleans (`shapes.py` and each mixin's `*_shape`),
   so the Python, MCP and CLI layers return the same thing.
 - **Names in, IDs too.** Languages, Scripts, Orthographies, Phoneme Classes and Graphemes are named by name or ID, through `resolve.resolve`:
-  an ID (an int, or a string of digits), else an exact name, else a name ignoring case. Graphemes also go by code point, like `U+E000`.
+  an ID (an int, or a string of digits), else an exact name, else a name ignoring case. A string of digits that's no ID,
+  like "1066", is tried as a name. Graphemes also go by code point, like `U+E000`.
   Entries go by ID, or by a Gloss only one Entry of that Lexicon has. A miss is `NotFound` and more than one match is `Ambiguous`,
   and both list the candidates. Enums are read from their names in lower case with dashes, like `proto-language`.
 - **Errors.** `WWError` and its subclasses `NotFound`, `Ambiguous`, `Invalid` and `Conflict` (`errors.py`). `_base.model_errors`
   turns the model's `ValueError`, `NotationError`, `KeyError` and `OSError` into them, keeping the model's message.
 - **Operations mark themselves.** `@operation()` marks a read, and `@mutation` a change. A mutation's result is a dict, and the decorator
-  adds `out_of_date_languages`: the Languages that need Recalculating now. Daughters only change on `recalculate` (ADR 0001).
+  adds `out_of_date_languages`: every Language in the project that needs Recalculating after the call, not only the ones this
+  call put out of date, so an agent always knows what's left to do. Daughters only change on `recalculate` (ADR 0001).
   `introspect.py` reads the marked methods, their type hints and their docstrings' `:param:` lines, so a new operation is written once.
 - **Explicit saves, and one writer.** Changes stay in memory until `save()`. `save` remembers the file's modification time and size,
   and refuses with `Conflict` when they changed since it was opened or last saved, like when the app saved it, unless `force=True`.
@@ -31,6 +33,8 @@ and get exactly the app's results. It's the definition from the world bible's `t
   already builds from the signatures. `Server.handle` takes one message and gives back the answer, so it's tested in-process, and
   `test_wwapi_mcp.py` also drives a real server over pipes. The cost is keeping up with the protocol by hand: it speaks `2025-06-18`.
   - Every operation is a tool named `ww_<operation>`, with an `inputSchema` from the method and `readOnlyHint` for reads.
+    There's no `ww_open` or `ww_new`: a server has one project, the one it was started with.
+    Arguments are checked against the `inputSchema` before the operation runs, so a wrong type is a tool error and changes nothing.
     Results are JSON text content, plus `structuredContent` when they're an object. A `WWError`, a model error or bad arguments
     is a result with `isError: true` and the message. An unknown tool or method is a JSON-RPC error.
   - Mutating tools take `save` (default true) and save after the change, adding `saved` to the result. `save: false` batches
@@ -57,7 +61,8 @@ The definition said names and shapes could improve as long as every change is wr
   Etymon `follows_source`. An Etymon's `kind` is the model's `inherited`, `loanword` or `calque`, not `borrowed`. Link adds `out_of_date`
   and Stages their `id`. Change and PreviewRow add `id` and `problem`. Grapheme's `code_point` is written like `U+E000`, and it adds
   `base_name`, `source`, `text` and `composed`. Spelling adds `grapheme_names`. Orthography's `type` is the Writing System Type.
-- **`preview(parent, daughter, change, at=None)`**: `change` is a Change's index (an int) or new notation (a string), and only rows
+- **`preview(parent, daughter, change, at=None)`**: `change` is a Change's index (an int, or a string of digits from the CLI) or
+  new notation (a string), and only rows
   whose Form the Change changes, or that it skips with a problem, come back.
 - **`trace`** gives `{start, steps, exception, end, problems}`, each step `{index, change, form, changed, problem}`, where `form` is the
   Form after the step and `change` its notation or name.
@@ -73,9 +78,12 @@ The definition said names and shapes could improve as long as every change is wr
   and `move_orthography(copy=False)`, which is the Script Change dialog's Copy option.
 - **`set_change` only rewrites a Sound Change's notation.** Other kinds of Change are listed and can be renamed, turned off, moved and removed,
   but only Sound Changes can be added. The rest need their own operations later.
+- **`docs` script sheets draw the Glyphs themselves**, with the same outlines as `render`, since a sheet is a grid of labelled
+  Glyphs rather than a line of text. `docs` keeps a `.wordweaver-docs` list of the files it wrote, and running it again removes only
+  those that are gone, so a person's own files in the folder are safe.
 - **`export_dictionary_pdf`** has the two directions but not yet the Tag and Part of Speech filters.
 - **Stricter than the app in three places**, since an agent can't see a warning badge:
-  `add_entry` and `set_entry` refuse a Form with sounds the Phoneme Inventory doesn't have (the app only warns);
+  `add_entry` and `set_entry` refuse a Form with Phonemes the Phoneme Inventory doesn't have (the app only warns);
   `add_language`, `add_daughter`, `set_language(rename=)` and `add_script` refuse a name another Language or Script has, since names are
   how the API finds them; and `remove_entry` refuses an inherited Entry, since Recalculating would bring it back.
 - **No undo.** The app's undo history is the window's. The API changes the model directly and the file is the record.

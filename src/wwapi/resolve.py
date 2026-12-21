@@ -38,6 +38,7 @@ def candidates(items: Iterable[T], describe: Callable[[T], str]) -> str:
 def resolve(kind: str, items: Sequence[T], ref: Ref, name: Callable[[T], str] = lambda item: item.name,  # type: ignore[attr-defined]
             id: Callable[[T], int] = lambda item: item.id, where: str = "") -> T:  # type: ignore[attr-defined]
     """Find the one item a reference names: by ID, or else by its exact name, or else by its name ignoring case.
+    A string of digits is an ID first, and a name only when no ID matches it.
 
     :param kind: What's being looked for, like "Language", for the messages.
     :param where: Where it was looked for, like " in Proto-Test", for the messages.
@@ -50,7 +51,9 @@ def resolve(kind: str, items: Sequence[T], ref: Ref, name: Callable[[T], str] = 
         for item in items:
             if id(item) == wanted:
                 return item
-        raise NotFound(f"No {kind}{where} has ID {wanted}. The {kind}s are: {candidates(items, describe)}")
+        if not isinstance(ref, str) or not any(name(item) == ref.strip() for item in items):
+            raise NotFound(f"No {kind}{where} has ID {wanted}. The {kind}s are: {candidates(items, describe)}")
+        # A name that's all digits, like "1066", and no ID it could be: find it by name.
     assert isinstance(ref, str)
     text = ref.strip()
     found = [item for item in items if name(item) == text]

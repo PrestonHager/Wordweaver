@@ -7,7 +7,9 @@ so a new operation only has to be written once, as a method.
 """
 
 import inspect
+import json
 import re
+from collections.abc import Callable
 import types
 import typing
 from dataclasses import dataclass
@@ -99,13 +101,39 @@ def json_schema(hint: Any) -> dict:
     hint = args[0]
     schema = _one(hint)
     if nullable:
-        if isinstance(schema.get("type"), str):
+        if isinstance(schema.get("type"), str) and "enum" not in schema:
             schema["type"] = [schema["type"], "null"]
-        elif "enum" in schema:
-            schema = {"anyOf": [schema, {"type": "null"}]}
         else:
             schema = {"anyOf": [schema, {"type": "null"}]}
     return schema
+
+_JSON_TYPES: dict[str, Callable[[Any], bool]] = {
+    "string": lambda v: isinstance(v, str),
+    "integer": lambda v: isinstance(v, int) and not isinstance(v, bool),
+    "number": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool),
+    "boolean": lambda v: isinstance(v, bool),
+    "array": lambda v: isinstance(v, list),
+    "object": lambda v: isinstance(v, dict),
+    "null": lambda v: v is None,
+}
+
+def schema_problem(schema: dict, value: Any) -> str | None:
+    """What's wrong with a value for a schema json_schema made, or None if it fits. Only the parts json_schema writes are checked."""
+    if "anyOf" in schema:
+        return None if any(schema_problem(s, value) is None for s in schema["anyOf"]) else f"{json.dumps(value)} isn't any of the allowed kinds"
+    types = schema.get("type")
+    if types is not None:
+        allowed = [types] if isinstance(types, str) else list(types)
+        if not any(_JSON_TYPES[t](value) for t in allowed if t in _JSON_TYPES):
+            return f"{json.dumps(value)} isn't {' or '.join(allowed)}"
+    if "enum" in schema and value not in schema["enum"]:
+        return f"{json.dumps(value)} isn't one of {', '.join(json.dumps(v) for v in schema['enum'])}"
+    if isinstance(value, list) and "items" in schema:
+        for number, item in enumerate(value):
+            problem = schema_problem(schema["items"], item)
+            if problem is not None:
+                return f"item {number}: {problem}"
+    return None
 
 def _one(hint: Any) -> dict:
     if hint in _SIMPLE:
