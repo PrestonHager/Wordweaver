@@ -12,7 +12,7 @@ sys.path.append(str(Path(__file__).resolve().parent.parent / "src"))
 from PyQt6.QtCore import QEvent, QPoint, Qt
 from PyQt6.QtGui import QColor, QHelpEvent
 from PyQt6.QtTest import QTest
-from PyQt6.QtWidgets import QApplication, QToolTip, QWidget
+from PyQt6.QtWidgets import QApplication, QScrollArea, QToolTip, QWidget
 
 from family_graph import FamilyGraph, crossings, family_layout
 from main import App
@@ -134,6 +134,59 @@ class TestFamilyGraph(unittest.TestCase):
             other = self.graph.node_rect(self.east).center().toPoint()
             other.setY(other.y() + 20)
             self.assertEqual(image.pixelColor(other * image.devicePixelRatio()).name(), QColor(theme.color("surface")).name())
+
+class TestFamilyGraphFits(unittest.TestCase):
+    """The graph fits the width it has, and only it scrolls sideways when it can't."""
+
+    def setUp(self):
+        self.project = Project("Family")
+        self.proto = self.project.add_language("Proto-Test", LanguageKind.PROTO_LANGUAGE)
+        self.window = App(self.project)
+
+    def tearDown(self):
+        self.window.project = None
+        self.window.close()
+        self.window.deleteLater()
+
+    def show(self, daughters: int, width: int) -> list:
+        languages = [self.project.add_daughter(self.proto, f"Daughter {i}") for i in range(daughters)]
+        self.window._update_project_view()
+        self.window.resize(width, 800)
+        self.window.show()
+        app.processEvents()
+        return languages
+
+    def page_scroll(self) -> QScrollArea:
+        scroll = self.window.overview_page.findChild(QScrollArea)
+        assert scroll is not None
+        return scroll
+
+    def test_five_daughters_fit_the_default_window(self):
+        languages = self.show(5, 1240)
+        page = self.window.overview_page
+        self.assertEqual(self.page_scroll().horizontalScrollBar().maximum(), 0)
+        self.assertEqual(page.family_scroll.horizontalScrollBar().maximum(), 0)
+        width = page.family_graph.node_rect(languages[0]).width()
+        self.assertLess(width, 180)
+        self.assertGreaterEqual(width, 130)
+        # The cards wrap to the page's width, so the header's buttons aren't cut off.
+        self.assertLessEqual(page.cards_box.width(), self.page_scroll().viewport().width())
+
+    def test_a_narrow_window_scrolls_only_the_graph(self):
+        languages = self.show(8, 900)
+        page = self.window.overview_page
+        self.assertEqual(self.page_scroll().horizontalScrollBar().maximum(), 0)
+        self.assertGreater(page.family_scroll.horizontalScrollBar().maximum(), 0)
+        self.assertEqual(page.family_graph.node_rect(languages[0]).width(), 130)
+        # The graph's card keeps room for the whole graph and its scroll bar, so nothing is cut off at the bottom.
+        self.assertGreaterEqual(page.family_scroll.viewport().height(), page.family_graph.height())
+        # It starts in the middle, so the Proto-Language on top is in view.
+        bar = page.family_scroll.horizontalScrollBar()
+        self.assertEqual(bar.value(), bar.maximum() // 2)
+
+    def test_a_wide_window_gives_the_boxes_their_full_width(self):
+        languages = self.show(5, 1800)
+        self.assertEqual(self.window.overview_page.family_graph.node_rect(languages[0]).width(), 180)
 
 class TestFamilyGraphOnOverview(unittest.TestCase):
     def setUp(self):

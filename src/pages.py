@@ -5,7 +5,7 @@
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import QComboBox, QFrame, QHBoxLayout, QScrollArea, QVBoxLayout, QWidget
 
-from family_graph import FamilyGraph
+from family_graph import FamilyGraph, FamilyGraphScroll
 from shared_ancestor import suggestion_text
 from widgets import Button, Card, FlowLayout, PageHeader, label
 from wordweaver_project import Language, LanguageKind, Project
@@ -228,7 +228,9 @@ class OverviewPage(QWidget):
         card = Card(self.family_section, padding=20)
         self.family_graph = FamilyGraph(card)
         self.family_graph.language_picked.connect(self.language_picked)
-        card.content.addWidget(self.family_graph, 0, Qt.AlignmentFlag.AlignHCenter)
+        # The graph fits the card's width, and only it scrolls sideways when the window is too narrow for it.
+        self.family_scroll = FamilyGraphScroll(self.family_graph, card)
+        card.content.addWidget(self.family_scroll)
         family.addWidget(card)
         layout.addWidget(self.family_section)
         # The boxes show each Language Kind, which the cards change in place.
@@ -252,6 +254,7 @@ class OverviewPage(QWidget):
         add.clicked.connect(self.add_requested)
         self.cards.addWidget(add)
         self.family_graph.set_project(project, current)
+        self.family_scroll.fit()
         self.family_section.setVisible(len(project.descents) > 0)
 
 __all__ = ["WelcomePage", "OverviewPage"]
