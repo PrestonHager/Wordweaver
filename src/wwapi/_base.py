@@ -5,16 +5,19 @@
 The operations themselves are in mixins, one per area (see project.py), which all build on this.
 """
 
+import contextlib
 import functools
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any, Literal, TypeVar
 
+from descent import Descent
+from sound_change import NotationError
 from wordweaver_project import Language, Project
 from writing import Script
-from wwapi.errors import Conflict, Invalid, NotFound
-from wwapi.resolve import Ref, resolve
+from wwapi.errors import Conflict, Invalid, NotFound, WWError
+from wwapi.resolve import Ref, candidates, resolve
 from wwapi.shapes import language_shape, out_of_date_names
 from wwformat import ProjectFileError
 
@@ -45,6 +48,20 @@ def mutation(method: F) -> F:
         return result
     run._ww_operation = "mutate"  # type: ignore[attr-defined]
     return run  # type: ignore[return-value]
+
+@contextlib.contextmanager
+def model_errors() -> Iterator[None]:
+    """Turn the model's own errors into Invalid, with the model's message, so callers see one kind of error for a broken rule."""
+    try:
+        yield
+    except WWError:
+        raise
+    except NotationError as error:
+        raise Invalid(str(error)) from None
+    except KeyError as error:
+        raise NotFound(f"{error.args[0] if error.args else error} isn't there") from None
+    except ValueError as error:
+        raise Invalid(str(error)) from None
 
 def _stamp(path: str | None) -> tuple[int, int] | None:
     # What the file looks like on disk, so a save can tell whether something else wrote it since.
@@ -151,3 +168,13 @@ class Base:
 
     def _script(self, ref: Ref) -> Script:
         return resolve("Script", list(self._project.scripts), ref)
+
+    def _descent(self, parent: Ref, daughter: Ref) -> Descent:
+        """The Descent link from one Language to another, named by the two Languages."""
+        parent_language, daughter_language = self._language(parent), self._language(daughter)
+        descents = self._project.descents
+        for descent in descents.links_into(daughter_language):
+            if descent.parent_id == parent_language.id:
+                return descent
+        links = [f"{descents.parent_of(d).name} > {descents.daughter_of(d).name}" for d in descents]
+        raise NotFound(f"{daughter_language.name} doesn't descend from {parent_language.name}. The links are: {candidates(links, str)}")

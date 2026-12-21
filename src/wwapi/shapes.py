@@ -64,3 +64,28 @@ def out_of_date_names(project: "Project") -> list[str]:
     """The names of the Languages that should be Recalculated, in Project order."""
     descents: "Descents" = project.descents
     return [language.name for language in project.languages if descents.is_out_of_date(language)]
+
+def change_shape(change, index: int) -> dict:
+    """A Language Change: where it is in its link's order, its kind, its notation (if its kind has one), name, description, and whether it's on."""
+    notation = getattr(change, "notation", None)
+    return {
+        "index": index,
+        "id": change.id,
+        "kind": enum_name(change.kind),
+        "notation": notation if isinstance(notation, str) else None,
+        "name": change.name,
+        "description": change.description,
+        "on": change.enabled,
+    }
+
+def link_shape(project: "Project", descent) -> dict:
+    """A Descent link: its parent and daughter, its Changes in order, and its Intermediate Stages."""
+    descents = project.descents
+    return {
+        "id": descent.id,
+        "parent": descents.parent_of(descent).name,
+        "daughter": descents.daughter_of(descent).name,
+        "out_of_date": descents.is_link_out_of_date(descent),
+        "changes": [change_shape(change, index) for index, change in enumerate(descents.changes(descent))],
+        "stages": [{"id": stage.id, "name": stage.name, "position": stage.position} for stage in descents.stages(descent)],
+    }
