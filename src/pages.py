@@ -178,6 +178,9 @@ class LanguageCard(Card):
         phonology.clicked.connect(lambda: page.phonology_requested.emit(language))
         actions.addWidget(phonology)
         actions.addStretch()
+        self.details_button = Button(icon="info", variant="ghost", tooltip="Edit its description and Descriptors, like Era or Region", parent=self)
+        self.details_button.clicked.connect(lambda: page.details_requested.emit(language))
+        actions.addWidget(self.details_button)
         rename = Button(icon="pencil", variant="ghost", tooltip="Rename Language", parent=self)
         rename.clicked.connect(lambda: page.rename_requested.emit(language))
         actions.addWidget(rename)
@@ -216,6 +219,8 @@ class OverviewPage(QWidget):
     rename_project_requested = pyqtSignal()  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
     phonology_requested = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
     rename_requested = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
+    # Sent to edit a Language's description and Descriptors.
+    details_requested = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
     remove_requested = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
     kind_changed = pyqtSignal(object, object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
     daughter_requested = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.

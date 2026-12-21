@@ -231,6 +231,18 @@ def _apply(pieces: _Pieces, step: DerivationStep) -> _Pieces:
     sx, sy = step.numbers
     return pieces.mapped(lambda x, y: (cx + (x - cx) * sx, cy + (y - cy) * sy))
 
+def derived_outline(glyphs: Glyphs, source: Grapheme, steps: Iterable[DerivationStep]) -> tuple[Outline, FreehandDrawing | None]:
+    """What the steps make of the source's Glyph, without changing anything: the outline, and the drawing if it's still freehand.
+
+    :raises ValueError: If the source has no Glyph, a step doesn't fit it, or the result goes off the em grid.
+    """
+    pieces = _pieces_of(glyphs, source)
+    for step in steps:
+        pieces = _apply(pieces, step)
+    if pieces.drawing is not None:
+        return Outline(pieces.drawing.fit().contours + pieces.contours), pieces.drawing
+    return Outline(pieces.contours), None
+
 def derive_glyph(glyphs: Glyphs, source: Grapheme, target: Grapheme, steps: Iterable[DerivationStep]) -> Glyph:
     """Redraw the target's Glyph from the source's with these steps, replacing any Glyph the target had. The source doesn't change.
 
@@ -238,12 +250,9 @@ def derive_glyph(glyphs: Glyphs, source: Grapheme, target: Grapheme, steps: Iter
         or the result goes off the em grid. Then the target doesn't change.
     :raises KeyError: If either Grapheme isn't in the Project.
     """
-    pieces = _pieces_of(glyphs, source)
-    for step in steps:
-        pieces = _apply(pieces, step)
-    if pieces.drawing is not None:
-        fitted = pieces.drawing.fit()
-        return glyphs.set_outline(target, Outline(fitted.contours + pieces.contours), pieces.drawing, pieces.drawing.fitted_count)
-    return glyphs.set_outline(target, Outline(pieces.contours))
+    outline, drawing = derived_outline(glyphs, source, steps)
+    if drawing is not None:
+        return glyphs.set_outline(target, outline, drawing, drawing.fitted_count)
+    return glyphs.set_outline(target, outline)
 
-__all__ = ["DerivationStep", "StepKind", "derive_glyph", "parse_step", "parse_steps"]
+__all__ = ["DerivationStep", "StepKind", "derive_glyph", "derived_outline", "parse_step", "parse_steps"]

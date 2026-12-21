@@ -1,6 +1,7 @@
 # scripts_page.py
 #
-# The Scripts page: the Project's Scripts, their Graphemes, and the Components Graphemes are built from.
+# The Scripts page: the Project's Scripts and their Descriptors, their Graphemes, the Components Graphemes are built from,
+# and the Source Graphemes they evolved from.
 # Scripts belong to the Project, not one Language.
 
 from PyQt6.QtCore import QSize, Qt, pyqtSignal
@@ -9,11 +10,13 @@ from PyQt6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QFrame, QHBo
                              QMessageBox, QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from composed_glyph_editor import ComposedGlyphEditor
+from descriptors_card import DescriptorsCard
 from font_export_dialog import ExportFontDialog
 from freehand_editor import FreehandGlyphEditor
 from glyph_editor import glyph_pixmap
 from glyph_run import GlyphRunView, drawn_glyphs
 from keyboard_editor import KeyboardLayoutCard
+from script_descent_card import SourceCard
 from script_fonts import script_fonts, set_text_font
 from theme import theme
 from widgets import Button, Card, EmptyState, PageHeader, label
@@ -911,6 +914,13 @@ class ScriptsPage(QWidget):
         self.components_card = ComponentsCard(body)
         self.components_card.changed.connect(self._on_components_changed)
         layout.addWidget(self.components_card)
+        self.source_card = SourceCard(body)
+        self.source_card.changed.connect(self._on_source_changed)
+        layout.addWidget(self.source_card)
+        self.descriptors_card = DescriptorsCard(body, "Add your own details about the Script, like Era for when it was used, "
+                                                      "or Region, each with a name and a value. Generated docs show them in this order.")
+        self.descriptors_card.changed.connect(self.changed.emit)
+        layout.addWidget(self.descriptors_card)
         self.keyboard_card = KeyboardLayoutCard(body)
         self.keyboard_card.changed.connect(self.changed.emit)
         self.open_input_method = self.keyboard_card.open_input_method
@@ -953,6 +963,8 @@ class ScriptsPage(QWidget):
         self.script_card.setVisible(script is not None)
         self.keyboard_card.set_script(script)
         self.keyboard_card.setVisible(script is not None)
+        self.descriptors_card.set_descriptors(script.descriptors if script is not None else None)
+        self.descriptors_card.setVisible(script is not None)
         self.empty.setVisible(script is None)
         self._show_grapheme(self.script_card.picked())
 
@@ -960,6 +972,8 @@ class ScriptsPage(QWidget):
         # The Components card is only for a picked Grapheme.
         self.components_card.set_grapheme(self.script_card.script, grapheme)
         self.components_card.setVisible(self.script_card.script is not None and grapheme is not None)
+        self.source_card.set_grapheme(self.project, grapheme)
+        self.source_card.setVisible(self.script_card.script is not None and grapheme is not None)
 
     def _on_list_changed(self):
         self._update_header()
@@ -972,6 +986,12 @@ class ScriptsPage(QWidget):
         self.list_card.refresh()
         self.components_card.refresh()
         self.keyboard_card.refresh()
+        self.changed.emit()
+
+    def _on_source_changed(self):
+        # Deriving a Glyph redraws the picked Grapheme in the table.
+        self.script_card.refresh()
+        self.components_card.refresh()
         self.changed.emit()
 
     def _on_components_changed(self):

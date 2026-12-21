@@ -13,6 +13,7 @@ import os
 import pyperclip
 
 from about import About
+from descriptors_card import LanguageDetailsDialog
 from detach_dialog import DetachDialog
 from dictionary_export_dialog import ExportDictionaryDialog
 from grammar_sketch_dialog import ExportGrammarSketchDialog
@@ -108,6 +109,7 @@ class App(QMainWindow):
         self.overview_page.rename_project_requested.connect(self.rename_project)
         self.overview_page.phonology_requested.connect(lambda language: self._open_page("phonology", language))
         self.overview_page.rename_requested.connect(self.rename_language)
+        self.overview_page.details_requested.connect(self.edit_language_details)
         self.overview_page.remove_requested.connect(self.remove_language)
         self.overview_page.kind_changed.connect(self._on_kind_changed)
         self.overview_page.daughter_requested.connect(self.add_daughter)
@@ -608,6 +610,13 @@ class App(QMainWindow):
         name, ok = QInputDialog.getText(self, "Rename Language", "Enter a new name for the Language:", text=language.name)
         if ok and name:
             language.name = name
+            self._update_project_view()
+
+    def edit_language_details(self, language: Language | None = None):
+        language = language or self.language
+        if language is None:
+            return
+        if LanguageDetailsDialog(language, self).exec() == QDialog.DialogCode.Accepted:
             self._update_project_view()
 
     def remove_language(self, language: Language | None = None):
