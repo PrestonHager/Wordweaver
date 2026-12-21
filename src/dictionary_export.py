@@ -34,7 +34,7 @@ from typing import TYPE_CHECKING
 
 from lexicon import AffixType, Definition, Entry, EtymonKind
 from orthography import Orthography
-from pdf_document import Document, Heading, PageBreak, Paragraph, Run
+from pdf_document import Document, Heading, PageBreak, Paragraph, Run, descriptor_paragraphs
 from senses import OMW_LANGUAGES
 
 if TYPE_CHECKING:
@@ -174,6 +174,7 @@ def build_dictionary(language: "Language", descents: "Descents | None" = None, g
     document.add(Heading(language.name, 0), Paragraph.plain("Dictionary", centred=True))
     if language.description:
         document.add(Paragraph.plain(language.description, centred=True))
+    document.add(*descriptor_paragraphs(language.descriptors))
     document.add(PageBreak())
     entries = dictionary_entries(language, options)
     if not entries:

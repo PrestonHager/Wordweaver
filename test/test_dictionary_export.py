@@ -115,6 +115,16 @@ class TestDictionaryExport(unittest.TestCase):
         info = PdfReader(io.BytesIO(self.export())).metadata
         self.assertEqual(info.title, "Testish Dictionary")
 
+    def test_title_page_has_the_descriptors(self):
+        self.language.descriptors.add("Era", "Bronze Age")
+        self.language.descriptors.add("Region", "The river valley")
+        self.lexicon.add(self.form("ka"), ["dog"])
+        title = page_texts(self.export())[0]
+        self.assertIn("Era: Bronze Age", title)
+        self.assertLess(title.index("Era"), title.index("Region"))
+        self.language.descriptors.add("Speakers")
+        self.assertNotIn("Speakers", page_texts(self.export())[0])
+
     def test_title_page_without_a_description(self):
         self.language.description = ""
         pages = page_texts(self.export())

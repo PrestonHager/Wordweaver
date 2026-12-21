@@ -41,7 +41,7 @@ from typing import TYPE_CHECKING
 
 from ipa3.ipachar import IPAConsonant, IPAVowel
 
-from pdf_document import Block, Document, Heading, PageBreak, Paragraph, Run, Table
+from pdf_document import Block, Document, Heading, PageBreak, Paragraph, Run, Table, descriptor_paragraphs
 from phonology import ipa_char
 from phonology_const import BACKNESS, HEIGHTS, MANNERS, PLACES, PULMONIC_CONSONANTS, VOWELS
 from phonotactics import PhonotacticConstraint, StressRule, Syllable, write_syllables
@@ -159,6 +159,7 @@ def build_grammar_sketch(project: "Project", language: "Language") -> Document:
     document.add(Heading(language.name, 0), Paragraph.plain("A Grammar Sketch", centred=True))
     if language.description:
         document.add(Paragraph.plain(language.description, centred=True))
+    document.add(*descriptor_paragraphs(language.descriptors))
     document.add(PageBreak())
     included = [s for s in SECTIONS if settings.is_included(s.key)]
     if not included:

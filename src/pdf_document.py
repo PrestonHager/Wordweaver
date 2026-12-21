@@ -38,6 +38,7 @@ from typing import TYPE_CHECKING
 from xml.sax.saxutils import escape
 
 if TYPE_CHECKING:
+    from descriptors import Descriptor
     from glyphs import Glyphs
     from writing import Script
 
@@ -97,6 +98,10 @@ class Paragraph:
     def text(self) -> str:
         """The Paragraph's text without its styles."""
         return "".join(run.text for run in self.runs)
+
+def descriptor_paragraphs(descriptors: Iterable["Descriptor"]) -> list[Paragraph]:
+    """A title page's lines for Descriptors, like "Era: Bronze Age", centred, in their order. Ones without a value are left out."""
+    return [Paragraph((Run(f"{d.name}: ", bold=True), Run(d.value)), centred=True) for d in descriptors if d.value]
 
 @dataclass(frozen=True)
 class Table:
@@ -400,5 +405,5 @@ def _page_number(canvas, doc):
     canvas.drawCentredString(doc.pagesize[0] / 2, doc.bottomMargin / 2, str(doc.page))
     canvas.restoreState()
 
-__all__ = ["FONT_DIR", "FONT_NAME", "HANGING_INDENT", "Block", "Cell", "Document", "Heading", "InterlinearBlock", "PageBreak", "Paragraph", "Run",
+__all__ = ["FONT_DIR", "FONT_NAME", "HANGING_INDENT", "Block", "Cell", "Document", "Heading", "InterlinearBlock", "PageBreak", "Paragraph", "Run", "descriptor_paragraphs",
            "SMALL_CAPS_SCALE", "Table", "register_fonts", "render_pdf"]
