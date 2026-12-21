@@ -114,7 +114,7 @@ Project
 - ``save(force=False)``, ``reload()``: Write the file, or read it again, throwing away unsaved changes.
 - ``summary()``: The project's name, Languages, links, Scripts, and the Languages that are out of date.
 - ``family_tree(format="mermaid")``: The family as a Mermaid flowchart, or as JSON with ``format="json"``.
-- ``docs(folder)``: Markdown pages about the project (see below).
+- ``docs(folder, group_by)``: Markdown pages about the project (see below).
 
 Languages and Phonemes
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -123,7 +123,8 @@ Languages and Phonemes
 - ``add_language(name, kind, description)``: A new root Language. Kinds: language, proto-language, dialect, creole.
 - ``add_daughter(parent, name, kind, description)``: A daughter, starting with a copy of the parent's Phonemes.
 - ``link(parent, daughter)``, ``unlink(parent, daughter)``: Add a second parent, like a creole's, or detach one.
-- ``set_language(name, kind, description, stress, rename)``: Edit a Language. ``stress`` is a rule like penultimate, or none.
+- ``set_language(name, kind, description, stress, rename, descriptors)``: Edit a Language. ``stress`` is a rule like penultimate, or none.
+  ``descriptors`` replaces its Descriptors, like ``[{"name": "Era", "value": "Bronze Age"}]``, and leaves the description as it is.
 - ``set_phonemes``, ``add_phoneme``, ``remove_phoneme``: The Phoneme Inventory.
 - ``add_class``, ``set_class``, ``remove_class``: Phoneme Classes, by name or label.
 - ``add_syllable_structure``, ``remove_syllable_structure``: Syllable Structures, like ``(C)V(C)``.
@@ -158,8 +159,12 @@ Changes
 Writing
 ~~~~~~~
 
-- ``scripts()``, ``script(name)``, ``add_script(name, direction)``: Scripts.
-- ``graphemes(script)``, ``add_grapheme(script, name, code_point, source)``: Graphemes. Without a code point, one in the Private Use Area.
+- ``scripts()``, ``script(name)``, ``add_script(name, direction, descriptors)``: Scripts.
+- ``set_script(name, rename, direction, descriptors)``: Edit a Script.
+- ``graphemes(script)``, ``add_grapheme(script, name, code_point, source, source_script)``: Graphemes. Without a code point, one in the Private Use Area.
+- ``set_source(script, grapheme, source, source_script)``: Say which Grapheme it evolved from, in any Script, or ``null`` for none.
+- ``grapheme_history(script, grapheme)``: The chain of Source Graphemes back from it, and the Graphemes that evolved from it.
+- ``derive_glyph(script, grapheme, steps)``: Redraw its Glyph from its source's, with steps like ``["simplify 20", "rotate 90"]``.
 - ``draw_glyph(script, grapheme, strokes, width, smoothness)``: A Freehand Glyph from pen strokes on the 1000-unit em grid.
 - ``glyph(script, grapheme)``: The Glyph's strokes and outline.
 - ``render(script, text, path, size)``: Text drawn from the Glyphs, to an ``.svg`` or ``.png`` file.
@@ -170,7 +175,7 @@ Writing
 - ``spell(language, orthography, form=…, entry=…)``: How a Form or Entry is spelled, and its gaps.
 - ``move_orthography(language, orthography, to_script, copy)``: Script Change.
 
-Graphemes can't record what they evolved from yet. Until they can, ``add_grapheme(…, source="road")`` writes it into the name, like ``ka ← road``.
+The steps for ``derive_glyph`` are the ones the app's Derive Glyph dialog takes: see :ref:`Deriving a Glyph` in the user guide.
 
 Exports and docs
 ~~~~~~~~~~~~~~~~
@@ -179,6 +184,8 @@ The exports use the same code as the app's Export menu:
 ``export_lexicon_csv(language, path)``, ``export_dictionary_pdf(language, path)``, ``export_grammar_sketch_pdf(language, path)``
 and ``export_font(script, path)``.
 
-``docs(folder)`` writes Markdown about the whole project: an index, a page per Language with its Phonemes and Lexicon,
+``docs(folder)`` writes Markdown about the whole project: an index, a page per Language with its Descriptors, Phonemes and Lexicon,
 a page per link with its Changes in order, the family tree, a table per root Language of each word's Forms in its descendants,
-and a sheet per Script with an SVG of its Glyphs. Run it again after changes: it rewrites its pages and leaves your own files alone.
+and a sheet per Script with its Descriptors, an SVG of its Glyphs, and each Grapheme's Source Grapheme.
+Pass ``group_by="Era"`` to group the index's Languages and Scripts by that Descriptor.
+Run it again after changes: it rewrites its pages and leaves your own files alone.

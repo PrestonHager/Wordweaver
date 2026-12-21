@@ -14,6 +14,7 @@ classDiagram
     Project "1" *-- "*" Language
     Project "1" *-- "*" Script
     Language "*" --> "1" LanguageKind : Proto-Language, Language, Dialect, Creole
+    Language "1" *-- "*" Descriptor : ordered
     Language "1" --> "*" Descent : parent
     Descent "*" --> "1" Language : daughter
     Descent "1" *-- "*" LanguageChange : ordered
@@ -257,6 +258,11 @@ classDiagram
     PenStroke ..> Smoothness : fitted with
     Grapheme "1" *-- "*" Component
     Component ..> Grapheme : is a
+    Script "1" *-- "*" Descriptor : ordered
+    Grapheme "*" --> "0..1" SourceGrapheme : evolved from
+    SourceGrapheme ..> Grapheme : is a, in any Script
+    GlyphDerivation ..> SourceGrapheme : redraws the Glyph of
+    GlyphDerivation ..> Glyph : makes
     ComposedGlyph --|> Glyph
     ComposedGlyph ..> Component : built from the Glyphs of
     ScriptFont ..> Script : exports

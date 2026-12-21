@@ -74,6 +74,21 @@ X-SAMPA has no codes for a few symbols, so Wordweaver adds its own: ``\\V`` for 
 and ``\_5``, ``\_4``, ``\_3``, ``\_2``, and ``\_1`` for the tone letters ˥ ˦ ˧ ˨ ˩.
 The palette's tooltips list the shortcut for every symbol.
 
+A Language's details
+--------------------
+
+Each Language card on the Overview has a **Details** button, with an ⓘ icon. It opens the Language's **Description**, a few lines about who speaks it and where,
+which goes on the title page of its exports, and its **Descriptors**.
+
+Descriptors are your own details about the Language, each with a name and a value, like *Era: Bronze Age* or *Region: The river valley*.
+Type a name and a value and click **Add**. Pick one to change it with **Update**, move it with the arrows, or take it off with **Remove**.
+Names can be anything, even *Description*, but two Descriptors can't have the same name.
+They're kept in your order, and the Printable Dictionary and the Grammar Sketch list them on the title page, after the description.
+A Descriptor without a value isn't shown there.
+Nothing changes until you click **OK**, so **Cancel** leaves the Language as it was.
+
+Scripts have Descriptors too, like *Era* for when they were used. They're on the Scripts page, under the picked Script.
+
 Language families
 -----------------
 
@@ -1034,6 +1049,36 @@ It doesn't follow its Components any more until you open **Compose Glyph** again
 Saving an empty drawing in the Glyph editor does the same.
 
 Components that overlap are each filled on their own in the composed Glyph editor and in an exported font, but elsewhere in the app overlaps are cut out as holes, like overlapping shapes in one Glyph.
+
+Script descent
+~~~~~~~~~~~~~~
+
+Scripts evolve too: a picture of a road wears down into a sign, which becomes a letter in another Script.
+Pick a Grapheme, and the **Source Grapheme** card says which Grapheme it evolved from, its source, and the chain back from there,
+like *Evolved from ka (Runes) ← road (Pictures)*. It also lists the Graphemes that evolved from the picked one.
+
+To give it a source, pick the Script it's in, which can be this Script or any other, pick the Grapheme, and click **Set Source**.
+**Clear Source** takes it away. A Grapheme can't evolve from itself, even through others, so Wordweaver says so if you try.
+If you remove a Grapheme, the ones that evolved from it no longer have a source.
+
+.. _Deriving a Glyph:
+
+Deriving a Glyph
+^^^^^^^^^^^^^^^^
+
+Once the source has a Glyph, click **Derive Glyph** to redraw the picked Grapheme's Glyph from it, the way its shape changed over time.
+Write the steps one per line, in order, and the dialog shows the source and what the steps make of it:
+
+- ``drop_strokes 2`` takes out the 2nd piece. Pieces are the drawn shapes and pen strokes, then any Bézier contours, counted from 1.
+- ``simplify 20`` takes out drawn points within 20 em units of a straight line, so a wobbly line gets straighter.
+- ``angular`` turns every curve into a straight line. After it, the Glyph is drawn with Bézier tools, not freehand.
+- ``round 30`` fits the drawing 30 Smoothness smoother, so it has fewer, rounder curves.
+- ``rotate 90`` turns it 90 degrees anticlockwise, about its middle.
+- ``mirror`` flips it left to right, and ``mirror vertical`` upside down.
+- ``scale 0.8`` makes it smaller, and ``scale 1 0.8`` only shorter.
+
+``simplify`` and ``round`` need a Glyph drawn by hand. If a step doesn't fit, the dialog says why and **Derive** stays off.
+Deriving replaces the picked Grapheme's Glyph, and its source stays as it was. A derived freehand Glyph can be drawn over and refitted like any other.
 
 Exporting a font
 ~~~~~~~~~~~~~~~~
