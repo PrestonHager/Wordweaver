@@ -355,7 +355,7 @@ class ProjectInfo(_message.Message):
     def __init__(self, name: _Optional[int] = ..., next_id: _Optional[int] = ..., gloss_language: _Optional[int] = ..., last_private_use_code_point: _Optional[int] = ...) -> None: ...
 
 class Language(_message.Message):
-    __slots__ = ("id", "name", "kind", "default_class_ids_start", "stress", "tones", "length", "stress_rule", "word_order", "morphological_type", "primary_orthography_id", "uuid", "description", "grammar_sketch_sections")
+    __slots__ = ("id", "name", "kind", "default_class_ids_start", "stress", "tones", "length", "stress_rule", "word_order", "morphological_type", "primary_orthography_id", "uuid", "description", "grammar_sketch_sections", "descriptors")
     ID_FIELD_NUMBER: _ClassVar[int]
     NAME_FIELD_NUMBER: _ClassVar[int]
     KIND_FIELD_NUMBER: _ClassVar[int]
@@ -370,6 +370,7 @@ class Language(_message.Message):
     UUID_FIELD_NUMBER: _ClassVar[int]
     DESCRIPTION_FIELD_NUMBER: _ClassVar[int]
     GRAMMAR_SKETCH_SECTIONS_FIELD_NUMBER: _ClassVar[int]
+    DESCRIPTORS_FIELD_NUMBER: _ClassVar[int]
     id: int
     name: int
     kind: LanguageKind
@@ -384,7 +385,16 @@ class Language(_message.Message):
     uuid: bytes
     description: int
     grammar_sketch_sections: _containers.RepeatedCompositeFieldContainer[GrammarSketchSection]
-    def __init__(self, id: _Optional[int] = ..., name: _Optional[int] = ..., kind: _Optional[_Union[LanguageKind, str]] = ..., default_class_ids_start: _Optional[int] = ..., stress: _Optional[bool] = ..., tones: _Optional[_Iterable[int]] = ..., length: _Optional[bool] = ..., stress_rule: _Optional[_Union[StressRule, str]] = ..., word_order: _Optional[_Union[WordOrder, str]] = ..., morphological_type: _Optional[_Union[MorphologicalType, str]] = ..., primary_orthography_id: _Optional[int] = ..., uuid: _Optional[bytes] = ..., description: _Optional[int] = ..., grammar_sketch_sections: _Optional[_Iterable[_Union[GrammarSketchSection, _Mapping]]] = ...) -> None: ...
+    descriptors: _containers.RepeatedCompositeFieldContainer[Descriptor]
+    def __init__(self, id: _Optional[int] = ..., name: _Optional[int] = ..., kind: _Optional[_Union[LanguageKind, str]] = ..., default_class_ids_start: _Optional[int] = ..., stress: _Optional[bool] = ..., tones: _Optional[_Iterable[int]] = ..., length: _Optional[bool] = ..., stress_rule: _Optional[_Union[StressRule, str]] = ..., word_order: _Optional[_Union[WordOrder, str]] = ..., morphological_type: _Optional[_Union[MorphologicalType, str]] = ..., primary_orthography_id: _Optional[int] = ..., uuid: _Optional[bytes] = ..., description: _Optional[int] = ..., grammar_sketch_sections: _Optional[_Iterable[_Union[GrammarSketchSection, _Mapping]]] = ..., descriptors: _Optional[_Iterable[_Union[Descriptor, _Mapping]]] = ...) -> None: ...
+
+class Descriptor(_message.Message):
+    __slots__ = ("name", "value")
+    NAME_FIELD_NUMBER: _ClassVar[int]
+    VALUE_FIELD_NUMBER: _ClassVar[int]
+    name: int
+    value: int
+    def __init__(self, name: _Optional[int] = ..., value: _Optional[int] = ...) -> None: ...
 
 class GrammarSketchSection(_message.Message):
     __slots__ = ("key", "off", "notes")
@@ -1151,7 +1161,7 @@ class IntermediateStageTable(_message.Message):
     def __init__(self, records: _Optional[_Iterable[_Union[IntermediateStage, _Mapping]]] = ...) -> None: ...
 
 class Script(_message.Message):
-    __slots__ = ("id", "name", "direction", "font", "x_height", "cap_height", "ascender", "descender", "export_font_name", "export_font_version_major", "export_font_version_minor")
+    __slots__ = ("id", "name", "direction", "font", "x_height", "cap_height", "ascender", "descender", "export_font_name", "export_font_version_major", "export_font_version_minor", "descriptors")
     ID_FIELD_NUMBER: _ClassVar[int]
     NAME_FIELD_NUMBER: _ClassVar[int]
     DIRECTION_FIELD_NUMBER: _ClassVar[int]
@@ -1163,6 +1173,7 @@ class Script(_message.Message):
     EXPORT_FONT_NAME_FIELD_NUMBER: _ClassVar[int]
     EXPORT_FONT_VERSION_MAJOR_FIELD_NUMBER: _ClassVar[int]
     EXPORT_FONT_VERSION_MINOR_FIELD_NUMBER: _ClassVar[int]
+    DESCRIPTORS_FIELD_NUMBER: _ClassVar[int]
     id: int
     name: int
     direction: WritingDirection
@@ -1174,7 +1185,8 @@ class Script(_message.Message):
     export_font_name: int
     export_font_version_major: int
     export_font_version_minor: int
-    def __init__(self, id: _Optional[int] = ..., name: _Optional[int] = ..., direction: _Optional[_Union[WritingDirection, str]] = ..., font: _Optional[int] = ..., x_height: _Optional[int] = ..., cap_height: _Optional[int] = ..., ascender: _Optional[int] = ..., descender: _Optional[int] = ..., export_font_name: _Optional[int] = ..., export_font_version_major: _Optional[int] = ..., export_font_version_minor: _Optional[int] = ...) -> None: ...
+    descriptors: _containers.RepeatedCompositeFieldContainer[Descriptor]
+    def __init__(self, id: _Optional[int] = ..., name: _Optional[int] = ..., direction: _Optional[_Union[WritingDirection, str]] = ..., font: _Optional[int] = ..., x_height: _Optional[int] = ..., cap_height: _Optional[int] = ..., ascender: _Optional[int] = ..., descender: _Optional[int] = ..., export_font_name: _Optional[int] = ..., export_font_version_major: _Optional[int] = ..., export_font_version_minor: _Optional[int] = ..., descriptors: _Optional[_Iterable[_Union[Descriptor, _Mapping]]] = ...) -> None: ...
 
 class ScriptTable(_message.Message):
     __slots__ = ("records",)
@@ -1201,20 +1213,22 @@ class Component(_message.Message):
     def __init__(self, grapheme_id: _Optional[int] = ..., role: _Optional[_Union[ComponentRole, str]] = ..., placement: _Optional[_Union[ComponentPlacement, str]] = ..., x_offset: _Optional[int] = ..., y_offset: _Optional[int] = ..., x_scale: _Optional[int] = ..., y_scale: _Optional[int] = ...) -> None: ...
 
 class Grapheme(_message.Message):
-    __slots__ = ("id", "script_id", "name", "code_point", "position", "components")
+    __slots__ = ("id", "script_id", "name", "code_point", "position", "components", "source_id")
     ID_FIELD_NUMBER: _ClassVar[int]
     SCRIPT_ID_FIELD_NUMBER: _ClassVar[int]
     NAME_FIELD_NUMBER: _ClassVar[int]
     CODE_POINT_FIELD_NUMBER: _ClassVar[int]
     POSITION_FIELD_NUMBER: _ClassVar[int]
     COMPONENTS_FIELD_NUMBER: _ClassVar[int]
+    SOURCE_ID_FIELD_NUMBER: _ClassVar[int]
     id: int
     script_id: int
     name: int
     code_point: int
     position: int
     components: _containers.RepeatedCompositeFieldContainer[Component]
-    def __init__(self, id: _Optional[int] = ..., script_id: _Optional[int] = ..., name: _Optional[int] = ..., code_point: _Optional[int] = ..., position: _Optional[int] = ..., components: _Optional[_Iterable[_Union[Component, _Mapping]]] = ...) -> None: ...
+    source_id: int
+    def __init__(self, id: _Optional[int] = ..., script_id: _Optional[int] = ..., name: _Optional[int] = ..., code_point: _Optional[int] = ..., position: _Optional[int] = ..., components: _Optional[_Iterable[_Union[Component, _Mapping]]] = ..., source_id: _Optional[int] = ...) -> None: ...
 
 class GraphemeTable(_message.Message):
     __slots__ = ("records",)

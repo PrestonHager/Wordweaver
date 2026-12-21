@@ -100,6 +100,15 @@ message Language {
   // The Grammar Sketch's sections that are turned off or have notes. A section that isn't here is on with no notes,
   // so files from before the Grammar Sketch load with every section on.
   repeated GrammarSketchSection grammar_sketch_sections = 63;
+  // Fields 70-74 are for Descriptors (#323).
+  // The user's own named Descriptors, like Era or Region, in their order. Files from before them have none.
+  repeated Descriptor descriptors = 70;
+}
+
+// One Descriptor of a Language or a Script: its name and its value, both string indexes.
+message Descriptor {
+  uint32 name = 1;
+  uint32 value = 2;
 }
 
 // One Grammar Sketch section's choice and notes, in a Language.
@@ -939,6 +948,9 @@ message Script {
   // The exported font's version, like 1.002 is major 1 and minor 2. Left out means 1.000.
   optional uint32 export_font_version_major = 36;
   optional uint32 export_font_version_minor = 37;
+  // Fields 40-44 are for Descriptors (#324).
+  // The user's own named Descriptors, like Era or Region, in their order. Files from before them have none.
+  repeated Descriptor descriptors = 40;
 }
 
 // Chunk SCRIPTS.
@@ -994,6 +1006,8 @@ message Grapheme {
   uint32 position = 5;
   // The Graphemes it's built from, in order. Empty for a plain Grapheme.
   repeated Component components = 10;
+  // The Source Grapheme it evolved from, in any Script (#322). 0 means it has none, and so do files from before it.
+  uint64 source_id = 11;
 }
 
 // Chunk GRAPHEMES.
