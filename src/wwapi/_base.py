@@ -64,6 +64,8 @@ def model_errors() -> Iterator[None]:
         raise NotFound(f"{error.args[0] if error.args else error} isn't there") from None
     except ValueError as error:
         raise Invalid(str(error)) from None
+    except OSError as error:
+        raise Invalid(f"A file couldn't be read or written: {error}") from None
 
 def _stamp(path: str | None) -> tuple[int, int] | None:
     # What the file looks like on disk, so a save can tell whether something else wrote it since.
