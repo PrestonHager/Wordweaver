@@ -23,6 +23,15 @@ class ChangesMixin(Base):
         return [link_shape(self._project, descent) for descent in found]
 
     @operation()
+    def get_link(self, parent: Ref, daughter: Ref) -> dict:
+        """One Descent link, with its Changes in order and its Intermediate Stages.
+
+        :param parent: The parent's name or ID.
+        :param daughter: The daughter's name or ID.
+        """
+        return link_shape(self._project, self._descent(parent, daughter))
+
+    @operation()
     def changes(self, parent: Ref, daughter: Ref) -> list[dict]:
         """The Language Changes on a link, in the order they run.
 

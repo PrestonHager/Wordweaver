@@ -120,6 +120,12 @@ class TestMcpServer(unittest.TestCase):
         response = self.session.request("nothing/here")
         self.assertEqual(response["error"]["code"], -32601)
 
+    def test_resources_are_read_over_the_pipe(self):
+        uris = [r["uri"] for r in self.session.request("resources/list")["result"]["resources"]]
+        self.assertIn("ww://language/Proto-Test", uris)
+        contents = self.session.request("resources/read", {"uri": "ww://language/Proto-Test"})["result"]["contents"]
+        self.assertEqual(json.loads(contents[0]["text"])["name"], "Proto-Test")
+
     def test_save_writes_the_file(self):
         result = self.session.call("ww_save")
         self.assertFalse(result.get("isError", False))

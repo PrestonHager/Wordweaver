@@ -15,6 +15,7 @@ import sys
 import traceback
 from collections.abc import Callable
 from typing import IO, Any
+from urllib.parse import quote, unquote
 
 import wwapi
 from wwapi.errors import WWError
@@ -39,6 +40,17 @@ INVALID_REQUEST = -32600
 METHOD_NOT_FOUND = -32601
 INVALID_PARAMS = -32602
 INTERNAL_ERROR = -32603
+# MCP's code for a resource URI that names nothing.
+RESOURCE_NOT_FOUND = -32002
+
+RESOURCE_TEMPLATES = [
+    {"uriTemplate": "ww://language/{name}", "name": "language", "title": "Language",
+     "description": "One Language: its settings, sounds, family and how many Entries it has. Like ww_language.", "mimeType": "application/json"},
+    {"uriTemplate": "ww://link/{parent}/{daughter}", "name": "link", "title": "Descent link",
+     "description": "One Descent link, with its Changes in order and its Intermediate Stages.", "mimeType": "application/json"},
+    {"uriTemplate": "ww://script/{name}", "name": "script", "title": "Script",
+     "description": "One Script, with its Graphemes.", "mimeType": "application/json"},
+]
 
 class RpcError(Exception):
     def __init__(self, code: int, message: str):
@@ -77,6 +89,9 @@ class Server:
             "ping": lambda params: {},
             "tools/list": self._list_tools,
             "tools/call": self._call_tool,
+            "resources/list": self._list_resources,
+            "resources/templates/list": lambda params: {"resourceTemplates": RESOURCE_TEMPLATES},
+            "resources/read": self._read_resource,
         }
 
     def handle(self, message: Any) -> dict | None:
@@ -114,7 +129,7 @@ class Server:
         }
 
     def _capabilities(self) -> dict:
-        return {"tools": {"listChanged": False}}
+        return {"tools": {"listChanged": False}, "resources": {"listChanged": False, "subscribe": False}}
 
     def _list_tools(self, params: dict) -> dict:
         return {"tools": [tool(op) for op in self.operations.values()]}
@@ -152,8 +167,47 @@ class Server:
             content["structuredContent"] = result
         return content
 
+    def _list_resources(self, params: dict) -> dict:
+        project = self.project.project
+        descents = project.descents
+        resources = [_resource("ww://summary", "summary", "Project summary", "The project's Languages, links, Scripts and what's out of date.")]
+        resources += [_resource(f"ww://language/{quote(language.name)}", f"language {language.name}", language.name, "A Language.")
+                      for language in project.languages]
+        for descent in descents:
+            parent, daughter = descents.parent_of(descent).name, descents.daughter_of(descent).name
+            resources.append(_resource(f"ww://link/{quote(parent)}/{quote(daughter)}", f"link {parent} > {daughter}", f"{parent} > {daughter}",
+                                       "A Descent link and its Changes."))
+        resources += [_resource(f"ww://script/{quote(script.name)}", f"script {script.name}", script.name, "A Script and its Graphemes.")
+                      for script in project.scripts]
+        return {"resources": resources}
+
+    def _read_resource(self, params: dict) -> dict:
+        uri = params.get("uri")
+        if not isinstance(uri, str) or not uri.startswith("ww://"):
+            raise RpcError(RESOURCE_NOT_FOUND, f"Not a Wordweaver resource: {uri}. They start with ww://")
+        kind, _, rest = uri[len("ww://"):].partition("/")
+        parts = [unquote(part) for part in rest.split("/")] if rest else []
+        try:
+            if kind == "summary" and not parts:
+                data = self.project.summary()
+            elif kind == "language" and len(parts) == 1:
+                data = self.project.language(parts[0])
+            elif kind == "link" and len(parts) == 2:
+                data = self.project.get_link(parts[0], parts[1])
+            elif kind == "script" and len(parts) == 1:
+                data = self.project.script(parts[0])
+            else:
+                raise RpcError(RESOURCE_NOT_FOUND, f"No resource at {uri}. The resources are ww://summary, ww://language/{{name}}, "
+                                                   "ww://link/{parent}/{daughter} and ww://script/{name}")
+        except WWError as error:
+            raise RpcError(RESOURCE_NOT_FOUND, str(error)) from None
+        return {"contents": [{"uri": uri, "mimeType": "application/json", "text": _text(data)}]}
+
     def _tool_error(self, message: str) -> dict:
         return {"content": [{"type": "text", "text": message}], "isError": True}
+
+def _resource(uri: str, name: str, title: str, description: str) -> dict:
+    return {"uri": uri, "name": name, "title": title, "description": description, "mimeType": "application/json"}
 
 def _version() -> str:
     try:

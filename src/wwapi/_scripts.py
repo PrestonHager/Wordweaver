@@ -53,6 +53,15 @@ class ScriptsMixin(Base):
         """Every Script in the project. Any Language can write with any of them."""
         return [script_shape(self._project, script) for script in self._project.scripts]
 
+    @operation()
+    def script(self, name: Ref) -> dict:
+        """One Script, with its Graphemes under `grapheme_list`.
+
+        :param name: The Script's name or ID.
+        """
+        target = self._script(name)
+        return script_shape(self._project, target) | {"grapheme_list": [grapheme_shape(self._project, target, g) for g in target.graphemes]}
+
     @mutation
     def add_script(self, name: str, direction: str = "left-to-right") -> dict:
         """Add a Script.
