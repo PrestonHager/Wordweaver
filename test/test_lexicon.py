@@ -376,10 +376,15 @@ class TestFormCheck(unittest.TestCase):
     def test_invalid_ipa_is_reported(self):
         # Marks that aren't sounds on their own, and letters that aren't IPA, are invalid.
         # The ː after a is fine, since it makes the a long.
-        result = self.check("tʰaː1")
+        result = self.check("ʰaː1")
         self.assertEqual(result.invalid, ("ʰ", "1"))
         self.assertEqual(result.unknown, ())
         self.assertFalse(result.ok)
+
+    def test_letter_with_a_diacritic_is_one_unknown_phoneme(self):
+        # The ʰ goes with the t, so /tʰ/ is a Phoneme to add, even though /t/ is already in the Inventory.
+        result = self.check("tʰaː")
+        self.assertEqual((result.unknown, result.invalid), (("tʰ",), ()))
 
     def test_long_phoneme_passes_when_its_base_is_in_the_inventory(self):
         self.assertTrue(self.check("taː").ok)
@@ -400,7 +405,7 @@ class TestFormCheck(unittest.TestCase):
         # Neither does a second ː in a row.
         self.assertEqual(self.check("taːː").invalid, ("ː",))
         # Or one after something that isn't a Phoneme.
-        self.assertEqual(self.check("tʰː").invalid, ("ʰ", "ː"))
+        self.assertEqual(self.check("t1ː").invalid, ("1", "ː"))
 
     def test_long_phoneme_in_the_inventory_is_its_own_phoneme(self):
         # The Inventory won't take aː yet, so we pass the symbols straight in, the same way syllabify reads them.

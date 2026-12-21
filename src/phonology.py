@@ -1,10 +1,13 @@
 # phonology.py
 
+import unicodedata
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+from functools import lru_cache
 
 from ipapy import UNICODE_TO_IPA
-from ipapy.ipachar import IPAChar, IPAConsonant, IPAVowel
+from ipapy.ipachar import IPAChar, IPAConsonant, IPADiacritic, IPAVowel
+from ipapy.ipastring import IPAString
 
 @dataclass(frozen=True)
 class Phoneme:
@@ -13,15 +16,61 @@ class Phoneme:
     symbol: str
 
     @property
-    def ipa(self) -> IPAChar:
-        return UNICODE_TO_IPA[self.symbol]
+    def ipa(self) -> IPAConsonant | IPAVowel:
+        char = ipa_char(self.symbol)
+        assert char is not None, f"{self.symbol!r} isn't a Phoneme"
+        return char
 
     def __str__(self) -> str:
         return self.symbol
 
+@lru_cache(maxsize=4096)
+def ipa_char(symbol: str) -> IPAConsonant | IPAVowel | None:
+    """Read a symbol as one IPA consonant or vowel, or give None if it isn't one.
+
+    The symbol can be a letter ipapy knows, like p or t͡s, followed by IPA diacritics, like pʰ, ã or e̯.
+    Then it has the letter's features with the diacritics' added, so /pʰ/ is still a voiceless bilabial plosive.
+    A diacritic for voicing, like the ring in b̥, takes the place of the letter's voicing.
+    Composed letters like ã (U+00E3) are read the same as a letter and its combining mark.
+    A length mark isn't part of a Phoneme, since a long Phoneme is a Phoneme followed by ː.
+    """
+    char = UNICODE_TO_IPA.get(symbol)
+    if isinstance(char, (IPAConsonant, IPAVowel)):
+        return char
+    # Try the symbol as written first, since some IPA letters, like ç, are only in ipapy's table composed.
+    for text in dict.fromkeys((symbol, unicodedata.normalize("NFC", symbol), unicodedata.normalize("NFD", symbol))):
+        chars = _ipa_chars(text)
+        if chars and len(chars) > 1 and isinstance(chars[0], (IPAConsonant, IPAVowel)) and all(_is_diacritic(c) for c in chars[1:]):
+            return _with_diacritics(chars[0], chars[1:], symbol)
+    return None
+
+# Tie bars join two letters into one Phoneme, like the affricate /t͡s/.
+# They're diacritics to ipapy, but a letter with one after it isn't a Phoneme until the second letter comes.
+TIE_BARS = "͜͡"
+
+def _is_diacritic(char: IPAChar) -> bool:
+    return isinstance(char, IPADiacritic) and str(char.unicode_repr) not in TIE_BARS
+
+def is_ipa_diacritic(c: str) -> bool:
+    """Check that a character is an IPA diacritic that can go on a letter, like ʰ or the tilde in ã. Tie bars and tones aren't."""
+    char = UNICODE_TO_IPA.get(c)
+    return char is not None and _is_diacritic(char)
+
+def _ipa_chars(text: str) -> list[IPAChar] | None:
+    try:
+        return list(IPAString(unicode_string=text))
+    except ValueError:
+        return None
+
+def _with_diacritics(base: IPAConsonant | IPAVowel, diacritics: list[IPAChar], symbol: str) -> IPAConsonant | IPAVowel:
+    added = [d for diacritic in diacritics for d in diacritic.descriptors if d != "diacritic"]
+    name = " ".join(added + [str(base.name)])
+    # ipapy keeps the last voicing it's given, so a voicing diacritic wins over the letter's own.
+    return type(base)(name=name, unicode_repr=symbol, descriptors=list(base.descriptors) + added)
+
 def is_valid_phoneme(symbol: str) -> bool:
-    """Check that a symbol is one IPA consonant or vowel."""
-    return isinstance(UNICODE_TO_IPA.get(symbol), (IPAConsonant, IPAVowel))
+    """Check that a symbol is one IPA consonant or vowel, maybe with IPA diacritics after it, like pʰ."""
+    return ipa_char(symbol) is not None
 
 class PhonemeInventory:
     """The set of Phonemes a Language uses, kept in the order they were added."""
@@ -88,4 +137,4 @@ class PhonemeInventory:
     def __contains__(self, symbol: str) -> bool:
         return symbol in self._phonemes
 
-__all__ = ["Phoneme", "PhonemeInventory", "is_valid_phoneme"]
+__all__ = ["TIE_BARS", "Phoneme", "PhonemeInventory", "ipa_char", "is_ipa_diacritic", "is_valid_phoneme"]
