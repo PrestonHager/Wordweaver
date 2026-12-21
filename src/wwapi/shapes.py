@@ -1,0 +1,66 @@
+# wwapi/shapes.py
+
+"""The plain data every API operation returns: dicts and lists that JSON can write, never model objects.
+
+Each function here turns one model record into its shape. The shapes are listed in the API's ADR (0011) and the user docs.
+"""
+
+from typing import TYPE_CHECKING
+
+from wwapi.resolve import enum_name
+
+if TYPE_CHECKING:
+    from descent import Descents
+    from wordweaver_project import Language, Project
+
+def stress_of(language: "Language") -> str | None:
+    """Where Stress goes, like "penultimate", or None when the Language doesn't use Stress."""
+    if not language.suprasegmentals.stress:
+        return None
+    return enum_name(language.phonotactics.stress_rule)
+
+def language_shape(project: "Project", language: "Language") -> dict:
+    """A Language: its settings, sounds, family and how many Entries it has."""
+    descents = project.descents
+    return {
+        "id": language.id,
+        "name": language.name,
+        "kind": enum_name(language.kind),
+        "description": language.description,
+        "parents": [parent.name for parent in descents.parents(language)],
+        "daughters": [daughter.name for daughter in descents.daughters(language)],
+        "out_of_date": descents.is_out_of_date(language),
+        "phonemes": list(language.inventory.symbols),
+        "classes": [class_shape(phoneme_class) for phoneme_class in language.classes],
+        "stress": stress_of(language),
+        "syllable_structures": [structure.notation for structure in language.phonotactics.syllable_structures],
+        "allophone_rules": [allophone_rule_shape(rule) for rule in language.allophone_rules],
+        "entries": len(language.lexicon),
+        "orthographies": [orthography.name for orthography in language.orthographies],
+    }
+
+def class_shape(phoneme_class) -> dict:
+    """A Phoneme Class: its name, the label notation uses for it, and its Phonemes."""
+    return {"name": phoneme_class.name, "label": phoneme_class.label, "phonemes": list(phoneme_class.symbols)}
+
+def side_text(side) -> str | None:
+    """One side of a context as notation: a Phoneme's symbol, a Phoneme Class's name, "#" for a word boundary, or None for anything."""
+    from phoneme_classes import PhonemeClass
+    from sound_context import WordBoundary
+    if side is None:
+        return None
+    if isinstance(side, WordBoundary):
+        return "#"
+    if isinstance(side, PhonemeClass):
+        return side.name
+    return str(side)
+
+def allophone_rule_shape(rule) -> dict:
+    """An Allophone rule: the Phoneme, the Allophone it's pronounced as, and the context on each side."""
+    return {"id": rule.id, "phoneme": str(rule.phoneme), "allophone": rule.allophone,
+            "before": side_text(rule.context.before), "after": side_text(rule.context.after)}
+
+def out_of_date_names(project: "Project") -> list[str]:
+    """The names of the Languages that should be Recalculated, in Project order."""
+    descents: "Descents" = project.descents
+    return [language.name for language in project.languages if descents.is_out_of_date(language)]

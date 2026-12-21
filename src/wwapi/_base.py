@@ -1,0 +1,153 @@
+# wwapi/_base.py
+
+"""The core of WWProject: opening and saving the file, finding records by name or ID, and marking which operations change the project.
+
+The operations themselves are in mixins, one per area (see project.py), which all build on this.
+"""
+
+import functools
+import os
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any, Literal, TypeVar
+
+from wordweaver_project import Language, Project
+from writing import Script
+from wwapi.errors import Conflict, Invalid, NotFound
+from wwapi.resolve import Ref, resolve
+from wwapi.shapes import language_shape, out_of_date_names
+from wwformat import ProjectFileError
+
+F = TypeVar("F", bound=Callable[..., Any])
+
+# What kind of operation a method is. The MCP server and the CLI read this.
+# "read" doesn't change the project, "mutate" does (the MCP server saves after it), and "file" is save and reload themselves.
+OperationKind = Literal["read", "mutate", "file"]
+
+def operation(kind: OperationKind = "read") -> Callable[[F], F]:
+    """Mark a method as an API operation, so the MCP server makes a `ww_<name>` tool of it and the CLI a command."""
+    def mark(method: F) -> F:
+        method._ww_operation = kind  # type: ignore[attr-defined]
+        return method
+    return mark
+
+def mutation(method: F) -> F:
+    """Mark a method as an operation that changes the project.
+
+    Its result is a dict, and this adds `out_of_date_languages` to it: the Languages that now need Recalculating (ADR 0001).
+    """
+    @functools.wraps(method)
+    def run(self: "Base", *args, **kwargs):
+        result = method(self, *args, **kwargs)
+        if not isinstance(result, dict):
+            result = {"result": result}
+        result["out_of_date_languages"] = out_of_date_names(self._project)
+        return result
+    run._ww_operation = "mutate"  # type: ignore[attr-defined]
+    return run  # type: ignore[return-value]
+
+def _stamp(path: str | None) -> tuple[int, int] | None:
+    # What the file looks like on disk, so a save can tell whether something else wrote it since.
+    if path is None:
+        return None
+    try:
+        stat = os.stat(path)
+    except FileNotFoundError:
+        return None
+    return stat.st_mtime_ns, stat.st_size
+
+def load_project(path: str | Path) -> Project:
+    """Load a project file through Wordweaver's own loader.
+
+    :raises NotFound: If there's no file there.
+    :raises Invalid: If it isn't a project file, or it's damaged or from a newer Wordweaver.
+    """
+    try:
+        return Project.load(path)
+    except FileNotFoundError:
+        raise NotFound(f"There's no project file at {path}") from None
+    except (ProjectFileError, ValueError, OSError) as error:
+        raise Invalid(f"{path} can't be opened as a Wordweaver project: {error}") from None
+
+class Base:
+    """One open Wordweaver project. Every change goes through Wordweaver's model and stays in memory until `save`."""
+
+    def __init__(self, project: Project, path: str | None):
+        self._project = project
+        self._path = path
+        self._stamp = _stamp(path)
+
+    # The file.
+
+    @property
+    def path(self) -> str | None:
+        """The file the project saves to, or None for a new project that hasn't been given one."""
+        return self._path
+
+    @property
+    def project(self) -> Project:
+        """The Wordweaver model under the API, for anything the API doesn't cover. Changes made to it are saved like any other."""
+        return self._project
+
+    @operation("file")
+    def save(self, force: bool = False) -> dict:
+        """Write the project to its file.
+
+        :param force: Save even if the file changed on disk since it was opened or last saved, like when the app saved it.
+            That throws away whatever the other save wrote.
+        :raises Conflict: If the file changed on disk and `force` is off. Reload it to pick up the other changes.
+        """
+        if self._path is None:
+            raise Invalid("This project doesn't have a file yet. Make it with new(name, path) to give it one")
+        if not force and _stamp(self._path) != self._stamp:
+            raise Conflict(f"{self._path} changed on disk since it was opened or last saved, maybe by the app. "
+                           "Reload it to pick up the changes, or save with force to write over them")
+        self._project.save(self._path)
+        self._stamp = _stamp(self._path)
+        return {"saved": self._path}
+
+    @operation("file")
+    def reload(self) -> dict:
+        """Read the project file again, throwing away every change that wasn't saved. Gives back the new summary."""
+        if self._path is None:
+            raise Invalid("This project doesn't have a file to reload from")
+        self._project = load_project(self._path)
+        self._stamp = _stamp(self._path)
+        return self.summary()
+
+    @operation()
+    def summary(self) -> dict:
+        """The project's name, Languages, Descent links, Scripts, and the Languages that are out of date."""
+        project = self._project
+        descents = project.descents
+        return {
+            "name": project.name,
+            "path": self._path,
+            "languages": [language.name for language in project.languages],
+            "links": [{"parent": descents.parent_of(descent).name, "daughter": descents.daughter_of(descent).name} for descent in descents],
+            "scripts": [script.name for script in project.scripts],
+            "out_of_date": out_of_date_names(project),
+        }
+
+    # Languages, which every area needs.
+
+    @operation()
+    def languages(self) -> list[dict]:
+        """Every Language in the project, in order."""
+        return [language_shape(self._project, language) for language in self._project.languages]
+
+    @operation()
+    def language(self, name: Ref) -> dict:
+        """One Language.
+
+        :param name: The Language's name or ID.
+        """
+        return language_shape(self._project, self._language(name))
+
+    # Finding records. Every operation names records through these, so they all give the same errors.
+
+    def _language(self, ref: Ref) -> Language:
+        return resolve("Language", self._project.languages, ref)
+
+    def _script(self, ref: Ref) -> Script:
+        return resolve("Script", list(self._project.scripts), ref)
