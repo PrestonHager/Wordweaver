@@ -8,6 +8,7 @@ from pathlib import Path
 from wordweaver_project import Project
 from wwapi._base import load_project
 from wwapi._changes import ChangesMixin
+from wwapi._docs import DocsMixin
 from wwapi._exports import ExportsMixin
 from wwapi._lexicon import LexiconMixin
 from wwapi._orthography import OrthographyMixin
@@ -15,7 +16,7 @@ from wwapi._scripts import ScriptsMixin
 from wwapi._sounds import SoundsMixin
 from wwapi.errors import Conflict, Invalid
 
-class WWProject(SoundsMixin, LexiconMixin, ChangesMixin, ScriptsMixin, OrthographyMixin, ExportsMixin):
+class WWProject(DocsMixin, SoundsMixin, LexiconMixin, ChangesMixin, ScriptsMixin, OrthographyMixin, ExportsMixin):
     """One open Wordweaver project, with every API operation as a method.
 
     Every method returns plain data (dicts, lists, strings and numbers), and every change goes through Wordweaver's model,
