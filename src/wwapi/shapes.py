@@ -89,3 +89,30 @@ def link_shape(project: "Project", descent) -> dict:
         "changes": [change_shape(change, index) for index, change in enumerate(descents.changes(descent))],
         "stages": [{"id": stage.id, "name": stage.name, "position": stage.position} for stage in descents.stages(descent)],
     }
+
+def entry_shape(project: "Project", language: "Language", entry) -> dict:
+    """An Entry: its Form, Glosses and Definitions, its Etymons, and its Competing Forms if its parents give it different ones."""
+    descents = project.descents
+    etymons = []
+    for etymon in entry.etymons:
+        earlier = descents.earlier_entry(etymon)
+        etymons.append({
+            "kind": etymon.kind.name.lower(),
+            "language": earlier[0].name if earlier is not None else None,
+            "entry_id": etymon.earlier_entry_id,
+            "form": str(earlier[1].form) if earlier is not None else None,
+            "follows_source": etymon.follows_source,
+        })
+    competing = descents.competing_forms(entry) if entry.is_inherited else []
+    return {
+        "id": entry.id,
+        "language": language.name,
+        "form": str(entry.form),
+        "glosses": list(entry.glosses),
+        "definitions": [{"glosses": list(d.glosses), "terms": list(d.terms), "description": d.description} for d in entry.definitions],
+        "etymons": etymons,
+        "inherited": entry.is_inherited,
+        "exception": descents.exception_of(entry) is not None,
+        "competing": [{"parent": descents.parent_of(c.descent).name, "form": str(c.form)} for c in competing] if len(competing) > 1 else [],
+        "unpicked": descents.is_unpicked(entry) if entry.is_inherited else False,
+    }

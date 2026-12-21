@@ -7,10 +7,11 @@ from pathlib import Path
 
 from wordweaver_project import Project
 from wwapi._base import load_project
+from wwapi._lexicon import LexiconMixin
 from wwapi._sounds import SoundsMixin
 from wwapi.errors import Conflict, Invalid
 
-class WWProject(SoundsMixin):
+class WWProject(SoundsMixin, LexiconMixin):
     """One open Wordweaver project, with every API operation as a method.
 
     Every method returns plain data (dicts, lists, strings and numbers), and every change goes through Wordweaver's model,
