@@ -15,8 +15,9 @@ from typing import Any, Literal, TypeVar
 from descent import Descent
 from lexicon import Entry, Form, check_form
 from sound_change import NotationError
+from sound_context import WORD_BOUNDARY, ContextSide, Sound
 from wordweaver_project import Language, Project
-from writing import Script
+from writing import Grapheme, Script, code_point_notation, parse_code_point
 from wwapi.errors import Ambiguous, Conflict, Invalid, NotFound, WWError
 from wwapi.resolve import Ref, as_id, candidates, resolve
 from wwapi.shapes import language_shape, out_of_date_names
@@ -86,6 +87,20 @@ def load_project(path: str | Path) -> Project:
         raise NotFound(f"There's no project file at {path}") from None
     except (ProjectFileError, ValueError, OSError) as error:
         raise Invalid(f"{path} can't be opened as a Wordweaver project: {error}") from None
+
+# Until Graphemes can name the Grapheme they came from (#322), the source goes in the name after this, like "ka ← road".
+SOURCE_MARK = " ← "
+
+def split_source(name: str) -> tuple[str, str | None]:
+    """A Grapheme's name without its source, and the source, if the name has one, like ("ka", "road") for "ka ← road"."""
+    if SOURCE_MARK in name:
+        base, source = name.split(SOURCE_MARK, 1)
+        return base, source
+    return name, None
+
+def _describe(grapheme: Grapheme) -> str:
+    code = code_point_notation(grapheme.code_point) if grapheme.code_point is not None else "no code point"
+    return f"{grapheme.name} (ID {grapheme.id}, {code})"
 
 def has_gloss(entry: Entry, gloss: str) -> bool:
     """Whether one of an Entry's Definitions has this Gloss, ignoring case."""
@@ -214,3 +229,44 @@ class Base:
             raise Invalid(f"/{text}/ has {', '.join(check.unknown)}, which {language.name}'s Phoneme Inventory doesn't have. "
                           f"Add {'it' if len(check.unknown) == 1 else 'them'} with add_phoneme first. It has: {candidates(symbols, str)}")
         return form
+
+    def _side(self, language: Language, side: str | None) -> ContextSide:
+        """One side of a context: "#" for a word boundary, a Phoneme Class by name or label, or else a Phoneme's symbol.
+        The model checks the Phoneme is in the Language."""
+        if side is None or not side.strip():
+            return None
+        text = side.strip()
+        if text == "#":
+            return WORD_BOUNDARY
+        for phoneme_class in language.classes:
+            if phoneme_class.name == text or (phoneme_class.label and phoneme_class.label == text):
+                return phoneme_class
+        return Sound(text)
+
+    def _grapheme(self, script: Script, ref: Ref) -> Grapheme:
+        """A Grapheme by ID, by name (with or without its source), or by code point, like "U+E000"."""
+        graphemes = script.graphemes
+        if isinstance(ref, str) and ref.strip().upper().startswith("U+"):
+            try:
+                grapheme = script.grapheme_for(parse_code_point(ref))
+            except ValueError as error:
+                raise Invalid(str(error)) from None
+            if grapheme is None:
+                raise NotFound(f"{script.name} has no Grapheme at {ref.strip().upper()}")
+            return grapheme
+        wanted = as_id(ref)
+        if wanted is not None:
+            found = next((g for g in graphemes if g.id == wanted), None)
+            if found is None:
+                raise NotFound(f"{script.name} has no Grapheme with ID {wanted}. Its Graphemes are: {candidates(graphemes, _describe)}")
+            return found
+        assert isinstance(ref, str)
+        text = ref.strip()
+        for match in (lambda g: g.name == text, lambda g: split_source(g.name)[0] == text,
+                      lambda g: g.name.casefold() == text.casefold(), lambda g: split_source(g.name)[0].casefold() == text.casefold()):
+            found_all = [g for g in graphemes if match(g)]
+            if len(found_all) == 1:
+                return found_all[0]
+            if found_all:
+                raise Ambiguous(f"{len(found_all)} Graphemes in {script.name} are named {text!r}, so name one by ID: {candidates(found_all, _describe)}")
+        raise NotFound(f"{script.name} has no Grapheme named {text!r}. Its Graphemes are: {candidates(graphemes, _describe)}")

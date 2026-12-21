@@ -7,20 +7,10 @@ import os
 from freehand import FreehandDrawing
 from glyphs import Outline
 from pen_stroke import DEFAULT_STROKE_WIDTH, PenStroke
-from writing import Grapheme, Script, WritingDirection, code_point_notation, parse_code_point
-from wwapi._base import Base, model_errors, mutation, operation
-from wwapi.errors import Ambiguous, Invalid, NotFound
-from wwapi.resolve import Ref, as_id, candidates, parse_enum
-
-# Until Graphemes can name the Grapheme they came from (#322), the source goes in the name after this, like "ka ← road".
-SOURCE_MARK = " ← "
-
-def split_source(name: str) -> tuple[str, str | None]:
-    """A Grapheme's name without its source, and the source, if the name has one, like ("ka", "road") for "ka ← road"."""
-    if SOURCE_MARK in name:
-        base, source = name.split(SOURCE_MARK, 1)
-        return base, source
-    return name, None
+from writing import Grapheme, Script, WritingDirection, code_point_notation
+from wwapi._base import SOURCE_MARK, Base, model_errors, mutation, operation, split_source
+from wwapi.errors import Invalid, NotFound
+from wwapi.resolve import Ref, parse_enum
 
 def script_shape(project, script: Script) -> dict:
     """A Script: its name, which way it runs, and how many Graphemes it has and how many of them are drawn."""
@@ -196,40 +186,6 @@ class ScriptsMixin(Base):
         else:
             _write_png(path, run, top, scale, width_em, height_em)
         return {"path": path, "glyphs": len(drawn), "missing": missing, "width": round(width_em * scale), "height": round(height_em * scale)}
-
-    # Helpers.
-
-    def _grapheme(self, script: Script, ref: Ref) -> Grapheme:
-        """A Grapheme by ID, by name (with or without its source), or by code point, like "U+E000"."""
-        graphemes = script.graphemes
-        if isinstance(ref, str) and ref.strip().upper().startswith("U+"):
-            try:
-                grapheme = script.grapheme_for(parse_code_point(ref))
-            except ValueError as error:
-                raise Invalid(str(error)) from None
-            if grapheme is None:
-                raise NotFound(f"{script.name} has no Grapheme at {ref.strip().upper()}")
-            return grapheme
-        wanted = as_id(ref)
-        if wanted is not None:
-            found = next((g for g in graphemes if g.id == wanted), None)
-            if found is None:
-                raise NotFound(f"{script.name} has no Grapheme with ID {wanted}. Its Graphemes are: {candidates(graphemes, _describe)}")
-            return found
-        assert isinstance(ref, str)
-        text = ref.strip()
-        for match in (lambda g: g.name == text, lambda g: split_source(g.name)[0] == text,
-                      lambda g: g.name.casefold() == text.casefold(), lambda g: split_source(g.name)[0].casefold() == text.casefold()):
-            found_all = [g for g in graphemes if match(g)]
-            if len(found_all) == 1:
-                return found_all[0]
-            if found_all:
-                raise Ambiguous(f"{len(found_all)} Graphemes in {script.name} are named {text!r}, so name one by ID: {candidates(found_all, _describe)}")
-        raise NotFound(f"{script.name} has no Grapheme named {text!r}. Its Graphemes are: {candidates(graphemes, _describe)}")
-
-def _describe(grapheme: Grapheme) -> str:
-    code = code_point_notation(grapheme.code_point) if grapheme.code_point is not None else "no code point"
-    return f"{grapheme.name} (ID {grapheme.id}, {code})"
 
 def _write_png(path: str, run, top: int, scale: float, width_em: int, height_em: int):
     # Qt draws the outlines. It mustn't need a display.

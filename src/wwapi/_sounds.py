@@ -6,7 +6,6 @@ from typing import Literal
 
 from phoneme_classes import PhonemeClass
 from phonotactics import StressRule
-from sound_context import WORD_BOUNDARY
 from wordweaver_project import Language, LanguageKind
 from wwapi._base import Base, model_errors, mutation, operation
 from wwapi.errors import Invalid, NotFound
@@ -307,15 +306,3 @@ class SoundsMixin(Base):
         if missing:
             raise Invalid(f"{', '.join(missing)} {'is' if len(missing) == 1 else 'are'} not in {language.name}'s Phoneme Inventory, "
                           f"which has: {candidates(language.inventory.symbols, str)}")
-
-    def _side(self, language: Language, side: str | None):
-        """One side of a context: "#" for a word boundary, a Phoneme Class by name or label, or else a Phoneme's symbol."""
-        if side is None or not side.strip():
-            return None
-        text = side.strip()
-        if text == "#":
-            return WORD_BOUNDARY
-        for phoneme_class in language.classes:
-            if phoneme_class.name == text or (phoneme_class.label and phoneme_class.label == text):
-                return phoneme_class
-        return text
