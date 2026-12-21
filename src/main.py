@@ -1,6 +1,6 @@
 # main.py
 
-from PyQt6.QtWidgets import QApplication, QButtonGroup, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout, QInputDialog, QMainWindow, QMenu, QMessageBox, QScrollArea, QStackedWidget, QStatusBar, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QApplication, QButtonGroup, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout, QInputDialog, QLayout, QMainWindow, QMenu, QMessageBox, QScrollArea, QStackedWidget, QStatusBar, QVBoxLayout, QWidget
 from PyQt6.QtGui import QCloseEvent, QIcon
 from PyQt6.QtCore import Qt
 from pathlib import Path
@@ -199,6 +199,8 @@ class App(QMainWindow):
         column = QVBoxLayout(sections)
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(4)
+        # Never shorter than its rows need, so a section that appears in a full sidebar makes it scroll instead of squashing the rows.
+        column.setSizeConstraint(QLayout.SizeConstraint.SetMinimumSize)
         layout.addWidget(scroll, 1)
         # Only one page button is checked at a time, across every section.
         self.nav = QButtonGroup(sidebar)

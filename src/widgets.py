@@ -5,7 +5,7 @@
 from collections.abc import Callable
 
 from PyQt6.QtCore import QEvent, QMargins, QObject, QPoint, QPointF, QRect, QSize, Qt, pyqtSignal
-from PyQt6.QtGui import QGuiApplication, QWheelEvent
+from PyQt6.QtGui import QFont, QFontMetrics, QGuiApplication, QWheelEvent
 from PyQt6.QtWidgets import (QAbstractSlider, QAbstractSpinBox, QApplication, QComboBox, QFrame, QHBoxLayout, QLabel, QLayout, QPushButton,
                              QScrollArea, QScrollBar, QSizePolicy, QVBoxLayout, QWidget)
 
@@ -50,6 +50,46 @@ class Button(QPushButton):
         # Icon-only buttons are square.
         if icon is not None and not text:
             self.setFixedSize(32, 32)
+        # Sidebar buttons take the sidebar's width and end in "…" when their text doesn't fit, with all of it in the tooltip.
+        self._full_text = text
+        self._tooltip = tooltip or ""
+        self._elides = variant == "nav"
+        if self._elides:
+            self.setSizePolicy(QSizePolicy.Policy.Ignored, self.sizePolicy().verticalPolicy())
+
+    def setText(self, text: str | None):
+        self._full_text = text or ""
+        super().setText(text)
+        self._elide()
+
+    def setToolTip(self, a0: str | None):
+        self._tooltip = a0 or ""
+        super().setToolTip(a0)
+
+    def full_text(self) -> str:
+        """The button's text, even when it's cut off with "…"."""
+        return self._full_text
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._elide()
+
+    def _elide(self):
+        if not getattr(self, "_elides", False):
+            return
+        # Measured bold, since the checked button is, so it fits checked or not.
+        font = QFont(self.font())
+        font.setWeight(QFont.Weight.DemiBold)
+        metrics = QFontMetrics(font)
+        # Everything but the text, like the icon and the padding, is what the hint has on top of the text.
+        QPushButton.setText(self, self._full_text)
+        extra = super().sizeHint().width() - self.fontMetrics().horizontalAdvance(self._full_text)
+        shown = metrics.elidedText(self._full_text, Qt.TextElideMode.ElideRight, max(self.width() - extra, 0))
+        QPushButton.setText(self, shown)
+        if shown == self._full_text or self._full_text in self._tooltip:
+            QPushButton.setToolTip(self, self._tooltip)
+        else:
+            QPushButton.setToolTip(self, self._full_text + ("\n" + self._tooltip if self._tooltip else ""))
 
 class Card(QFrame):
     """A rounded panel on the surface color."""
