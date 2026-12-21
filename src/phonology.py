@@ -68,6 +68,15 @@ def _with_diacritics(base: IPAConsonant | IPAVowel, diacritics: list[IPAChar], s
     # ipapy keeps the last voicing it's given, so a voicing diacritic wins over the letter's own.
     return type(base)(name=name, unicode_repr=symbol, descriptors=list(base.descriptors) + added)
 
+@lru_cache(maxsize=None)
+def is_non_syllabic(symbol: str) -> bool:
+    """Check that a symbol is a vowel marked non-syllabic, like the e̯ in the diphthong /ae̯/.
+
+    It still fills a vowel position, but it can't be the Nucleus of a syllable on its own.
+    """
+    char = ipa_char(symbol)
+    return isinstance(char, IPAVowel) and char.has_descriptor("non-syllabic")
+
 def is_valid_phoneme(symbol: str) -> bool:
     """Check that a symbol is one IPA consonant or vowel, maybe with IPA diacritics after it, like pʰ."""
     return ipa_char(symbol) is not None

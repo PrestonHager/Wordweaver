@@ -91,6 +91,7 @@ _Avoid_: Syllable pattern, template, constraint
 
 **Onset**, **Nucleus**, **Coda**:
 The beginning, core, and end of a syllable.
+A Nucleus needs at least one syllabic vowel. A non-syllabic vowel like /e̯/ fills a vowel position, but only next to a syllabic one, as in the diphthong /ae̯/.
 
 **Phonotactic Constraint**:
 A rule that bans or limits which Phonemes can appear where, such as "no /ŋ/ in an Onset" or "no stops in a word's last Coda".
