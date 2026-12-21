@@ -819,6 +819,11 @@ class Scripts:
         script = self.get(grapheme.script_id)
         return script if script is not None and script.get_grapheme(grapheme.id) is grapheme else None
 
+    def describe(self, grapheme: Grapheme) -> str:
+        """A Grapheme's name and its Script's, like "ka (Runes)", for saying where a Source Grapheme is."""
+        script = self.script_of(grapheme)
+        return f"{grapheme.name} ({script.name})" if script is not None else grapheme.name
+
     def source_of(self, grapheme: Grapheme) -> Grapheme | None:
         """The Source Grapheme a Grapheme evolved from, in any Script, or None if it has none or its source was removed."""
         return self.grapheme(grapheme._source_id) if grapheme._source_id is not None else None

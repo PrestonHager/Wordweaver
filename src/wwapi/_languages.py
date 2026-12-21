@@ -7,7 +7,7 @@ from typing import Literal
 from phoneme_classes import PhonemeClass
 from phonotactics import StressRule
 from wordweaver_project import Language, LanguageKind
-from wwapi._base import Base, model_errors, mutation, operation
+from wwapi._base import Base, descriptor_pairs, model_errors, mutation, operation
 from wwapi.errors import Invalid, NotFound
 from wwapi.resolve import Ref, candidates, enum_name, parse_enum, resolve
 from wwapi.shapes import allophone_rule_shape, class_shape, language_shape, link_shape
@@ -76,7 +76,7 @@ class LanguagesMixin(Base):
 
     @mutation
     def set_language(self, name: Ref, kind: str | None = None, description: str | None = None, stress: str | None = None,
-                     rename: str | None = None) -> dict:
+                     rename: str | None = None, descriptors: list[dict] | None = None) -> dict:
         """Edit a Language's settings. Leave out what shouldn't change.
 
         :param name: The Language's name or ID.
@@ -84,13 +84,20 @@ class LanguagesMixin(Base):
         :param description: A new description.
         :param stress: Where Stress goes: "initial", "final", "penultimate", "antepenultimate" or "free", or "none" to stop using Stress.
         :param rename: A new name, which no other Language may have.
+        :param descriptors: Its Descriptors, which replace the ones it has, in this order, each like {"name": "Era", "value": "Bronze Age"}.
+            They're apart from the description, which stays. [] takes them all off.
         """
         language = self._language(name)
+        pairs = descriptor_pairs(descriptors) if descriptors is not None else None
         new_kind = parse_enum("Language kind", LanguageKind, kind) if kind is not None else None
         rule = None
         if stress is not None and stress.strip().lower() != NO_STRESS:
             rule = parse_enum("stress rule (or \"none\")", StressRule, stress)
         new_name = self._new_language_name(rename, language) if rename is not None else None
+        if pairs is not None:
+            # Checked before anything changes, so bad Descriptors leave the Language as it was.
+            with model_errors():
+                language.descriptors.replace(pairs)
         if new_kind is not None:
             language.kind = new_kind
         if description is not None:

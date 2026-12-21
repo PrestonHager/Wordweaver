@@ -53,12 +53,6 @@ class TestScripts(ScriptsCase):
         with self.assertRaises(Invalid):
             self.ww.add_grapheme("Sea Runes", "alpha", "a")
 
-    def test_a_source_grapheme_goes_in_the_name_for_now(self):
-        ka = self.ww.add_grapheme("Sea Runes", "ka", source="road")
-        self.assertEqual(ka["name"], "ka ← road")
-        self.assertEqual(ka["source"], "road")
-        self.assertEqual(self.ww.graphemes("Sea Runes")[0]["source"], "road")
-
 class TestGlyphs(ScriptsCase):
     def setUp(self):
         super().setUp()

@@ -27,6 +27,7 @@ def language_shape(project: "Project", language: "Language") -> dict:
         "name": language.name,
         "kind": enum_name(language.kind),
         "description": language.description,
+        "descriptors": [{"name": d.name, "value": d.value} for d in language.descriptors],
         "parents": [parent.name for parent in descents.parents(language)],
         "daughters": [daughter.name for daughter in descents.daughters(language)],
         "out_of_date": descents.is_out_of_date(language),

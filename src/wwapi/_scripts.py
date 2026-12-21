@@ -5,25 +5,35 @@
 import os
 
 from freehand import FreehandDrawing
+from descriptors import Descriptors
+from glyph_derivation import derive_glyph, parse_steps
 from glyphs import Outline
 from pen_stroke import DEFAULT_STROKE_WIDTH, PenStroke
 from writing import Grapheme, Script, WritingDirection, code_point_notation
-from wwapi._base import SOURCE_MARK, Base, model_errors, mutation, operation, split_source
+from wwapi._base import Base, descriptor_list, descriptor_pairs, model_errors, mutation, operation
 from wwapi.errors import Invalid, NotFound
 from wwapi.resolve import Ref, parse_enum
 
 def script_shape(project, script: Script) -> dict:
-    """A Script: its name, which way it runs, and how many Graphemes it has and how many of them are drawn."""
+    """A Script: its name, which way it runs, how many Graphemes it has and how many of them are drawn, and its Descriptors."""
     graphemes = script.graphemes
     return {"id": script.id, "name": script.name, "direction": script.direction.name.lower().replace("_", "-"),
-            "graphemes": len(graphemes), "drawn": sum(1 for g in graphemes if project.glyphs.get(g) is not None)}
+            "graphemes": len(graphemes), "drawn": sum(1 for g in graphemes if project.glyphs.get(g) is not None),
+            "descriptors": descriptor_list(script.descriptors)}
 
 def grapheme_shape(project, script: Script, grapheme: Grapheme) -> dict:
-    """A Grapheme: its name, its code point like "U+E000", the text it stands for, and whether it has a Glyph."""
-    base, source = split_source(grapheme.name)
-    return {"id": grapheme.id, "script": script.name, "name": grapheme.name, "base_name": base, "source": source,
+    """A Grapheme: its name, its code point like "U+E000", the text it stands for, whether it has a Glyph, and its Source Grapheme."""
+    return {"id": grapheme.id, "script": script.name, "name": grapheme.name, "source": source_shape(project, grapheme),
             "code_point": code_point_notation(grapheme.code_point) if grapheme.code_point is not None else None,
             "text": grapheme.text, "composed": grapheme.is_composed, "drawn": project.glyphs.get(grapheme) is not None}
+
+def source_shape(project, grapheme: Grapheme) -> dict | None:
+    """The Source Grapheme a Grapheme evolved from, by ID, Script and name, or None if it has none."""
+    source = project.scripts.source_of(grapheme)
+    if source is None:
+        return None
+    script = project.scripts.script_of(source)
+    return {"id": source.id, "script": script.name if script is not None else None, "name": source.name}
 
 def svg_path(outline: Outline, dx: float = 0, dy: float = 0, flip: bool = True) -> str:
     """An outline as SVG path data. Em units have y going up, and SVG's go down, so y is flipped unless `flip` is off."""
@@ -48,6 +58,16 @@ def _n(value: float) -> str:
     return f"{value:.2f}".rstrip("0").rstrip(".")
 
 class ScriptsMixin(Base):
+    def _source(self, script: Script, source: Ref, source_script: Ref | None) -> Grapheme:
+        # A Source Grapheme, in the given Script or else the same one.
+        return self._grapheme(self._script(source_script) if source_script is not None else script, source)
+
+    def _new_script_name(self, name: str, script: Script | None = None) -> str:
+        name = name.strip()
+        if any(other is not script and other.name.casefold() == name.casefold() for other in self._project.scripts):
+            raise Invalid(f"There's already a Script named {name}")
+        return name
+
     @operation()
     def scripts(self) -> list[dict]:
         """Every Script in the project. Any Language can write with any of them."""
@@ -63,18 +83,44 @@ class ScriptsMixin(Base):
         return script_shape(self._project, target) | {"grapheme_list": [grapheme_shape(self._project, target, g) for g in target.graphemes]}
 
     @mutation
-    def add_script(self, name: str, direction: str = "left-to-right") -> dict:
+    def add_script(self, name: str, direction: str = "left-to-right", descriptors: list[dict] | None = None) -> dict:
         """Add a Script.
 
         :param name: Its name, which no other Script may have.
         :param direction: Which way its text runs: "left-to-right", "right-to-left" or "top-to-bottom".
+        :param descriptors: Its Descriptors, in order, each like {"name": "Era", "value": "Iron Age"}.
         """
         writing_direction = parse_enum("writing direction", WritingDirection, direction)
-        name = name.strip()
-        if any(script.name.casefold() == name.casefold() for script in self._project.scripts):
-            raise Invalid(f"There's already a Script named {name}")
+        name = self._new_script_name(name)
+        pairs = descriptor_pairs(descriptors or [])
         with model_errors():
+            # Checked first, so bad Descriptors don't leave a Script behind.
+            Descriptors(pairs)
             script = self._project.scripts.add(name, writing_direction)
+            script.descriptors.replace(pairs)
+        return script_shape(self._project, script)
+
+    @mutation
+    def set_script(self, name: Ref, rename: str | None = None, direction: str | None = None, descriptors: list[dict] | None = None) -> dict:
+        """Edit a Script's settings. Leave out what shouldn't change.
+
+        :param name: The Script's name or ID.
+        :param rename: A new name, which no other Script may have.
+        :param direction: Which way its text runs: "left-to-right", "right-to-left" or "top-to-bottom".
+        :param descriptors: Its Descriptors, which replace the ones it has, in this order, each like {"name": "Era", "value": "Iron Age"}.
+            [] takes them all off.
+        """
+        script = self._script(name)
+        writing_direction = parse_enum("writing direction", WritingDirection, direction) if direction is not None else None
+        new_name = self._new_script_name(rename, script) if rename is not None else None
+        pairs = descriptor_pairs(descriptors) if descriptors is not None else None
+        with model_errors():
+            if pairs is not None:
+                script.descriptors.replace(pairs)
+            if new_name is not None:
+                self._project.scripts.rename(script, new_name)
+        if writing_direction is not None:
+            script.direction = writing_direction
         return script_shape(self._project, script)
 
     @operation()
@@ -87,20 +133,85 @@ class ScriptsMixin(Base):
         return [grapheme_shape(self._project, target, grapheme) for grapheme in target.graphemes]
 
     @mutation
-    def add_grapheme(self, script: Ref, name: str, code_point: str | None = None, source: str | None = None) -> dict:
+    def add_grapheme(self, script: Ref, name: str, code_point: str | None = None, source: Ref | None = None,
+                     source_script: Ref | None = None) -> dict:
         """Add a Grapheme to the end of a Script.
 
         :param script: The Script's name or ID.
         :param name: Its name, like "ka".
         :param code_point: Its code point, like "U+0061", or the character itself. By default, the next free one in the Private Use Area.
-        :param source: The Grapheme it evolved from, like "road". Graphemes can't store that yet (#322), so for now it's written into
-            the name, like "ka ← road".
+        :param source: Its Source Grapheme, which it evolved from, by name, ID or code point, like "road".
+        :param source_script: The Script the source is in, by name or ID. By default, the same Script.
         """
         target = self._script(script)
-        full_name = name.strip() + (SOURCE_MARK + source.strip() if source is not None and source.strip() else "")
+        found = self._source(target, source, source_script) if source is not None else None
         with model_errors():
-            grapheme = target.add_grapheme(code_point, full_name)
+            grapheme = target.add_grapheme(code_point, name.strip())
+            if found is not None:
+                self._project.scripts.set_source(grapheme, found)
         return grapheme_shape(self._project, target, grapheme)
+
+    @mutation
+    def set_source(self, script: Ref, grapheme: Ref, source: Ref | None, source_script: Ref | None = None) -> dict:
+        """Say which Grapheme a Grapheme evolved from, its Source Grapheme, which can be in any Script. null takes it away.
+
+        :param script: The Grapheme's Script, by name or ID.
+        :param grapheme: The Grapheme's name, ID or code point.
+        :param source: The Source Grapheme's name, ID or code point, or null for none.
+        :param source_script: The Script the source is in, by name or ID. By default, the same Script.
+        """
+        target = self._script(script)
+        found = self._grapheme(target, grapheme)
+        origin = self._source(target, source, source_script) if source is not None else None
+        with model_errors():
+            self._project.scripts.set_source(found, origin)
+        return grapheme_shape(self._project, target, found)
+
+    @operation()
+    def grapheme_history(self, script: Ref, grapheme: Ref) -> dict:
+        """A Grapheme's Script descent: the chain of Source Graphemes it evolved from, its source first and back to the oldest,
+        and the Graphemes that evolved from it.
+
+        :param script: The Script's name or ID.
+        :param grapheme: The Grapheme's name, ID or code point.
+        """
+        target = self._script(script)
+        found = self._grapheme(target, grapheme)
+        scripts = self._project.scripts
+
+        def shape(g: Grapheme) -> dict:
+            home = scripts.script_of(g)
+            return grapheme_shape(self._project, home, g) if home is not None else {"id": g.id, "name": g.name}
+        return {"grapheme": shape(found), "chain": [shape(g) for g in scripts.source_chain(found)],
+                "derived": [shape(g) for g in scripts.derived_from(found)]}
+
+    @mutation
+    def derive_glyph(self, script: Ref, grapheme: Ref, steps: list[str], source: Ref | None = None, source_script: Ref | None = None) -> dict:
+        """Redraw a Grapheme's Glyph from its Source Grapheme's with named steps, run in order. It replaces any Glyph it had.
+
+        The steps work on the source Glyph's pieces, its drawn shapes and pen strokes and then any Bézier contours, counted from 1:
+        "drop_strokes 2" takes pieces out; "simplify 20" takes out drawn points within 20 em units of a straight line; "angular" turns
+        every curve straight; "round 30" fits the drawing 30 Smoothness smoother; "rotate 90" turns it anticlockwise; "mirror" flips it
+        left to right, and "mirror vertical" upside down; "scale 0.8" or "scale 1 0.8" resizes it. simplify and round need a Glyph drawn
+        by hand.
+
+        :param script: The Script's name or ID.
+        :param grapheme: The Grapheme's name, ID or code point.
+        :param steps: The steps, like ["simplify 20", "rotate 15"]. [] copies the source's Glyph as it is.
+        :param source: Another Grapheme to derive it from, by name, ID or code point. By default, its Source Grapheme.
+        :param source_script: The Script `source` is in. By default, the same Script.
+        """
+        target = self._script(script)
+        found = self._grapheme(target, grapheme)
+        if source is not None:
+            origin = self._source(target, source, source_script)
+        else:
+            origin = self._project.scripts.source_of(found)
+            if origin is None:
+                raise Invalid(f"{found.name} has no Source Grapheme to derive its Glyph from. Give it one with set_source, or pass source")
+        with model_errors():
+            derive_glyph(self._project.glyphs, origin, found, parse_steps(steps))
+        return grapheme_shape(self._project, target, found)
 
     @mutation
     def draw_glyph(self, script: Ref, grapheme: Ref, strokes: list[list[list[int]]], width: int = DEFAULT_STROKE_WIDTH,

@@ -128,5 +128,52 @@ class TestDocs(unittest.TestCase):
         self.ww.docs(self.folder)
         self.assertTrue(path.exists(outside))
 
+class TestDocsWithDescriptors(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.folder = path.join(self.temp_dir.name, "docs")
+        self.ww = family()
+        self.ww.set_language("Proto-Sea", descriptors=[{"name": "Era", "value": "Bronze Age"}, {"name": "Region", "value": "The coast"}])
+        self.ww.set_language("Sea", descriptors=[{"name": "Era", "value": "Iron Age"}])
+        self.ww.set_language("Island", descriptors=[{"name": "Era", "value": "Iron Age"}])
+        self.ww.set_script("Sea Runes", descriptors=[{"name": "Era", "value": "Iron Age"}])
+        self.ww.add_script("Pictures")
+        self.ww.add_grapheme("Pictures", "road")
+        self.ww.set_source("Sea Runes", "ta", "road", "Pictures")
+
+    def tearDown(self):
+        self.temp_dir.cleanup()
+
+    def read(self, name: str) -> str:
+        with open(path.join(self.folder, name), encoding="utf-8") as file:
+            return file.read()
+
+    def test_pages_show_the_descriptors(self):
+        self.ww.docs(self.folder)
+        page = self.read("languages/proto-sea.md")
+        self.assertIn("Spoken on the coast", page)
+        self.assertIn("| Era | Bronze Age |", page)
+        self.assertLess(page.index("| Era |"), page.index("| Region |"))
+        self.assertIn("| Era | Iron Age |", self.read("scripts/sea-runes.md"))
+
+    def test_script_sheets_show_each_graphemes_source(self):
+        self.ww.docs(self.folder)
+        self.assertIn("| ta | U+E000 | yes | road (Pictures) |", self.read("scripts/sea-runes.md"))
+
+    def test_the_index_can_group_languages_by_a_descriptor(self):
+        self.ww.add_language("Hills")
+        self.ww.docs(self.folder, group_by="era")
+        index = self.read("index.md")
+        bronze, iron, other = index.index("### Bronze Age"), index.index("### Iron Age"), index.index("### No Era")
+        self.assertLess(bronze, index.index("[Proto-Sea]"))
+        self.assertLess(iron, index.index("[Sea]"))
+        self.assertLess(iron, index.index("[Island]"))
+        self.assertLess(other, index.index("[Hills]"))
+        # Groups go in the order their first Language comes, with the ones without it last.
+        self.assertLess(bronze, iron)
+        self.assertLess(iron, other)
+        # Scripts are grouped the same way.
+        self.assertLess(index.index("### Iron Age", index.index("## Scripts")), index.index("[Sea Runes]"))
+
 if __name__ == "__main__":
     unittest.main()

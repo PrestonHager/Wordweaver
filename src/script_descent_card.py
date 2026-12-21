@@ -18,11 +18,6 @@ STEPS_HELP = ("One step per line, in order: drop_strokes 2 (take out the 2nd pie
               "mirror (or mirror vertical), scale 0.8 (or scale 1 0.8 for width and height). "
               "simplify and round need a Glyph drawn by hand.")
 
-def grapheme_in_script(project: Project, grapheme: Grapheme) -> str:
-    """A Grapheme's name and its Script's, like "ka (Runes)"."""
-    script = project.scripts.script_of(grapheme)
-    return f"{grapheme.name} ({script.name})" if script is not None else grapheme.name
-
 class SourceCard(Card):
     """The picked Grapheme's Source Grapheme, which it evolved from, and what evolved from it."""
 
@@ -86,11 +81,11 @@ class SourceCard(Card):
         scripts = project.scripts
         chain = scripts.source_chain(grapheme)
         if chain:
-            self.chain.setText("Evolved from " + " ← ".join(grapheme_in_script(project, g) for g in chain))
+            self.chain.setText("Evolved from " + " ← ".join(project.scripts.describe(g) for g in chain))
         else:
             self.chain.setText("No Source Grapheme yet.")
         derived = scripts.derived_from(grapheme)
-        self.descendants.setText(("Evolved into: " + ", ".join(grapheme_in_script(project, g) for g in derived)) if derived else "")
+        self.descendants.setText(("Evolved into: " + ", ".join(project.scripts.describe(g) for g in derived)) if derived else "")
         self.descendants.setVisible(bool(derived))
         # Start the pickers on its source, or on its own Script.
         source = scripts.source_of(grapheme)
@@ -177,7 +172,7 @@ class DeriveGlyphDialog(QDialog):
         body = QWidget(self)
         layout = QVBoxLayout(body)
         layout.setContentsMargins(0, 0, 0, 0)
-        intro = label(f"Redraw {target.name}'s Glyph from {grapheme_in_script(project, source)}'s. "
+        intro = label(f"Redraw {target.name}'s Glyph from {project.scripts.describe(source)}'s. "
                       f"Its own Glyph is replaced, and {source.name} stays as it is.", None, body)
         intro.setWordWrap(True)
         layout.addWidget(intro)
@@ -259,4 +254,4 @@ class DeriveGlyphDialog(QDialog):
             return
         super().accept()
 
-__all__ = ["DeriveGlyphDialog", "SourceCard", "grapheme_in_script"]
+__all__ = ["DeriveGlyphDialog", "SourceCard"]
