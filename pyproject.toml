@@ -34,13 +34,18 @@ translator = [
 
 [project.scripts]
 wordweaver = "main:main"
+# The Wordweaver API (ADR 0011): a command for one operation at a time, and an MCP server over stdio.
+wwapi = "wwapi.cli:entry_point"
+wwapi-mcp = "wwapi.mcp_server:entry_point"
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
+# The app's modules import each other by their bare names (`import descent`), so the whole of src goes in at the top level.
 [tool.hatch.build.targets.wheel]
-packages = ["src/main.py"]
+only-include = ["src"]
+sources = ["src"]
 
 [tool.uv.sources]
 en-core-web-sm = { url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" }
