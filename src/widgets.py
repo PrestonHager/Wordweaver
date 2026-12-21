@@ -4,9 +4,10 @@
 
 from collections.abc import Callable
 
-from PyQt6.QtCore import QEvent, QMargins, QObject, QPoint, QRect, QSize, Qt, pyqtSignal
-from PyQt6.QtGui import QGuiApplication
-from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QLayout, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget
+from PyQt6.QtCore import QEvent, QMargins, QObject, QPoint, QPointF, QRect, QSize, Qt, pyqtSignal
+from PyQt6.QtGui import QFont, QFontMetrics, QGuiApplication, QResizeEvent, QWheelEvent
+from PyQt6.QtWidgets import (QAbstractSlider, QAbstractSpinBox, QApplication, QComboBox, QFrame, QHBoxLayout, QLabel, QLayout, QPushButton,
+                             QScrollArea, QScrollBar, QSizePolicy, QVBoxLayout, QWidget)
 
 from icons import bind_icon
 
@@ -49,6 +50,46 @@ class Button(QPushButton):
         # Icon-only buttons are square.
         if icon is not None and not text:
             self.setFixedSize(32, 32)
+        # Sidebar buttons take the sidebar's width and end in "…" when their text doesn't fit, with all of it in the tooltip.
+        self._full_text = text
+        self._tooltip = tooltip or ""
+        self._elides = variant == "nav"
+        if self._elides:
+            self.setSizePolicy(QSizePolicy.Policy.Ignored, self.sizePolicy().verticalPolicy())
+
+    def setText(self, text: str | None):
+        self._full_text = text or ""
+        super().setText(text)
+        self._elide()
+
+    def setToolTip(self, a0: str | None):
+        self._tooltip = a0 or ""
+        super().setToolTip(a0)
+
+    def full_text(self) -> str:
+        """The button's text, even when it's cut off with "…"."""
+        return self._full_text
+
+    def resizeEvent(self, e: QResizeEvent | None):
+        super().resizeEvent(e)
+        self._elide()
+
+    def _elide(self):
+        if not getattr(self, "_elides", False):
+            return
+        # Measured bold, since the checked button is, so it fits checked or not.
+        font = QFont(self.font())
+        font.setWeight(QFont.Weight.DemiBold)
+        metrics = QFontMetrics(font)
+        # Everything but the text, like the icon and the padding, is what the hint has on top of the text.
+        QPushButton.setText(self, self._full_text)
+        extra = super().sizeHint().width() - self.fontMetrics().horizontalAdvance(self._full_text)
+        shown = metrics.elidedText(self._full_text, Qt.TextElideMode.ElideRight, max(self.width() - extra, 0))
+        QPushButton.setText(self, shown)
+        if shown == self._full_text or self._full_text in self._tooltip:
+            QPushButton.setToolTip(self, self._tooltip)
+        else:
+            QPushButton.setToolTip(self, self._full_text + ("\n" + self._tooltip if self._tooltip else ""))
 
 class Card(QFrame):
     """A rounded panel on the surface color."""
@@ -325,5 +366,47 @@ def fit_to_screen(dialog: QWidget, body: DialogBody, widen: Callable[[bool], Non
     body.set_max_height(max(available.height() - rest, 0))
     dialog.resize(measure().boundedTo(available))
 
+class WheelGuard(QObject):
+    """Leaves the mouse wheel to the page under dropdowns, number boxes, and sliders until you click into them.
+
+    Without it, scrolling a page past one of them turns its value, and you can't tell what it was.
+    """
+
+    def eventFilter(self, a0: QObject | None, a1: QEvent | None) -> bool:
+        if not isinstance(a0, QWidget) or a1 is None or not _takes_the_wheel(a0):
+            return False
+        if a1.type() == QEvent.Type.Polish and a0.focusPolicy() == Qt.FocusPolicy.WheelFocus:
+            # Qt focuses a WheelFocus widget before the wheel reaches it, so the wheel alone would never pass by.
+            a0.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        elif isinstance(a1, QWheelEvent) and not a0.hasFocus():
+            _pass_up(a0, a1)
+            # Accepted, so Qt doesn't pass a real wheel up a second time on its own.
+            a1.accept()
+            return True
+        return False
+
+def _pass_up(widget: QWidget, event: QWheelEvent):
+    # Hand the wheel to each parent in turn until one takes it, like the page's scroll area.
+    # Qt does this itself only for a real wheel, so doing it here works the same for every one.
+    position = event.position()
+    parent = widget.parentWidget()
+    while parent is not None:
+        position = QPointF(widget.mapToParent(position.toPoint()))
+        moved = QWheelEvent(position, event.globalPosition(), event.pixelDelta(), event.angleDelta(), event.buttons(),
+                            event.modifiers(), event.phase(), event.inverted())
+        QApplication.sendEvent(parent, moved)
+        if moved.isAccepted() or parent.isWindow():
+            break
+        widget, parent = parent, parent.parentWidget()
+
+def _takes_the_wheel(widget: QWidget) -> bool:
+    # Scroll bars are sliders too, but turning them is the scrolling.
+    return isinstance(widget, (QComboBox, QAbstractSpinBox, QAbstractSlider)) and not isinstance(widget, QScrollBar)
+
+def guard_wheel(app: QApplication):
+    """Give the whole app the WheelGuard, once."""
+    if app.findChild(WheelGuard) is None:
+        app.installEventFilter(WheelGuard(app))  # pyright: ignore[reportArgumentType]  PyQt6 stub bug, see pyproject.
+
 __all__ = ["Button", "Card", "Chip", "DialogBody", "EmptyState", "FlowLayout", "PageHeader", "available_size", "fit_to_screen",
-           "label", "hline"]
+           "guard_wheel", "label", "hline", "WheelGuard"]

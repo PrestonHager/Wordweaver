@@ -2,16 +2,23 @@
 #
 # The Welcome and Overview pages. Phonology and the Lexicon have their own files since they're bigger.
 
-from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtCore import QTimer, QVariantAnimation, Qt, pyqtSignal
+from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import QComboBox, QFrame, QHBoxLayout, QScrollArea, QVBoxLayout, QWidget
 
-from family_graph import FamilyGraph
+from family_graph import FamilyGraph, FamilyGraphScroll
+from theme import theme
 from shared_ancestor import suggestion_text
 from widgets import Button, Card, FlowLayout, PageHeader, label
 from wordweaver_project import Language, LanguageKind, Project
 
 # How many symbols a Language card shows before cutting off.
 PREVIEW_SYMBOLS = 18
+# The room inside a Language card's border, in pixels.
+CARD_PADDING = 16
+# How long a card found from the family graph keeps its accent border, then how long that takes to fade, in milliseconds.
+FLASH_MS = 1100
+FADE_MS = 400
 
 class WelcomePage(QWidget):
     """What you see with no Project open."""
@@ -60,9 +67,19 @@ class LanguageCard(Card):
         :param follows: bool: Whether any of its Loanwords follow their source, so it can be Recalculated without parents.
         :param shared: list[str] | None: Its suggested shared ancestors, in words, like "Alpha and Beta start with the same 2 Changes".
         """
-        super().__init__(page, padding=16, spacing=10)
+        super().__init__(page, padding=CARD_PADDING, spacing=10)
         self.language = language
+        self.setObjectName("LanguageCard")
         self.setFixedWidth(300)
+        # Whether it's flashing to show where it is (see `flash`).
+        self.flashing = False
+        self._hold = QTimer(self)
+        self._hold.setSingleShot(True)
+        self._fade = QVariantAnimation(self)
+        self._fade.setDuration(FADE_MS)
+        self._fade.valueChanged.connect(self._set_border)
+        self._fade.finished.connect(self._end_flash)
+        self._hold.timeout.connect(self._start_fade)
         # First the name, with a badge on the one being edited.
         # A long name wraps, so the badges next to it don't cut it off.
         top = QHBoxLayout()
@@ -169,6 +186,29 @@ class LanguageCard(Card):
         actions.addWidget(remove)
         self.content.addLayout(actions)
 
+    def flash(self):
+        """Give the card an accent border for a moment, then fade it back, to show where it is."""
+        self._fade.stop()
+        self.flashing = True
+        self._set_border(QColor(theme.color("accent")))
+        self._hold.start(FLASH_MS)
+
+    def _start_fade(self):
+        self._fade.setStartValue(QColor(theme.color("accent")))
+        self._fade.setEndValue(QColor(theme.color("border")))
+        self._fade.start()
+
+    def _set_border(self, color: QColor):
+        # The colors come from the theme, but a fade needs every step in between, so it's styled here and not in theme.py.
+        # The border is 1px thicker than a card's, so the padding is 1px thinner and the contents don't move.
+        self.setStyleSheet(f"QFrame#LanguageCard {{ border: 2px solid {QColor(color).name()}; }}")
+        self.content.setContentsMargins(*[CARD_PADDING - 1] * 4)
+
+    def _end_flash(self):
+        self.flashing = False
+        self.setStyleSheet("")
+        self.content.setContentsMargins(*[CARD_PADDING] * 4)
+
 class OverviewPage(QWidget):
     """The Project at a glance: every Language as a card."""
 
@@ -194,7 +234,7 @@ class OverviewPage(QWidget):
         self.setObjectName("Page")
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
-        scroll = QScrollArea(self)
+        self.page_scroll = scroll = QScrollArea(self)
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         outer.addWidget(scroll)
@@ -224,16 +264,31 @@ class OverviewPage(QWidget):
         family.setContentsMargins(0, 0, 0, 0)
         family.setSpacing(8)
         family.addWidget(label("FAMILY", "section"))
-        family.addWidget(label("How the Languages descend from each other. Click a Language to edit it.", "muted"))
+        hint = label("How the Languages descend from each other. Click a Language to find its card, double-click to edit it.", "muted")
+        hint.setWordWrap(True)
+        family.addWidget(hint)
         card = Card(self.family_section, padding=20)
         self.family_graph = FamilyGraph(card)
         self.family_graph.language_picked.connect(self.language_picked)
-        card.content.addWidget(self.family_graph, 0, Qt.AlignmentFlag.AlignHCenter)
+        self.family_graph.language_found.connect(self.find_card)
+        # The graph fits the card's width, and only it scrolls sideways when the window is too narrow for it.
+        self.family_scroll = FamilyGraphScroll(self.family_graph, card)
+        card.content.addWidget(self.family_scroll)
         family.addWidget(card)
         layout.addWidget(self.family_section)
         # The boxes show each Language Kind, which the cards change in place.
         self.kind_changed.connect(lambda *_: self.family_graph.update())
         layout.addStretch()
+
+    def find_card(self, language: Language):
+        """Scroll to a Language's card and flash it."""
+        for i in range(self.cards.count()):
+            item = self.cards.itemAt(i)
+            card = item.widget() if item is not None else None
+            if isinstance(card, LanguageCard) and card.language is language:
+                self.page_scroll.ensureWidgetVisible(card, 0, 24)
+                card.flash()
+                return
 
     def refresh(self, project: Project, current: Language | None):
         self.header.title.setText(project.name)
@@ -252,6 +307,7 @@ class OverviewPage(QWidget):
         add.clicked.connect(self.add_requested)
         self.cards.addWidget(add)
         self.family_graph.set_project(project, current)
+        self.family_scroll.recenter()
         self.family_section.setVisible(len(project.descents) > 0)
 
 __all__ = ["WelcomePage", "OverviewPage"]

@@ -6,16 +6,18 @@
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from PyQt6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QFont, QFontMetrics, QMouseEvent, QPainter, QPainterPath, QPen, QPolygonF
-from PyQt6.QtWidgets import QSizePolicy, QToolTip, QWidget
+from PyQt6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, QTimer, pyqtSignal
+from PyQt6.QtGui import QColor, QFont, QFontMetrics, QMouseEvent, QPainter, QPainterPath, QPen, QPolygonF, QResizeEvent
+from PyQt6.QtWidgets import QApplication, QFrame, QScrollArea, QSizePolicy, QToolTip, QWidget
 
 from descent import Descent
 from theme import theme
 from wordweaver_project import Language, Project
 
 # How big each Language's box is, and the room between boxes, in pixels.
+# Boxes shrink toward MIN_NODE_WIDTH to fit the graph in the room it has.
 NODE_WIDTH = 180
+MIN_NODE_WIDTH = 130
 NODE_HEIGHT = 56
 COLUMN_GAP = 28
 ROW_GAP = 64
@@ -126,14 +128,20 @@ def crossings(layout: FamilyLayout) -> int:
                 count += 1
     return count
 
+def _row_width(row: tuple[int, ...], node_width: int) -> int:
+    # How wide a row is with boxes `node_width` wide. Waypoints only need room for a line to pass.
+    return sum(node_width if id >= 0 else WAYPOINT_WIDTH for id in row) + max(len(row) - 1, 0) * COLUMN_GAP
+
 class FamilyGraph(QWidget):
     """Draws a Project's Languages as a family tree, or a graph when a Language has several parents.
 
     Each box shows a Language's name and Language Kind, and arrows run from parent to daughter.
-    Clicking a box sends `language_picked` with that Language.
+    Clicking a box marks it and its links, and sends `language_found` to find its card.
+    Clicking empty space clears the mark. Double-clicking a box sends `language_picked`, to edit that Language.
     """
 
     language_picked = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
+    language_found = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
 
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)  # pyright: ignore[reportArgumentType]  PyQt6 stub bug, see pyproject.
@@ -147,6 +155,14 @@ class FamilyGraph(QWidget):
         self._routes: dict[tuple[int, int], tuple[int, ...]] = {}
         self._hovered: int | None = None
         self._pressed: int | None = None
+        self._pressing = False
+        self._marked: int | None = None
+        # A click waits to see whether it's the start of a double-click, so a double-click doesn't find the card too.
+        self._single_click = QTimer(self)
+        self._single_click.setSingleShot(True)
+        self._single_click.timeout.connect(self._clicked)
+        self._clicked_id: int | None = None
+        self._node_width = NODE_WIDTH
         theme.changed.connect(self.update)
 
     @property
@@ -160,23 +176,49 @@ class FamilyGraph(QWidget):
         self._current = current
         self._layout = family_layout((language.id for language in project.languages),
                                      ((descent.parent_id, descent.daughter_id) for descent in project.descents))
-        # Each row is centered on the widest one. Waypoints only need room for a line to pass.
+        self._routes = dict(zip(self._layout.links, self._layout.waypoints))
+        self._hovered = self._pressed = None
+        if self._marked is not None and self._language(self._marked) is None:
+            self._marked = None
+        self._place()
+
+    @property
+    def marked(self) -> Language | None:
+        """The Language last clicked, if it's still marked."""
+        return self._language(self._marked) if self._marked is not None else None
+
+    def fit_width(self, width: int):
+        """Make the boxes as wide as they can be, up to NODE_WIDTH, with the widest row still fitting in `width` pixels.
+
+        They don't shrink below MIN_NODE_WIDTH, so a graph too wide even then is wider than `width`.
+        """
+        node_width = NODE_WIDTH
+        for row in self._layout.generations:
+            nodes = sum(1 for id in row if id >= 0)
+            if nodes:
+                # The room left for boxes is what the row would take with boxes of no width.
+                node_width = min(node_width, int(width - 4 - _row_width(row, 0)) // nodes)
+        node_width = max(node_width, MIN_NODE_WIDTH)
+        if node_width != self._node_width:
+            self._node_width = node_width
+            self._place()
+
+    def _place(self):
+        # Each row is centered on the widest one.
         def width_of(row: tuple[int, ...]) -> float:
-            return sum(NODE_WIDTH if id >= 0 else WAYPOINT_WIDTH for id in row) + max(len(row) - 1, 0) * COLUMN_GAP
+            return _row_width(row, self._node_width)
         width = max((width_of(row) for row in self._layout.generations), default=0)
         self._rects = {}
         for r, row in enumerate(self._layout.generations):
             left = (width - width_of(row)) / 2
             for id in row:
-                size = NODE_WIDTH if id >= 0 else WAYPOINT_WIDTH
+                size = self._node_width if id >= 0 else WAYPOINT_WIDTH
                 self._rects[id] = QRectF(left, r * (NODE_HEIGHT + ROW_GAP), size, NODE_HEIGHT)
                 left += size + COLUMN_GAP
-        self._routes = dict(zip(self._layout.links, self._layout.waypoints))
         rows = len(self._layout.generations)
         height = rows * NODE_HEIGHT + max(rows - 1, 0) * ROW_GAP
         # Leave a pixel or two so the box outlines aren't clipped.
         self.setFixedSize(QSize(int(width) + 4, int(height) + 4))
-        self._hovered = self._pressed = None
         self.update()
 
     def node_rect(self, language: Language) -> QRectF:
@@ -221,15 +263,38 @@ class FamilyGraph(QWidget):
             return
         language = self.language_at(a0.position())
         self._pressed = language.id if language is not None else None
+        self._pressing = True
 
     def mouseReleaseEvent(self, a0: QMouseEvent | None):
-        if a0 is None or a0.button() != Qt.MouseButton.LeftButton:
+        if a0 is None or a0.button() != Qt.MouseButton.LeftButton or not self._pressing:
             return
         language = self.language_at(a0.position())
-        pressed, self._pressed = self._pressed, None
-        # Only a press and release on the same box counts, so dragging off one cancels.
+        pressed, self._pressed, self._pressing = self._pressed, None, False
+        # Only a press and release in the same place counts, so dragging off a box, or onto one, cancels.
         if language is not None and language.id == pressed:
+            self._clicked_id = language.id
+            self._single_click.start(QApplication.doubleClickInterval())
+        elif language is None and pressed is None and self._marked is not None:
+            self._marked = None
+            self.update()
+
+    def mouseDoubleClickEvent(self, a0: QMouseEvent | None):
+        if a0 is None or a0.button() != Qt.MouseButton.LeftButton:
+            return
+        # The first click of it is still waiting, so it never finds the card.
+        waiting = self._single_click.isActive()
+        self._single_click.stop()
+        language = self.language_at(a0.position())
+        # Both clicks have to be on the same box, so one that lands on its neighbor edits nothing.
+        if language is not None and waiting and language.id == self._clicked_id:
             self.language_picked.emit(language)
+
+    def _clicked(self):
+        language = self._language(self._clicked_id) if self._clicked_id is not None else None
+        if language is not None:
+            self._marked = language.id
+            self.update()
+            self.language_found.emit(language)
 
     def event(self, a0: QEvent | None) -> bool:
         # Each box's tooltip says where the Language came from.
@@ -249,7 +314,7 @@ class FamilyGraph(QWidget):
         parents = self._project.descents.parents(language)
         if parents:
             lines.append("Descends from " + ", ".join(parent.name for parent in parents))
-        lines.append("Click to edit it")
+        lines.append("Click to find its card, double-click to edit it")
         return "\n".join(lines)
 
     # Drawing: the links first, so the boxes sit on top of them.
@@ -268,13 +333,17 @@ class FamilyGraph(QWidget):
 
     def _paint_links(self, painter: QPainter):
         assert self._project is not None
-        color = QColor(theme.color("muted"))
-        painter.setPen(QPen(color, 1.5))
+        muted, accent = QColor(theme.color("muted")), QColor(theme.color("accent"))
         descents = list(self._project.descents)
-        for descent in descents:
+        # The marked Language's links are drawn last, so they sit on top of the others.
+        def is_marked(d: Descent) -> bool:
+            return self._marked in (d.parent_id, d.daughter_id)
+        for descent in sorted(descents, key=is_marked):
             parent, daughter = self._language(descent.parent_id), self._language(descent.daughter_id)
             if parent is None or daughter is None:
                 continue
+            color = accent if is_marked(descent) else muted
+            painter.setPen(QPen(color, 2.5 if is_marked(descent) else 1.5))
             # Spread the ends out when a box has several links, so they don't sit on top of each other.
             start = self._port(self.node_rect(parent), descent, [d for d in descents if d.parent_id == parent.id], bottom=True)
             end = self._port(self.node_rect(daughter), descent, [d for d in descents if d.daughter_id == daughter.id], bottom=False)
@@ -316,7 +385,10 @@ class FamilyGraph(QWidget):
         current = language is self._current
         hovered = language.id == self._hovered
         fill = theme.color("accent_soft" if current else "surface")
-        if current:
+        # The marked box gets a thicker outline, which stands apart from the filled box of the one being edited.
+        if language.id == self._marked:
+            pen = QPen(QColor(theme.color("accent")), 3)
+        elif current:
             pen = QPen(QColor(theme.color("accent")), 2)
         elif hovered:
             pen = QPen(QColor(theme.color("accent")), 1.5)
@@ -331,7 +403,7 @@ class FamilyGraph(QWidget):
         name_font.setPixelSize(14)
         name_font.setWeight(QFont.Weight.DemiBold)
         kind_font = QFont(self.font())
-        kind_font.setPixelSize(11)
+        kind_font.setPixelSize(12)
         name = QFontMetrics(name_font).elidedText(language.name, Qt.TextElideMode.ElideRight, int(text_rect.width()))
         kind = QFontMetrics(kind_font).elidedText(str(language.kind), Qt.TextElideMode.ElideRight, int(text_rect.width()))
         half = text_rect.height() / 2
@@ -342,4 +414,54 @@ class FamilyGraph(QWidget):
         painter.setPen(QColor(theme.color("muted")))
         painter.drawText(QRectF(text_rect.left(), text_rect.top() + half + 2, text_rect.width(), half - 2), Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop, kind)
 
-__all__ = ["FamilyGraph", "FamilyLayout", "family_layout", "crossings"]
+class FamilyGraphScroll(QScrollArea):
+    """Holds a FamilyGraph, fits it to its own width, and scrolls it sideways only when it can't fit.
+
+    It's only as tall as the graph, plus the scroll bar when there is one, so the page scrolls up and down and this never does.
+    """
+
+    def __init__(self, graph: FamilyGraph, parent: QWidget | None = None):
+        super().__init__(parent)  # pyright: ignore[reportArgumentType]  PyQt6 stub bug, see pyproject.
+        self.graph = graph
+        self.setWidget(graph)
+        self.setWidgetResizable(False)
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setAlignment(Qt.AlignmentFlag.AlignHCenter)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        # A graph that scrolls starts in the middle, where the oldest Languages usually are, instead of at its left edge.
+        # It stays centered as the window resizes until you scroll it, and only a new layout centers it again.
+        self._recenter = True
+        bar = self.horizontalScrollBar()
+        assert bar is not None
+        bar.rangeChanged.connect(self._center)
+        # Once you scroll it yourself, it stays where you put it.
+        bar.actionTriggered.connect(self._stop_centering)
+
+    def recenter(self):
+        """Fit the graph again after its Languages change, scrolled back to the middle."""
+        self._recenter = True
+        self.fit()
+
+    def _center(self, _minimum: int, maximum: int):
+        bar = self.horizontalScrollBar()
+        if self._recenter and bar is not None:
+            bar.setValue(maximum // 2)
+
+    def _stop_centering(self, _action: int):
+        self._recenter = False
+
+    def fit(self):
+        """Fit the graph to the width there is, after its Languages change or this resizes."""
+        viewport, bar = self.viewport(), self.horizontalScrollBar()
+        assert viewport is not None and bar is not None
+        self.graph.fit_width(viewport.width())
+        scrolls = self.graph.width() > viewport.width()
+        self.setFixedHeight(self.graph.height() + (bar.sizeHint().height() if scrolls else 0))
+
+    def resizeEvent(self, a0: QResizeEvent | None):
+        super().resizeEvent(a0)
+        self.fit()
+
+__all__ = ["FamilyGraph", "FamilyGraphScroll", "FamilyLayout", "family_layout", "crossings"]

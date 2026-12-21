@@ -92,7 +92,10 @@ A Language can have any number of parents and daughters, like a creole with two 
 Once one Language descends from another, the Overview also shows a **Family** graph under the cards.
 It has a box for every Language in the Project, with its name and Language Kind, and an arrow from each parent to each daughter.
 Parents are drawn above their daughters, and a Language with several parents, like a creole, appears once, below all of them.
-The Language you're editing is highlighted, hovering over a box says which Languages it descends from, and clicking a box opens that Language's Lexicon.
+The Language you're editing is filled in, and hovering over a box says which Languages it descends from.
+Clicking a box scrolls up to that Language's card and flashes it, and outlines the box and its links until you click another box or empty space.
+Double-clicking a box opens that Language's Lexicon.
+The boxes narrow to fit the window, and only when it's too narrow even then does the graph scroll sideways, inside its own card.
 
 Recalculating a daughter fills its Lexicon with inherited Entries, one for each Entry in its parents, with the same Definitions.
 Their Forms are the parent's Forms after the Sound Changes on the link run on them (see below).
