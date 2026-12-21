@@ -650,8 +650,8 @@ wheels = [
 
 [[package]]
 name = "ipapy"
-version = "0.0.10"
-source = { git = "https://github.com/PrestonHager/ipapy?rev=v0.0.10.0#d842ef2f8a02d8a25570dd3320323491f29f3256" }
+version = "0.0.11"
+source = { git = "https://github.com/PrestonHager/ipapy?rev=v0.0.11.0#85042030b73786a8d2a8bb852972bef7167557e5" }
 
 [[package]]
 name = "jaraco-classes"
@@ -1952,7 +1952,7 @@ requires-dist = [
     { name = "es-core-news-sm", marker = "extra == 'translator'", url = "https://github.com/explosion/spacy-models/releases/download/es_core_news_sm-3.8.0/es_core_news_sm-3.8.0-py3-none-any.whl" },
     { name = "fonttools", specifier = ">=4.69.1" },
     { name = "fr-core-news-sm", marker = "extra == 'translator'", url = "https://github.com/explosion/spacy-models/releases/download/fr_core_news_sm-3.8.0/fr_core_news_sm-3.8.0-py3-none-any.whl" },
-    { name = "ipapy", git = "https://github.com/PrestonHager/ipapy?rev=v0.0.10.0" },
+    { name = "ipapy", git = "https://github.com/PrestonHager/ipapy?rev=v0.0.11.0" },
     { name = "keyring", marker = "extra == 'translator'", specifier = ">=25.0.0" },
     { name = "platformdirs", specifier = ">=4.14.5" },
     { name = "protobuf", specifier = ">=7.36.2" },

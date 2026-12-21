@@ -3,10 +3,9 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from ipapy import UNICODE_TO_IPA
 from ipapy.ipachar import IPAChar, IPAConsonant, IPAVowel
 
-from phonology import Phoneme, PhonemeInventory
+from phonology import Phoneme, PhonemeInventory, ipa_char
 
 def _consonant(test: Callable[[IPAConsonant], bool]) -> Callable[[IPAChar], bool]:
     return lambda c: isinstance(c, IPAConsonant) and test(c)
@@ -209,7 +208,7 @@ class PhonemeClass:
             return sound in self
         if self._member_ids is not None or self._default is None:
             return False
-        char = UNICODE_TO_IPA.get(sound) or UNICODE_TO_IPA.get(sound.rstrip("ː"))
+        char = ipa_char(sound) or ipa_char(sound.rstrip("ː"))
         return char is not None and bool(self._default.test(char))
 
     def __repr__(self) -> str:

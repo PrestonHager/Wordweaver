@@ -48,6 +48,7 @@ _Avoid_: Variant, accent (that's pronunciation only)
 
 **Phoneme**:
 A single distinctive sound of a Language, written as an IPA symbol.
+The symbol is one IPA consonant or vowel, maybe with IPA diacritics after it, like /pʰ/, /ã/ or /e̯/. A Phoneme with diacritics has its letter's features, so /pʰ/ is still a Stop.
 _Avoid_: Sound, character, IPAChar
 
 **Phoneme Inventory**:
