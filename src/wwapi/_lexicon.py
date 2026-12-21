@@ -3,11 +3,11 @@
 """The Lexicon: finding, adding, editing and borrowing Entries, settling Competing Forms, and following Etymons up and down the family."""
 
 from descent_exception import EntryContent
-from lexicon import Entry, EtymonKind, Form, SearchField, check_form
+from lexicon import Entry, EtymonKind, SearchField
 from wordweaver_project import Language
-from wwapi._base import Base, model_errors, mutation, operation
-from wwapi.errors import Ambiguous, Invalid, NotFound
-from wwapi.resolve import Ref, as_id, candidates
+from wwapi._base import Base, has_gloss as _has_gloss, model_errors, mutation, operation
+from wwapi.errors import Invalid, NotFound
+from wwapi.resolve import Ref, candidates
 from wwapi.shapes import entry_shape
 
 class LexiconMixin(Base):
@@ -188,42 +188,6 @@ class LexiconMixin(Base):
             seen.add(current.id)
             chain.append(_step(earlier_language, current, _etymon_kind(etymon.kind)))
         return chain
-
-    # Helpers.
-
-    def _entry(self, language: Language, ref: Ref) -> Entry:
-        """An Entry by its ID, or by a Gloss only it has in the Language's Lexicon."""
-        describe = lambda e: f"{e.id} /{e.form}/ '{', '.join(e.glosses)}'"
-        wanted = as_id(ref)
-        if wanted is not None:
-            entry = language.lexicon.get(wanted)
-            if entry is None:
-                raise NotFound(f"{language.name} has no Entry with ID {wanted}")
-            return entry
-        assert isinstance(ref, str)
-        found = [entry for entry in language.lexicon if _has_gloss(entry, ref)]
-        if len(found) == 1:
-            return found[0]
-        if not found:
-            glosses = sorted({gloss for entry in language.lexicon for definition in entry.definitions for gloss in definition.glosses})
-            raise NotFound(f"No Entry in {language.name} has the Gloss {ref!r}. Its Glosses are: {candidates(glosses, str)}")
-        raise Ambiguous(f"{len(found)} Entries in {language.name} have the Gloss {ref!r}, so name one by ID: {candidates(found, describe)}")
-
-    def _form(self, language: Language, text: str) -> Form:
-        """IPA text as a Form of the Language's Phonemes. Every sound has to be in its Phoneme Inventory."""
-        symbols = language.inventory.symbols
-        form = Form.parse(text, symbols)
-        check = check_form(form, symbols)
-        if check.invalid:
-            raise Invalid(f"/{text}/ has {', '.join(check.invalid)}, which {'isn' if len(check.invalid) == 1 else 'aren'}'t IPA")
-        if check.unknown:
-            raise Invalid(f"/{text}/ has {', '.join(check.unknown)}, which {language.name}'s Phoneme Inventory doesn't have. "
-                          f"Add {'it' if len(check.unknown) == 1 else 'them'} with add_phoneme first. It has: {candidates(symbols, str)}")
-        return form
-
-def _has_gloss(entry: Entry, gloss: str) -> bool:
-    wanted = gloss.strip().casefold()
-    return any(g.casefold() == wanted for definition in entry.definitions for g in definition.glosses)
 
 def _etymon_kind(kind: EtymonKind) -> str:
     return kind.name.lower()

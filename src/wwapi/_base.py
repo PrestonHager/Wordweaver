@@ -13,11 +13,12 @@ from pathlib import Path
 from typing import Any, Literal, TypeVar
 
 from descent import Descent
+from lexicon import Entry, Form, check_form
 from sound_change import NotationError
 from wordweaver_project import Language, Project
 from writing import Script
-from wwapi.errors import Conflict, Invalid, NotFound, WWError
-from wwapi.resolve import Ref, candidates, resolve
+from wwapi.errors import Ambiguous, Conflict, Invalid, NotFound, WWError
+from wwapi.resolve import Ref, as_id, candidates, resolve
 from wwapi.shapes import language_shape, out_of_date_names
 from wwformat import ProjectFileError
 
@@ -85,6 +86,11 @@ def load_project(path: str | Path) -> Project:
         raise NotFound(f"There's no project file at {path}") from None
     except (ProjectFileError, ValueError, OSError) as error:
         raise Invalid(f"{path} can't be opened as a Wordweaver project: {error}") from None
+
+def has_gloss(entry: Entry, gloss: str) -> bool:
+    """Whether one of an Entry's Definitions has this Gloss, ignoring case."""
+    wanted = gloss.strip().casefold()
+    return any(g.casefold() == wanted for definition in entry.definitions for g in definition.glosses)
 
 class Base:
     """One open Wordweaver project. Every change goes through Wordweaver's model and stays in memory until `save`."""
@@ -178,3 +184,33 @@ class Base:
                 return descent
         links = [f"{descents.parent_of(d).name} > {descents.daughter_of(d).name}" for d in descents]
         raise NotFound(f"{daughter_language.name} doesn't descend from {parent_language.name}. The links are: {candidates(links, str)}")
+
+    def _entry(self, language: Language, ref: Ref) -> Entry:
+        """An Entry by its ID, or by a Gloss only it has in the Language's Lexicon."""
+        describe = lambda e: f"{e.id} /{e.form}/ '{', '.join(e.glosses)}'"
+        wanted = as_id(ref)
+        if wanted is not None:
+            entry = language.lexicon.get(wanted)
+            if entry is None:
+                raise NotFound(f"{language.name} has no Entry with ID {wanted}")
+            return entry
+        assert isinstance(ref, str)
+        found = [entry for entry in language.lexicon if has_gloss(entry, ref)]
+        if len(found) == 1:
+            return found[0]
+        if not found:
+            glosses = sorted({gloss for entry in language.lexicon for definition in entry.definitions for gloss in definition.glosses})
+            raise NotFound(f"No Entry in {language.name} has the Gloss {ref!r}. Its Glosses are: {candidates(glosses, str)}")
+        raise Ambiguous(f"{len(found)} Entries in {language.name} have the Gloss {ref!r}, so name one by ID: {candidates(found, describe)}")
+
+    def _form(self, language: Language, text: str) -> Form:
+        """IPA text as a Form of the Language's Phonemes. Every sound has to be in its Phoneme Inventory."""
+        symbols = language.inventory.symbols
+        form = Form.parse(text, symbols)
+        check = check_form(form, symbols)
+        if check.invalid:
+            raise Invalid(f"/{text}/ has {', '.join(check.invalid)}, which {'isn' if len(check.invalid) == 1 else 'aren'}'t IPA")
+        if check.unknown:
+            raise Invalid(f"/{text}/ has {', '.join(check.unknown)}, which {language.name}'s Phoneme Inventory doesn't have. "
+                          f"Add {'it' if len(check.unknown) == 1 else 'them'} with add_phoneme first. It has: {candidates(symbols, str)}")
+        return form
