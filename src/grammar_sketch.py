@@ -39,7 +39,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from ipapy.ipachar import IPAConsonant, IPAVowel
+from ipa3.ipachar import IPAConsonant, IPAVowel
 
 from pdf_document import Block, Document, Heading, PageBreak, Paragraph, Run, Table
 from phonology import ipa_char

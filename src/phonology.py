@@ -5,9 +5,9 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from functools import lru_cache
 
-from ipapy import UNICODE_TO_IPA
-from ipapy.ipachar import IPAChar, IPAConsonant, IPADiacritic, IPAVowel
-from ipapy.ipastring import IPAString
+from ipa3 import UNICODE_TO_IPA
+from ipa3.ipachar import IPAChar, IPAConsonant, IPADiacritic, IPAVowel
+from ipa3.ipastring import IPAString
 
 @dataclass(frozen=True)
 class Phoneme:
@@ -28,7 +28,7 @@ class Phoneme:
 def ipa_char(symbol: str) -> IPAConsonant | IPAVowel | None:
     """Read a symbol as one IPA consonant or vowel, or give None if it isn't one.
 
-    The symbol can be a letter ipapy knows, like p or t͡s, followed by IPA diacritics, like pʰ, ã or e̯.
+    The symbol can be a letter ipa3 knows, like p or t͡s, followed by IPA diacritics, like pʰ, ã or e̯.
     Then it has the letter's features with the diacritics' added, so /pʰ/ is still a voiceless bilabial plosive.
     A diacritic for voicing, like the ring in b̥, takes the place of the letter's voicing.
     Composed letters like ã (U+00E3) are read the same as a letter and its combining mark.
@@ -37,7 +37,7 @@ def ipa_char(symbol: str) -> IPAConsonant | IPAVowel | None:
     char = UNICODE_TO_IPA.get(symbol)
     if isinstance(char, (IPAConsonant, IPAVowel)):
         return char
-    # Try the symbol as written first, since some IPA letters, like ç, are only in ipapy's table composed.
+    # Try the symbol as written first, since some IPA letters, like ç, are only in ipa3's table composed.
     for text in dict.fromkeys((symbol, unicodedata.normalize("NFC", symbol), unicodedata.normalize("NFD", symbol))):
         chars = _ipa_chars(text)
         if chars and len(chars) > 1 and isinstance(chars[0], (IPAConsonant, IPAVowel)) and all(_is_diacritic(c) for c in chars[1:]):
@@ -45,7 +45,7 @@ def ipa_char(symbol: str) -> IPAConsonant | IPAVowel | None:
     return None
 
 # Tie bars join two letters into one Phoneme, like the affricate /t͡s/.
-# They're diacritics to ipapy, but a letter with one after it isn't a Phoneme until the second letter comes.
+# They're diacritics to ipa3, but a letter with one after it isn't a Phoneme until the second letter comes.
 TIE_BARS = "͜͡"
 
 def _is_diacritic(char: IPAChar) -> bool:
@@ -65,7 +65,7 @@ def _ipa_chars(text: str) -> list[IPAChar] | None:
 def _with_diacritics(base: IPAConsonant | IPAVowel, diacritics: list[IPAChar], symbol: str) -> IPAConsonant | IPAVowel:
     added = [d for diacritic in diacritics for d in diacritic.descriptors if d != "diacritic"]
     name = " ".join(added + [str(base.name)])
-    # ipapy keeps the last voicing it's given, so a voicing diacritic wins over the letter's own.
+    # ipa3 keeps the last voicing it's given, so a voicing diacritic wins over the letter's own.
     return type(base)(name=name, unicode_repr=symbol, descriptors=list(base.descriptors) + added)
 
 @lru_cache(maxsize=None)

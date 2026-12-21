@@ -2,7 +2,7 @@
 
 from collections.abc import Callable, Iterator, Sequence
 
-from ipapy import UNICODE_TO_IPA, is_valid_ipa
+from ipa3 import UNICODE_TO_IPA, is_valid_ipa
 
 from phoneme_classes import PhonemeClasses
 from phonology import Phoneme, PhonemeInventory

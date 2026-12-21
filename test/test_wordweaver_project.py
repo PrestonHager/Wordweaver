@@ -8,7 +8,7 @@ import sys
 from os import path
 sys.path.append(path.abspath(path.join(path.dirname(__file__), '../src')))
 
-from ipapy import UNICODE_TO_IPA
+from ipa3 import UNICODE_TO_IPA
 
 from phonology import is_valid_phoneme
 from phonology_const import NON_PULMONIC_CONSONANTS, PULMONIC_CONSONANTS, VOWELS

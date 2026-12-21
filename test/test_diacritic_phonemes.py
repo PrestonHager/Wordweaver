@@ -7,7 +7,7 @@ from os import path
 
 sys.path.append(path.abspath(path.join(path.dirname(__file__), '../src')))
 
-from ipapy.ipachar import IPAConsonant, IPAVowel
+from ipa3.ipachar import IPAConsonant, IPAVowel
 
 from lexicon import Form, check_form
 from phonology import ipa_char, is_valid_phoneme
@@ -31,7 +31,7 @@ class TestValidPhonemes(unittest.TestCase):
                 self.assertTrue(is_valid_phoneme(symbol))
 
     def test_unknown_marks_and_lone_diacritics_are_refused(self):
-        # A diacritic with no letter, a letter with a mark ipapy doesn't know, two letters, a length mark, a tone, a tie bar with nothing after it, and non-IPA text.
+        # A diacritic with no letter, a letter with a mark ipa3 doesn't know, two letters, a length mark, a tone, a tie bar with nothing after it, and non-IPA text.
         for symbol in ["ʰ", "\u0303", "p\u20dd", "pʔ", "aː", "a\u0301", "t\u0361", "ʰp", "x1", "", "p ʰ"]:
             with self.subTest(symbol=symbol):
                 self.assertFalse(is_valid_phoneme(symbol))

@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.14"
 
 [[package]]
@@ -649,9 +649,13 @@ wheels = [
 ]
 
 [[package]]
-name = "ipapy"
-version = "0.0.11"
-source = { git = "https://github.com/PrestonHager/ipapy?rev=v0.0.11.0#85042030b73786a8d2a8bb852972bef7167557e5" }
+name = "ipa3"
+version = "0.1.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/72/09/a3f10365f8ca5802104cddc06f62b3ee00b85dfb0ecc7c47c50f8e6875b9/ipa3-0.1.0.tar.gz", hash = "sha256:68d4ddb47e58530db43f4811318eae8a3f2c61cf7516f863f14dd7e6ed6ecad1", size = 32858, upload-time = "2026-12-21T13:50:16.863Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/62/c5/ce94f3ca5279d928ecc183c169af2fd2335a59d95e406165f58cbb935592/ipa3-0.1.0-py3-none-any.whl", hash = "sha256:c89cda82397b3cc8e28e65402170d9e5bfbf838fc020ed6eddb333962958f05b", size = 35971, upload-time = "2026-12-21T13:50:15.573Z" },
+]
 
 [[package]]
 name = "jaraco-classes"
@@ -1916,7 +1920,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "fonttools" },
-    { name = "ipapy" },
+    { name = "ipa3" },
     { name = "platformdirs" },
     { name = "protobuf" },
     { name = "pyinstaller" },
@@ -1952,7 +1956,7 @@ requires-dist = [
     { name = "es-core-news-sm", marker = "extra == 'translator'", url = "https://github.com/explosion/spacy-models/releases/download/es_core_news_sm-3.8.0/es_core_news_sm-3.8.0-py3-none-any.whl" },
     { name = "fonttools", specifier = ">=4.69.1" },
     { name = "fr-core-news-sm", marker = "extra == 'translator'", url = "https://github.com/explosion/spacy-models/releases/download/fr_core_news_sm-3.8.0/fr_core_news_sm-3.8.0-py3-none-any.whl" },
-    { name = "ipapy", git = "https://github.com/PrestonHager/ipapy?rev=v0.0.11.0" },
+    { name = "ipa3", specifier = ">=0.1.0" },
     { name = "keyring", marker = "extra == 'translator'", specifier = ">=25.0.0" },
     { name = "platformdirs", specifier = ">=4.14.5" },
     { name = "protobuf", specifier = ">=7.36.2" },

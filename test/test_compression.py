@@ -9,7 +9,7 @@ import sys
 from os import path
 sys.path.append(path.abspath(path.join(path.dirname(__file__), '../src')))
 
-from ipapy import UNICODE_TO_IPA
+from ipa3 import UNICODE_TO_IPA
 
 from phonology import is_valid_phoneme
 from wordweaver_project import Project

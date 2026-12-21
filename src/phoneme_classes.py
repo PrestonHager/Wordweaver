@@ -3,7 +3,7 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from ipapy.ipachar import IPAChar, IPAConsonant, IPAVowel
+from ipa3.ipachar import IPAChar, IPAConsonant, IPAVowel
 
 from phonology import Phoneme, PhonemeInventory, ipa_char
 
@@ -40,7 +40,7 @@ class DefaultClass:
 
 # The Classes every Language starts with, filled in from each Phoneme's IPA features.
 # NOTE: a default Class's ID is its place in this list, so only ever add to the end.
-# NOTE: ipapy has no type hints, so its features look like they could be None. That's why some have `or ""`.
+# NOTE: ipa3 has no type hints, so its features look like they could be None. That's why some have `or ""`.
 DEFAULT_CLASSES = [
     DefaultClass("consonant", "Consonant", lambda c: c.is_consonant, label="C"),
     DefaultClass("vowel", "Vowel", lambda c: c.is_vowel, label="V", vowels=True),
