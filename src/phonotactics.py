@@ -6,7 +6,7 @@ from enum import Enum, IntEnum
 import math
 import random
 
-from ipapy.ipachar import IPAConsonant
+from ipa3.ipachar import IPAConsonant
 
 from lexicon import LENGTH_MARK, Form
 from phoneme_classes import PhonemeClass, PhonemeClasses

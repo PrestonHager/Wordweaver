@@ -3,8 +3,8 @@
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
-from ipapy import UNICODE_TO_IPA
-from ipapy.ipachar import IPAChar, IPAConsonant, IPAVowel
+from ipa3 import UNICODE_TO_IPA
+from ipa3.ipachar import IPAChar, IPAConsonant, IPAVowel
 
 @dataclass(frozen=True)
 class Phoneme:

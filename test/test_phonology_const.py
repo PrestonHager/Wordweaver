@@ -7,12 +7,12 @@ import sys
 from os import path
 sys.path.append(path.abspath(path.join(path.dirname(__file__), '../src')))
 
-from ipapy import UNICODE_TO_IPA
+from ipa3 import UNICODE_TO_IPA
 
 from phonology_const import PULMONIC_CONSONANTS, NON_PULMONIC_CONSONANTS, VOWELS
 
-# Our chart keys don't always match the names ipapy uses, so map them here.
-CHART_TO_IPAPY = {
+# Our chart keys don't always match the names ipa3 uses, so map them here.
+CHART_TO_IPA3 = {
     "bi-labial": {"bilabial"},
     "tap": {"flap"},
     "fricative": {"sibilant-fricative", "non-sibilant-fricative"},
@@ -22,16 +22,16 @@ CHART_TO_IPAPY = {
     "back": {"back", "near-back"},
 }
 
-def ipapy_names(key):
-    return CHART_TO_IPAPY.get(key, {key})
+def ipa3_names(key):
+    return CHART_TO_IPA3.get(key, {key})
 
 class TestPhonologyConst(unittest.TestCase):
     def assert_descriptors(self, symbol, *keys):
         char = UNICODE_TO_IPA.get(symbol)
-        self.assertIsNotNone(char, f"ipapy doesn't know {symbol!r}")
+        self.assertIsNotNone(char, f"ipa3 doesn't know {symbol!r}")
         for key in keys:
-            self.assertTrue(ipapy_names(key) & set(char.descriptors),
-                            f"{symbol!r} should be {key}, ipapy says {char.descriptors}")
+            self.assertTrue(ipa3_names(key) & set(char.descriptors),
+                            f"{symbol!r} should be {key}, ipa3 says {char.descriptors}")
 
     def test_spot_check_plosives(self):
         plosives = PULMONIC_CONSONANTS["plosive"]
@@ -41,7 +41,7 @@ class TestPhonologyConst(unittest.TestCase):
         self.assertEqual(plosives["alveolar"]["voiced"], "d")
 
     def test_consonants_match_ipa(self):
-        # Check every consonant cell's manner, place and voicing against ipapy.
+        # Check every consonant cell's manner, place and voicing against ipa3.
         for chart in (PULMONIC_CONSONANTS, NON_PULMONIC_CONSONANTS):
             for manner, places in chart.items():
                 for place, voicings in places.items():

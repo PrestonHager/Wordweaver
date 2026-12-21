@@ -39,8 +39,8 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from ipapy import UNICODE_TO_IPA
-from ipapy.ipachar import IPAConsonant, IPAVowel
+from ipa3 import UNICODE_TO_IPA
+from ipa3.ipachar import IPAConsonant, IPAVowel
 
 from pdf_document import Block, Document, Heading, PageBreak, Paragraph, Run, Table
 from phonology_const import BACKNESS, HEIGHTS, MANNERS, PLACES, PULMONIC_CONSONANTS, VOWELS

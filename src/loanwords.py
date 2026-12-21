@@ -6,8 +6,8 @@
 
 from dataclasses import dataclass
 
-from ipapy import UNICODE_TO_IPA
-from ipapy.ipachar import IPAChar, IPAConsonant, IPAVowel
+from ipa3 import UNICODE_TO_IPA
+from ipa3.ipachar import IPAChar, IPAConsonant, IPAVowel
 
 from lexicon import LENGTH_MARK, Form
 from phonotactics import CantSyllabify, Phonotactics, Violation, parse_notation
@@ -96,7 +96,7 @@ def closest_phonemes(symbol: str, symbols: list[str]) -> list[str]:
     """The Phonemes in `symbols` that could stand in for `symbol`, closest first by their IPA features.
 
     Only consonants stand in for consonants and vowels for vowels. Ties keep the order of `symbols`.
-    A symbol ipapy can't read gives an empty list, and so does one already in `symbols`, since it needs no stand-in.
+    A symbol ipa3 can't read gives an empty list, and so does one already in `symbols`, since it needs no stand-in.
     """
     target = _ipa(symbol)
     if target is None or symbol in symbols:
@@ -109,7 +109,7 @@ def closest_phonemes(symbol: str, symbols: list[str]) -> list[str]:
     return [candidate for _, _, candidate in sorted(scored)]
 
 def _ipa(symbol: str) -> IPAChar | None:
-    # A Phoneme as ipapy sees it. A symbol with extra marks, like tʰ, is read as its first consonant or vowel.
+    # A Phoneme as ipa3 sees it. A symbol with extra marks, like tʰ, is read as its first consonant or vowel.
     char = UNICODE_TO_IPA.get(symbol)
     if isinstance(char, (IPAConsonant, IPAVowel)):
         return char

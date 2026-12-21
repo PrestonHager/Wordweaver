@@ -2,7 +2,7 @@
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 datas = [('src/icons/', 'icons/'), ('VERSION', '.'), ('src/default.wwproj', '.'), ('src/concept_lists/', 'concept_lists/'), ('src/translation_texts/', 'translation_texts/'), ('src/sound_change_catalog.json', '.'), ('src/fonts/', 'fonts/')]
-datas += collect_data_files('ipapy')
+datas += collect_data_files('ipa3')
 # wn reads its schema and download index from package files when you first search for a sense.
 datas += collect_data_files('wn')
 # Font export (font_export.py) is only imported once a font is exported, and fontTools loads each font table's module by name.
