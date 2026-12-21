@@ -132,5 +132,53 @@ class TestDiacriticPhonemesInALanguage(unittest.TestCase):
         [entry] = daughter.lexicon
         self.assertEqual(entry.form.phonemes, ("sʰ", "a"))
 
+class TestNonSyllabicVowels(unittest.TestCase):
+    """A non-syllabic vowel like /e̯/ fills a vowel position, but it can't be a syllable's Nucleus on its own."""
+
+    def setUp(self):
+        self.project = Project("Family")
+        self.language = self.project.add_language("Proto-Test", LanguageKind.PROTO_LANGUAGE)
+        self.language.inventory.set_symbols(["pʰ", "t", "a", "e", NON_SYLLABIC_E, NON_SYLLABIC_I])
+        self.phonotactics = self.language.phonotactics
+        self.phonotactics.add_syllable_structure("(C)V(V)")
+
+    def split(self, text):
+        syllables = self.phonotactics.syllabify(text)
+        return None if syllables is None else [syllable.phonemes for syllable in syllables]
+
+    def test_a_falling_diphthong_is_one_syllable(self):
+        [syllable] = self.phonotactics.syllabify("pʰae̯")
+        self.assertEqual(syllable.phonemes, ("pʰ", "a", NON_SYLLABIC_E))
+        self.assertEqual(syllable.nucleus, ("a", NON_SYLLABIC_E))
+        self.assertEqual(self.phonotactics.check("pʰae̯"), [])
+
+    def test_a_rising_diphthong_is_one_syllable(self):
+        self.assertEqual(self.split("ti̯a"), [("t", NON_SYLLABIC_I, "a")])
+
+    def test_diphthongs_inside_longer_forms(self):
+        self.assertEqual(self.split("pʰae̯ti̯a"), [("pʰ", "a", NON_SYLLABIC_E), ("t", NON_SYLLABIC_I, "a")])
+        # Between two syllabic vowels it could go either way, and maximal Onset gives it to the second syllable, like a glide.
+        self.assertEqual(self.split("ae̯a"), [("a",), (NON_SYLLABIC_E, "a")])
+
+    def test_two_syllabic_vowels_still_split(self):
+        self.assertEqual(self.split("pʰae"), [("pʰ", "a"), ("e",)])
+
+    def test_a_non_syllabic_vowel_alone_cant_be_a_syllable(self):
+        self.assertIsNone(self.split("pʰe̯"))
+        self.assertIsNone(self.split(f"{NON_SYLLABIC_E}{NON_SYLLABIC_I}"))
+        self.assertNotEqual(self.phonotactics.check("pʰe̯"), [])
+
+    def test_sounds_let_in_by_member_follow_the_same_rule(self):
+        # Sound Changes syllabify sounds outside the Inventory, like an /o̯/ a change just made.
+        member = lambda phoneme_class, sound: phoneme_class.covers(sound)
+        self.assertEqual(len(self.phonotactics.syllabify(("t", "a", "o\u032f"), member)), 1)
+        self.assertIsNone(self.phonotactics.syllabify(("t", "o\u032f"), member))
+
+    def test_generated_syllables_always_have_a_syllabic_nucleus(self):
+        for syllables in self.phonotactics.generate_syllables(60, (1, 3), seed=3):
+            for syllable in syllables:
+                with self.subTest(syllable=syllable.phonemes):
+                    self.assertTrue(any(not ipa_char(p).has_descriptor("non-syllabic") for p in syllable.nucleus))
+
 if __name__ == '__main__':
     unittest.main()
