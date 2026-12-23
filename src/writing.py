@@ -12,6 +12,7 @@ from dataclasses import dataclass, replace
 from enum import IntEnum
 from typing import TYPE_CHECKING
 
+from descriptors import Descriptors
 from guide_lines import DEFAULT_GUIDE_LINES, GuideLines
 
 if TYPE_CHECKING:
@@ -276,6 +277,8 @@ class Grapheme:
         self._components: list[Component] = list(components)
         # The Script it's in, set by the Script, so it can find its Components to tell whether it has a composed Glyph.
         self._script: "Script | None" = None
+        # The Source Grapheme it evolved from, by ID, in any Script. Set by the Project's Scripts, which checks it.
+        self._source_id: int | None = None
 
     @property
     def id(self) -> int:
@@ -292,6 +295,12 @@ class Grapheme:
     @property
     def code_point(self) -> int | None:
         return self._code_point
+
+    @property
+    def source_id(self) -> int | None:
+        """The ID of the Source Grapheme it evolved from, which can be in any Script. Ask the Project's Scripts for the Grapheme,
+        since one that was removed counts as none."""
+        return self._source_id
 
     @property
     def components(self) -> list[Component]:
@@ -395,6 +404,8 @@ class Script:
         # What its exported font is called and which version it is (see font_export.py).
         self.export_font_name = ""
         self.export_font_version = DEFAULT_FONT_VERSION
+        # The user's own Descriptors, like Era, for when it was used. See descriptors.py.
+        self.descriptors = Descriptors()
         # In the order the user sees them, like alphabetical order.
         self._graphemes: list[Grapheme] = []
         # The same Graphemes by ID, so finding one stays quick in a logography with thousands.
@@ -802,6 +813,53 @@ class Scripts:
     def grapheme(self, id: int) -> Grapheme | None:
         """Find a Grapheme by ID in any Script."""
         return next((g for s in self._scripts if (g := s._by_id.get(id)) is not None), None)
+
+    def script_of(self, grapheme: Grapheme) -> Script | None:
+        """The Script a Grapheme is in, or None if it isn't in this Project."""
+        script = self.get(grapheme.script_id)
+        return script if script is not None and script.get_grapheme(grapheme.id) is grapheme else None
+
+    def describe(self, grapheme: Grapheme) -> str:
+        """A Grapheme's name and its Script's, like "ka (Runes)", for saying where a Source Grapheme is."""
+        script = self.script_of(grapheme)
+        return f"{grapheme.name} ({script.name})" if script is not None else grapheme.name
+
+    def source_of(self, grapheme: Grapheme) -> Grapheme | None:
+        """The Source Grapheme a Grapheme evolved from, in any Script, or None if it has none or its source was removed."""
+        return self.grapheme(grapheme._source_id) if grapheme._source_id is not None else None
+
+    def set_source(self, grapheme: Grapheme, source: Grapheme | None):
+        """Say which Grapheme a Grapheme evolved from. It can be in any Script. None takes the source away.
+
+        :raises KeyError: If either Grapheme isn't in this Project.
+        :raises ValueError: If the source is the Grapheme itself, or evolved from it, which would make a loop.
+        """
+        if self.script_of(grapheme) is None:
+            raise KeyError(f"Grapheme {grapheme.id} isn't in this Project")
+        if source is None:
+            grapheme._source_id = None
+            return
+        if self.script_of(source) is None:
+            raise KeyError(f"Grapheme {source.id} isn't in this Project")
+        if source is grapheme or grapheme in self.source_chain(source):
+            raise ValueError(f"{grapheme.name} can't evolve from {source.name}, since {source.name} evolved from it")
+        grapheme._source_id = source.id
+
+    def source_chain(self, grapheme: Grapheme) -> list[Grapheme]:
+        """The Graphemes a Grapheme evolved from, its source first and back to the oldest. Empty if it has no source."""
+        chain: list[Grapheme] = []
+        seen = {grapheme.id}
+        source = self.source_of(grapheme)
+        # set_source doesn't allow loops, but `seen` makes sure a broken file can't loop forever anyway.
+        while source is not None and source.id not in seen:
+            chain.append(source)
+            seen.add(source.id)
+            source = self.source_of(source)
+        return chain
+
+    def evolved_into(self, source: Grapheme) -> list[Grapheme]:
+        """The Graphemes that evolved from this one, which name it as their source, in Script order."""
+        return [g for script in self._scripts for g in script if g._source_id == source.id]
 
     def _check(self, script: Script):
         if self.get(script.id) is not script:

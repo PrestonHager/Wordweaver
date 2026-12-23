@@ -57,10 +57,10 @@ The definition said names and shapes could improve as long as every change is wr
 - **The package is `wwapi`, not `api`.** The wheel puts `src` at the top level, where `api` would be too generic a module name.
 - **Mutation results carry `out_of_date_languages`**, and MCP ones `saved`, rather than the definition's bare shapes.
   `remove_*` operations give back `{"removed": ...}`. `save` gives `{"saved": path}`, and `reload` the new summary.
-- **Shapes have more in them.** Language adds `allophone_rules`. Entry adds `inherited`, `exception` and `unpicked`, and each
+- **Shapes have more in them.** Language adds `allophone_rules` and `descriptors`, and Script adds `descriptors`. Entry adds `inherited`, `exception` and `unpicked`, and each
   Etymon `follows_source`. An Etymon's `kind` is the model's `inherited`, `loanword` or `calque`, not `borrowed`. Link adds `out_of_date`
   and Stages their `id`. Change and PreviewRow add `id` and `problem`. Grapheme's `code_point` is written like `U+E000`, and it adds
-  `base_name`, `source`, `text` and `composed`. Spelling adds `grapheme_names`. Orthography's `type` is the Writing System Type.
+  `source` (its Source Grapheme, `{id, script, name}`, or null), `text` and `composed`. Spelling adds `grapheme_names`. Orthography's `type` is the Writing System Type.
 - **`preview(parent, daughter, change, at=None)`**: `change` is a Change's index (an int, or a string of digits from the CLI) or
   new notation (a string), and only rows
   whose Form the Change changes, or that it skips with a problem, come back.
@@ -75,7 +75,12 @@ The definition said names and shapes could improve as long as every change is wr
 - **`spell(language, orthography, form=None, entry=None)`** takes a Form or an Entry by name, since a Gloss and a Form can look alike.
 - **`set_language(stress="none")`** stops using Stress. Any other `stress` turns Stress on with that rule.
 - **Added operations**: `get_link` and `script` (the resources' reads), `remove_syllable_structure`, `remove_allophone_rule`,
-  and `move_orthography(copy=False)`, which is the Script Change dialog's Copy option.
+  and `move_orthography(copy=False)`, which is the Script Change dialog's Copy option. From the gaps: `set_script`, `set_source`,
+  `script_descent` and `derive_glyph`.
+- **Descriptors are set whole.** `set_language(descriptors=)`, `add_script(descriptors=)` and `set_script(descriptors=)` take the full list,
+  `[{"name": "Era", "value": "Bronze Age"}]`, which replaces what's there, so an agent never has to address one by index.
+- **A Source Grapheme in another Script** is named by `source` and `source_script`, since Grapheme names are only unique-ish within a Script.
+- **`derive_glyph` steps are text**, like `"rotate 90"`, the same as the app's Derive Glyph dialog, so one notation serves both.
 - **`set_change` only rewrites a Sound Change's notation.** Other kinds of Change are listed and can be renamed, turned off, moved and removed,
   but only Sound Changes can be added. The rest need their own operations later.
 - **`docs` script sheets draw the Glyphs themselves**, with the same outlines as `render`, since a sheet is a grid of labelled
@@ -90,10 +95,14 @@ The definition said names and shapes could improve as long as every change is wr
 
 ## Gaps
 
-These aren't in Wordweaver yet. Each has an issue, and none is small, since each needs file-format fields (ADR 0003) and UI.
+The definition named four things Wordweaver didn't have. Three are now in the model, the file (as new optional fields, ADR 0003),
+the app and the API:
+
+- Script descent, a Grapheme's Source Grapheme, and Glyph Derivation: #322. The first version of the API wrote the source into the
+  Grapheme's name, like `ka ← road`. That's gone: names are left as they are, so a project made with it keeps such names until they're renamed.
+- Descriptors on Languages, like Era or Region: #323.
+- Descriptors on Scripts: #324.
+
+Still open:
 
 - Diacritics on Phonemes: #319.
-- Script descent, a Grapheme's source Grapheme: #322. Until then `add_grapheme(source=)` writes it into the name, like `ka ← road`,
-  and Grapheme shapes split it back out as `base_name` and `source`.
-- Custom descriptors on Languages, like Era or Region: #323.
-- Custom descriptors on Scripts: #324.

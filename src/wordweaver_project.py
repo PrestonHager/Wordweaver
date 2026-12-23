@@ -46,6 +46,7 @@ from keyboard_suggestion import KeyboardSuggestion, fill_suggested
 from tags import Tag, Tags
 from word_order_shift import WordOrderShift
 from glyphs import DEFAULT_ADVANCE_WIDTH, Glyph, Glyphs, Outline, check_advance_width, check_fitted_count, outline_from_deltas, outline_to_deltas
+from descriptors import Descriptors
 from guide_lines import DEFAULT_GUIDE_LINES, GuideLines
 from freehand import FreehandDrawing, drawing_from_deltas, drawing_to_deltas, strokes_to_deltas
 from writing import DEFAULT_FONT_VERSION, FULL_SCALE, Component, FontVersion, ComponentPlacement, ComponentRole, Grapheme, Script, Scripts, WritingDirection, check_code_point, is_private_use
@@ -98,6 +99,8 @@ class Language:
         self.kind = kind
         # A short description, like "The language of the river people", shown on the title page of exports like the dictionary.
         self.description = ""
+        # The user's own Descriptors, like Era or Region, apart from the description. See descriptors.py.
+        self.descriptors = Descriptors()
         # Which Grammar Sketch sections are turned on, and each one's notes. See grammar_sketch.py.
         self.grammar_sketch = GrammarSketchSettings()
         self.inventory = PhonemeInventory(new_id)
@@ -601,6 +604,7 @@ class Project:
                 id=script.id, name=strings.index(script.name), font=strings.index(script.font),
                 # The default font name and version are left out too, so a Script that never set them saves the same as before.
                 export_font_name=strings.index(script.export_font_name),
+                descriptors=_save_descriptors(script.descriptors, strings),
                 **({} if version == DEFAULT_FONT_VERSION else dict(export_font_version_major=version.major, export_font_version_minor=version.minor)),
                 direction=int(script.direction),  # pyright: ignore[reportArgumentType]  WritingDirection has the proto enum's values.
                 # The default guide lines are left out, so a Script that never changed them saves the same as before.
@@ -611,7 +615,9 @@ class Project:
                 contents.add_record(ChunkType.GRAPHEMES, pb.Grapheme(
                     id=grapheme.id, script_id=script.id, name=strings.index(grapheme.name),
                     code_point=grapheme.code_point, position=position,
-                    components=[_save_component(c) for c in grapheme.components]))
+                    components=[_save_component(c) for c in grapheme.components],
+                    # A source that was removed isn't saved, so it loads as none.
+                    source_id=grapheme.source_id if self.scripts.source_of(grapheme) is not None else 0))
             # A Keyboard Layout with nothing in it isn't saved, so Scripts without one don't grow the file.
             layout = script.keyboard_layout
             if not layout.is_empty:
@@ -641,6 +647,7 @@ class Project:
                 primary_orthography_id=language.orthographies.primary.id if language.orthographies.primary is not None else 0,
                 uuid=language.uuid.bytes,
                 description=strings.index(language.description),
+                descriptors=_save_descriptors(language.descriptors, strings),
                 grammar_sketch_sections=[pb.GrammarSketchSection(key=strings.index(key), off=not included, notes=strings.index(notes))  # pyright: ignore[reportAttributeAccessIssue]  Generated protobuf module.
                                          for key, included, notes in language.grammar_sketch.changed()]))
             for position, orthography in enumerate(language.orthographies):
@@ -840,6 +847,7 @@ class Project:
                 raise CorruptFileError(f"Language {record.id}'s UUID isn't 16 bytes") from e
             language = Language(record.id, strings[record.name], project._new_id, kind, class_ids_start, tags=project.tags, uuid=language_uuid)
             language.description = strings[record.description]
+            _load_descriptors(language.descriptors, record, strings, f"Language {record.id}")
             for sketch_section in record.grammar_sketch_sections:
                 key = strings[sketch_section.key]
                 language.grammar_sketch.set_included(key, not sketch_section.off)
@@ -1750,6 +1758,7 @@ def _load_scripts(project: "Project", contents: FileContents):
         script = Script(record.id, name, project._new_id, direction, strings[record.font])
         script.guide_lines = _load_guide_lines(record)
         _load_export_font(script, record, strings)
+        _load_descriptors(script.descriptors, record, strings, f"Script {record.id}")
         project.scripts._restore(script)
         scripts[record.id] = script
     # The records come in ID order, so sorting by position keeps ID order for ties.
@@ -1793,6 +1802,21 @@ def _load_scripts(project: "Project", contents: FileContents):
         for grapheme in script:
             if script.contains(grapheme, grapheme):
                 raise CorruptFileError(f"Grapheme {grapheme.id} is built from itself")
+    # Source Graphemes can be in any Script, so they're put back once every Script's Graphemes are in.
+    found = {grapheme.id: grapheme for script in scripts.values() for grapheme in script}
+    for record in records:
+        if record.source_id:
+            if record.source_id not in found or record.source_id == record.id:
+                raise CorruptFileError(f"Grapheme {record.id} evolved from a Grapheme that isn't in the Project")
+            found[record.id]._source_id = record.source_id
+    for grapheme in found.values():
+        seen = {grapheme.id}
+        source = grapheme._source_id
+        while source is not None:
+            if source in seen:
+                raise CorruptFileError(f"Grapheme {grapheme.id} evolved from itself")
+            seen.add(source)
+            source = found[source]._source_id
     _load_keyboard_layouts(scripts, contents)
     # Then carry on handing out automatic code points after the last one, which gives the Graphemes
     # from older files that don't have a code point theirs.
@@ -1846,6 +1870,15 @@ def _load_guide_lines(record) -> GuideLines:
         return DEFAULT_GUIDE_LINES.changed(**heights)
     except ValueError as e:
         raise CorruptFileError(f"Script {record.id} has guide lines that aren't valid") from e
+
+def _save_descriptors(descriptors: Descriptors, strings: StringTable) -> list:
+    return [pb.Descriptor(name=strings.index(d.name), value=strings.index(d.value)) for d in descriptors]  # pyright: ignore[reportAttributeAccessIssue]  Generated protobuf module.
+
+def _load_descriptors(descriptors: Descriptors, record, strings: StringTable, owner: str):
+    try:
+        descriptors.replace([(strings[d.name], strings[d.value]) for d in record.descriptors])
+    except ValueError as e:
+        raise CorruptFileError(f"{owner} has Descriptors that aren't valid") from e
 
 def _load_export_font(script: Script, record, strings: StringTable):
     # The exported font's name and version. Left out, they're the defaults: named after the Script, version 1.000.

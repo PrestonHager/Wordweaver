@@ -12,7 +12,14 @@ _Avoid_: Workspace, file
 **Language**:
 One conlang inside a Project, with its own Phoneme Inventory, Lexicon, Grammar, and Orthographies.
 It can have a short description, which goes on the title page of its exports, like the Printable Dictionary and the Grammar Sketch.
+It can also have Descriptors.
 _Avoid_: Conlang (fine in casual talk, but not as a model name), project
+
+**Descriptor**:
+A detail the user adds to a Language or a Script, with a name and a value, like *Era: Bronze Age* or *Region: The coast*.
+A Language or Script has any number, in the user's order, with no two named the same, ignoring case. Any name will do, even *Description*, which is apart from a Language's own description.
+They're only descriptions: nothing in the model reads them, but exports and generated docs show them, and generated docs can group by one.
+_Avoid_: Tag (that's a label on Entries), field, property, attribute
 
 **Descent**:
 The link from a parent Language to a daughter Language that evolved from it.
@@ -388,6 +395,17 @@ The Glyph of a Grapheme built from Components, made from its Components' Glyphs 
 It follows them, so changing a Component's Glyph changes every Grapheme built from it, and it only shows once every Component has a Glyph.
 A Glyph drawn by hand for a composed Grapheme is used instead, and stops it following its Components until it's cleared.
 _Avoid_: Composite (fine for fonts), ligature (that joins separate Graphemes)
+
+**Source Grapheme**:
+The Grapheme another Grapheme evolved from, which can be in any Script, like a picture of a road that wore down into the letter *ka*.
+Following Source Graphemes back gives a Grapheme's **Script descent**. A Grapheme can't evolve from itself, even through others,
+and one whose source was removed has none.
+_Avoid_: Parent (that's a Language's Descent), ancestor, etymon (that's for Entries), origin
+
+**Glyph Derivation**:
+Redrawing a Grapheme's Glyph from its Source Grapheme's with named steps, run in order: drop strokes, simplify, angular, round, rotate, mirror, and scale.
+The source doesn't change. The result is a Freehand Glyph while the drawing lasts, and a Bézier one after an angular step or from a Bézier source.
+_Avoid_: Derivation (that's word formation in the Grammar), transform, morph
 
 **Script Font**:
 A Script exported as an OpenType font, with each Grapheme that has a Glyph on its code point, so the Script can be used in other apps.

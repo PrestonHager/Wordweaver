@@ -52,6 +52,14 @@ class TestGrammarSketch(unittest.TestCase):
         self.assertNotIn("Phoneme Inventory", pages[0])
         self.assertEqual(PdfReader(io.BytesIO(self.export())).metadata.title, "Testish Grammar Sketch")
 
+    def test_title_page_has_the_descriptors(self):
+        self.language.descriptors.add("Era", "Bronze Age")
+        self.language.descriptors.add("Speakers")
+        title = page_texts(self.export())[0]
+        self.assertNotIn(-1, positions(title, ["The language of the river people.", "Era: Bronze Age"]))
+        # One without a value is left out.
+        self.assertNotIn("Speakers", title)
+
     def test_sections_in_order(self):
         self.assertEqual([s.title for s in SECTIONS][:5], SOUND_SYSTEM)
         lines = lines_of(self.body())

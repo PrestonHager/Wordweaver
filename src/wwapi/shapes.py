@@ -19,6 +19,10 @@ def stress_of(language: "Language") -> str | None:
         return None
     return enum_name(language.phonotactics.stress_rule)
 
+def descriptor_list(descriptors) -> list[dict]:
+    """A Language's or Script's Descriptors as the API gives them back, in their order."""
+    return [{"name": d.name, "value": d.value} for d in descriptors]
+
 def language_shape(project: "Project", language: "Language") -> dict:
     """A Language: its settings, Phonemes, family and how many Entries it has."""
     descents = project.descents
@@ -27,6 +31,7 @@ def language_shape(project: "Project", language: "Language") -> dict:
         "name": language.name,
         "kind": enum_name(language.kind),
         "description": language.description,
+        "descriptors": descriptor_list(language.descriptors),
         "parents": [parent.name for parent in descents.parents(language)],
         "daughters": [daughter.name for daughter in descents.daughters(language)],
         "out_of_date": descents.is_out_of_date(language),
