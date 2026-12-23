@@ -3,8 +3,9 @@
 User Guide
 ==========
 
-This section is work in progress. Changes are expected and current documentation is not stable.
-If you would like to help us improve this documentation, see the `Contributing <contributing>`_ section for more.
+New to Wordweaver? Start with :doc:`getting_started`, which walks you through making your first Language.
+
+If something here is missing or wrong, please tell us on `GitHub Issues <https://github.com/PrestonHager/Wordweaver/issues>`_.
 
 The sidebar
 -----------
@@ -26,7 +27,7 @@ The **View** menu opens the pages too, with **Ctrl+1** to **Ctrl+9** in the side
 Typing IPA
 ----------
 
-Every field that takes IPA, like an Entry's Form, an Allophone, a Sound Change, or an Irregular Form, has an **Ω** button at its right end.
+Every field that takes :term:`IPA`, like an Entry's Form, an Allophone, a Sound Change, or an Irregular Form, has an **Ω** button at its right end.
 It opens the **IPA palette** under the field:
 
 - First come the Language's own Phonemes, so the sounds you use most are one click away.
@@ -89,10 +90,570 @@ Nothing changes until you click **OK**, so **Cancel** leaves the Language as it 
 
 Scripts have Descriptors too, like *Era* for when they were used. They're on the Scripts page, under the picked Script.
 
+.. _Phonology:
+
+Phonology
+---------
+
+.. image:: _static/screenshots/phonology.png
+   :alt: The Phonology page, with the Phoneme Inventory at the top and the IPA consonant chart below it.
+
+The **Phonology** page holds the sounds of the Language you picked.
+Each sound is a :term:`Phoneme`, written as an :term:`IPA` symbol, and together they make the Language's :term:`Phoneme Inventory`.
+Every other page builds on it: the Lexicon checks Forms against it, the Phonotactics group it into syllables, and the Orthographies spell it.
+
+From the top, the page has the **Phoneme Inventory** card, then **Phoneme Classes**, **Allophone Rules**, **Phoneme Frequency**, and **Suprasegmentals**,
+and at the bottom the **Pulmonic Consonants** and **Vowels** charts.
+
+Adding Phonemes
+~~~~~~~~~~~~~~~
+
+Click a sound on a chart to add it to the inventory, and click it again to take it out.
+Hover over a sound to see its IPA name, like */p/ voiceless bilabial plosive*.
+
+- On the **Pulmonic Consonants** chart, the rows are the manners and the columns are the places, with voiceless sounds on the left of each cell and voiced on the right.
+  The chart is wide, so it scrolls sideways on its own.
+- On the **Vowels** chart, the vowels sit on the IPA trapezoid, from front to back and close to open, with unrounded vowels on the left of each point and rounded on the right.
+
+The **Phoneme Inventory** card lists each Phoneme as a chip, with a count next to the title.
+Click a chip's **×** to remove it, the same as clicking it on a chart.
+Hover over a chip to see the Phoneme's name and the Phoneme Classes it's in.
+A Phoneme with :term:`Allophones <Allophone>` shows them next to it, like *t [ɾ ʔ]*.
+
+Off-chart Phonemes and diacritics
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Sounds that aren't on the two charts, like the click *ǀ*, the affricate *t͡s*, or a sound with a diacritic like *pʰ*, *ã*, or *e̯*,
+go in the box under the chips. Type the symbol, or use the **Ω** button (see `Typing IPA`_), and click **Add** or press Enter.
+
+The symbol has to be one IPA consonant or vowel, maybe with IPA diacritics after it.
+The box warns you as you type if it isn't, like *x2 isn't an IPA consonant or vowel.*, or if the Phoneme is already in the inventory, and **Add** stays off until it's fixed.
+A Phoneme with diacritics has its letter's features, so */pʰ/* is still a stop and goes in the same default Classes as */p/*.
+Its chip's tooltip says *Off-chart Phoneme* when the charts don't have it.
+
+You can also add a Phoneme from the Entry editor, when a Form uses a sound the inventory doesn't have (see `Adding and editing Entries`_).
+
+Phoneme Classes
+~~~~~~~~~~~~~~~
+
+A :term:`Phoneme Class` is a named group of Phonemes, like consonants, vowels, or nasals.
+Classes can overlap, so one Phoneme can be in many.
+Syllable Structures, Phonotactic Constraints, Allophone Rules, Inflection conditions, and Sound Changes all use them, so one rule can cover a whole group of sounds.
+
+The **Phoneme Classes** card has the Classes on the left and the picked Class on the right.
+Each one in the list shows its label, its name, and how many Phonemes are in it, like *N · Nasal (3)*.
+
+- The **default Classes**, like Consonant, Vowel, Nasal, Stop, Fricative, and Lateral, fill in by themselves from IPA features as you add Phonemes.
+  Once you change which Phonemes are in one, it's marked *edited* and stops filling in by itself.
+  Default Classes can't be deleted.
+- Most Languages leave lots of the default Classes empty, so empty ones are hidden. Tick **Show empty Classes** to see them all.
+- **New Class** asks for a name and adds a Class of your own, marked *yours*. Click the trash button to delete one of your own Classes.
+
+Pick a Class to edit it. Click the Phonemes under it to put them in the Class or take them out.
+Change its name, or its **Label**, and click **Save** or press Enter.
+The label is the short name Syllable Structures use, like *C*, *V*, or *N*, so give one to any Class you want to use in a Syllable Structure.
+Consonant starts as *C*, Vowel as *V*, Nasal as *N*, Stop as *S*, Fricative as *F*, and Lateral as *L*.
+
+Allophone Rules
+~~~~~~~~~~~~~~~
+
+An Allophone is one of the ways a Phoneme is actually said, like the flapped *t* in English *butter*.
+An Allophone Rule says which Allophone a Phoneme becomes in a context, like */t/ → [ɾ] / Vowel _ Vowel*.
+
+The **Allophone Rules** card lists the rules, and under it a form that reads like the rule:
+
+1. Pick the Phoneme.
+2. Type the Allophone after the **→**, like *ɾ*.
+3. Pick what comes before and after the **_**. Each side can be **anything**, **# word edge**, a Phoneme Class, or a single Phoneme.
+4. Click **Add Rule**.
+
+Pick a rule in the list to load it into the form, change it, and click **Save Changes**, or click **Remove** to take it out.
+**Add Rule** stays off until the inventory has at least one Phoneme.
+The rules show next to their Phonemes in the inventory, and in the Grammar Sketch.
+
+Phoneme Frequency
+~~~~~~~~~~~~~~~~~
+
+The **Phoneme Frequency** card has a box for each Phoneme, for how common it is, as a weight.
+Leave a box blank and that Phoneme counts as 1, so leaving them all blank makes every Phoneme equally common.
+Type *3* for a Phoneme you want three times as often as a blank one, or *0.5* for half as often. A Frequency has to be a positive number.
+
+The Word Generator uses these weights to pick sounds, so its Forms sound more like your Language (see `The Word Generator`_).
+
+Suprasegmentals and Tone
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+A :term:`Suprasegmental` belongs to a whole syllable instead of one Phoneme: :term:`Stress`, :term:`Tone`, or Length.
+The **Suprasegmentals** card turns them on for the whole Language:
+
+- **Uses Stress** lets the Language stress one syllable of each word. Pick where it goes on the Phonotactics page (see `Stress, Tone, and Length`_).
+- **Uses Length** lets Phonemes be long, like *aː*. Pick the positions they can go in on the Phonotactics page.
+- **Tones** lists the Language's tones, split by commas, like *high, mid, low*, or tone letters like *˥, ˧, ˩*. Click **Save Tones** or press Enter. Leave it blank for no tones.
+
+These settings decide what the Word Generator marks on the Forms it makes, and what the Grammar Sketch says about the sound system.
+
+Copying the inventory
+~~~~~~~~~~~~~~~~~~~~~
+
+Click **Copy** at the top of the page, or pick **Edit › Copy Phoneme Inventory** (**Ctrl+Shift+C**), to copy the Phonemes to the clipboard as a list, like *p, t, k, a, i, u*.
+The status bar says when it's copied.
+You can paste the list into any other app, like a notes file or a forum post.
+**Edit › Paste** doesn't fill an inventory from the clipboard yet, so to give another Language the same sounds, click them on its charts,
+or make it a daughter, which starts with a copy of its parent's inventory (see `Language families`_).
+
+.. _Phonotactics:
+
+Phonotactics
+------------
+
+.. image:: _static/screenshots/phonotactics.png
+   :alt: The Phonotactics page, with the Syllable Structures and their builder at the top.
+
+A Language's :term:`Phonotactics` are its rules for how Phonemes combine.
+The **Phonotactics** page has the **Syllable Structures**, the **Phonotactic Constraints**, the **Stress** rule, a box to **Check a Form**, and the **Word Generator**.
+
+Wordweaver checks Forms against these rules all over the app: in the Lexicon, in each Paradigm cell, in the Word Generator, and when it adapts a Loanword.
+Breaking them is only ever a warning, so you can always save a Form that doesn't fit.
+
+Syllable Structures
+~~~~~~~~~~~~~~~~~~~
+
+A :term:`Syllable Structure` is an allowed shape of a :term:`Syllable`, like *(C)V(C)*.
+Each letter is a Phoneme Class label, parentheses make a position optional, and positions next to each other make a cluster, like *(C)(C)V*.
+So *(C)V(C)* means an optional consonant, a vowel, and another optional consonant.
+
+Wordweaver splits each structure into its :term:`Onset`, :term:`Nucleus`, and :term:`Coda`, the start, core, and end of the syllable.
+The Nucleus needs at least one vowel that can carry a syllable.
+A non-syllabic vowel, like */e̯/*, fills a vowel position, but only next to a syllabic one, as in the diphthong */ae̯/*.
+
+To add a structure:
+
+1. Under **Builder**, click a label button to add that position. Tick **Optional** first to add it in parentheses.
+   There's a button for every Phoneme Class with a label. Hover over one to see the Class and its Phonemes.
+   You can also type the notation straight into the box, like *(C)V(C)*, and the **×** button takes off the last position.
+2. Check the preview under the box. It draws the positions grouped under **Onset**, **Nucleus**, and **Coda**, with optional ones dashed.
+3. Under **Length**, tick the positions that can hold a long Phoneme, like *aː*. These are only on when **Uses Length** is ticked on the Phonology page.
+4. Click **Add Structure**.
+
+A Language can have several structures, like *CV* and *CVC*, and a Form fits if each of its syllables fits one of them.
+The list shows each structure with its parts and Length, like *(C)V(C)    Onset: (C)  ·  Nucleus: V  ·  Coda: (C)*.
+Pick one to load it into the builder, change it, and click **Save Changes**, or click **Remove** to take it out.
+
+If a structure names a Class that's been removed or relabeled, or its Nucleus Class no longer holds vowels, the list marks it with ⚠ and why.
+It's skipped until you fix it, on this page or on the Phonology page.
+
+Phonotactic Constraints
+~~~~~~~~~~~~~~~~~~~~~~~
+
+A :term:`Phonotactic Constraint` bans or limits which Phonemes can go where, like *no /ŋ/ in an Onset*.
+Under **Add Phoneme or Class**, there's a button for every Phoneme Class and every Phoneme.
+Each one you click is an atom, and the atoms you've picked show under the buttons. **Clear Sequence** starts again.
+
+Then pick where the constraint applies:
+
+- The Syllable Part: **Anywhere**, **Onset**, **Nucleus**, or **Coda**.
+- Which syllables: **Any syllable**, **First syllable**, **Middle syllable**, **Last syllable**, **Only syllable** (in a one-syllable word), or **Non-first syllables**.
+- What it does: **Ban sequence**, **Only allow sequence**, or **Match a feature**.
+- **Across syllable boundaries**, which lets a sequence run from one syllable into the next, like a Coda */n/* and the next Onset */k/*.
+
+Then click **Add Constraint**. It goes in the list written out, like *ban ŋ in onset of any syllable*. To take one out, pick it and click **Remove**.
+
+Position bans
+^^^^^^^^^^^^^
+
+Pick one atom to ban a Phoneme or Class from a place.
+For example, pick *ŋ*, **Onset**, **Any syllable**, and **Ban sequence** for *no /ŋ/ at the start of a syllable*,
+or pick *S* (Stop), **Coda**, **Last syllable** for *no stops at the end of a word*.
+
+Sequence bans and requirements
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Pick several atoms in order to ban a sequence, like *S S* to ban two stops in a row, or *s r* to ban */sr/*.
+With **Anywhere** and **Across syllable boundaries** ticked, the sequence is banned even when it's split between two syllables.
+
+**Only allow sequence** works the other way round: in the syllables and part you picked, the sounds there have to be exactly that sequence.
+For example, *N* in the **Coda** of the **Last syllable** means a word can only end in a nasal.
+
+The nasal place rule
+^^^^^^^^^^^^^^^^^^^^
+
+**Match a feature** makes one spot share an IPA feature with a later one, like a Coda nasal taking the place of the consonant after it, as in *imbo* and *anto*, but not *inbo*.
+When you pick it, a **Matches** row shows up:
+
+1. Pick one atom for the first spot, like *N*, and the part it's in, like **Coda**.
+2. Pick the feature. **Place** is the one there is for now.
+3. Pick the second spot: **Any Phoneme**, a Class, or a single Phoneme, and its part, which starts on **Onset**.
+4. Leave **In the next syllable** ticked to compare with the next syllable, or untick it to compare inside the same syllable.
+
+This one reads like *Coda Nasal matches place of next Onset*.
+Places count only when they're the same IPA place, so a dental and an alveolar don't match.
+
+Switching constraints on and off
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Each constraint in the list has a box. Untick it to switch the constraint off without removing it, and tick it again to switch it back on.
+An off constraint is greyed out and says *(off)*, and the Form check, the Word Generator, the Lexicon, and the Grammar Sketch all ignore it until it's back on.
+This is handy for trying out a rule, or for seeing which older Entries a new rule would catch.
+
+Stress, Tone, and Length
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+The **Stress** card picks which syllable of each word gets the stress:
+**Initial** (first syllable), **Final** (last syllable), **Penultimate** (second to last), **Antepenultimate** (third to last), or **Free** (any one syllable).
+Each generated Form gets one stressed syllable, marked with ˈ, and a Form too short for the rule is stressed on the syllable nearest to it.
+If the Language doesn't use Stress, the card says so, and generated Forms get no stress marks. Turn on **Uses Stress** on the Phonology page to use it.
+
+Tone and Length come from the Phonology page too:
+
+- With tones listed, each syllable of a generated Form gets one of them.
+  Tone letters, like *˥*, and tone diacritics, like the acute accent, are written as they are. A diacritic goes on the syllable's last vowel.
+  Tone numbers, like *55*, are written raised after the syllable, like *⁵⁵*, and any other name is a raised tag, like *⁽ʰⁱᵍʰ⁾*.
+- With **Uses Length** on, the positions you ticked under **Length** can hold long Phonemes, like *aː*.
+
+Length is part of a Form, so its ː is kept when you add a generated Form to the Lexicon.
+Stress and Tone aren't stored in the Form. They show on generated Forms and in the Form check.
+
+Checking a Form
+~~~~~~~~~~~~~~~
+
+Type a Form in IPA in **Check a Form**, like *stata*, to see how the Phonotactics read it.
+It splits the Form into syllables, like */ˈsta.ta/*, with the stress mark where the Stress rule puts it,
+and then says *Fits the Phonotactics.*, or lists what the Form breaks, like a syllable that doesn't fit any Syllable Structure, or a banned sequence.
+Wordweaver splits syllables by giving each Onset as many consonants as it can take.
+The check runs again whenever you change a structure, a constraint, or the Stress rule.
+Free stress and Tone can't be known from a Form, so they're left off here.
+
+Entries that break the Phonotactics
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+When you change a rule, older Entries might stop fitting.
+On the Lexicon page, tick **Breaks the Phonotactics** to list only the Entries whose Form breaks the current rules, with what each one breaks under it.
+Hover over any Entry to see the same reasons. Entries with no Form yet are left out.
+The list is worked out fresh each time, so it always matches the rules as they are now.
+
+Paradigm cells are checked too: an inflected form that breaks the Phonotactics gets a warning icon in the Paradigm table (see `Paradigms`_).
+
+The **Word Generator** is at the bottom of this page. See `The Word Generator`_.
+
+.. _Lexicon:
+
+Lexicon
+-------
+
+.. image:: _static/screenshots/lexicon.png
+   :alt: The Lexicon page, with the search box, filters, and a list of Entries.
+
+The :term:`Lexicon` is a Language's dictionary.
+Each word in it is an :term:`Entry`, with one :term:`Form`, how it's said, in IPA, and one or more :term:`Definitions <Definition>`, what it means.
+
+Along the top of the **Lexicon** page are **Manage Tags**, **Borrow**, **Calque**, **Seed…**, and **Add Entry**.
+Under them is the list of Entries, with a search box and filters, and **Edit**, **Remove**, and **Derive…** for the picked Entry.
+Under the list is the picked Entry's **Paradigm**.
+An empty Lexicon shows *No Entries yet* instead.
+
+Each Entry in the list shows its Form, its spelling in each Orthography, its Part of Speech, its Glosses, and its Tags, like
+*/ʃat/ ⟨shat⟩ (noun)  cat  [animals]*.
+A Root says *(Root)*, an Affix says what kind it is, like *(Suffix: -i)*, and a word built from Morphemes shows them, like *= ʃat + -i*.
+Hover over an Entry to see its spellings, its Concept References, and anything it breaks in the Phonotactics.
+
+Adding and editing Entries
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Click **Add Entry** to open the Entry editor. Double-click an Entry, or pick it and click **Edit**, to change it.
+Nothing changes until you click **OK**, so **Cancel** leaves the Lexicon as it was.
+
+- **Form**: the word in IPA, like *kata*. It's checked against the Phoneme Inventory as you type.
+  A sound the inventory doesn't have gets a warning, like */q/ isn't in the Phoneme Inventory.*, with an **Add to Inventory** button that adds it on the spot.
+  Phonemes you add this way stay even if you cancel the editor. Text that isn't IPA gets a warning too.
+  The warnings never stop you saving, and you can leave the Form empty for now (see `Filling unfinished Entries`_).
+- **Part of Speech** and **Inflection Class**: pick them from the ones on the Grammar page. **(none)** leaves the Entry without one.
+- **Tags**: tick the Tags for this Entry, or click **New Tag** to make one (see `Tags`_).
+- **Morpheme**: whether the Entry is a **Word**, a **Root**, or an **Affix**, and for an Affix, how it attaches (see `Affixes`_).
+  A Word can be built from Morphemes: click **Add Morpheme…** to pick a Root or Affix, and use **Remove**, **Move Up**, and **Move Down** to put them in order.
+  The breakdown shows under them, like *un- + sun + -s* over *not-sun-PL*.
+- **Etymons**: where the Entry came from. An Entry with none is a Coinage, a word you made up yourself (see `Coinages`_).
+
+Glosses and Definitions
+^^^^^^^^^^^^^^^^^^^^^^^
+
+A :term:`Gloss` is a short word or phrase in your own language that says what a Definition means, like *cat*.
+The Entry editor has a list of the Entry's Definitions, and the fields for the picked one:
+
+- **Glosses**: one per line. Every Definition needs at least one.
+- **Technical terms**: optional, one per line, like *ablative*.
+- **Description**: optional, the meaning in your own words.
+- **Concept Reference**: an optional link to an exact sense in an open dictionary (see `Concept References and the sense picker`_).
+
+Polysemy
+^^^^^^^^
+
+An Entry can have several related meanings, like one word for both *river* and *road*. That's called Polysemy.
+Click **Add Definition** to give the Entry another meaning, and **Move Up** and **Move Down** to put the main one first.
+**Remove Definition** takes the picked one out, but an Entry always keeps at least one.
+In the Lexicon, an Entry with several Definitions numbers them, like *1. river  2. road*.
+
+Words that only sound the same but mean unrelated things should be separate Entries. Those are Homophones (see `Homophone warnings`_).
+
+Concept References and the sense picker
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+A :term:`Concept Reference` links a Definition to one exact sense in an open dictionary, so *bank* can mean the river bank and not the money one.
+It's optional, but it helps the Translator pick the right word, and it's how seeded Entries know which concept they're for.
+
+Pick a Definition in the Entry editor, then:
+
+- **Link Sense…** searches the wordnet for your :term:`Gloss Language`, like the Open English WordNet for English.
+- **Link Concept…** searches Concepticon, which has the concepts in lists like the Swadesh 100, and works in any Gloss Language.
+- **Unlink** takes the link off.
+
+Both open the sense picker, which searches for the Definition's first Gloss straight away.
+Type another word and click **Search** to look again, then pick the sense you mean and click **Link Sense**, or double-click it.
+The first time you search a dictionary, Wordweaver asks before downloading it. A wordnet is about 100 MB, and the download only happens once.
+If there's no wordnet for your Gloss Language, the editor says so, and you can still link a Concepticon concept or leave the Definition unlinked.
+See `Concept Lists and Concept References`_ for more.
+
+Homophone warnings
+^^^^^^^^^^^^^^^^^^
+
+When you click **OK** on an Entry whose Form another Entry already has, a **Homophone** window lists those Entries.
+
+- **Open Entry** opens the picked one, so you can add your meaning to it as another Definition instead. Then you're back in your editor to decide again.
+- **Save Anyway** saves a separate Entry with the same Form.
+- **Cancel** takes you back to the editor.
+
+It only asks when the Form is new, so editing the Glosses of a known Homophone doesn't ask every time.
+
+Removing Entries
+^^^^^^^^^^^^^^^^
+
+Pick an Entry and click **Remove**. Wordweaver asks first, and says what else goes with it:
+the words built from it lose it from their Morphemes, the Inflection and Derivation rules that attach it are removed,
+Entries derived from it stay but no longer link back to it, and words in Texts that use it are marked as not in the Lexicon.
+
+Tags
+~~~~
+
+A :term:`Tag` is a label of your own for Entries, like *animals* or *sacred words*, for anything the Grammar doesn't cover.
+Tags belong to the Project, so every Language can use the same ones.
+
+- In the Entry editor, tick the Tags for the Entry under **Tags**. **New Tag** makes one and ticks it.
+- **Manage Tags** at the top of the page lists every Tag with how many Entries have it, in every Language.
+  Click **Add** to make one, **Rename** (or double-click it) to rename it, and **Remove** to delete it. Removing a Tag takes it off its Entries in every Language, so Wordweaver asks first.
+
+Searching and sorting
+~~~~~~~~~~~~~~~~~~~~~
+
+Type in **Search** to find Entries, and pick what it searches in the box next to it:
+
+- **Gloss**, the default, finds Entries with a matching Gloss in any Definition, whatever its case.
+- **Form** finds Entries by their Form in IPA, ignoring spaces.
+- **Description** searches the Definitions' descriptions.
+
+**Tag** shows only the Entries with one Tag, or **All Entries**.
+**Sort** puts them in order: **Best match** puts exact matches first, then ones that start with what you typed, then ones that only contain it.
+**Form** sorts by Form, with Entries with no Form last, and **Gloss** sorts by the first Gloss.
+
+The filters under the search box narrow the list down more:
+
+- **Unfinished only** shows only the Entries with no Form yet.
+- **Breaks the Phonotactics** shows only the Entries whose Form breaks the Phonotactics, with what they break (see `Entries that break the Phonotactics`_).
+- **Part of Speech** shows only one Part of Speech, like all the verbs. Once you pick one, a second box shows only one of its Inflection Classes.
+- A daughter Language also gets **Exceptions only** (see `Exceptions`_), and one with two parents gets **Competing Forms** (see `Competing Forms`_).
+
+Seeding from a Concept List
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A :term:`Concept List` is a published list of basic meanings, like the :term:`Swadesh List`, that most languages have words for.
+Click **Seed…**, or pick **File › Seed from Concept List…**, and pick a list. Each one says how many concepts it has.
+Wordweaver adds an unfinished Entry for each concept, with a Gloss and a Concept Reference to the concept, and shows just the new Entries with **Unfinished only** ticked.
+Concepts the Language already has an Entry for are skipped, so you can seed twice, or seed two lists that share concepts, without getting duplicates.
+A window then says how many it added and skipped, and credits Concepticon, where the lists come from.
+
+Then fill in the Forms, by hand in the Entry editor or with the Word Generator (see `Filling unfinished Entries`_).
+
+The Word Generator
+~~~~~~~~~~~~~~~~~~
+
+The :term:`Word Generator` invents new Forms that fit the Language's Syllable Structures and Phonotactic Constraints.
+It's at the bottom of the **Phonotactics** page.
+
+1. Pick how many **Forms** to make, and the **Min syllables** and **Max syllables** for each.
+2. Type a number in **Seed** to get the same Forms each time you generate with it, or leave it blank for new ones each time.
+3. Click **Generate**.
+
+It picks sounds by their Phoneme Frequency, so common Phonemes come up more (see `Phoneme Frequency`_), and skips Forms that are already in the Lexicon.
+Each Form shows its syllable breaks, Stress, Tone, and Length, like *ˈka.ta*.
+If it can't make a Form, like when there are no Syllable Structures yet, it says why.
+
+Pick some Forms in the list (hold **Ctrl** or **Shift** to pick several), then:
+
+- **Add Selected** adds each one to the Lexicon as a new Entry, with an empty Definition for you to fill in.
+- **Add All** adds every Form in the list.
+- **Fill Unfinished** gives the Forms to unfinished Entries (see below).
+
+Forms you add leave the list, so you can go on picking from the rest.
+Only the sounds and Length go in the Lexicon. Stress and Tone stay on the generated list.
+
+Filling unfinished Entries
+^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+An Entry with no Form yet is unfinished, like the ones seeded from a Concept List. The Lexicon shows *(no Form yet)* for it.
+On the Word Generator, **Fill Unfinished** gives the Forms you picked, or every Form in the list if you didn't pick any, to the unfinished Entries, in Lexicon order, one each.
+So seed the Swadesh 100, generate 100 Forms, and click **Fill Unfinished** to give each of them a word.
+Forms left over stay in the list. To pick a Form for one Entry yourself, type it in the Entry editor instead.
+
+Coinages
+~~~~~~~~
+
+A word you make up from scratch, with no Etymon, is a Coinage. Every Entry you add yourself and every Form from the Word Generator is one.
+The Entry editor's **Etymons** says *None, so it's a Coinage.*
+Other Entries come from somewhere: inherited from a parent Language when you :term:`Recalculate`, or borrowed with **Borrow** or **Calque** (see `Loanwords`_ and `Calques`_).
+**Add Etymon…** in the Entry editor says a Coinage also came from a word in another Language, like each half of a compound.
+
+You can coin words from the **Texts** page too: type a word that isn't in the Lexicon in a Sentence, and click **Coin Entry** (see `Words that aren't in the Lexicon`_).
+
+.. _Grammar:
+
+Grammar
+-------
+
+.. image:: _static/screenshots/grammar.png
+   :alt: The Grammar page, with the Parts of Speech and Grammatical Categories cards.
+
+A Language's :term:`Grammar` is its rules for building and changing words.
+The **Grammar** page has, from the top, **Parts of Speech**, **Grammatical Categories**, **Inflection Classes**, **Inflection Rules**, **Derivation Rules**,
+and **Word Order and Morphological Type**. A daughter Language also has an **Inherited Grammar** card at the top (see `Inherited Grammar`_).
+
+The cards build on each other, so it's easiest to fill them in from the top down:
+the Parts of Speech, then what they mark, then the rules that mark it.
+The Lexicon then works out each Entry's inflected forms from those rules.
+
+Parts of Speech
+~~~~~~~~~~~~~~~
+
+Add the Parts of Speech your Language has, like *noun* or *verb*. You don't have to use the English ones.
+Type a name and click **Add**. Pick one to **Rename** or **Remove** it.
+The list shows how many Entries have each one, and removing one that Entries use asks first, then clears it from them.
+Pick an Entry's Part of Speech in the Entry editor.
+
+Grammatical Categories and Values
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A :term:`Grammatical Category` is something your Language marks on its words, like tense, number, or case.
+Each one has Values, like *past* and *present*, or *singular* and *plural*.
+
+1. Type a name, like *tense*, and click **Add**.
+2. With the Category picked, tick the Parts of Speech it **Applies to**, like *verb*.
+3. Under **Values**, type a Value, like *past*, and click **Add**.
+   The **Abbr.** box is the gloss abbreviation, like *PST*. Leave it blank to use the standard Leipzig one, which it suggests as you type.
+
+Pick a Category to **Rename** it, or move it up or down with the arrows. Paradigms list Categories in this order.
+Pick a Value to change its name or abbreviation and click **Save**, move it with its arrows, or remove it with its trash button.
+Removing a Category takes its Values with it, and removing a Value takes the Inflection rules and Irregular Forms that use it, so Wordweaver asks first.
+
+Affixes
+~~~~~~~
+
+An :term:`Affix` is a :term:`Morpheme`, a small piece with a meaning, that attaches to a Root, like English *-s* for plural.
+Affixes are Entries in the Lexicon, so make one there first: in the Entry editor, set **Morpheme** to **Affix**, and pick how it attaches.
+
+- A :term:`Prefix` goes before the Form, like *un-*.
+- A :term:`Suffix` goes after it, like *-s*. New Affixes start as suffixes.
+- An :term:`Infix` goes into the Root. Pick where after **Goes**, like *after the first* Consonant for Tagalog *-um-*. A Root with no sound in that Class has nowhere to put it, so it's skipped.
+- A circumfix wraps around the Form, like German *ge-…-t* in *gespielt*. Pick where its Form splits after **Splits as**, like *ge-…-t*.
+  Each part needs at least one sound, and a rule can't attach a circumfix until it's split.
+
+The Lexicon writes Affixes with hyphens where they attach, like *un-*, *-s*, *<um>*, or *ge-…-t*.
+
+Inflection Classes
+~~~~~~~~~~~~~~~~~~
+
+An :term:`Inflection Class` is a group of words that inflect the same way, like English strong verbs (*sing, sang, sung*) and weak verbs (*walk, walked*).
+Each Part of Speech starts with one Class, **Default**, which every Entry with that Part of Speech uses unless you pick another.
+
+Pick a **Part of Speech**, type a name, like *strong*, and click **Add**. Pick a Class to **Rename** or **Remove** it.
+The Default Class can't be removed. Removing another one removes its rules and moves its Entries back to Default, so Wordweaver asks first.
+Pick an Entry's Inflection Class in the Entry editor, under its Part of Speech.
+Picking a Class here also shows its rules in the **Inflection Rules** card.
+
+Inflection rules and conditions
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+:term:`Inflection` makes the different forms of a word, like *dog* and *dogs*. An Inflection rule says how to make one.
+Pick the **Part of Speech** and **Class** at the top of the **Inflection Rules** card, then:
+
+1. Under **Marks**, tick the Values the rule marks, like *number: plural*. Tick two, like *past* and *plural*, for one Affix that marks both at once.
+2. Under **Does**, pick **Attach an Affix** and pick the Affix under **Attaches**,
+   or pick **Change a sound in the Root** and pick the sound and what it turns into under **Changes**, like *i → a* for *sing* and *sang*. Pick **∅ nothing** to drop the sound.
+3. Under **When**, pick what has to come right before and after the **_**, if anything. The **_** is where the Affix goes, or the sound that changes.
+   For example, *Vowel _* uses the rule only after a vowel. Leave both on **anything** to always use it.
+4. Click **Add**.
+
+Pick a rule to change it and click **Save**, or remove it with the trash button.
+Rules run from the top down, so suffixes stack in the order of the list. Move a rule with the arrows to run it earlier or later.
+Rules that mark the same Values are alternatives, and the first one whose condition fits is used. That's how an Affix gets different shapes,
+like *-n* after a vowel and *-en* everywhere else: put the *Vowel _* rule first, and the one with no condition after it.
+
+A rule whose Category no longer applies to the Part of Speech, or whose Affix or sounds are gone, is marked *(not used)*.
+
+Paradigms
+~~~~~~~~~
+
+A :term:`Paradigm` is the table of a word's inflected forms, with a cell for each mix of Values.
+Pick an Entry on the Lexicon page to see its Paradigm under the list. The last Category's Values go across the top, and the mixes of the others go down the side.
+Paradigms aren't saved. They're worked out from the rules each time, so changing a rule changes every word's Paradigm at once.
+
+Each cell shows its Form, and its spelling in the primary Orthography.
+A cell that breaks the Phonotactics gets a warning icon, with the reasons when you hover over it.
+
+Irregular Forms
+^^^^^^^^^^^^^^^
+
+Double-click a cell, or right-click it and pick **Set Irregular Form…**, to give it a Form of its own, like English *went* instead of *goed*.
+The window says what the rules make, and you type the Form you want, like *wɛnt*.
+Tick **Suppletion from another Root** to take the Form from a different Root, like *went* from *wend*.
+Click **Clear**, or **Clear Irregular Form** on the right-click menu, to go back to what the rules make.
+Irregular cells are highlighted, and they're kept on the Entry when the rules change.
+
+Derivation
+~~~~~~~~~~
+
+Derivation makes a new Entry from an existing one, like *kindness* from *kind*.
+In the **Derivation Rules** card, pick the Part of Speech it takes under **From** and the one it makes under **To**,
+then pick what it does and when, the same way as an Inflection rule, and click **Add**.
+For example, *adjective → noun* attaching *-ness*, or *verb → noun* changing *i → o* for *sing* and *song*.
+
+Then, on the Lexicon page, pick an Entry and click **Derive…**.
+Pick a rule, check the new Entry it would make, type its Glosses if you like, and click **Derive**.
+The new Entry says which Entry it was derived from, and **Show Source** jumps to it. The source lists what was derived from it.
+After that it's a normal Entry, so changing the rule later doesn't change it.
+
+Word Order and the Morphological Type
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The last card describes the Language as a whole:
+
+- :term:`Word Order` is the basic order of subject, object, and verb in a sentence: **SOV**, **SVO**, **VSO**, **VOS**, **OVS**, **OSV**, or **Free**.
+- The :term:`Morphological Type` is how the Language builds words:
+  **Isolating** (one morpheme per word), **Agglutinative** (affixes stack, one meaning each), **Fusional** (one affix, many meanings), or **Polysynthetic** (whole sentences in one word).
+
+These describe the Language, for you and for the Grammar Sketch. They don't change how words are built.
+The Morphological Type is your label, so Wordweaver never changes it, but it shows a hint when the rules look like another type,
+with a button to use that one (see `When the Morphological Type no longer fits`_).
+
+Where the Grammar shows up
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+- **Lexicon**: each Entry's Paradigm, and the Part of Speech and Inflection Class filters.
+- **Texts**: a word you type in a Sentence can be any form from an Entry's Paradigm, like the plural of */ʃat/*, and the **Words** table shows its Values, like *PL* (see `Writing Sentences`_).
+- **Interlinear Glosses**: each word is split into its Morphemes, with the Root's Gloss and the Values' abbreviations, like *ʃat-i* over *cat-PL* (see `Interlinear Gloss`_).
+- **Grammar Sketch**: the Parts of Speech, Categories and Values, Word Order and Morphological Type, and a sample Paradigm for each Inflection Class (see `Grammar Sketch`_).
+- **Daughter Languages** inherit the Grammar when you Recalculate (see `Inherited Grammar`_).
+
 Language families
 -----------------
 
-Languages in a Project can be linked by Descent, so a daughter Language evolves from a parent.
+Languages in a Project can be linked by :term:`Descent`, so a :term:`daughter Language <Daughter Language>` evolves from a parent.
 A Language can have any number of parents and daughters, like a creole with two parents.
 
 - On the Overview, each Language card has a **Daughter** button, which adds a new Language that descends from it.
@@ -297,7 +858,7 @@ Removing a parent Language detaches its daughters from it the same way, except t
 Sound Changes
 ~~~~~~~~~~~~~
 
-The **Sound Changes** page, in the sidebar's Family section, lists the Sound Changes on the link from each of the picked Language's parents.
+The **Sound Changes** page, in the sidebar's Family section, lists the :term:`Sound Changes <Sound Change>` on the link from each of the picked Language's parents.
 The **Changes** button on a daughter's card opens it too. With two parents, pick the link at the top of the page.
 Your edits are kept as soon as you make them, like on every page, but the daughter's words only change when you press **Recalculate** at the top of the page,
 or on its card. Until then, the sidebar shows it as *Out of date*.
