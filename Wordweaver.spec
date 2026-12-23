@@ -1,6 +1,10 @@
 # -*- mode: python ; coding: utf-8 -*-
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
+from pathlib import Path
+
+VERSION = Path('VERSION').read_text(encoding='utf-8').strip()
+
 datas = [('src/icons/', 'icons/'), ('VERSION', '.'), ('src/default.wwproj', '.'), ('src/concept_lists/', 'concept_lists/'), ('src/translation_texts/', 'translation_texts/'), ('src/sound_change_catalog.json', '.'), ('src/fonts/', 'fonts/')]
 datas += collect_data_files('ipa3')
 # wn reads its schema and download index from package files when you first search for a sense.
@@ -53,15 +57,17 @@ app = BUNDLE(
     exe,
     name='Wordweaver.app',
     icon='src/icons/wordweaver.icns',
-    bundle_identifier='xyz.prestonhager.wordweaver',
+    bundle_identifier='com.prestonhager.wordweaver',
     info_plist={
+        'CFBundleShortVersionString': VERSION,
+        'CFBundleVersion': VERSION,
         'NSPrincipalClass': 'NSApplication',
         'NSAppleScriptEnabled': False,
         'CFBundleDocumentTypes': [
             {
                 'CFBundleTypeName': 'Wordweaver Project',
                 'CFBundleTypeIconFile': 'src/icons/wordweaver.ico',
-                'LSItemContentTypes': ['xyz.prestonhager.wordweaver.wordweaverproject'],
+                'LSItemContentTypes': ['com.prestonhager.wordweaver.wordweaverproject'],
                 'LSHandlerRank': 'Owner',
             }
         ]

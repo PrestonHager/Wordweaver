@@ -1,0 +1,102 @@
+# Changelog
+
+All notable changes to Wordweaver are written here.
+Each version's section is also its GitHub Release's notes.
+
+## [0.1.0] - 2026-12-22
+
+Wordweaver 0.1.0 rebuilds the app around a new Project file and grows it from a phonology editor into a whole conlanging toolbox:
+Lexicon, Phonotactics, Grammar, language families and Sound Changes, Scripts with their own Glyphs, fonts and keyboards,
+printable exports, a Translator, and an API for scripts and AI agents.
+Projects saved by 0.0.1 don't open in 0.1.0: it reports them as damaged.
+
+### Projects and phonology
+- A new `.wwproj` Project format (v1): several Languages in one Project, fast appended patch saves, automatic and manual compaction, zlib compression for large chunks, and clear errors for corrupt or newer files (#17, #28, #29, #31–#34, #50).
+- Fixed voicing and place in the IPA chart (#26). Off-chart Phonemes with IPA validation (#30), and Phonemes with diacritics such as aspirated, nasalized and non-syllabic sounds (#319).
+- Phoneme Classes (#35), Phoneme Frequency and Suprasegmental settings (#36), and Allophone Rules (#37).
+- Easier IPA input: a symbol palette and typing shortcuts in every IPA field (#291).
+
+### Lexicon
+- Entries with Forms, Glosses and full Definitions, with Polysemy (#18, #40, #41).
+- Forms are checked against the Phoneme Inventory, including long Phonemes (#42, #164), with Homophone warnings (#43).
+- Search, sort and Tags (#44, #45), and export to CSV (#46).
+- Concept References to Open English WordNet, Open Multilingual Wordnet and Concepticon, and seeding a Lexicon from a concept list such as Swadesh 100, from the File menu or the Lexicon page (#47–#49, #286, #295).
+
+### Phonotactics and the Word Generator
+- Syllable Structures with a Form check (#52), and a Word Generator built on them (#53) that follows Phoneme Frequency (#163).
+- Constraints: position bans by word position (#54), sequence bans and requirements across syllable boundaries (#55), a Coda nasal that matches the next Onset's place (#162), and switching Constraints on and off (#161).
+- Stress, Tone and Length on syllables (#56, #57), and a list of Lexicon Entries that break the Phonotactics (#58).
+- Save generated Forms as Coinages (#59), and fill unfinished Entries from generated Forms (#60).
+
+### Grammar
+- Parts of Speech (#61), Roots, Affixes and words built from Morphemes (#62), and Grammatical Categories and Values (#63).
+- Affix Inflection with a Paradigm table (#64), several Inflection Classes (#65), Affix shapes that depend on the Root's sounds (#66), vowel-change Inflection (#67), and Irregular Forms and Suppletion (#68, #185).
+- Phonotactics warnings on Paradigm cells (#69), Derivation (#70, #182), infixes and circumfixes (#183, #184), and Word Order and Morphological Type (#71).
+- A glossary and domain diagram for the Grammar (#186).
+
+### Language families and Language Changes
+- Descent links with inherited Entries (#21, #72), and a family graph on the Overview that fits the window and finds a Language's card when you click its box (#73, #337, #339).
+- Sound Changes in standard notation, run in order, reordered and turned off (#74, #75), with a preview and an Entry trace (#76), syllable positions and Suprasegmentals in contexts (#77), a catalog of common changes (#78), and a plain-language builder (#79).
+- Out-of-date daughters with a Recalculation report (#80), Sporadic Changes and Scope filters (#81), recalculated Paradigms (#82), and Exceptions (#83).
+- Intermediate Stages, with their own Exceptions, which can be promoted to Languages (#84, #85, #87). Detach a daughter (#88), resolve competing Forms from two parents (#89), and get a suggested shared ancestor (#90).
+- Loanwords adapted to the Phonotactics (#91), "follow source" Borrowings (#92), and Calques and Entries with several Etymons (#93).
+- Semantic Changes of six kinds, and splitting and merging Definitions (#23, #116, #117).
+- Grammatical Changes: adding or removing Categories and Values, Grammaticalization, Leveling, Analogy and merged Inflection Classes, Reanalysis, Fusion, and Word Order Shift, with daughter Grammar computed through Recalculation (#115, #118–#124), plus a hint when the Morphological Type no longer fits (#126).
+- Custom descriptors on Languages, such as Era and Region (#323).
+
+### Scripts, Orthographies and Texts
+- Scripts and Graphemes in a Project (#22, #96), alphabet Orthographies with digraphs and a gap report (#97), context-dependent Spelling Rules and abjads (#98), Entry-level rules for logographies (#99), and syllable-level rules for syllabaries and abugidas (#100).
+- Graphemes built from Components (#101), Hangul-style block composition (#102), and reading spelled text back into Forms (#103).
+- Texts and Sentences built from Entries (#104), capitalization, punctuation and word-break conventions (#105), an Interlinear Gloss view (#106), and seeding Texts from bundled translation texts (#288).
+- Texts carried into daughters through Recalculation, following the Grammatical Changes (#107, #125).
+- Script descent, where a Grapheme names its source Grapheme, and custom descriptors on Scripts (#322, #324).
+
+### Glyphs, fonts and keyboards
+- A Glyph editor with Bézier tools (#24, #128), guide lines and metrics (#129), freehand Glyphs as closed shapes or pen strokes (#130, #131), composed Glyphs (#132), and undo and redo in the Glyph editors (#287).
+- Glyphs show wherever their Script is used (#133). Graphemes get automatic Private Use Area code points (#134), and a Script exports as an OpenType font (#135).
+- Keyboard Layouts exported as macOS `.keylayout`, Windows `.klc` and Linux XKB, with dead keys and a suggested starting layout (#136–#139).
+- Logographies: seed Logograms from unused words and draw them in order (#285), move them into a Script for a font and keyboard (#308), and an input method that turns a typed reading into a Logogram (#309).
+
+### Exports
+- LIFT export of a Lexicon (#25, #265).
+- A printable PDF dictionary with a native-language index, collation and filters, showing invented Scripts' Glyphs (#266–#268).
+- A Grammar Sketch PDF with sound-system, Grammar, Orthography and history sections (#269–#271).
+- Interlinear Glosses as PDF or LaTeX (#272, #273).
+
+### Translator
+- A Translator sub-project that translates forward through Universal Dependencies features (#27, #274, #275), reports and fills Lexical Gaps (#276), and translates Sentences back into the native language (#279).
+- A real offline Analyzer built on spaCy (#277), for English, Spanish and French Gloss Languages (#281).
+- A Translator page to translate, check senses, and save the results as Sentences (#278).
+- An optional LLM sense picker, off until you turn it on (#280).
+
+### Wordweaver API
+- A Python library, a `wwapi` command and a `wwapi-mcp` MCP server for working on Projects from scripts and AI agents (#321, #325). They cover Languages and sounds, the Lexicon, Language Changes with preview, trace and Recalculate, Scripts and Glyphs, Orthographies and spelling, and exports (#326–#331).
+- MCP resources (#332) and generated Markdown docs for a Project (#333).
+
+### Interface
+- Sidebar sections for Project, Language and Family, with Sound Changes as its own page (#293). Sidebar rows stay readable at the default size (#338).
+- Dropdowns, number boxes and sliders leave the mouse wheel to the page unless you've clicked into them (#336).
+
+### Building and development
+- Dependencies are managed with uv, with a Nix flake for development (#5). `requirements.txt` is gone.
+- Wordweaver needs Python 3.14.
+- CI builds Linux, macOS and Windows executables with current GitHub Actions (#7). A version tag puts the builds in a draft GitHub Release.
+- The app has one version number, in `VERSION`.
+- The macOS bundle and Windows app ID are now `com.prestonhager.wordweaver` (#5).
+
+### Known limitations
+- The packaged executables don't include the Translator's Analyzer (spaCy and its pipelines) or the LLM sense picker (`anthropic`, `keyring`). To use them, run Wordweaver from source with `uv sync --extra translator`.
+- The `wwapi` command and the MCP server come with a source or wheel install, not with the packaged executables.
+- Wordnet data for Concept References downloads the first time you search for a sense, so that needs a network connection.
+- Only the Glyph editors have undo and redo. Edit › Paste does nothing yet.
+- Phonotactic Constraints can be added, switched off and removed, but not edited in place (#54).
+- "Fill Unfinished" fills unfinished Entries in Lexicon order. You can't yet pick which Entry gets a generated Form, or open the generator from an Entry (#60).
+- The API's `export_dictionary_pdf` has the two directions but not the Tag and Part of Speech filters (#331).
+- The Nix flake's development shell works, but its `packages.default` doesn't yet package all of the app's dependencies.
+
+## [0.0.1-beta] - 2024-03-29
+
+The first preview: a Phoneme Inventory editor with the IPA chart.
+
+[0.1.0]: https://github.com/PrestonHager/Wordweaver/compare/v0.0.1-beta...v0.1.0
+[0.0.1-beta]: https://github.com/PrestonHager/Wordweaver/releases/tag/v0.0.1-beta

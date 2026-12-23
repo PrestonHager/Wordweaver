@@ -5,8 +5,9 @@ from pathlib import Path
 
 from widgets import Button, label
 
-with open(Path(__file__).parent.joinpath(Path("VERSION")), "r") as f:
-    VERSION = f.read().strip()
+# The repository's one VERSION file. A PyInstaller build puts it next to this module; from source it's one folder up, at the repository root.
+_HERE = Path(__file__).parent
+VERSION = next(path for path in (_HERE / "VERSION", _HERE.parent / "VERSION") if path.exists()).read_text(encoding="utf-8").strip()
 GITHUB_URL = "https://github.com/PrestonHager/Wordweaver"
 
 class About(QDialog):

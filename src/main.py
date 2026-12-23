@@ -897,7 +897,7 @@ def main():
     try:
         from ctypes import windll  # pyright: ignore[reportAttributeAccessIssue]  ctypes only has windll on Windows.
         logger.debug("Setting application ID for Windows")
-        myappid = 'xyz.prestonhager.wordweaver'
+        myappid = 'com.prestonhager.wordweaver'
         windll.shell32.SetCurrentProcessExplicitAppUserModelID(myappid)
     except ImportError:
         pass
