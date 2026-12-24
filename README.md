@@ -29,9 +29,10 @@ With Wordweaver you can:
 
 Download Wordweaver for your computer from the [latest release][0]:
 
-- Windows: `Wordweaver-0.1.0-windows-x86_64-setup.exe`
-- macOS (Apple Silicon): `Wordweaver-0.1.0-macos.dmg`. A download for Intel Macs comes with the next version.
-- Linux: `Wordweaver-0.1.0-linux-x86_64.AppImage`
+- Windows: `Wordweaver-0.2.0-windows-x86_64-setup.exe`
+- macOS (Apple Silicon): `Wordweaver-0.2.0-macos.dmg`
+- macOS (Intel): `Wordweaver-0.2.0-macos-intel.dmg`
+- Linux: `Wordweaver-0.2.0-linux-x86_64.AppImage`
 
 The builds aren't code signed yet, so Windows SmartScreen and macOS Gatekeeper warn you the first time you open Wordweaver.
 
