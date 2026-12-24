@@ -98,7 +98,7 @@ To add a Gloss Language that both spaCy and Open Multilingual Wordnet have, like
 
 The same extra installs ``anthropic`` and ``keyring`` for the optional LLM sense picker, which is off until you turn it on in the Translator page.
 It reads its API key from ``ANTHROPIC_API_KEY`` or the OS keyring, never the Project.
-See ADR 0010 in ``agent-docs/adr/`` and "Using an LLM to pick senses" in the :ref:`User Guide`.
+See ADR 0010 in ``agent-docs/adr/`` and :ref:`using-an-llm-to-pick-senses`.
 Its tests use a fake client, so the suite never calls the API.
 
 The slow tests in ``test/test_nlp_analyzer.py`` run the real Analyzer for each Gloss Language.
@@ -128,6 +128,7 @@ Building the documentation
 --------------------------
 
 The documentation is in ``docs/source``, and it's for people using the app.
+The :ref:`User Guide` stays short, with the common tasks on every page of the app. Put the depth, like edge cases and worked examples, in the matching guide in ``docs/source/guides``.
 Notes for developers and AI agents, like the ADRs, go in ``agent-docs/`` instead.
 To build the documentation::
 
