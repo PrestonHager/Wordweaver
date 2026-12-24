@@ -1,6 +1,11 @@
 # -*- mode: python ; coding: utf-8 -*-
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
+import sys
+from pathlib import Path
+
+VERSION = Path('VERSION').read_text(encoding='utf-8').strip()
+
 datas = [('src/icons/', 'icons/'), ('VERSION', '.'), ('src/default.wwproj', '.'), ('src/concept_lists/', 'concept_lists/'), ('src/translation_texts/', 'translation_texts/'), ('src/sound_change_catalog.json', '.'), ('src/fonts/', 'fonts/')]
 datas += collect_data_files('ipa3')
 # wn reads its schema and download index from package files when you first search for a sense.
@@ -26,12 +31,17 @@ a = Analysis(
 )
 pyz = PYZ(a.pure)
 
+# Windows gets one Wordweaver.exe, which the NSIS installer copies.
+# Linux and macOS get a folder (dist/Wordweaver/), which the AppImage and Wordweaver.app wrap.
+# A folder starts faster, since nothing is unpacked to a temporary folder on each launch, and each file in it can be code signed.
+ONEFILE = sys.platform == 'win32'
+
 exe = EXE(
     pyz,
     a.scripts,
-    a.binaries,
-    a.datas,
+    *([a.binaries, a.datas] if ONEFILE else []),
     [],
+    exclude_binaries=not ONEFILE,
     name='Wordweaver',
     debug=False,
     bootloader_ignore_signals=False,
@@ -43,27 +53,60 @@ exe = EXE(
     disable_windowed_traceback=False,
     argv_emulation=False,
     target_arch=None,
+    # The release workflow signs the app afterwards, when it has the certificates (agent-docs/releasing.md).
     codesign_identity=None,
     entitlements_file=None,
     icon=['src/icons/wordweaver.ico'],
 )
 
-# NOTE: The .app bundle is experimental code and may not work as expected
-app = BUNDLE(
-    exe,
-    name='Wordweaver.app',
-    icon='src/icons/wordweaver.icns',
-    bundle_identifier='xyz.prestonhager.wordweaver',
-    info_plist={
-        'NSPrincipalClass': 'NSApplication',
-        'NSAppleScriptEnabled': False,
-        'CFBundleDocumentTypes': [
-            {
-                'CFBundleTypeName': 'Wordweaver Project',
-                'CFBundleTypeIconFile': 'src/icons/wordweaver.ico',
-                'LSItemContentTypes': ['xyz.prestonhager.wordweaver.wordweaverproject'],
-                'LSHandlerRank': 'Owner',
-            }
-        ]
-    },
-)
+if not ONEFILE:
+    coll = COLLECT(
+        exe,
+        a.binaries,
+        a.datas,
+        strip=False,
+        upx=True,
+        upx_exclude=[],
+        name='Wordweaver',
+    )
+
+if sys.platform == 'darwin':
+    app = BUNDLE(
+        coll,
+        name='Wordweaver.app',
+        icon='src/icons/wordweaver.icns',
+        bundle_identifier='com.prestonhager.wordweaver',
+        info_plist={
+            'CFBundleName': 'Wordweaver',
+            'CFBundleDisplayName': 'Wordweaver',
+            'CFBundleShortVersionString': VERSION,
+            'CFBundleVersion': VERSION,
+            'NSPrincipalClass': 'NSApplication',
+            'NSAppleScriptEnabled': False,
+            'NSHighResolutionCapable': True,
+            'LSMinimumSystemVersion': '12.0',
+            'CFBundleDocumentTypes': [
+                {
+                    'CFBundleTypeName': 'Wordweaver Project',
+                    'CFBundleTypeRole': 'Editor',
+                    # BUNDLE copies the app icon into Contents/Resources under its own file name.
+                    'CFBundleTypeIconFile': 'wordweaver.icns',
+                    'LSItemContentTypes': ['com.prestonhager.wordweaver.project'],
+                    'LSHandlerRank': 'Owner',
+                }
+            ],
+            # Declares the .wwproj file type, so Finder knows these files belong to Wordweaver.
+            'UTExportedTypeDeclarations': [
+                {
+                    'UTTypeIdentifier': 'com.prestonhager.wordweaver.project',
+                    'UTTypeDescription': 'Wordweaver Project',
+                    'UTTypeConformsTo': ['public.data'],
+                    'UTTypeIconFile': 'wordweaver.icns',
+                    'UTTypeTagSpecification': {
+                        'public.filename-extension': ['wwproj'],
+                        'public.mime-type': ['application/x-wordweaver-project'],
+                    },
+                }
+            ],
+        },
+    )

@@ -1,11 +1,10 @@
 # phonology_page.py
 
 from PyQt6.QtCore import QPointF, Qt, pyqtSignal
-from PyQt6.QtGui import QColor, QPainter, QPen, QPolygonF
+from PyQt6.QtGui import QColor, QGuiApplication, QPainter, QPen, QPolygonF
 from PyQt6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget
 
 import logging
-import pyperclip
 
 from allophones_card import AllophonesCard
 from classes_card import ClassesCard
@@ -360,7 +359,8 @@ class PhonologyPage(QWidget):
         self.toggle(symbol, True)
 
     def copy(self):
-        if self.language is not None:
-            pyperclip.copy(", ".join(self.language.inventory.symbols))
+        clipboard = QGuiApplication.clipboard()
+        if self.language is not None and clipboard is not None:
+            clipboard.setText(", ".join(self.language.inventory.symbols))
 
 __all__ = ["PhonologyPage", "ConsonantChart", "VowelChart", "DESCRIPTIONS"]

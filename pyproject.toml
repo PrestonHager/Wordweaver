@@ -1,20 +1,21 @@
 [project]
 name = "wordweaver"
 version = "0.1.0"
-description = "Add your description here"
+description = "A complete toolbox for all things conlang"
 readme = "README.md"
 requires-python = ">=3.14"
+license = {file = "LICENSE"}
+authors = [
+    {name = "Preston Hager", email = "preston@prestonhager.com"}
+]
 dependencies = [
     "fonttools>=4.69.1",
     "ipa3>=0.1.0",
     "platformdirs>=4.14.5",
     "protobuf>=7.36.2",
-    "pyinstaller>=6.22.3",
-    "pyperclip>=1.11.0",
     "pyqt6>=6.12.1",
     "reportlab>=5.1.2",
     "skia-pathops>=0.9.2",
-    "sphinx>=9.2.0",
     "wn>=1.1.1",
 ]
 
@@ -23,6 +24,10 @@ dependencies = [
 # They all work offline once installed. To support another Gloss Language, see translator/nlp_analyzer.py's SPACY_PIPELINES.
 # anthropic and keyring are for the optional LLM sense picker (#280, ADR 0010), which is off until you turn it on.
 [project.optional-dependencies]
+# For building the documentation, like Read the Docs does: `pip install .[docs]`. `uv sync` installs it with the dev group.
+docs = [
+    "sphinx>=9.2.0",
+]
 translator = [
     "spacy>=3.8.18",
     "en-core-web-sm>=3.8.0",
@@ -53,7 +58,12 @@ es-core-news-sm = { url = "https://github.com/explosion/spacy-models/releases/do
 fr-core-news-sm = { url = "https://github.com/explosion/spacy-models/releases/download/fr_core_news_sm-3.8.0/fr_core_news_sm-3.8.0-py3-none-any.whl" }
 
 [dependency-groups]
+# PyInstaller builds the release executables (Wordweaver.spec); flake8 and pylint lint in CI.
 dev = [
+    "flake8>=7.3.0",
+    "pyinstaller>=6.22.3",
+    "pylint>=3.0.0",
+    "sphinx>=9.2.0",
     "grpcio-tools>=1.85.1",
     "lxml>=6.2.0",
     "pypdf>=7.2.0",
