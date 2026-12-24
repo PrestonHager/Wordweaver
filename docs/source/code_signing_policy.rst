@@ -33,15 +33,19 @@ Changes from anyone else are reviewed before they go in.
 Privacy
 -------
 
-Wordweaver has no accounts, ads or usage tracking, and your Projects stay on your computer.
-It goes online for these:
+Wordweaver has no accounts, ads or usage tracking.
+Your Projects stay on your computer, unless you turn on the LLM sense picker, which sends sentences from them.
+Wordweaver goes online for these:
 
-- **Checking for updates.** At most once a day when it starts, Wordweaver asks GitHub for the number of the latest version.
+- **Checking for updates.** At most once a day when it starts, and whenever you click **Help** → **Check for Updates**,
+  Wordweaver asks GitHub for the number of the latest version.
   GitHub sees your IP address and which version of Wordweaver you have, and nothing from your Projects.
-  To turn it off, untick **Help** → **Check for Updates Automatically**.
-- **Downloading dictionaries.** The first time you link a word to Concepticon or WordNet, Wordweaver asks, then downloads the list. It sends nothing from your Projects.
+  To turn off the daily check, untick **Help** → **Check for Updates Automatically**.
+- **Downloading dictionaries.** The first time you link a word to Concepticon or WordNet, or the Translator needs a dictionary,
+  Wordweaver asks before it downloads one. The site it comes from sees your IP address, and nothing from your Projects.
 - **The LLM sense picker.** It's off unless you turn it on, and the downloads don't include it.
-  If you do, the sentences you translate go to Anthropic. See :ref:`using-an-llm-to-pick-senses`.
+  If you do, each sentence you translate goes to Anthropic, with the possible meanings of its words.
+  **Smooth with LLM** sends the Sentence's word-by-word gloss and its free translation too. See :ref:`using-an-llm-to-pick-senses`.
 
 `GitHub <https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement>`_ and
 `Anthropic <https://www.anthropic.com/legal/privacy>`_ have their own privacy policies.
