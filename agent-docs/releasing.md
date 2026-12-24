@@ -21,6 +21,7 @@ A `v*` tag also runs the tests, then makes a draft GitHub Release with the build
    git push origin vX.Y.Z
    ```
 6. Wait for the Build workflow on the tag: `version`, `test`, the four `build` jobs, then `release`.
+   Once SignPath is set up, approve its two requests, or the Windows build waits for you and then fails.
    Read each build job's summary, which says which builds weren't signed and why.
 7. Open the draft on the Releases page. Check every file below is there, download each one, and try it on its OS:
    it should start, open the default Project, and export a Dictionary PDF and a font.
@@ -89,52 +90,62 @@ on macOS, open. On Windows, uninstall it afterwards and check that `HKLM\Softwar
 
 Signing is skipped, with a line in the job summary, when its secrets aren't set and on pull requests.
 Add the secrets under **Settings → Secrets and variables → Actions** in the GitHub repository. Never commit a certificate or password.
-Binary files (`.p12`, `.pfx`) go in as base64: `base64 -w0 file` on Linux, `base64 -i file` on macOS.
+
+[`packaging/setup-signing.sh`](../packaging/setup-signing.sh) walks you through getting each certificate and sets the secrets.
+It runs in Git Bash on Windows, so it doesn't need a Mac:
+
+```sh
+packaging/setup-signing.sh macos
+packaging/setup-signing.sh windows
+```
+
+[ADR 0013](adr/0013-sign-windows-builds-with-signpath.md) has why these were picked.
 
 ### macOS: Developer ID and notarization
 
 | Secret | What it is |
 | --- | --- |
-| `MACOS_CERTIFICATE_P12` | The Developer ID Application certificate and its private key, exported from Keychain Access as `.p12`, in base64. |
-| `MACOS_CERTIFICATE_PASSWORD` | The password you gave the `.p12` when you exported it. |
+| `MACOS_CERTIFICATE_P12` | The Developer ID Application certificate and its private key, as a `.p12`, in base64. |
+| `MACOS_CERTIFICATE_PASSWORD` | The password of the `.p12`. |
 | `MACOS_SIGNING_IDENTITY` | The certificate's name, such as `Developer ID Application: Preston Hager (TEAMID1234)` (`security find-identity -v -p codesigning`). |
 | `APPLE_ID` | The Apple Account email of the developer account. |
 | `APPLE_TEAM_ID` | The 10-character Team ID from the Apple Developer membership page. |
 | `APPLE_APP_PASSWORD` | An app-specific password for that Apple Account, from account.apple.com → Sign-In and Security. |
 
-To get them:
-1. Join the Apple Developer Program (99 USD a year).
-2. In Certificates, Identifiers & Profiles, create a **Developer ID Application** certificate from a certificate signing request made in Keychain Access.
-3. Install it, then export it with its private key from Keychain Access as a `.p12`.
-4. Make the app-specific password for `notarytool`.
+The certificate comes from a request made with `openssl`, and the script puts it in a `.p12` with Apple's G2 intermediate certificate.
+The `.p12` uses 3DES and SHA-1, because macOS's `security import` can't read what OpenSSL 3 makes by default.
+Keep a backup of `~/.wordweaver-signing`, which has the private key.
 
 The workflow imports the certificate into a temporary keychain (`packaging/macos/setup-keychain.sh`),
 signs `Wordweaver.app` with the hardened runtime and `packaging/macos/entitlements.plist`, checks the signed app still starts,
 then signs the `.dmg`, notarizes it with `xcrun notarytool submit --wait`, staples the ticket, and checks it with `spctl`.
 The entitlements allow unsigned executable memory (Python's ctypes needs it) and turn off library validation (for the bundled Python extensions and Qt plugins).
 
-### Windows: Authenticode
+### Windows: SignPath Foundation
 
-| Secret | What it is |
-| --- | --- |
-| `WINDOWS_CERTIFICATE_PFX` | A code signing certificate with its private key as `.pfx`, in base64. |
-| `WINDOWS_CERTIFICATE_PASSWORD` | The `.pfx` password. |
+| Name | Kind | What it is |
+| --- | --- | --- |
+| `SIGNPATH_API_TOKEN` | Secret | The API token of a SignPath user who's a submitter in the signing policy. |
+| `SIGNPATH_ORGANIZATION_ID` | Variable | The SignPath organization's ID. |
+| `SIGNPATH_PROJECT` | Variable | The project's slug. |
+| `SIGNPATH_POLICY` | Variable | The release signing policy's slug. |
 
-The workflow signs `Wordweaver.exe` before NSIS packs it, then the installer, with `signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256`, and checks both with `signtool verify /pa`.
+Only version tags and builds started by hand are signed, because **someone has to approve each request on SignPath**.
+There are two for each build: `Wordweaver.exe`, before NSIS packs it, then the installer. Each waits up to two hours; if one runs out, rerun the job.
+The workflow then checks both with `signtool verify /pa /tw`, which also fails if there's no timestamp.
+The uninstaller that NSIS writes on the user's computer isn't signed.
 
-The choices, which #350 asks to record in an ADR once one is picked:
-- **OV (Organization Validation) certificate**, from a CA such as DigiCert, Sectigo or SSL.com, a few hundred USD a year.
-  Since June 2023 CAs only issue code signing keys on hardware tokens or cloud HSMs, so a plain `.pfx` usually isn't available any more,
-  and you'd use the CA's cloud signing tool in place of the `signtool /f` steps.
-  SmartScreen still warns until the certificate builds up reputation from downloads.
-- **EV (Extended Validation) certificate**: more checks and cost, on a hardware token or cloud HSM.
-  It no longer skips SmartScreen's reputation check, so it buys little over OV for this project.
-- **Azure Trusted Signing** (now called Azure Artifact Signing): Microsoft's cloud signing service, about 10 USD a month,
-  with identity validation for individuals or organizations in supported countries. No certificate file to keep safe.
-  The workflow has a commented-out `azure/artifact-signing-action` step to use in place of the `signtool` steps.
-- **SignPath Foundation**: free code signing for open-source projects that meet its rules,
-  where SignPath holds the certificate and signs builds from GitHub Actions after a manual or policy approval.
-  It would replace the `signtool` steps with SignPath's GitHub action.
+SignPath only signs a file with the right product name and version in it. Those come from `Wordweaver.spec` and `src/wordweaver.nsi`,
+and the rules are in `packaging/windows/signpath-app.xml` and `signpath-installer.xml`. SignPath uses its own copy, so paste any change there too.
+
+The unsigned files are uploaded as `unsigned-app` and `unsigned-installer`. The release job only downloads `wordweaver-*`, so they can't get into a Release.
+
+SignPath's rules need a [code signing policy](../docs/source/code_signing_policy.rst), linked from the README and from each Release's notes, which the workflow does.
+**Keep its list of what Wordweaver sends over the network right** when you add anything that goes online.
+Once SignPath accepts the project and a signed Release is out, update that page, the README and the Installation page, which say the builds aren't signed.
+
+SmartScreen can still warn about a signed app until enough people have downloaded it.
+If the warning stays, submit the installer at <https://www.microsoft.com/wdsi>.
 
 ### Linux: GPG
 

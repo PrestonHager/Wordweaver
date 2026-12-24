@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SignPath's artifact configuration for the installer. SignPath keeps its own copy, so paste changes there too (agent-docs/releasing.md). -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <pe-file path="Wordweaver-*-windows-x86_64-setup.exe" product-name="Wordweaver" product-version="${version}">
+      <authenticode-sign description="Wordweaver" description-url="https://github.com/PrestonHager/Wordweaver" />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

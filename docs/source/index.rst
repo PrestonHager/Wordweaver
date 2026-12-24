@@ -55,6 +55,7 @@ If you want to use the application's code in your own project, see the :doc:`api
    getting_started
    user_guide
    glossary
+   code_signing_policy
 
 .. toctree::
    :maxdepth: 1
