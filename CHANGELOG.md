@@ -76,6 +76,7 @@ Projects saved by 0.0.1 don't open in 0.1.0: it reports them as damaged.
 ### Interface
 - Sidebar sections for Project, Language and Family, with Sound Changes as its own page (#293). Sidebar rows stay readable at the default size (#338).
 - Dropdowns, number boxes and sliders leave the mouse wheel to the page unless you've clicked into them (#336).
+- Edit › Copy uses Qt's clipboard. On Linux, Wordweaver no longer fails to open when xclip, xsel or wl-clipboard isn't installed, and it no longer depends on pyperclip.
 
 ### Building and development
 - Dependencies are managed with uv, with a Nix flake for development (#5). `requirements.txt` is gone.

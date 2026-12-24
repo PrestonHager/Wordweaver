@@ -1,7 +1,7 @@
 # main.py
 
 from PyQt6.QtWidgets import QApplication, QButtonGroup, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout, QInputDialog, QLayout, QMainWindow, QMenu, QMessageBox, QScrollArea, QStackedWidget, QStatusBar, QVBoxLayout, QWidget
-from PyQt6.QtGui import QCloseEvent, QIcon
+from PyQt6.QtGui import QCloseEvent, QGuiApplication, QIcon
 from PyQt6.QtCore import Qt
 from pathlib import Path
 from platformdirs import user_cache_path, user_log_path
@@ -10,7 +10,6 @@ from platformdirs import user_cache_path, user_log_path
 
 import logging
 import os
-import pyperclip
 
 from about import About
 from descriptors_card import LanguageDetailsDialog
@@ -380,7 +379,9 @@ class App(QMainWindow):
         has_project = self.project is not None
         for key in ("close", "save", "save_as", "compact", "export_csv", "export_lift", "export_dictionary", "export_grammar_sketch", "seed", "settings", "copy", "overview", "phonology", "phonotactics", "lexicon", "grammar", "scripts", "orthographies", "texts", "translator"):
             self.menu_actions[key].setEnabled(has_project)
-        self.menu_actions["paste"].setEnabled(has_project and pyperclip.paste() != '')
+        # Qt's clipboard works everywhere Qt does. pyperclip needed xclip, xsel or wl-clipboard on Linux, and raised without them.
+        clipboard = QGuiApplication.clipboard()
+        self.menu_actions["paste"].setEnabled(has_project and clipboard is not None and clipboard.text() != "")
         # Then show the welcome page or the workspace.
         if not has_project:
             self.language = None
@@ -849,8 +850,8 @@ class App(QMainWindow):
         self.status_bar.showMessage("Copied the Phoneme Inventory", 3000)
 
     def paste(self):
-        # Use the following command to paste
-        pyperclip.paste()
+        # TODO: paste a Phoneme Inventory copied with Copy. Until then Paste does nothing (see CHANGELOG.md's known limitations).
+        pass
 
     def undo(self):
         pass

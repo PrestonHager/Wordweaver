@@ -1495,15 +1495,6 @@ wheels = [
 ]
 
 [[package]]
-name = "pyperclip"
-version = "1.11.0"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/e8/52/d87eba7cb129b81563019d1679026e7a112ef76855d6159d24754dbd2a51/pyperclip-1.11.0.tar.gz", hash = "sha256:244035963e4428530d9e3a6101a1ef97209c6825edab1567beac148ccc1db1b6", size = 12185, upload-time = "2025-09-26T14:40:37.245Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/df/80/fc9d01d5ed37ba4c42ca2b55b4339ae6e200b456be3a1aaddf4a9fa99b8c/pyperclip-1.11.0-py3-none-any.whl", hash = "sha256:299403e9ff44581cb9ba2ffeed69c7aa96a008622ad0c46cb575ca75b5b84273", size = 11063, upload-time = "2025-09-26T14:40:36.069Z" },
-]
-
-[[package]]
 name = "pyqt6"
 version = "6.12.1"
 source = { registry = "https://pypi.org/simple" }
@@ -2048,7 +2039,6 @@ dependencies = [
     { name = "ipa3" },
     { name = "platformdirs" },
     { name = "protobuf" },
-    { name = "pyperclip" },
     { name = "pyqt6" },
     { name = "reportlab" },
     { name = "skia-pathops" },
@@ -2090,7 +2080,6 @@ requires-dist = [
     { name = "keyring", marker = "extra == 'translator'", specifier = ">=25.0.0" },
     { name = "platformdirs", specifier = ">=4.14.5" },
     { name = "protobuf", specifier = ">=7.36.2" },
-    { name = "pyperclip", specifier = ">=1.11.0" },
     { name = "pyqt6", specifier = ">=6.12.1" },
     { name = "reportlab", specifier = ">=5.1.2" },
     { name = "skia-pathops", specifier = ">=0.9.2" },

@@ -5,7 +5,6 @@ let
   pythonPackages = ps: with ps; [
     pyqt6
     platformdirs
-    pyperclip
     # Note: ipapy is installed via git in pyproject.toml
   ];
 
