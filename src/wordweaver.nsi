@@ -4,6 +4,7 @@
 ; The name of the installer
 Name "Wordweaver"
 
+; Paths are from the repository root: run `makensis /NOCD src/wordweaver.nsi` there, after PyInstaller has built dist\Wordweaver.exe.
 ; The file to write
 OutFile "dist\Wordweaver-install.exe"
 
@@ -42,7 +43,7 @@ Section "Wordweaver (required)"
   SetOutPath $INSTDIR
   
   ; Put file there
-  File "dist\Wordweaver\Wordweaver.exe"
+  File "dist\Wordweaver.exe"
   
   ; Write the installation path into the registry
   WriteRegStr HKLM "SOFTWARE\Wordweaver" "Install_Dir" "$INSTDIR"

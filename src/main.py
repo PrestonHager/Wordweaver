@@ -1,10 +1,7 @@
 # main.py
 
-from PyQt6.QtWidgets import (
-    QApplication, QFileDialog, QPushButton, QGridLayout, QInputDialog, QLabel,
-    QMainWindow, QMenu, QSizePolicy, QTextEdit, QVBoxLayout, QWidget
-)
-from PyQt6.QtGui import QCloseEvent, QFont, QIcon
+from PyQt6.QtWidgets import QApplication, QButtonGroup, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout, QInputDialog, QLayout, QMainWindow, QMenu, QMessageBox, QScrollArea, QStackedWidget, QStatusBar, QVBoxLayout, QWidget
+from PyQt6.QtGui import QCloseEvent, QGuiApplication, QIcon
 from PyQt6.QtCore import Qt
 from pathlib import Path
 from platformdirs import user_cache_path, user_log_path
@@ -12,18 +9,62 @@ from platformdirs import user_cache_path, user_log_path
 # user_log_dir, and user_runtime_dir (aka temp folder)
 
 import logging
-import pyperclip
+import os
 
 from about import About
-from wordweaver_project import WordweaverProject
-from phonology_selector import PhonologySelector
+from descriptors_card import LanguageDetailsDialog
+from detach_dialog import DetachDialog
+from dictionary_export_dialog import ExportDictionaryDialog
+from grammar_sketch_dialog import ExportGrammarSketchDialog
+from exports import export_lift
+from shared_ancestor_dialog import SharedAncestorDialog
+from grammar_page import GrammarPage
+from icons import bind_icon, icon as make_icon
+from lexicon_page import LexiconPage
+from orthography import Orthography
+from orthography_page import OrthographyPage
+from pages import OverviewPage, WelcomePage
+from phonology_page import PhonologyPage
+from phonotactics_page import PhonotacticsPage
+from project_settings import ProjectSettings
+from recalculation_report_dialog import RecalculationReportDialog, report_summary
+from sound_changes_page import SoundChangesPage
+from stages_dialog import StagesDialog
+from scripts_page import ScriptsPage
+from texts_page import TextsPage
+from theme import theme
+from translator.page import TranslatorPage
+from widgets import Button, guard_wheel, label
+from texts import Text
+from wordweaver_project import Language, LanguageKind, Project, ProjectFileError
 
-WELCOME_TEXT = """Your complete toolbox for all things conglang.
-Start by creating a new project or opening an existing one."""
+# The sidebar's sections, each with its pages in order: key, label, and Lucide icon.
+# Which section a page goes in is whose data it edits (ADR 0006): the Project's, the picked Language's, or the links into it.
+PROJECT_NAV = [
+    ("overview", "Overview", "layout-dashboard"),
+    ("scripts", "Scripts", "pen-tool"),
+]
+LANGUAGE_NAV = [
+    ("phonology", "Phonology", "audio-lines"),
+    ("phonotactics", "Phonotactics", "parentheses"),
+    ("lexicon", "Lexicon", "book-open"),
+    ("grammar", "Grammar", "book-type"),
+    ("orthographies", "Orthographies", "spell-check"),
+    ("texts", "Texts", "scroll-text"),
+    ("translator", "Translator", "languages"),
+]
+FAMILY_NAV = [
+    ("sound_changes", "Sound Changes", "git-compare-arrows"),
+]
+# Every page, in the sidebar's order, which the View menu's shortcuts follow too.
+NAV = PROJECT_NAV + LANGUAGE_NAV + FAMILY_NAV
 
+def nav_shortcut(number: int) -> str:
+    """The View menu's shortcut for the page at `number` in the sidebar, from 1: Ctrl+1 to Ctrl+9, then Ctrl+0 for the tenth."""
+    return f"Ctrl+{number % 10}" if number <= 10 else ""
 
 class App(QMainWindow):
-    def __init__(self, project: WordweaverProject = None):
+    def __init__(self, project: Project | None=None):
         super().__init__()
 
         # Setup the logger
@@ -31,153 +72,576 @@ class App(QMainWindow):
 
         # Set class defaults
         self.project = project
+        # The Language being edited, picked from the sidebar.
+        self.language: Language | None = None
 
         # Construct GUI
         self.logger.debug("Constructing GUI")
+        # Scrolling a page over a dropdown scrolls the page, everywhere in the app.
+        app = QApplication.instance()
+        assert isinstance(app, QApplication)
+        guard_wheel(app)
         self.setWindowTitle("Wordweaver")
+        self.resize(1240, 800)
+        self.setMinimumSize(900, 600)
 
-        self.setGeometry(100, 100, 640, 480)
+        # The window holds two things: the welcome page with no Project, and the workspace with one.
+        self.root = QStackedWidget(self)
+        self.setCentralWidget(self.root)
+        self.welcome = WelcomePage(self.root)
+        self.welcome.new_requested.connect(self.new_project)
+        self.welcome.open_requested.connect(self.open_project)
+        self.root.addWidget(self.welcome)
 
-        widget = QWidget(self)
-        self.setCentralWidget(widget)
-        self.layout = QVBoxLayout(widget)
+        self.workspace = QWidget(self.root)
+        workspace_layout = QHBoxLayout(self.workspace)
+        workspace_layout.setContentsMargins(0, 0, 0, 0)
+        workspace_layout.setSpacing(0)
+        workspace_layout.addWidget(self._build_sidebar(self.workspace))
+        self.pages = QStackedWidget(self.workspace)
+        workspace_layout.addWidget(self.pages, 1)
+        self.root.addWidget(self.workspace)
 
-        # Add text and header
-        header = QLabel("Wordweaver", self)
-        header.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        header.setFont(QFont("Arial", 32, QFont.Weight.Bold))
-        header.setContentsMargins(0, 0, 0, 20)
-        header.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-        self.layout.addWidget(header)
+        # Now the pages the sidebar switches between.
+        self.overview_page = OverviewPage(self.pages)
+        self.overview_page.add_requested.connect(self.add_language)
+        self.overview_page.rename_project_requested.connect(self.rename_project)
+        self.overview_page.phonology_requested.connect(lambda language: self._open_page("phonology", language))
+        self.overview_page.rename_requested.connect(self.rename_language)
+        self.overview_page.details_requested.connect(self.edit_language_details)
+        self.overview_page.remove_requested.connect(self.remove_language)
+        self.overview_page.kind_changed.connect(self._on_kind_changed)
+        self.overview_page.daughter_requested.connect(self.add_daughter)
+        self.overview_page.parent_requested.connect(self.add_parent)
+        self.overview_page.recalculate_requested.connect(self.recalculate)
+        self.overview_page.changes_requested.connect(self.edit_sound_changes)
+        self.overview_page.language_picked.connect(lambda language: self._open_page("lexicon", language))
+        # The last Recalculation's report, while it's open.
+        self.report_dialog: RecalculationReportDialog | None = None
+        self.overview_page.stages_requested.connect(self.edit_stages)
+        self.overview_page.detach_requested.connect(self.detach)
+        self.overview_page.ancestor_requested.connect(self.add_shared_ancestor)
+        self.phonology_page = PhonologyPage(self.pages)
+        self.phonology_page.changed.connect(self._on_inventory_changed)
+        self.phonotactics_page = PhonotacticsPage(self.pages)
+        self.phonotactics_page.lexicon_changed.connect(self._refresh_lexicon)
+        self.phonotactics_page.rules_changed.connect(self._refresh_lexicon)
+        self.lexicon_page = LexiconPage(self.pages)
+        self.lexicon_page.inventory_changed.connect(self._on_lexicon_inventory_changed)
+        self.grammar_page = GrammarPage(self.pages)
+        self.grammar_page.changed.connect(self._refresh_lexicon)
+        # Scripts belong to the Project, so this page doesn't follow the Language picker.
+        self.scripts_page = ScriptsPage(self.pages)
+        # Orthographies write with the Scripts, and the Lexicon shows their spellings, so both follow Script edits.
+        self.scripts_page.changed.connect(self._on_scripts_changed)
+        self.scripts_page.open_input_method.connect(self.open_input_method)
+        self.orthography_page = OrthographyPage(self.pages)
+        self.orthography_page.changed.connect(self._refresh_lexicon)
+        # Coining a word in a Text adds an Entry, so the Lexicon follows Text edits.
+        self.texts_page = TextsPage(self.pages)
+        self.texts_page.changed.connect(self._refresh_lexicon)
+        # The Changes on the links into the picked Language. Editing them makes it out of date, and only Recalculating applies them.
+        self.sound_changes_page = SoundChangesPage(parent=self.pages)
+        self.sound_changes_page.changed.connect(self._update_family_section)
+        self.sound_changes_page.recalculate_requested.connect(self.recalculate)
+        # The Translator is a sub-project (ADR 0007). Filling a Lexical Gap adds an Entry, and adding Sentences changes a Text.
+        self.translator_page = TranslatorPage(self.pages)
+        self.translator_page.changed.connect(self._refresh_lexicon)
+        self.translator_page.text_requested.connect(self._open_text)
+        self.page_widgets = {"overview": self.overview_page, "phonology": self.phonology_page, "phonotactics": self.phonotactics_page, "lexicon": self.lexicon_page,
+                             "grammar": self.grammar_page, "scripts": self.scripts_page,
+                             "orthographies": self.orthography_page, "texts": self.texts_page,
+                             "translator": self.translator_page, "sound_changes": self.sound_changes_page}
+        for page in self.page_widgets.values():
+            self.pages.addWidget(page)
 
-        # Add a welcome message if no project is open
-        self.welcome_text = QLabel(WELCOME_TEXT, self)
-        self.welcome_text.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.welcome_text.setContentsMargins(20, 0, 0, 20)
-        self.welcome_text.setWordWrap(True)
-        if self.project is not None:
-            self.welcome_text.hide()
-        self.layout.addWidget(self.welcome_text)
+        self._build_menus()
+        self.status_bar = QStatusBar(self)
+        self.status_bar.setSizeGripEnabled(False)
+        self.setStatusBar(self.status_bar)
+        self._open_page("overview")
+        self._update_main_view()
 
-        # Create the project view if there is a project
-        self.project_view = QWidget(self)
-        self.project_view_layout = QGridLayout(self.project_view)
+    def _refresh_lexicon(self):
+        # The Lexicon page checks Forms against the Phonotactics, so it's redrawn when Entries or rules change.
+        # Texts show inflected and spelled Forms, so they follow the same changes.
+        if self.project is not None and self.language is not None:
+            self.lexicon_page.refresh(self.project, self.language)
+            self.texts_page.refresh()
 
-        self.project_name = QLabel("Untitled Project", self.project_view)
-        self.project_name.setFont(QFont("Arial", 22, QFont.Weight.Bold))
-        self.project_name.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.project_name.setContentsMargins(0, 0, 0, 20)
-        self.project_name.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-        self.project_view_layout.addWidget(self.project_name, 0, 0, 1, 2)
+    def _on_scripts_changed(self):
+        self.orthography_page.refresh()
+        self._refresh_lexicon()
 
-        phonology_label = QLabel("Phonology", self.project_view)
-        self.phonology_text = QTextEdit(self.project_view)
-        self.phonology_text.setReadOnly(True)
-        phonology_edit_button = QPushButton("Edit Phonology", self.project_view)
-        phonology_edit_button.clicked.connect(self.edit_phonology)
-        self.project_view_layout.addWidget(phonology_label, 1, 0)
-        self.project_view_layout.addWidget(self.phonology_text, 2, 0)
-        self.project_view_layout.addWidget(phonology_edit_button, 3, 0)
+    def _build_sidebar(self, parent: QWidget) -> QWidget:
+        sidebar = QWidget(parent)
+        sidebar.setObjectName("Sidebar")
+        sidebar.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        sidebar.setFixedWidth(232)
+        layout = QVBoxLayout(sidebar)
+        layout.setContentsMargins(14, 18, 14, 14)
+        layout.setSpacing(4)
 
-        lexicon_label = QLabel("Lexicon", self.project_view)
-        self.lexicon_text = QTextEdit(self.project_view)
-        self.lexicon_text.setReadOnly(True)
-        lexicon_edit_button = QPushButton("Edit Lexicon", self.project_view)
-        lexicon_edit_button.clicked.connect(self.edit_lexicon)
-        self.project_view_layout.addWidget(lexicon_label, 1, 1)
-        self.project_view_layout.addWidget(self.lexicon_text, 2, 1)
-        self.project_view_layout.addWidget(lexicon_edit_button, 3, 1)
+        # First, the app and Project names at the top.
+        app_name = label("Wordweaver", None, sidebar)
+        app_name.setObjectName("AppName")
+        layout.addWidget(app_name)
+        self.sidebar_project = label("", "muted", sidebar)
+        layout.addWidget(self.sidebar_project)
+        layout.addSpacing(18)
 
-        self._update_project_view()
+        # The sections can be taller than a short window, so they scroll.
+        scroll = QScrollArea(sidebar)
+        scroll.setObjectName("SidebarScroll")
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        sections = QWidget(scroll)
+        sections.setObjectName("SidebarSections")
+        scroll.setWidget(sections)
+        column = QVBoxLayout(sections)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(4)
+        # Never shorter than its rows need, so a section that appears in a full sidebar makes it scroll instead of squashing the rows.
+        column.setSizeConstraint(QLayout.SizeConstraint.SetMinimumSize)
+        layout.addWidget(scroll, 1)
+        # Only one page button is checked at a time, across every section.
+        self.nav = QButtonGroup(sidebar)
+        self.nav.setExclusive(True)
+        self.nav_buttons = {}
 
-        if self.project is None:
-            self.project_view.hide()
-        self.layout.addWidget(self.project_view)
+        # First, the Project section: what every Language shares.
+        column.addWidget(label("PROJECT", "section", sections))
+        self._add_nav_buttons(column, sections, PROJECT_NAV)
+        settings = Button("Project Settings…", "settings", "nav", tooltip="Settings for the whole Project, like the Gloss Language", parent=sections)
+        settings.clicked.connect(self.edit_project_settings)
+        column.addWidget(settings)
+        column.addSpacing(18)
 
-        # Add menu buttons
+        # Then the Language section, headed by the picker, with a button to add another.
+        language_header = QHBoxLayout()
+        language_header.addWidget(label("LANGUAGE", "section", sections), 1)
+        add = Button(icon="plus", variant="ghost", tooltip="Add Language", parent=sections)
+        add.clicked.connect(self.add_language)
+        language_header.addWidget(add)
+        column.addLayout(language_header)
+        self.language_picker = QComboBox(sections)
+        self.language_picker.setToolTip("The Language these pages edit")
+        self.language_picker.currentIndexChanged.connect(self._on_language_picked)
+        column.addWidget(self.language_picker)
+        column.addSpacing(4)
+        self._add_nav_buttons(column, sections, LANGUAGE_NAV)
+
+        # Last, the Family section, only for a Language with parents or daughters (see `_update_family_section`).
+        self.family_section = QWidget(sections)
+        family = QVBoxLayout(self.family_section)
+        family.setContentsMargins(0, 18, 0, 0)
+        family.setSpacing(4)
+        family_header = QHBoxLayout()
+        family_header.addWidget(label("FAMILY", "section", self.family_section), 1)
+        self.family_status = label("Out of date", "badge", self.family_section)
+        self.family_status.setProperty("tone", "warning")
+        family_header.addWidget(self.family_status)
+        family.addLayout(family_header)
+        self.family_parents = label("", "muted", self.family_section)
+        self.family_parents.setWordWrap(True)
+        family.addWidget(self.family_parents)
+        self._add_nav_buttons(family, self.family_section, FAMILY_NAV)
+        self.stages_button = Button("Intermediate Stages…", "milestone", "nav", parent=self.family_section,
+                                    tooltip="Name points between its Changes and see the Lexicon there")
+        self.stages_button.clicked.connect(lambda: self.edit_stages())
+        family.addWidget(self.stages_button)
+        # A parent's daughters, each a button to the Changes into it.
+        self.family_daughters = QVBoxLayout()
+        self.family_daughters.setSpacing(4)
+        family.addLayout(self.family_daughters)
+        column.addWidget(self.family_section)
+        column.addStretch()
+
+        # Finally, the theme toggle and About at the bottom.
+        bottom = QHBoxLayout()
+        self.theme_button = Button(variant="ghost", parent=sidebar)
+        self.theme_button.setFixedSize(32, 32)
+        self.theme_button.clicked.connect(self.toggle_theme)
+        bottom.addWidget(self.theme_button)
+        about = Button(icon="info", variant="ghost", tooltip="About Wordweaver", parent=sidebar)
+        about.clicked.connect(self.open_about)
+        bottom.addWidget(about)
+        bottom.addStretch()
+        layout.addLayout(bottom)
+        theme.changed.connect(self._update_theme_button)
+        self._update_theme_button()
+        return sidebar
+
+    def _add_nav_buttons(self, layout: QVBoxLayout, parent: QWidget, pages: list[tuple[str, str, str]]):
+        # One checkable button per page, which opens it.
+        for key, text, icon_name in pages:
+            button = Button(text, icon_name, "nav", parent=parent)
+            button.setCheckable(True)
+            button.clicked.connect(lambda _checked=False, k=key: self._open_page(k))
+            self.nav.addButton(button)
+            self.nav_buttons[key] = button
+            layout.addWidget(button)
+
+    def _update_family_section(self):
+        """Show the Family section for a Language with parents or daughters, with whether it's out of date."""
+        project, language = self.project, self.language
+        descents = project.descents if project is not None else None
+        links = descents.links_into(language) if descents is not None and language is not None else []
+        daughters = descents.daughters(language) if descents is not None and language is not None else []
+        self.family_section.setVisible(bool(links or daughters))
+        self.menu_actions["sound_changes"].setEnabled(bool(links))
+        for widget in (self.nav_buttons["sound_changes"], self.stages_button):
+            widget.setVisible(bool(links))
+        if descents is not None and language is not None and links:
+            self.family_parents.setText("Descends from " + ", ".join(descents.parent_of(link).name for link in links))
+            out_of_date = descents.out_of_date_links(language)
+            self.family_status.setVisible(bool(out_of_date))
+            self.family_status.setToolTip("Changed since it was last Recalculated: " + ", ".join(descents.parent_of(link).name for link in out_of_date))
+        else:
+            self.family_parents.setText("")
+            self.family_status.setVisible(False)
+        self.family_parents.setVisible(bool(links))
+        # A parent's daughters each get a button to the Changes into them, which switches to that daughter.
+        while self.family_daughters.count():
+            item = self.family_daughters.takeAt(0)
+            widget = item.widget() if item is not None else None
+            if widget is not None:
+                # Hide it now, since it's only deleted once control gets back to the event loop.
+                widget.hide()
+                widget.deleteLater()
+        for daughter in daughters:
+            button = Button(f"Changes into {daughter.name}", "git-branch", "nav", parent=self.family_section,
+                            tooltip=f"Edit the Sound Changes into {daughter.name}, which switches to it")
+            button.clicked.connect(lambda _checked=False, d=daughter: self.edit_sound_changes(d))
+            self.family_daughters.addWidget(button)
+        # The Sound Changes page has nothing to show for a Language without parents, so go back to the Overview.
+        if not links and self.pages.currentWidget() is self.sound_changes_page:
+            self._open_page("overview")
+
+    def _build_menus(self):
         self.logger.debug("Creating menubar and actions")
         menubar = self.menuBar()
+        # QMainWindow makes a menu bar the first time you ask, so this is never None.
+        assert menubar is not None
+        self.menu_actions = {}
 
+        # Each entry is the key, label, icon, shortcut, and slot. None makes a separator.
         self.file_menu = QMenu("&File", self)
-        new_action = self.file_menu.addAction("&New Project")
-        new_action.triggered.connect(self.new_project)
-        new_action.setShortcut("Ctrl+N")
-        open_action = self.file_menu.addAction("&Open Project")
-        open_action.triggered.connect(self.open_project)
-        open_action.setShortcut("Ctrl+O")
-        close_action = self.file_menu.addAction("&Close Project")
-        close_action.triggered.connect(self.close_project)
-        close_action.setShortcut("Ctrl+W")
-        close_action.setEnabled(self.project is not None)
-        self.file_menu.addSeparator()
-        save_action = self.file_menu.addAction("&Save Project")
-        save_action.triggered.connect(self.save)
-        save_action.setShortcut("Ctrl+S")
-        save_action.setEnabled(self.project is not None)
-        save_as_action = self.file_menu.addAction("S&ave Project As")
-        save_as_action.triggered.connect(self.save_as)
-        save_as_action.setShortcut("Ctrl+Shift+S")
-        save_as_action.setEnabled(self.project is not None)
-        self.file_menu.addSeparator()
-        about_action = self.file_menu.addAction("A&bout")
-        about_action.triggered.connect(self.open_about)
-        about_action.setShortcut("F1")
-        exit_action = self.file_menu.addAction("&Exit")
-        exit_action.triggered.connect(self.close)
-        exit_action.setShortcut("Alt+F4")
+        for entry in (
+            ("new", "&New Project", "file-plus", "Ctrl+N", self.new_project),
+            ("open", "&Open Project", "folder-open", "Ctrl+O", self.open_project),
+            ("close", "&Close Project", "x", "Ctrl+W", self.close_project),
+            None,
+            ("save", "&Save Project", "save", "Ctrl+S", self.save),
+            ("save_as", "S&ave Project As", "save-all", "Ctrl+Shift+S", self.save_as),
+            ("compact", "Co&mpact Project File", None, "", self.compact),
+            ("export_csv", "&Export Lexicon to CSV…", None, "", self.export_lexicon_csv),
+            ("export_lift", "Export Lexicon to &LIFT…", None, "", self.export_lexicon_lift),
+            ("export_dictionary", "Export &Dictionary as PDF…", None, "", self.export_dictionary_pdf),
+            ("export_grammar_sketch", "Export &Grammar Sketch as PDF…", None, "", self.export_grammar_sketch_pdf),
+            ("seed", "Seed from &Concept List…", None, "", self.seed_from_concept_list),
+            ("settings", "Project Se&ttings…", None, "", self.edit_project_settings),
+            None,
+            ("about", "A&bout", "info", "F1", self.open_about),
+            ("exit", "&Exit", "log-out", "Alt+F4", self.close),
+        ):
+            if entry is None:
+                self.file_menu.addSeparator()
+            else:
+                self.menu_actions[entry[0]] = self._action(self.file_menu, *entry[1:])
         menubar.addMenu(self.file_menu)
 
         self.edit_menu = QMenu("&Edit", self)
-        copy_action = self.edit_menu.addAction("&Copy")
-        copy_action.triggered.connect(self.copy)
-        copy_action.setShortcut("Ctrl+C")
-        copy_action.setEnabled(self.project is not None)
-        paste_action = self.edit_menu.addAction("&Paste")
-        paste_action.triggered.connect(self.paste)
-        paste_action.setShortcut("Ctrl+V")
-        paste_action.setEnabled(self.project is not None and pyperclip.paste() != '')
+        self.menu_actions["copy"] = self._action(self.edit_menu, "&Copy Phoneme Inventory", "copy", "Ctrl+Shift+C", self.copy)
+        self.menu_actions["paste"] = self._action(self.edit_menu, "&Paste", "clipboard-paste", "Ctrl+V", self.paste)
         # TODO: implement undo and redo
-        # self.edit_menu.addSeparator()
-        # undo_action = self.edit_menu.addAction("&Undo")
-        # undo_action.triggered.connect(self.undo)
-        # undo_action.setShortcut("Ctrl+Z")
-        # redo_action = self.edit_menu.addAction("&Redo")
-        # redo_action.triggered.connect(self.redo)
-        # redo_action.setShortcut("Ctrl+Y")
         menubar.addMenu(self.edit_menu)
 
+        self.view_menu = QMenu("&View", self)
+        for number, (key, text, icon_name) in enumerate(NAV, start=1):
+            self.menu_actions[key] = self._action(self.view_menu, f"&{text}", icon_name, nav_shortcut(number), lambda _=False, k=key: self._open_page(k))
+        self.view_menu.addSeparator()
+        self.menu_actions["theme"] = self._action(self.view_menu, "Toggle &Dark Mode", "moon", "Ctrl+Shift+L", self.toggle_theme)
+        menubar.addMenu(self.view_menu)
+
+    def _action(self, menu: QMenu, text: str, icon_name: str | None, shortcut: str, slot):
+        action = menu.addAction(text)
+        assert action is not None
+        if icon_name is not None:
+            bind_icon(action, icon_name, "muted", size=16)
+        action.setShortcut(shortcut)
+        action.triggered.connect(slot)
+        return action
+
     def _update_main_view(self):
-        # Set menu action states
-        # Close project
-        self.file_menu.actions()[2].setEnabled(self.project is not None)
-        # Save project and save as
-        self.file_menu.actions()[4].setEnabled(self.project is not None)
-        self.file_menu.actions()[5].setEnabled(self.project is not None)
-        # Copy and paste
-        self.edit_menu.actions()[0].setEnabled(self.project is not None)
-        self.edit_menu.actions()[1].setEnabled(self.project is not None and pyperclip.paste() != '')
-        # Set project view and welcome message visibility
-        if self.project is None:
-            self.welcome_text.show()
-            self.project_view.hide()
-        else:
-            self.welcome_text.hide()
-            self.project_view.show()
-            self._update_project_view()
+        # First, turn the menu actions on or off for whether a Project is open.
+        has_project = self.project is not None
+        for key in ("close", "save", "save_as", "compact", "export_csv", "export_lift", "export_dictionary", "export_grammar_sketch", "seed", "settings", "copy", "overview", "phonology", "phonotactics", "lexicon", "grammar", "scripts", "orthographies", "texts", "translator"):
+            self.menu_actions[key].setEnabled(has_project)
+        # Qt's clipboard works everywhere Qt does. pyperclip needed xclip, xsel or wl-clipboard on Linux, and raised without them.
+        clipboard = QGuiApplication.clipboard()
+        self.menu_actions["paste"].setEnabled(has_project and clipboard is not None and clipboard.text() != "")
+        # Then show the welcome page or the workspace.
+        if not has_project:
+            self.language = None
+            self._update_family_section()
+            self.root.setCurrentWidget(self.welcome)
+            self.setWindowTitle("Wordweaver")
+            return
+        self.root.setCurrentWidget(self.workspace)
+        self._update_project_view()
 
     def _update_project_view(self):
+        if self.project is None:
+            self.language = None
+            return
+        self.setWindowTitle(f"{self.project.name} - Wordweaver")
+        self.sidebar_project.setText(self.project.name)
+        # First, make sure there's a Language to edit, and that the picked one is still in the Project.
+        if not self.project.languages:
+            self.project.add_language(self.project.name)
+        if self.language not in self.project.languages:
+            self.language = self.project.languages[0]
+        # Now refill the picker without its signal firing halfway through.
+        self.language_picker.blockSignals(True)
+        self.language_picker.clear()
+        for language in self.project.languages:
+            self.language_picker.addItem(language.name, language.id)
+        self.language_picker.setCurrentIndex(self.project.languages.index(self.language))
+        self.language_picker.blockSignals(False)
+        # Finally, refresh the pages for the picked Language.
+        self.overview_page.refresh(self.project, self.language)
+        self.phonology_page.set_language(self.language)
+        self.phonotactics_page.set_language(self.language)
+        self.lexicon_page.refresh(self.project, self.language)
+        self.grammar_page.set_language(self.language, self.project)
+        # The Scripts page only starts over when a different Project opens, so switching Language keeps the picked Script.
+        if self.scripts_page.project is not self.project:
+            self.scripts_page.set_project(self.project)
+        self.orthography_page.set_language(self.project, self.language)
+        self.texts_page.set_language(self.project, self.language)
+        self.translator_page.set_language(self.project, self.language)
+        self.sound_changes_page.set_language(self.project, self.language)
+        self._update_family_section()
+
+    def _open_page(self, key: str, language: Language | None = None):
+        # Switch Language first if a card asked for a different one.
+        if language is not None and language is not self.language:
+            self.language = language
+            self._update_project_view()
+        # The Overview shows which daughters are out of date, which edits on the other pages can change.
+        elif key == "overview" and self.project is not None:
+            self.overview_page.refresh(self.project, self.language)
+        # Seeding and drawing Logograms on the Orthographies page adds Graphemes and Glyphs to a Script, so the Scripts page catches up.
+        if key == "scripts":
+            self.scripts_page.refresh()
+        self.pages.setCurrentWidget(self.page_widgets[key])
+        self.nav_buttons[key].setChecked(True)
+
+    def _open_text(self, text: Text):
+        # Show a Text on the Texts page, like one the Translator just added Sentences to.
+        self._open_page("texts")
+        self.texts_page.list_card.pick(text)
+
+    def open_input_method(self, language: Language, orthography: Orthography):
+        """Go to a logography's input method on the Orthographies page, switching to its Language."""
+        self._open_page("orthographies", language)
+        self.orthography_page.show_input_method(orthography)
+
+    def _on_language_picked(self, index: int):
+        if self.project is None or index < 0:
+            return
+        self.language = self.project.languages[index]
+        self._update_project_view()
+
+    def _on_kind_changed(self, language: Language, kind: LanguageKind):
+        language.kind = kind
+
+    def _on_inventory_changed(self):
+        # The Overview cards show the inventory, so keep them current.
         if self.project is not None:
-            self.project_name.setText(self.project.name)
-            parts = []
-            if len(self.project.pulmonic_inventory) > 0:
-                parts.append("C = " + ', '.join(map(str, self.project.pulmonic_inventory)))
-            if len(self.project.non_pulmonic_inventory) > 0:
-                parts.append("B = " + ', '.join(map(str, self.project.non_pulmonic_inventory)))
-            if len(self.project.vowel_inventory) > 0:
-                parts.append("V = " + ', '.join(map(str, self.project.vowel_inventory)))
-            phonology_text = "\n".join(parts)
-            self.phonology_text.setText(phonology_text)
-            self.lexicon_text.setText(', '.join(self.project.lexicon))
+            self.overview_page.refresh(self.project, self.language)
+        # Phoneme Classes feed the Syllable Structures, so the Lexicon's Form checks can change too.
+        self._refresh_lexicon()
+
+    def _on_lexicon_inventory_changed(self):
+        # The Lexicon added a Phoneme, so the Phonology page needs redrawing as well as the cards.
+        self.phonology_page.refresh()
+        self._on_inventory_changed()
+
+    def _update_theme_button(self):
+        # Show the mode you'd switch to, like most apps do.
+        dark = theme.is_dark
+        self.theme_button.setIcon(make_icon("sun" if dark else "moon"))
+        self.theme_button.setToolTip("Switch to light mode" if dark else "Switch to dark mode")
+
+    def toggle_theme(self):
+        theme.toggle(QApplication.instance())
+
+    def add_language(self):
+        if self.project is None:
+            return
+        name, ok = QInputDialog.getText(self, "Add Language", "Enter a name for the new Language:")
+        if ok and name:
+            self.language = self.project.add_language(name)
+            self._update_project_view()
+            self.logger.info(f"Added Language: {name}")
+
+    def add_daughter(self, parent: Language | None = None):
+        parent = parent or self.language
+        if self.project is None or parent is None:
+            return
+        name, ok = QInputDialog.getText(self, "Add Daughter Language", f"Enter a name for the new Language that descends from {parent.name}:")
+        if ok and name:
+            self.language = self.project.add_daughter(parent, name)
+            self._update_project_view()
+            self.logger.info(f"Added Language {name}, descending from {parent.name}")
+
+    def add_parent(self, daughter: Language | None = None):
+        daughter = daughter or self.language
+        if self.project is None or daughter is None:
+            return
+        choices = self.project.descents.possible_parents(daughter)
+        if not choices:
+            QMessageBox.information(self, "No Parent to Add", f"Every other Language already descends from {daughter.name}, or is already its parent.")
+            return
+        name, ok = QInputDialog.getItem(self, "Add Parent Language", f"Pick a Language that {daughter.name} descends from:", [c.name for c in choices], 0, False)
+        if ok:
+            # Names don't have to be unique, so two with the same name give the first one.
+            self.project.descents.link(choices[[c.name for c in choices].index(name)], daughter)
+            self._update_project_view()
+
+    def recalculate(self, daughter: Language | None = None):
+        daughter = daughter or self.language
+        if self.project is None or daughter is None:
+            return
+        report = self.project.recalculate(daughter)
+        self._update_project_view()
+        message = report_summary(daughter, report)
+        self.status_bar.showMessage(message, 8000)
+        self.logger.info(message)
+        # Show what changed, without waiting on it, so you can look at the Lexicon next to it.
+        if not report.is_empty:
+            self.report_dialog = RecalculationReportDialog(daughter, report, self)
+            self.report_dialog.open()
+        if report.problems:
+            self._show_change_problems(daughter, report.problems)
+
+    def _show_change_problems(self, daughter: Language, problems):
+        # Say which Forms a Change had to skip, like ones it couldn't split into syllables, instead of skipping them quietly.
+        count = len(problems)
+        box = QMessageBox(QMessageBox.Icon.Warning, "Some Changes Skipped Forms",
+                          f"{count} {'time' if count == 1 else 'times'}, a Sound Change into {daughter.name} couldn't run on a Form, so it was left "
+                          "as the Changes before it made it. The details say which.", QMessageBox.StandardButton.Ok, self)
+        box.setDetailedText("\n".join(problem.message for problem in problems))
+        for problem in problems:
+            self.logger.warning(problem.message)
+        # It doesn't block, so the Lexicon can still be looked at with it open.
+        self.change_problems = box
+        box.open()
+
+    def edit_sound_changes(self, daughter: Language | None = None):
+        # The Sound Changes are a page now, so this switches to the daughter and opens it.
+        daughter = daughter or self.language
+        if self.project is None or daughter is None or not self.project.descents.links_into(daughter):
+            return
+        self._open_page("sound_changes", daughter)
+
+    def edit_stages(self, daughter: Language | None = None):
+        daughter = daughter or self.language
+        if self.project is None or daughter is None or not self.project.descents.links_into(daughter):
+            return
+        dialog = StagesDialog(self.project, daughter, self)
+        dialog.exec()
+        for language in dialog.promoted:
+            parent = self.project.descents.parents(language)
+            message = (f"Promoted {language.name} to a Language between {parent[0].name if parent else 'its parent'} and {daughter.name}. "
+                       f"Recalculate {daughter.name}: its Forms come out the same.")
+            self.status_bar.showMessage(message, 8000)
+            self.logger.info(message)
+        dialog.deleteLater()
+        self._update_project_view()
+
+    def detach(self, daughter: Language | None = None):
+        # Ask first, since it can't be undone, and say what it'll do.
+        daughter = daughter or self.language
+        if self.project is None or daughter is None or not self.project.descents.links_into(daughter):
+            return
+        dialog = DetachDialog(self.project, daughter, self)
+        accepted = dialog.exec() == QDialog.DialogCode.Accepted
+        descent = dialog.descent
+        dialog.deleteLater()
+        if not accepted or descent is None:
+            return
+        parent = self.project.descents.parent_of(descent)
+        report = self.project.descents.detach(descent)
+        message = f"Detached {daughter.name} from {parent.name}: {len(report.ordinary)} inherited " + ("Entry is" if len(report.ordinary) == 1 else "Entries are") + " ordinary now."
+        self.status_bar.showMessage(message, 8000)
+        self.logger.info(message)
+        self._update_project_view()
+
+    def add_shared_ancestor(self, parent: Language | None = None):
+        # Show the suggested shared ancestor for some of a Language's daughters, and only add it once the user accepts.
+        parent = parent or self.language
+        if self.project is None or parent is None or not self.project.shared_ancestors(parent):
+            return
+        dialog = SharedAncestorDialog(self.project, parent, self)
+        accepted = dialog.exec() == QDialog.DialogCode.Accepted
+        suggestion, name = dialog.suggestion, dialog.name
+        dialog.deleteLater()
+        if not accepted or suggestion is None or not name:
+            return
+        try:
+            ancestor = self.project.add_shared_ancestor(suggestion, name)
+        except ValueError as e:
+            QMessageBox.warning(self, "Shared Ancestor", f"Couldn't add {name}: {e}")
+            return
+        daughters = [self.project.descents.daughter_of(link).name for link in suggestion.links]
+        message = (f"Added {ancestor.name} between {parent.name} and {', '.join(daughters)}. "
+                   f"Recalculate {'them' if len(daughters) > 1 else daughters[0]}: their Forms come out the same.")
+        self.status_bar.showMessage(message, 8000)
+        self.logger.info(message)
+        self._update_project_view()
+
+    def rename_language(self, language: Language | None = None):
+        language = language or self.language
+        if language is None:
+            return
+        name, ok = QInputDialog.getText(self, "Rename Language", "Enter a new name for the Language:", text=language.name)
+        if ok and name:
+            language.name = name
+            self._update_project_view()
+
+    def edit_language_details(self, language: Language | None = None):
+        language = language or self.language
+        if language is None:
+            return
+        if LanguageDetailsDialog(language, self).exec() == QDialog.DialogCode.Accepted:
+            self._update_project_view()
+
+    def remove_language(self, language: Language | None = None):
+        language = language or self.language
+        if self.project is None or language is None:
+            return
+        if len(self.project.languages) == 1:
+            QMessageBox.information(self, "Can't Remove Language", "A Project needs at least one Language.")
+            return
+        answer = QMessageBox.question(self, "Remove Language", f"Remove {language.name} and everything in it?")
+        if answer == QMessageBox.StandardButton.Yes:
+            self.project.remove_language(language)
+            self.logger.info(f"Removed Language: {language.name}")
+            if language is self.language:
+                self.language = None
+            self._update_project_view()
+
+    def rename_project(self):
+        if self.project is None:
+            return
+        name, ok = QInputDialog.getText(self, "Rename Project", "Enter a new name for the Project:", text=self.project.name)
+        if ok and name:
+            self.project.name = name
+            self._update_project_view()
 
     def new_project(self):
         # Prompt the user for a project name
@@ -187,12 +651,13 @@ class App(QMainWindow):
                                         text="Untitled Project")
         if ok and name:
             try:
-                self.project = WordweaverProject.from_file(Path(__file__).parent.joinpath(Path("default.wwproj").absolute()))
-            except FileNotFoundError:
-                self.logger.warning("Default project file not found; creating new empty project.")
-                self.project = WordweaverProject(name)
+                self.project = Project.load(Path(__file__).parent.joinpath(Path("default.wwproj")).absolute())
+            except (FileNotFoundError, ProjectFileError) as e:
+                self.logger.warning(f"Couldn't load the default project ({e}); creating new empty project.")
+                self.project = Project(name)
             self.project.name = name
             self.project.file = None
+            self._open_page("overview")
             self._update_main_view()
             self.logger.info(f"Created new project: {name}")
 
@@ -206,7 +671,14 @@ class App(QMainWindow):
         dialog.setFileMode(QFileDialog.FileMode.ExistingFile)
         dialog.setNameFilters(("Wordweaver Project (*.wwproj)", "All Files (*)"))
         if dialog.exec() == QFileDialog.DialogCode.Accepted:
-            self.project = WordweaverProject.from_file(dialog.selectedFiles()[0])
+            try:
+                self.project = Project.load(dialog.selectedFiles()[0])
+            except (OSError, ProjectFileError) as e:
+                self.logger.warning(f"Couldn't open project: {e}")
+                QMessageBox.warning(self, "Couldn't Open Project", str(e))
+                return
+            self.language = None
+            self._open_page("overview")
             self._update_main_view()
             self.logger.info(f"Opened project: {self.project.name}")
 
@@ -220,25 +692,57 @@ class App(QMainWindow):
         self.logger.info("Closed current project")
 
     def prompt_save(self) -> bool:
-        return True
+        if self.project is None or not self.project.is_dirty:
+            return True
+        answer = QMessageBox.warning(
+            self,
+            "Unsaved Changes",
+            f"\"{self.project.name}\" has unsaved changes.",
+            QMessageBox.StandardButton.Save
+            | QMessageBox.StandardButton.Discard
+            | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Save,
+        )
+        if answer == QMessageBox.StandardButton.Cancel:
+            return False
+        if answer == QMessageBox.StandardButton.Discard:
+            return True
+        try:
+            self.save()
+        except (OSError, ValueError) as e:
+            self.logger.warning(f"Couldn't save project: {e}")
+            QMessageBox.warning(self, "Couldn't Save Project", str(e))
+            return False
+        return not self.project.is_dirty
 
     def save(self):
         # See if the project has a file associated with it
         if self.project is not None:
             if self.project.file is not None:
                 self.project.save()
+                self.status_bar.showMessage(f"Saved to {self.project.file}", 4000)
                 self.logger.info(f"Saved project \"{self.project.name}\" to {self.project.file}")
             else:
                 # if it doesn't, use the save as dialog.
                 self.save_as()
 
-    def save_as(self):
+    def compact(self):
+        # Compacting writes the whole Project to its file, so a Project without a file needs Save As first.
+        if self.project is None:
+            return
+        if self.project.file is None:
+            self.save_as()
+            return
         try:
-            self._save_as_qt()
-        except Exception as e:
-            self.logger.error(f"Failed to save project: {e}")
+            self.project.compact()
+        except OSError as e:
+            self.logger.warning(f"Couldn't compact project: {e}")
+            QMessageBox.warning(self, "Couldn't Compact Project", str(e))
+            return
+        self.status_bar.showMessage(f"Compacted {self.project.file}", 4000)
+        self.logger.info(f"Compacted project \"{self.project.name}\" at {self.project.file}")
 
-    def _save_as_qt(self):
+    def save_as(self):
         # Ask the user for a file name to save the project to
         dialog = QFileDialog(self)
         dialog.selectFile(f"{self.project.name}.wwproj" if self.project is not None else "Untitled Project.wwproj")
@@ -246,11 +750,91 @@ class App(QMainWindow):
         dialog.setAcceptMode(QFileDialog.AcceptMode.AcceptSave)
         dialog.setDefaultSuffix("wwproj")
         dialog.setNameFilters(("Wordweaver Project (*.wwproj)", "All Files (*)"))
-        if dialog.exec() == QFileDialog.DialogCode.Accepted:
+        if dialog.exec() == QFileDialog.DialogCode.Accepted and self.project is not None:
             self.project.file = dialog.selectedFiles()[0]
             self.project.save()
-            self.logger.info(f"Saved project \"{self.project.name}\" to \
-{self.project.file} and updated project file location.")
+            self.status_bar.showMessage(f"Saved to {self.project.file}", 4000)
+            self.logger.info(f"Saved project \"{self.project.name}\" to {self.project.file} and updated project file location.")
+
+    def _ask_export_file(self, file_name: str, suffix: str, name_filter: str) -> str | None:
+        # Ask where to save an export, starting from `file_name`. None means the user cancelled.
+        dialog = QFileDialog(self)
+        dialog.selectFile(file_name)
+        dialog.setFileMode(QFileDialog.FileMode.AnyFile)
+        dialog.setAcceptMode(QFileDialog.AcceptMode.AcceptSave)
+        dialog.setDefaultSuffix(suffix)
+        dialog.setNameFilters((name_filter, "All Files (*)"))
+        if dialog.exec() != QFileDialog.DialogCode.Accepted:
+            return None
+        return dialog.selectedFiles()[0]
+
+    def export_lexicon_csv(self):
+        if self.project is None or self.language is None:
+            return
+        # Ask where to save the current Language's Lexicon.
+        file = self._ask_export_file(f"{self.language.name} Lexicon.csv", "csv", "CSV File (*.csv)")
+        if file is None:
+            return
+        # The text already starts with a byte order mark, so plain UTF-8 keeps it, and newline="" keeps the CSV's line endings.
+        try:
+            with open(file, "w", encoding="utf-8", newline="") as f:
+                f.write(self.project.export_lexicon_csv(self.language))
+        except OSError as e:
+            QMessageBox.warning(self, "Couldn't Export Lexicon", str(e))
+            return
+        self.status_bar.showMessage(f"Exported the Lexicon to {file}", 4000)
+        self.logger.info(f"Exported the Lexicon of \"{self.language.name}\" to {file}")
+
+    def export_lexicon_lift(self):
+        if self.project is None or self.language is None:
+            return
+        # Ask where to save the current Language's Lexicon, for SIL FieldWorks and other LIFT tools.
+        file = self._ask_export_file(f"{self.language.name}.lift", "lift", "LIFT Lexicon (*.lift)")
+        if file is None:
+            return
+        try:
+            export_lift(self.project, self.language, file)
+        except OSError as e:
+            QMessageBox.warning(self, "Couldn't Export Lexicon", str(e))
+            return
+        self.status_bar.showMessage(f"Exported the Lexicon to {file}", 4000)
+        self.logger.info(f"Exported the Lexicon of \"{self.language.name}\" to {file} as LIFT")
+
+    def export_dictionary_pdf(self):
+        if self.project is None or self.language is None:
+            return
+        # The dialog asks for the title page's description, then where to save the PDF.
+        dialog = ExportDictionaryDialog(self.project, self.language, self)
+        dialog.exec()
+        if dialog.file is None:
+            return
+        self.status_bar.showMessage(f"Exported the dictionary to {dialog.file}", 4000)
+        self.logger.info(f"Exported the dictionary of \"{self.language.name}\" to {dialog.file}")
+
+    def export_grammar_sketch_pdf(self):
+        if self.project is None or self.language is None:
+            return
+        # The dialog asks which sections to include and their notes, then where to save the PDF.
+        dialog = ExportGrammarSketchDialog(self.project, self.language, self)
+        dialog.exec()
+        if dialog.file is None:
+            return
+        self.status_bar.showMessage(f"Exported the Grammar Sketch to {dialog.file}", 4000)
+        self.logger.info(f"Exported the Grammar Sketch of \"{self.language.name}\" to {dialog.file}")
+
+    def seed_from_concept_list(self):
+        # The Lexicon page has the same action as a button, so this opens the page and seeds from there.
+        if self.project is None or self.language is None:
+            return
+        self._open_page("lexicon")
+        self.lexicon_page.refresh(self.project, self.language)
+        self.lexicon_page.seed_from_concept_list()
+
+    def edit_project_settings(self):
+        if self.project is None:
+            return
+        if ProjectSettings(self.project, parent=self).exec() == QDialog.DialogCode.Accepted:
+            self.logger.info(f"Set the Gloss Language of \"{self.project.name}\" to {self.project.gloss_language}")
 
     def open_about(self):
         if not hasattr(self, "about_window"):
@@ -261,12 +845,13 @@ class App(QMainWindow):
         self.about_window.closeEvent = self._close_about_window
 
     def copy(self):
-        # Copy the current phonology text
-        pyperclip.copy(self.phonology_text.toPlainText())
+        # Copy the current Language's Phoneme Inventory.
+        self.phonology_page.copy()
+        self.status_bar.showMessage("Copied the Phoneme Inventory", 3000)
 
     def paste(self):
-        # Use the following command to paste
-        pyperclip.paste()
+        # TODO: paste a Phoneme Inventory copied with Copy. Until then Paste does nothing (see CHANGELOG.md's known limitations).
+        pass
 
     def undo(self):
         pass
@@ -274,34 +859,17 @@ class App(QMainWindow):
     def redo(self):
         pass
 
-    def edit_phonology(self):
-        if not hasattr(self, "phonology_selector"):
-            self.phonology_selector = PhonologySelector(self.project)
-            self.logger.debug("Created new phonology selector window")
-        self.phonology_selector.show()
-        self.phonology_selector.activateWindow()
-        self.phonology_selector.closeEvent = self._close_phonology_selector
-
-    def edit_lexicon(self):
-        pass
-
     def _close_about_window(self, a0: QCloseEvent | None) -> None:
         delattr(self, "about_window")
-        return super().closeEvent(a0)
-
-    def _close_phonology_selector(self, a0: QCloseEvent | None) -> None:
-        self.project = self.phonology_selector.project
-        self._update_project_view()
-        self.logger.debug("Closed phonology selector window and updated project")
-        self.logger.info(f"Updated phonology to {self.project.inventory}")
-        delattr(self, "phonology_selector")
         return super().closeEvent(a0)
 
     def closeEvent(self, a0: QCloseEvent | None) -> None:
         # If there is an unsaved project, then prompt the user to save it
         if self.project is not None:
             if not self.prompt_save():
-                pass
+                if a0 is not None:
+                    a0.ignore()
+                return
             # Save the window metadata for later
             with open(user_cache_path("Wordweaver", False, ensure_exists=True).joinpath(Path(".editor")), "w") as f_out:
                 f_out.write(f"{self.project.file}")
@@ -311,30 +879,24 @@ class App(QMainWindow):
             if user_cache_path("Wordweaver", False).joinpath(Path(".editor")).exists():
                 self.logger.info("Removing cache file.")
                 user_cache_path("Wordweaver", False).joinpath(Path(".editor")).unlink()
+        # A thread still analyzing text for the Translator would crash the app if it were deleted while running.
+        self.translator_page.wait()
         return super().closeEvent(a0)
 
-
-if __name__ == "__main__":
+def main():
     # Parse command line arguments
     import argparse
     parser = argparse.ArgumentParser(description="Wordweaver: A complete toolbox for all things conlang.")
-    parser.add_argument("-v", "--verbose",
-                        action="store",
-                        help="Enable verbose logging",
-                        default="WARNING",
-                        choices=["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"])
+    parser.add_argument("-v", "--verbose", action="store", help="Enable verbose logging", default="WARNING", choices=["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"])
     args = parser.parse_args()
     # Setup logging defaults
-    logging.basicConfig(filename=user_log_path("Wordweaver", False, ensure_exists=True).joinpath(Path("wordweaver.log")),
-                        encoding="utf-8",
-                        level=args.verbose,
-                        format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
+    logging.basicConfig(filename=user_log_path("Wordweaver", False, ensure_exists=True).joinpath(Path("wordweaver.log")), encoding="utf-8", level=args.verbose, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
     import sys
     logger = logging.getLogger(__name__)
     basedir = Path(__file__).parent
     # Set the application ID for Windows
     try:
-        from ctypes import windll
+        from ctypes import windll  # pyright: ignore[reportAttributeAccessIssue]  ctypes only has windll on Windows.
         logger.debug("Setting application ID for Windows")
         myappid = 'com.prestonhager.wordweaver'
         windll.shell32.SetCurrentProcessExplicitAppUserModelID(myappid)
@@ -345,24 +907,32 @@ if __name__ == "__main__":
         logger.info("Found cache file, trying to load project...")
         with open(user_cache_path("Wordweaver", False).joinpath(Path(".editor")), "r") as f_in:
             project_file = f_in.read().strip()
-        if Path(project_file).exists():
-            project = WordweaverProject.from_file(project_file)
+        # Old pre-v1 project files can't be opened anymore, so those fail here too.
+        try:
+            project = Project.load(project_file)
             logger.info("Successfully loaded project from cache file.")
-        else:
+        except (OSError, ProjectFileError) as e:
             project = None
-            logger.info("Failed to load project from cache file.")
+            logger.info(f"Failed to load project from cache file: {e}")
     else:
         project = None
     # Create an application and run it
     logger.debug("Create application")
+    if "QT_QPA_FONTDIR" not in os.environ and sys.platform == "win32":
+        windows_fonts = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"
+        if windows_fonts.is_dir():
+            os.environ["QT_QPA_FONTDIR"] = str(windows_fonts)
     app = QApplication(sys.argv)
     icon = QIcon()
     icon.addFile(str(basedir.joinpath(Path("icons/wordweaver.ico")).absolute()))
     app.setWindowIcon(icon)
+    # Apply the theme before building any widgets, so their icons get the right colors.
+    theme.apply(app)
+    theme.follow_system(app)
     window = App(project)
     window.show()
     logger.debug("Running application")
-    try:
-        app.exec()
-    except Exception as e:
-        logger.critical(f"Unhandled exception: {e}")
+    app.exec()
+
+if __name__ == "__main__":
+    main()

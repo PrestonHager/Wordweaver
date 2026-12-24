@@ -15,7 +15,7 @@
         };
         
         # Python with uv
-        pythonEnv = pkgs.python312;
+        pythonEnv = pkgs.python314;
         
         # Development shell dependencies
         buildInputs = [
@@ -35,7 +35,6 @@
           pkgs.qt6.qtbase
           pkgs.qt6.qtdeclarative
           pkgs.qt6.wrapQtAppsHook
-          pkgs.python3Packages.pyqt6
           pkgs.stdenv.cc.cc
           pkgs.libxkbcommon
           pkgs.glib
@@ -53,11 +52,8 @@
           export XDG_DATA_DIRS="${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${pkgs.gsettings-desktop-schemas.name}:${pkgs.glib}/share/gsettings-schemas/${pkgs.glib.name}:${pkgs.gtk3}/share/gsettings-schemas/${pkgs.gtk3.name}:$XDG_DATA_DIRS"
         '';
         
-        macosDeps = pkgs.lib.optionals pkgs.stdenv.isDarwin [
-          pkgs.darwin.apple_sdk.frameworks.Cocoa
-          pkgs.darwin.apple_sdk.frameworks.CoreFoundation
-          pkgs.darwin.apple_sdk.frameworks.ApplicationServices
-        ];
+        # nixpkgs' darwin stdenv brings the macOS SDK with it, so there are no extra macOS dependencies (#13).
+        macosDeps = [ ];
       in
       {
         # Development shell
@@ -73,7 +69,7 @@
             echo "uv version: $(uv --version)"
             echo ""
             echo "To install dependencies, run: uv sync"
-            echo "To run tests: uv run python -m unittest discover test"
+            echo "To run tests: uv run python -m unittest discover -s test -t ."
             echo "To run the app: uv run python src/main.py"
             echo ""
             

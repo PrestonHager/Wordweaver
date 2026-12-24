@@ -1,173 +1,149 @@
 # phonology.py
 
-import random
-from enum import Enum
+import unicodedata
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
+from functools import lru_cache
 
-from ipapy import IPA_TO_UNICODE
-from ipapy.ipachar import IPAChar
+from ipa3 import UNICODE_TO_IPA
+from ipa3.ipachar import IPAChar, IPAConsonant, IPADiacritic, IPAVowel
+from ipa3.ipastring import IPAString
 
-
-# Declare the Phonemes class to include current IPA characters
-def define_phoneme_types():
-    from ipapy import IPA_CHARS
-    consonants = []
-    vowels = []
-    for char in IPA_CHARS:
-        if char.is_consonant:
-            consonants.append(char)
-        elif char.is_vowel:
-            vowels.append(char)
-    return {"CONSONANT": consonants, "VOWEL": vowels}
-
-
-# Call the function to define the enum
-Phonemes = Enum("Phonemes", define_phoneme_types())
-
-
-class PhonemeConstraint:
-    def __init__(self, phoneme: Phonemes, optional: bool = False):
-        self.phoneme = phoneme
-        self.optional = optional
-
-    def __repr__(self) -> str:
-        return f"<{self.__class__.__module__}.{self.__class__.__qualname__} \
-of type {self.phoneme} - optional: {self.optional}>"
-
-
-class PhonemeGenerator:
-    def __init__(self, inventory: list[IPAChar] | dict[Phonemes, list[IPAChar]],
-                 constraint: tuple[PhonemeConstraint] = (PhonemeConstraint(Phonemes.VOWEL),),
-                 *secondary_constraints: tuple[PhonemeConstraint]):
-        """
-        Initialize the PhonemeGenerator class with an inventory of IPAChar objects and specified constraint(s).
-
-        :param inventory: list[IPAChar] | dict[Phonemes, list[IPAChar]]: A list or dictionary of IPAChar objects.
-        :param constraint: tuple[PhonemeConstraint]: A tuple of PhonemeConstraint objects.
-        :param *secondary_constraints: tuple[PhonemeConstraint]: A tuple of PhonemeConstraint objects.
-        """
-        # Check all types
-        if not isinstance(inventory, dict) and not isinstance(inventory, list):
-            raise TypeError("Inventory must be a list or dict.")
-        if not isinstance(constraint, tuple):
-            raise TypeError("Constraint must be a tuple.")
-        if len(secondary_constraints) > 0 and all(not isinstance(i, tuple) for i in secondary_constraints):
-            raise TypeError("Secondary constraints must be a tuple.")
-        # Assign values
-        self.constraint = constraint
-        self.secondary_constraints = list(secondary_constraints)
-        self._inventory = self._sort_inventory(inventory)
-        # Ensure all phoneme constraint types are defined in the inventory
-        for t in [i.phoneme for p in self.secondary_constraints + [self.constraint] for i in p]:
-            # Check if the phoneme type is defined in the inventory
-            if self._inventory[t] == []:
-                raise ValueError(f"Phonemes of type {t} are not defined in the inventory.")
+@dataclass(frozen=True)
+class Phoneme:
+    """A single distinctive sound of a Language, written as an IPA symbol, with a stable ID."""
+    id: int
+    symbol: str
 
     @property
-    def inventory(self):
-        return self._inventory
+    def ipa(self) -> IPAConsonant | IPAVowel:
+        char = ipa_char(self.symbol)
+        assert char is not None, f"{self.symbol!r} isn't a Phoneme"
+        return char
 
-    @inventory.setter
-    def inventory(self, inventory: list[IPAChar] | list[str]):
-        self._inventory = self._sort_inventory(inventory)
+    def __str__(self) -> str:
+        return self.symbol
 
-    def _sort_inventory(self, inventory: list[IPAChar] | dict[Phonemes, list[IPAChar]]) -> dict[Phonemes, list[IPAChar]]:
-        if isinstance(inventory, dict):
-            return inventory
-        else:
-            inv = {t: [] for t in Phonemes}
-            # Loop through each phoneme in the inventory
-            # and assign it to the appropriate enum member
-            for phoneme in inventory:
-                # if the phoneme doesn't have a unicode representation
-                # then create one now
-                if phoneme.unicode_repr is None:
-                    try:
-                        phoneme.unicode_repr = IPA_TO_UNICODE[phoneme.canonical_representation]
-                    except KeyError:
-                        raise ValueError(
-                            f"Phoneme {phoneme} does not have a unicode",
-                            "representation; probably because it doesn't exist."
-                        )
-                for phoneme_name in Phonemes._member_names_:
-                    t = Phonemes[phoneme_name]
-                    # loop through the enum members to find a match
-                    for char in t.value:
-                        if char.is_equivalent(phoneme):
-                            inv[t].append(phoneme)
-            return inv
+@lru_cache(maxsize=4096)
+def ipa_char(symbol: str) -> IPAConsonant | IPAVowel | None:
+    """Read a symbol as one IPA consonant or vowel, or give None if it isn't one.
 
-    def constrain(self, constraint: tuple[PhonemeConstraint], *secondary_constraints: tuple[tuple[PhonemeConstraint]]):
-        """Set the constraint(s) for the PhonemeGenerator object.
+    The symbol can be a letter ipa3 knows, like p or t͡s, followed by IPA diacritics, like pʰ, ã or e̯.
+    Then it has the letter's features with the diacritics' added, so /pʰ/ is still a voiceless bilabial plosive.
+    A diacritic for voicing, like the ring in b̥, takes the place of the letter's voicing.
+    Composed letters like ã (U+00E3) are read the same as a letter and its combining mark.
+    A length mark isn't part of a Phoneme, since a long Phoneme is a Phoneme followed by ː.
+    """
+    char = UNICODE_TO_IPA.get(symbol)
+    if isinstance(char, (IPAConsonant, IPAVowel)):
+        return char
+    # Try the symbol as written first, since some IPA letters, like ç, are only in ipa3's table composed.
+    for text in dict.fromkeys((symbol, unicodedata.normalize("NFC", symbol), unicodedata.normalize("NFD", symbol))):
+        chars = _ipa_chars(text)
+        if chars and len(chars) > 1 and isinstance(chars[0], (IPAConsonant, IPAVowel)) and all(_is_diacritic(c) for c in chars[1:]):
+            return _with_diacritics(chars[0], chars[1:], symbol)
+    return None
 
-        Arguments:
-            constraint: tuple: A tuple of PhonemeConstraint objects.
-            *secondary_constraints: tuple: A tuple of PhonemeConstraint objects.
+# Tie bars join two letters into one Phoneme, like the affricate /t͡s/.
+# They're diacritics to ipa3, but a letter with one after it isn't a Phoneme until the second letter comes.
+TIE_BARS = "͜͡"
 
-        Returns:
-            PhonemeGenerator: The PhonemeGenerator object.
-        """
-        self.constraint = constraint
-        if len(secondary_constraints) > 0:
-            self.secondary_constraints = secondary_constraints
-        return self
+def _is_diacritic(char: IPAChar) -> bool:
+    return isinstance(char, IPADiacritic) and str(char.unicode_repr) not in TIE_BARS
 
-    def generate_syllables(self, n: int):
-        """Generate a list of syllables based on the constraints set for the PhonemeGenerator object.
+def is_ipa_diacritic(c: str) -> bool:
+    """Check that a character is an IPA diacritic that can go on a letter, like ʰ or the tilde in ã. Tie bars and tones aren't."""
+    char = UNICODE_TO_IPA.get(c)
+    return char is not None and _is_diacritic(char)
 
-        The first syllable of each generated word will use the first constraint,
-        the second syllable will use the second constraint, and so on.
-        If there are more syllables than constraints, the last constraint will
-        be used for the remaining syllables.
+def _ipa_chars(text: str) -> list[IPAChar] | None:
+    try:
+        return list(IPAString(unicode_string=text))
+    except ValueError:
+        return None
 
-        Arguments:
-            n: int: The number of syllables to generate.
+def _with_diacritics(base: IPAConsonant | IPAVowel, diacritics: list[IPAChar], symbol: str) -> IPAConsonant | IPAVowel:
+    added = [d for diacritic in diacritics for d in diacritic.descriptors if d != "diacritic"]
+    name = " ".join(added + [str(base.name)])
+    # ipa3 keeps the last voicing it's given, so a voicing diacritic wins over the letter's own.
+    return type(base)(name=name, unicode_repr=symbol, descriptors=list(base.descriptors) + added)
 
-        Yeilds:
-            syllable: list[IPAChar]: A list of IPAChar objects representing a syllable.
+@lru_cache(maxsize=None)
+def is_non_syllabic(symbol: str) -> bool:
+    """Check that a symbol is a vowel marked non-syllabic, like the e̯ in the diphthong /ae̯/.
 
-        Raises:
-            ValueError: If the phoneme type is not defined in the inventory.
-        """
-        for i in range(n):
-            syllable = []
-            if i == 0 or len(self.secondary_constraints) == 0:
-                constraint = self.constraint
-            elif i < len(self.secondary_constraints):
-                constraint = self.secondary_constraints[i]
-            else:
-                constraint = self.secondary_constraints[-1]
-            for cons in constraint:
-                if (cons.optional and random.random() < 0.5) or not cons.optional:
-                    # optional phoneme so we generate it half the time
-                    syllable.append(random.choice(self._inventory[cons.phoneme]))
-            yield syllable
+    It still fills a vowel position, but it can't be the Nucleus of a syllable on its own.
+    """
+    char = ipa_char(symbol)
+    return isinstance(char, IPAVowel) and char.has_descriptor("non-syllabic")
 
-    def generate_random(self, syllable_length: int, n: int) -> list[list[IPAChar]]:
-        return [
-            [j for j in self.generate_syllables(syllable_length)] for i in range(n)
-        ]
+def is_valid_phoneme(symbol: str) -> bool:
+    """Check that a symbol is one IPA consonant or vowel, maybe with IPA diacritics after it, like pʰ."""
+    return ipa_char(symbol) is not None
 
-    def print_word(self, syllable_list: list[IPAChar], seperator: str = ''):
-        print(seperator.join([''.join([j.unicode_repr for j in i]) for i in syllable_list]))
+class PhonemeInventory:
+    """The set of Phonemes a Language uses, kept in the order they were added."""
 
+    def __init__(self, new_id: Callable[[], int]):
+        self._new_id = new_id
+        self._phonemes: dict[str, Phoneme] = {}
+        self._frequencies: dict[int, float] = {}
 
-__all__ = ["Phonemes", "PhonemeConstraint", "PhonemeGenerator"]
+    def add(self, symbol: str) -> Phoneme:
+        if symbol in self._phonemes:
+            return self._phonemes[symbol]
+        if not is_valid_phoneme(symbol):
+            raise ValueError(f"Not an IPA consonant or vowel: {symbol!r}")
+        phoneme = Phoneme(self._new_id(), symbol)
+        self._phonemes[symbol] = phoneme
+        return phoneme
 
-if __name__ == "__main__":
-    inventory = [
-        IPAChar(descriptors="open front unrounded vowel"),
-        IPAChar(descriptors="close front unrounded vowel"),
-        IPAChar(descriptors="voiceless bilabial plosive consonant"),
-        IPAChar(descriptors="voiceless alveolar plosive consonant"),
-        IPAChar(descriptors="voiceless labiodental non-sibilant-fricative consonant"),
-        IPAChar(descriptors="voiceless bilabial non-sibilant-fricative consonant"),
-    ]
-    gen = PhonemeGenerator(inventory)
-    gen.constrain((PhonemeConstraint(Phonemes.CONSONANT, optional=True),
-                   PhonemeConstraint(Phonemes.VOWEL),),
-                  (PhonemeConstraint(Phonemes.CONSONANT, optional=False),
-                   PhonemeConstraint(Phonemes.VOWEL),
-                   PhonemeConstraint(Phonemes.CONSONANT, optional=True),))
-    random_words = gen.generate_random(3, 5)
-    for word in random_words:
-        gen.print_word(word)
+    def remove(self, symbol: str):
+        phoneme = self._phonemes.pop(symbol)
+        self._frequencies.pop(phoneme.id, None)
+
+    def set_symbols(self, symbols: list[str]):
+        invalid = [s for s in symbols if not is_valid_phoneme(s)]
+        if invalid:
+            raise ValueError(f"Not IPA consonants or vowels: {', '.join(repr(s) for s in invalid)}")
+        for symbol in [s for s in self._phonemes if s not in symbols]:
+            self.remove(symbol)
+        for symbol in symbols:
+            self.add(symbol)
+
+    def get(self, symbol: str) -> Phoneme | None:
+        return self._phonemes.get(symbol)
+
+    def frequency(self, symbol: str) -> float | None:
+        return self._frequencies.get(self._phonemes[symbol].id)
+
+    def set_frequency(self, symbol: str, frequency: float | None):
+        phoneme = self._phonemes[symbol]
+        if frequency is None:
+            self._frequencies.pop(phoneme.id, None)
+            return
+        frequency = float(frequency)
+        if not 0 < frequency < float("inf"):
+            raise ValueError(f"A Phoneme Frequency has to be a positive number, not {frequency}")
+        self._frequencies[phoneme.id] = frequency
+
+    def weights(self) -> dict[str, float]:
+        return {p.symbol: self._frequencies.get(p.id, 1.0) for p in self._phonemes.values()}
+
+    @property
+    def symbols(self) -> list[str]:
+        return list(self._phonemes)
+
+    def _restore(self, phoneme: Phoneme):
+        self._phonemes[phoneme.symbol] = phoneme
+
+    def __iter__(self) -> Iterator[Phoneme]:
+        return iter(list(self._phonemes.values()))
+
+    def __len__(self) -> int:
+        return len(self._phonemes)
+
+    def __contains__(self, symbol: str) -> bool:
+        return symbol in self._phonemes
+
+__all__ = ["TIE_BARS", "Phoneme", "PhonemeInventory", "ipa_char", "is_ipa_diacritic", "is_valid_phoneme"]

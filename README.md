@@ -1,162 +1,118 @@
-# Word Weaver
+# Wordweaver
 
 [![Build](https://github.com/PrestonHager/Wordweaver/actions/workflows/python-app-build.yml/badge.svg)](https://github.com/PrestonHager/Wordweaver/actions/workflows/python-app-build.yml)
 [![Test](https://github.com/PrestonHager/Wordweaver/actions/workflows/python-app.yml/badge.svg)](https://github.com/PrestonHager/Wordweaver/actions/workflows/python-app.yml)
 [![Documentation Status](https://readthedocs.org/projects/wordweaver-app/badge/?version=latest)](https://wordweaver-app.readthedocs.io/en/latest/?badge=latest)
 
-Your complete toolbox for creating conlangs.
+Wordweaver is a desktop app for inventing your own languages.
+An invented language is called a constructed language, or *conlang*: think of Elvish in *The Lord of the Rings*, Klingon in *Star Trek*, or Dothraki in *Game of Thrones*.
+Wordweaver helps you make one that hangs together, from its sounds and words to its grammar and writing system.
+
+It's for worldbuilders, fiction writers, game designers, tabletop RPG players, hobby conlangers, and linguistics students and teachers.
+You don't need a linguistics background to start.
+The tutorial and the Glossary in the docs explain each term, and you can pick sounds by clicking them on a chart instead of learning phonetic symbols first.
+
+With Wordweaver you can:
+
+- Pick the sounds your language uses, and the ways they can go together.
+- Generate new words that sound like they belong to the same language.
+- Build a dictionary, starting from ready-made lists of basic words to translate.
+- Set out the grammar: how words change for tense or number, and what order they go in.
+- Design a writing system, draw its letters or symbols, and turn it into a font and a keyboard layout you can type with.
+- Evolve a language over centuries into daughter languages, and see how each word changed.
+- Write and translate texts, with word-by-word glosses under each line.
+- Print a dictionary and a grammar sketch of your language as PDFs.
+
+![Wordweaver with a Language open](docs/source/_static/screenshots/overview.png)
+
+## Getting started
+
+Download Wordweaver for your computer from the [latest release][0]:
+
+- Windows: `Wordweaver-0.1.0-windows-x86_64-setup.exe`
+- macOS (Apple Silicon): `Wordweaver-0.1.0-macos.dmg`
+- Linux: `Wordweaver-0.1.0-linux-x86_64.AppImage`
+
+The builds aren't code signed yet, so Windows SmartScreen and macOS Gatekeeper warn you the first time you open Wordweaver.
+
+Then follow the [Getting Started tutorial][11] to make your first Language, and see the [User Guide][12] for every page of the app.
 
 ## Features
 
-- **Phonology**: Define your conlang's phonology.
-- **Grammar**: Define your conlang's grammar.
-- **Word Generator**: Generate words in your conlang based on your grammar and phonology.
-- **Dictionary**: Create and manage your conlang's lexicon.
-- **Sound Change Applier**: Apply sound changes to words in your conlang.
-- **Orthography**: Define your conlang's orthography.
-- **Text**: Write and translate text in your conlang.
-- **Export**: Export your conlang's data to a variety of formats.
+- **Phonology and Phonotactics**: pick your Phonemes from the IPA chart, group them into Phoneme Classes, add Allophones, Stress and Tone,
+  and set the Syllable Structures and Constraints that say which sounds can go together.
+- **Word Generator**: generate Forms that follow your Phonotactics and Phoneme Frequency, then save them as Entries or use them to fill unfinished ones.
+- **Lexicon and Concept Lists**: Entries with Forms, Glosses, Definitions and Tags, checked against your sounds,
+  with links to WordNet and Concepticon, and seeding from a Concept List such as the Swadesh list.
+- **Grammar**: Parts of Speech, Morphemes and Affixes, Grammatical Categories, Paradigm tables with Inflection Classes and Irregular Forms,
+  Derivation, Word Order and Morphological Type.
+- **Language families**: link daughter Languages to their parents on a family graph, write Sound Changes in standard notation or with a builder,
+  and Recalculate the daughters to see every Entry, Paradigm and Text change.
+  Semantic and Grammatical Changes, Intermediate Stages, Loanwords and Calques are there too.
+- **Scripts and Glyphs**: draw each Grapheme's Glyph with Bézier tools, freehand strokes or composed pieces,
+  then export the Script as an OpenType font and a keyboard layout for macOS, Windows and Linux.
+- **Orthographies**: spell your Language's Forms in a Script, as an alphabet, abjad, abugida, syllabary or logography,
+  with Spelling Rules for context, and read spelled text back into Forms.
+- **Texts**: write Sentences from your Entries and show them with Interlinear Glosses, exportable as PDF or LaTeX.
+- **Translator**: translate a sentence in your Gloss Language, like English, Spanish or French, into your Language, and fill any gaps it finds in your Lexicon.
+  Its Analyzer is an optional install that runs from source, see the Contributing guide.
+- **Exports**: a printable Dictionary PDF, a Grammar Sketch PDF, LIFT for other dictionary tools, and CSV.
+- **Wordweaver API**: work on a Project from Python, from an AI agent over MCP, or from the `wwapi` command. See the [API docs][13].
 
-## Installation
+See the [changelog](CHANGELOG.md) for everything in each release.
 
-Download the latest release from the [releases page][0] and run the installer.
-Open the application by searching for "Word Weaver" in the start menu or library.
+## Contributing
 
-## Development
+Bug reports, feature requests, code and documentation are all welcome.
+The [Contributing guide][14] covers setup, tests, the Translator's Analyzer, the Project file format, the docs and packaging.
 
-As an open-source project, we depend on the community for feedback such as bug reports and feature requests, as well as contributions such as code and documentation.
-If you would like to contribute, please follow the instructions below for setting up the development environment.
-If you only plan on writing documentation, you can skip the packaging step.
-
-### Prerequisites
-
-- [Python 3.12+][1]
-- [uv package manager][3] (recommended) or pip
-- [Nix][4] (optional, for Nix Flakes development)
-- [This repository][2]
-
-### Setup
-
-#### Option 1: Using Nix Flakes (Recommended)
-
-If you have Nix with flakes enabled, you can set up the development environment automatically:
+To run Wordweaver from source you need [uv][9], which installs Python 3.14 for you:
 
 ```bash
 git clone https://github.com/PrestonHager/Wordweaver.git
 cd Wordweaver
-nix develop
+uv run wordweaver
 ```
 
-This will drop you into a shell with all dependencies installed. Then install Python dependencies:
+## Bundled Concept Lists and texts
 
-```bash
-uv sync
-```
+To seed a Lexicon, Wordweaver comes with these Concepticon lists:
+Swadesh 100 (1955), Swadesh 215 (1955), Leipzig-Jakarta 100, Verb meanings 170, Pronouns 5, Concrete Nouns 200,
+Body, Color, and Emotion 220, and Gabelentz Fieldwork 1074.
 
-#### Option 2: Using uv (without Nix)
+To start a Text, it comes with these passages to translate:
+First Sentences (ten short everyday sentences), Aesop's *The North Wind and the Sun* in the English the International Phonetic Association has used since 1912,
+Schleicher's *The Sheep and the Horses* (1868) in English, and *The Tower of Babel* (Genesis 11:1–9) in the King James Version.
 
-Clone the repository and install the dependencies with uv:
+## Data and Credits
 
-```bash
-git clone https://github.com/PrestonHager/Wordweaver.git
-cd Wordweaver
-# Install uv if you haven't already
-curl -LsSf https://astral.sh/uv/install.sh | sh  # Unix/macOS
-# or: irm https://astral.sh/uv/install.ps1 | iex  # Windows
+The Swadesh 100 concept list in `src/concept_lists/` and the Concepticon concepts you can link to come from Concepticon.
+They're licensed under [CC BY 4.0][3].
 
-# Install dependencies
-uv sync
-```
+> List, Johann Mattis & Tjuka, Annika & Blum, Frederic & Kučerová, Alžběta & Ugarte, Carlos Barrientos & Rzymski, Christoph & Greenhill, Simon & Forkel, Robert (eds.) 2025. Concepticon v3.4.0. A Resource for the Linking of Concept Lists. Leipzig: Max Planck Institute for Evolutionary Anthropology. https://concepticon.clld.org
 
-#### Option 3: Using pip (legacy)
+Printable PDF exports, like the dictionary and the Grammar Sketch, are set in [Charis SIL][4], bundled in `src/fonts/charis_sil/`.
+It's © SIL International and licensed under the [SIL Open Font License 1.1][5], with the license next to the font in `OFL.txt`.
+The PDFs are made with [ReportLab][6], under the BSD license.
+The Translator's optional Analyzer uses [spaCy][8] and its `en_core_web_sm` pipeline, both under the MIT license,
+its Spanish pipeline `es_core_news_sm`, under the GPL 3.0, and its French pipeline `fr_core_news_sm`, under the LGPL for Linguistic Resources.
+Its optional LLM sense picker uses Anthropic's `anthropic` SDK, under the Apache License 2.0, and `keyring`, under the MIT license.
 
-```bash
-git clone https://github.com/PrestonHager/Wordweaver.git
-cd Wordweaver
-# Create a virtual environment and activate it
-python -m venv .venv
-source .venv/bin/activate   # or .venv\Scripts\activate on Windows
-pip install -e .
-```
+The passages in `src/translation_texts/` are in the public domain, or written for Wordweaver and released under [CC0 1.0][7].
+Each file says where its text is from and why it's free to use.
+The King James Version is in the public domain everywhere except the United Kingdom, where the Crown's letters patent still cover it.
 
-### Running and Testing
+To add another Concepticon list, run `uv run python scripts/make_concept_list.py <list ID> "<name>"`, like `Swadesh-1971-100 "Swadesh 100 (1971)"`.
 
-To run the application:
-
-```bash
-# With uv
-uv run python src/main.py
-
-# Or with pip (after installing)
-python src/main.py
-```
-
-To run the tests:
-
-```bash
-# With uv
-uv run python -m unittest discover test
-
-# Or with pip
-python -m unittest discover test
-```
-
-To lint the code, use `pylint`:
-
-```bash
-# With uv
-uv run pylint --rcfile=pylintrc src
-
-# Or with pip (after installing pylint)
-pylint --rcfile=pylintrc src
-```
-
-To build the documentation use the `sphinx-build` command:
-
-```bash
-# With uv
-uv run sphinx-build -b html docs docs/_build
-
-# Or with pip (after installing sphinx)
-sphinx-build -b html docs docs/_build
-```
-
-### Packaging
-
-To package the application, use the `pyinstaller` module.
-
-```bash
-# With uv
-uv run python -m PyInstaller Wordweaver.spec
-
-# Or with pip (after installing PyInstaller)
-python -m PyInstaller Wordweaver.spec
-```
-
-The packaged application will be in the `dist` directory.
-You can then use the built binary to run the application.
-
-When releasing new versions, update the version number in the `VERSION` file.
-The `src/VERSION` file is used only when running the application from source.
-The `VERSION` file is used when packaging the application with PyInstaller.
-
-To build an installer will depend on your operating system.
-You must run the appropriate command for your system:
-
-#### Windows
-
-Instructions coming soon!
-
-#### macOS
-
-Instructions coming soon!
-
-#### Linux
-
-Instructions coming soon!
-
-[0]: https://github.com/PrestonHager/Wordweaver/releases
-[1]: https://www.python.org/downloads/
-[2]: https://github.com/PrestonHager/Wordweaver
-[3]: https://docs.astral.sh/uv/
-[4]: https://nixos.org/download.html
+[0]: https://github.com/PrestonHager/Wordweaver/releases/latest
+[3]: https://creativecommons.org/licenses/by/4.0/
+[4]: https://software.sil.org/charis/
+[5]: https://openfontlicense.org
+[6]: https://www.reportlab.com/opensource/
+[7]: https://creativecommons.org/publicdomain/zero/1.0/
+[8]: https://spacy.io
+[9]: https://docs.astral.sh/uv/
+[11]: https://wordweaver-app.readthedocs.io/en/latest/getting_started.html
+[12]: https://wordweaver-app.readthedocs.io/en/latest/user_guide.html
+[13]: https://wordweaver-app.readthedocs.io/en/latest/wordweaver_api.html
+[14]: https://wordweaver-app.readthedocs.io/en/latest/contributing.html

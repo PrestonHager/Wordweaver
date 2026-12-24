@@ -1,49 +1,51 @@
-# This workflow will install Python dependencies, run tests and lint with a single version of Python
-# For more information see: https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-python
+# Build the Wordweaver executables and installers on Linux, macOS and Windows.
+# A push to main builds them as workflow artifacts.
+# A version tag (v0.1.0) builds them too, then puts them in a draft GitHub Release, with that version's notes from CHANGELOG.md, to check and publish by hand.
 
 name: Build
 
 on:
   push:
     branches: [ "main" ]
+    tags: [ "v*" ]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   build:
-    runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
         os:
           - ubuntu-latest
           - macos-latest
-        python-version: [ 3.13 ]
+          - windows-latest
+    runs-on: ${{ matrix.os }}
     steps:
     - uses: actions/checkout@v6
-    - name: Install Nix
-      uses: cachix/install-nix-action@v31
+    - name: Install uv and Python 3.14
+      uses: astral-sh/setup-uv@v7
       with:
-        extra_nix_config: |
-          experimental-features = nix-command flakes
-    - name: Setup Cachix
-      uses: cachix/cachix-action@v16
-      with:
-        name: wordweaver
-        authToken: '${{ secrets.CACHIX_AUTH_TOKEN }}'
-        skipPush: true
+        python-version: "3.14"
     - name: Install dependencies
       run: |
-        nix develop --command uv sync --extra dev
+        uv sync --locked
     - name: Build executable
       run: |
-        nix develop --command uv run python -m PyInstaller src/Wordweaver.spec
-    - name: Get version for macOS installer
+        uv run python -m PyInstaller --noconfirm Wordweaver.spec
+    - name: Get the version
       id: version
+      shell: bash
       run: |
-        echo "value=$(cat VERSION | tr -d '\n')" >> "$GITHUB_OUTPUT"
-      if: runner.os == 'macOS'
+        echo "value=$(tr -d '\r\n' < VERSION)" >> "$GITHUB_OUTPUT"
+    - name: Package the Linux executable
+      if: runner.os == 'Linux'
+      run: |
+        tar -czf "dist/Wordweaver-${{ steps.version.outputs.value }}-linux-x86_64.tar.gz" -C dist Wordweaver
     - name: Build macOS installer
+      if: runner.os == 'macOS'
       uses: akiojin/generate-mac-installer-github-action@v1.0.4
       with:
         output-directory: dist
@@ -51,26 +53,8 @@ jobs:
         bundle-path: Wordweaver.app
         identifier: com.prestonhager.wordweaver
         version: ${{ steps.version.outputs.value }}
-      if: runner.os == 'macOS'
-    - name: Upload artifacts
-      uses: actions/upload-artifact@v6
-      with:
-        name: wordweaver-${{ matrix.os }}
-        path: dist/Wordweaver*
-  build-windows:
-    # Because windows is *special* and can't use nix :(
-    runs-on: windows-latest
-    steps:
-    - uses: actions/checkout@v6
-    - name: Install Python and uv
-      run: |
-        choco install python --version=3.12.0
-        python -m pip install --upgrade pip
-        pip install uv
-    - name: Install dependencies
-      run: |
-        uv sync --extra dev
-    - name: Install Windows dependencies
+    - name: Install NSIS
+      if: runner.os == 'Windows'
       uses: MinoruSekine/setup-scoop@v4.0.2
       with:
         install_scoop: true
@@ -78,14 +62,41 @@ jobs:
         apps: nsis
         scoop_update: true
         update_path: true
-    - name: Build executable
-      run: |
-        uv run python -m PyInstaller src/Wordweaver.spec
     - name: Build Windows installer
+      if: runner.os == 'Windows'
       run: |
-        makensis src/wordweaver.nsi
+        makensis /NOCD src/wordweaver.nsi
     - name: Upload artifacts
       uses: actions/upload-artifact@v6
       with:
-        name: wordweaver-Windows
-        path: dist/Wordweaver*
+        name: wordweaver-${{ runner.os }}
+        path: |
+          dist/*.tar.gz
+          dist/*.pkg
+          dist/*.exe
+        if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+    - uses: actions/checkout@v6
+    - name: Download artifacts
+      uses: actions/download-artifact@v7
+      with:
+        path: artifacts
+        merge-multiple: true
+    - name: Make a draft release
+      env:
+        GH_TOKEN: ${{ github.token }}
+        TAG: ${{ github.ref_name }}
+      run: |
+        version="${TAG#v}"
+        # This version's section of CHANGELOG.md, from its heading up to the next one.
+        awk -v v="$version" '$0 ~ "^## \\[" v "\\]" {on=1; next} /^## \[/ {on=0} on' CHANGELOG.md > notes.md
+        test -s notes.md || { echo "CHANGELOG.md has no section for $version"; exit 1; }
+        ls -l artifacts
+        gh release create "$TAG" artifacts/* --draft --title "Wordweaver $version" --notes-file notes.md

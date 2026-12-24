@@ -5,7 +5,6 @@ let
   pythonPackages = ps: with ps; [
     pyqt6
     platformdirs
-    pyperclip
     # Note: ipapy is installed via git in pyproject.toml
   ];
 
@@ -15,7 +14,7 @@ let
 in
 pkgs.stdenv.mkDerivation {
   pname = "wordweaver";
-  version = builtins.readFile ../VERSION;
+  version = pkgs.lib.strings.trim (builtins.readFile ../VERSION);
 
   src = pkgs.lib.cleanSource ../.;
 
@@ -35,10 +34,6 @@ pkgs.stdenv.mkDerivation {
     pkgs.dbus
     pkgs.glib
     pkgs.qt6.full
-  ] ++ pkgs.lib.optionals pkgs.stdenv.isDarwin [
-    pkgs.darwin.apple_sdk.frameworks.Cocoa
-    pkgs.darwin.apple_sdk.frameworks.CoreFoundation
-    pkgs.darwin.apple_sdk.frameworks.ApplicationServices
   ];
 
   installPhase = ''
@@ -61,7 +56,7 @@ pkgs.stdenv.mkDerivation {
   meta = with pkgs.lib; {
     description = "A complete toolbox for all things conlang";
     homepage = "https://github.com/PrestonHager/Wordweaver";
-    license = licenses.mit;
+    license = licenses.gpl3Only;
     maintainers = [ ];
     platforms = platforms.unix;
   };

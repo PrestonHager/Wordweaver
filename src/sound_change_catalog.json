@@ -1,0 +1,254 @@
+{
+  "about": "The Change catalog. Most entries are common kinds of historical sound change, with their technical name, a plain description, and template Changes in Sound Change notation that run in order. Classes are written by the default labels (C, V, N, S, F, L) and sounds are free IPA. The example is one made-up Form before and after the template Changes. An entry with a \"kind\" is another kind of Language Change. \"semantic\" entries are the named kinds of Semantic Change, and the name says which: their template is a new Definition you write in your own words, so they have no Changes here, and their example is a Gloss before and after. \"semantic split\" and \"semantic merger\" split a Polysemous Entry's Definitions into separate Entries or merge two of them, and their example is a word before and after. \"leveling\" needs no template, \"category\" and \"value\" are Category Changes written like +Value Number: dual (DU), and \"analogy\", \"inflection class merge\", \"fusion\", and \"reanalysis\" have a \"template\" to show what their own dialog fills in, instead of Sound Changes. Add an entry here and it shows up in the app.",
+  "entries": [
+    {
+      "name": "Assimilation",
+      "description": "a sound becomes more like a sound next to it",
+      "changes": ["n > m / _p"],
+      "example": ["kanpo", "kampo"]
+    },
+    {
+      "name": "Dissimilation",
+      "description": "a sound becomes less like a sound near it",
+      "changes": ["n > l / _m"],
+      "example": ["anma", "alma"],
+      "note": "Dissimilation often works at a distance, like r…r becoming l…r. A context can only look at the sound right next to it for now."
+    },
+    {
+      "name": "Lenition",
+      "description": "a sound softens",
+      "changes": ["p > b / V_V"],
+      "example": ["lupu", "lubu"]
+    },
+    {
+      "name": "Fortition",
+      "description": "a sound hardens",
+      "changes": ["j > d͡ʒ / #_"],
+      "example": ["jugu", "d͡ʒugu"]
+    },
+    {
+      "name": "Elision",
+      "description": "a sound is dropped",
+      "changes": ["h > ∅"],
+      "example": ["hora", "ora"]
+    },
+    {
+      "name": "Apocope",
+      "description": "a sound at the end of a word is dropped, a kind of elision",
+      "changes": ["V > ∅ / _#"],
+      "example": ["kantare", "kantar"]
+    },
+    {
+      "name": "Syncope",
+      "description": "a sound in the middle of a word is dropped, a kind of elision",
+      "changes": ["V > ∅ / C_C {unstressed}"],
+      "example": ["kalida", "kalda"],
+      "note": "It finds Stress with the parent's stress rule, so the parent needs Stress turned on and Syllable Structures to split Forms with. The example has Stress on the first syllable."
+    },
+    {
+      "name": "Aphaeresis",
+      "description": "a sound at the start of a word is dropped, a kind of elision",
+      "changes": ["V > ∅ / #_"],
+      "example": ["episkopo", "piskopo"]
+    },
+    {
+      "name": "Epenthesis",
+      "description": "a sound is added",
+      "changes": ["∅ > e / #_s"],
+      "example": ["skola", "eskola"]
+    },
+    {
+      "name": "Metathesis",
+      "description": "two sounds swap places",
+      "changes": ["ks > sk"],
+      "example": ["aksian", "askian"]
+    },
+    {
+      "name": "Palatalization",
+      "description": "a sound moves toward the roof of the mouth, usually before i or e",
+      "changes": ["k > t͡ʃ / _i"],
+      "example": ["kino", "t͡ʃino"]
+    },
+    {
+      "name": "Merger",
+      "description": "two sounds become one",
+      "changes": ["ɛ > e"],
+      "example": ["pɛde", "pede"]
+    },
+    {
+      "name": "Split",
+      "description": "one sound becomes two, depending on where it is",
+      "changes": ["s > h / #_"],
+      "example": ["seks", "heks"],
+      "note": "The s stays an s everywhere else, so one old sound is now two."
+    },
+    {
+      "name": "Chain shift",
+      "description": "several sounds move, each into the place of the next",
+      "changes": ["e > i", "ɛ > e", "a > ɛ"],
+      "example": ["mɛke", "meki"],
+      "note": "The order matters. Each sound moves before the one behind it takes its place, so no two of them merge."
+    },
+    {
+      "name": "Monophthongization",
+      "description": "two vowels become one",
+      "changes": ["ai > e"],
+      "example": ["kaisar", "kesar"]
+    },
+    {
+      "name": "Diphthongization",
+      "description": "one vowel breaks into two",
+      "changes": ["e > ie"],
+      "example": ["petra", "pietra"]
+    },
+    {
+      "name": "Compensatory lengthening",
+      "description": "a sound is dropped and the vowel before it gets longer",
+      "changes": ["V > {long} / _s{Coda}", "s > ∅ / {Coda}"],
+      "example": ["masta", "maːta"],
+      "note": "The parent needs Syllable Structures, so the Changes can tell which /s/ ends a syllable."
+    },
+    {
+      "name": "Tonogenesis",
+      "description": "a lost sound leaves a tone on the vowel before it",
+      "changes": ["V > {tone ˩} / _ʔ", "ʔ > ∅"],
+      "example": ["kaʔ", "ka˩"],
+      "note": "The parent needs Syllable Structures to put the tone on a syllable. Write another tone in place of ˩, like ˥ for a high one."
+    },
+    {
+      "name": "Broadening",
+      "kind": "semantic",
+      "description": "a word's meaning gets wider",
+      "example": ["mastiff", "dog"],
+      "note": "English dog once meant one strong breed of dog, a bit like mastiff. Write the wider meaning, and Scope the Change to the words it hits."
+    },
+    {
+      "name": "Narrowing",
+      "kind": "semantic",
+      "description": "a word's meaning gets narrower",
+      "example": ["food", "meat"],
+      "note": "English meat once meant any food."
+    },
+    {
+      "name": "Amelioration",
+      "kind": "semantic",
+      "description": "a word's meaning gets nicer",
+      "example": ["foolish", "nice"],
+      "note": "English nice once meant foolish."
+    },
+    {
+      "name": "Pejoration",
+      "kind": "semantic",
+      "description": "a word's meaning gets worse",
+      "example": ["blessed", "silly"],
+      "note": "English silly once meant blessed."
+    },
+    {
+      "name": "Metaphor",
+      "kind": "semantic",
+      "description": "a word gains a meaning by likeness",
+      "example": ["foot", "foot of a hill"],
+      "note": "Write the whole Definition the word ends up with. It can keep the old Gloss next to the new one."
+    },
+    {
+      "name": "Metonymy",
+      "kind": "semantic",
+      "description": "a word gains a meaning by association",
+      "example": ["crown", "the monarch"],
+      "note": "Write the whole Definition the word ends up with. It can keep the old Gloss next to the new one."
+    },
+    {
+      "name": "Semantic split",
+      "kind": "semantic split",
+      "template": "Definitions → a new Entry each",
+      "description": "a word with several meanings becomes separate words",
+      "example": ["bank 'shore; money-changer's bench'", "bank 'shore' and bank 'money-changer's bench'"],
+      "note": "Pick a Polysemous Entry and which of its Definitions go to each new Entry. It keeps the rest, and its ID, and each new Entry has the same Form and an inherited Etymon to it."
+    },
+    {
+      "name": "Semantic merger",
+      "kind": "semantic merger",
+      "template": "Definitions 1 + 2 → one",
+      "description": "two of a word's meanings become one",
+      "example": ["'shade; shadow'", "'shade, shadow'"],
+      "note": "Pick the two Definitions by number. The merged one takes both of their Glosses, and Entries with fewer Definitions are left alone."
+    },
+    {
+      "kind": "leveling",
+      "name": "Leveling",
+      "description": "irregular forms in a Paradigm become regular, like feet becoming foots",
+      "note": "A Grammatical Change. It takes away the Irregular Forms that the Changes before it made, so put it after them. Pick a Scope to level only some Entries. Hand-made Irregular Forms and Suppletion stay, unless a Sporadic Scope picks the Entry."
+    },
+    {
+      "kind": "category",
+      "name": "Category innovation",
+      "description": "the language starts marking a new kind of distinction, like aspect on verbs",
+      "changes": ["+Category Aspect [Verb]: perfective (PFV), imperfective (IPFV)"],
+      "note": "Write the parent's own Part of Speech names in the brackets. No rule marks the new Values yet, so give the daughter rules for them after Recalculating."
+    },
+    {
+      "kind": "category",
+      "name": "Category loss",
+      "description": "the language stops marking a whole kind of distinction, like case",
+      "changes": ["-Category Case"],
+      "note": "Its Values go too, with every Inflection rule and Paradigm cell that marks them."
+    },
+    {
+      "kind": "value",
+      "name": "Value innovation",
+      "description": "a Category gains a new Value, like a dual next to singular and plural",
+      "changes": ["+Value Number: dual (DU)"],
+      "note": "Its Paradigm cells start out as the bare Form, until the daughter has a rule for it."
+    },
+    {
+      "kind": "value",
+      "name": "Value loss",
+      "description": "a Category loses one of its Values, like the dual",
+      "changes": ["-Value Number: dual"],
+      "note": "Its Paradigm cells go, with every Inflection rule that marks it, even one that marks it with other Values."
+    },
+    {
+      "kind": "fusion",
+      "name": "Fusion",
+      "description": "two Affixes used together merge into one",
+      "template": "-ta + -pi > -tapi",
+      "example": ["kata-ta-pi", "kata-tapi"],
+      "note": "A Grammatical Change: pick two of the parent's Affixes that its Inflection rules use together. The fused Affix marks both their Values at once, like PST.PL, so agglutinative grammar becomes fusional."
+    },
+    {
+      "kind": "grammaticalization",
+      "name": "Grammaticalization",
+      "description": "a full word wears down into a grammar marker, like going to becoming the future gonna",
+      "template": "word > suffix = Category: Value",
+      "note": "A Grammatical Change: pick one of the parent's words, how its Affix attaches, and the Value it marks, or a new one. The word stays, and the daughter also gets the Affix and an Inflection rule that attaches it. Sound Changes after this one wear the Affix down. It can be typed too, like Grammaticalize ɡoɪŋ > suffix = Tense: +future (FUT)."
+    },
+    {
+      "name": "Reanalysis",
+      "kind": "reanalysis",
+      "description": "a word's parts get reinterpreted, like a napron becoming an apron",
+      "template": "a+napron → an+apron",
+      "note": "Pick a word and mark where its new Morpheme boundaries go. Its Form doesn't change, only its breakdown, and a part that isn't one of the old Morphemes becomes a new one."
+    },
+    {
+      "kind": "analogy",
+      "name": "Analogy",
+      "description": "words take on the pattern of another Inflection Class, like dived becoming dove after drove",
+      "template": "Analogy → model Class",
+      "note": "A Grammatical Change. Pick the model Class, then a Scope for the words that move. They inflect by the model's rules from then on, which can spread an irregular pattern as well as a regular one. Only words of the model's Part of Speech move."
+    },
+    {
+      "kind": "inflection class merge",
+      "name": "Inflection Class Merge",
+      "description": "two Inflection Classes fall together into one",
+      "template": "merged Class → surviving Class",
+      "note": "A Grammatical Change. Pick the Class that goes and the one of the same Part of Speech it merges into. Its words inflect by the surviving Class's rules, and it's gone from the daughter with its rules. A Part of Speech's default Class can't go, but others can merge into it."
+    },
+    {
+      "kind": "word order shift",
+      "name": "Word Order Shift",
+      "description": "the usual order of subject, verb, and object changes",
+      "template": "SOV > SVO",
+      "note": "A Syntactic Change. Pick the Word Order it shifts from and to. It only runs where the Word Order is the first one by then. Carried Texts follow it: it finds each Sentence's verb, subject, and object by their Parts of Speech, and leaves a Sentence it can't sort out in the old order."
+    }
+  ]
+}

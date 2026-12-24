@@ -1,0 +1,23 @@
+{
+  "id": "first-sentences",
+  "name": "First Sentences",
+  "description": "Ten short everyday sentences for a brand new language, with simple words and no tricky grammar.",
+  "source": "Written for Wordweaver.",
+  "license": "CC0-1.0",
+  "license_note": "Written for Wordweaver and dedicated to the public domain under CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/), so you can use your translations of it however you like.",
+  "attribution": "Wordweaver.",
+  "words": ["good", "morning", "sun", "warm", "today", "I", "see", "dog", "big", "child", "drink", "water", "we", "eat", "bread",
+            "fish", "she", "walk", "river", "they", "sleep", "night", "where", "house", "thank", "friend"],
+  "sentences": [
+    "Good morning.",
+    "The sun is warm today.",
+    "I see a dog.",
+    "The dog is big.",
+    "The child drinks water.",
+    "We eat bread and fish.",
+    "She walks to the river.",
+    "They sleep at night.",
+    "Where is my house?",
+    "Thank you, friend."
+  ]
+}

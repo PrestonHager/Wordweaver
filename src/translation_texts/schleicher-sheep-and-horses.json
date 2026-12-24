@@ -1,0 +1,19 @@
+{
+  "id": "schleicher-sheep-and-horses",
+  "name": "The Sheep and the Horses",
+  "description": "Schleicher's fable, the short story linguists retell in each new reconstruction of Proto-Indo-European, in English.",
+  "source": "August Schleicher, \"Eine fabel in indogermanischer ursprache\", Beiträge zur vergleichenden Sprachforschung 5 (1868), pages 206–208, which gives the fable with a word-for-word German translation. The English here was translated for Wordweaver from that German.",
+  "license": "Public domain",
+  "license_note": "Schleicher's fable and its German translation were published in 1868, so they're in the public domain. The English translation was written for Wordweaver and is dedicated to the public domain under CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/). It follows Schleicher's 1868 version, which has no hill: that was added in later retellings.",
+  "attribution": "August Schleicher, 1868. English translation for Wordweaver.",
+  "words": ["sheep", "wool", "see", "horse", "pull", "heavy", "wagon", "carry", "big", "load", "man", "quick", "say", "heart", "ache",
+            "drive", "listen", "master", "make", "warm", "coat", "hear", "flee", "field"],
+  "sentences": [
+    "A sheep that had no wool saw horses.",
+    "One was pulling a heavy wagon, one was carrying a big load, and one was carrying a man quickly.",
+    "The sheep said to the horses: \"My heart aches, seeing a man drive horses.\"",
+    "The horses said: \"Listen, sheep! Our hearts ache when we see this: a man, the master, makes the wool of the sheep into a warm coat for himself.\"",
+    "\"And the sheep has no wool.\"",
+    "When it heard this, the sheep fled into the field."
+  ]
+}

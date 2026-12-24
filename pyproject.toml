@@ -3,36 +3,83 @@ name = "wordweaver"
 version = "0.1.0"
 description = "A complete toolbox for all things conlang"
 readme = "README.md"
-requires-python = ">=3.13"
-license = {text = "MIT"}
+requires-python = ">=3.14"
+license = {file = "LICENSE"}
 authors = [
     {name = "Preston Hager", email = "preston@prestonhager.com"}
 ]
 dependencies = [
-    "PyQt6>=6.9.0",
-    "platformdirs>=4.0.0",
-    "pyperclip>=1.11.0",
-    "ipapy @ git+https://github.com/PrestonHager/ipapy@v0.0.10.0",
+    "fonttools>=4.69.1",
+    "ipa3>=0.1.0",
+    "platformdirs>=4.14.5",
+    "protobuf>=7.36.2",
+    "pyqt6>=6.12.1",
+    "reportlab>=5.1.2",
+    "skia-pathops>=0.9.2",
+    "wn>=1.1.1",
 ]
 
+# The Translator's real Analyzer (#277). Optional, so the app installs without it: `uv sync --extra translator`.
+# spaCy's pipelines, one per Gloss Language the Translator reads (#281), aren't on PyPI, so tool.uv.sources fetches them from spaCy's own releases.
+# They all work offline once installed. To support another Gloss Language, see translator/nlp_analyzer.py's SPACY_PIPELINES.
+# anthropic and keyring are for the optional LLM sense picker (#280, ADR 0010), which is off until you turn it on.
 [project.optional-dependencies]
-dev = [
-    "sphinx>=8.0.0",
-    "PyInstaller>=6.16.0",
-    "pylint>=3.0.0",
-    "flake8>=7.3.0",
+# For building the documentation, like Read the Docs does: `pip install .[docs]`. `uv sync` installs it with the dev group.
+docs = [
+    "sphinx>=9.2.0",
 ]
+translator = [
+    "spacy>=3.8.18",
+    "en-core-web-sm>=3.8.0",
+    "es-core-news-sm>=3.8.0",
+    "fr-core-news-sm>=3.8.0",
+    "anthropic>=2.14.0",
+    "keyring>=25.0.0",
+]
+
+[project.scripts]
+wordweaver = "main:main"
+# The Wordweaver API (ADR 0011): a command for one operation at a time, and an MCP server over stdio.
+wwapi = "wwapi.cli:entry_point"
+wwapi-mcp = "wwapi.mcp_server:entry_point"
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
-[tool.hatch.metadata]
-allow-direct-references = true
-
+# The app's modules import each other by their bare names (`import descent`), so the whole of src goes in at the top level.
 [tool.hatch.build.targets.wheel]
-packages = ["src"]
+only-include = ["src"]
+sources = ["src"]
 
-[tool.pylint]
-max-line-length = 120
+[tool.uv.sources]
+en-core-web-sm = { url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" }
+es-core-news-sm = { url = "https://github.com/explosion/spacy-models/releases/download/es_core_news_sm-3.8.0/es_core_news_sm-3.8.0-py3-none-any.whl" }
+fr-core-news-sm = { url = "https://github.com/explosion/spacy-models/releases/download/fr_core_news_sm-3.8.0/fr_core_news_sm-3.8.0-py3-none-any.whl" }
 
+[dependency-groups]
+# PyInstaller builds the release executables (Wordweaver.spec); flake8 and pylint lint in CI.
+dev = [
+    "flake8>=7.3.0",
+    "pyinstaller>=6.22.3",
+    "pylint>=3.0.0",
+    "sphinx>=9.2.0",
+    "grpcio-tools>=1.85.1",
+    "lxml>=6.2.0",
+    "pypdf>=7.2.0",
+]
+
+# Pyright is what Pylance runs, so `uvx pyright` shows the same errors as VS Code.
+# NOTE: the PyQt6 6.12 stubs have two bugs, `pyqtSignal()` wants an `arguments` keyword and
+# `QWidget.__init__` types `parent` as `Self`. Lines that hit them have a narrow `pyright: ignore`.
+[tool.pyright]
+include = ["src", "test", "scripts"]
+exclude = ["**/__pycache__", ".venv", ".claude", "build", "dist", "docs", "tools"]
+extraPaths = ["src"]
+venvPath = "."
+venv = ".venv"
+# Tests look things up and use them straight away. If one comes back None the test fails anyway, so don't flag it.
+executionEnvironments = [
+    { root = "test", extraPaths = ["src"], reportOptionalMemberAccess = false },
+    { root = "." },
+]

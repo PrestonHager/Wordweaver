@@ -1,11 +1,12 @@
-# This workflow will install Python dependencies, run tests and lint with a single version of Python
-# For more information see: https://docs.github.com/en/actions/automating-builds-and-tests/building-and-testing-python
+# Lint and run the tests with the Python and the locked dependencies the project uses (pyproject.toml, uv.lock).
 
 name: Test
 
 on:
+  push:
+    branches: [ "dev" ]
   pull_request:
-    branches: [ "main" ]
+    branches: [ "main", "dev" ]
 
 permissions:
   contents: read
@@ -14,43 +15,26 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v3
-    - name: Install Nix
-      uses: cachix/install-nix-action@v27
+    - uses: actions/checkout@v6
+    - name: Install uv and Python 3.14
+      uses: astral-sh/setup-uv@v7
       with:
-        extra_nix_config: |
-          experimental-features = nix-command flakes
-    - name: Setup Cachix
-      uses: cachix/cachix-action@v15
-      with:
-        name: wordweaver
-        authToken: '${{ secrets.CACHIX_AUTH_TOKEN }}'
-        skipPush: true
+        python-version: "3.14"
+    - name: Install the libraries Qt needs
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3
     - name: Install dependencies
       run: |
-        nix develop --command uv sync --extra dev
+        uv sync --locked
     - name: Lint with flake8
       run: |
-        echo "Running flake8 linter on src"
-        nix develop --command bash -c "
-          uv run flake8 src --count --select=E9,F63,F7,F82 --show-source --statistics &&
-          uv run flake8 src --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics
-        "
-        echo "Running flake8 linter on test"
-        nix develop --command bash -c "
-          uv run flake8 test --count --select=E9,F63,F7,F82 --show-source --statistics &&
-          uv run flake8 test --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics
-        "
-    - name: Lint with pylint
-      run: |
-        echo "Running pylint linter on src"
-        nix develop --command bash -c "
-          uv run pylint src --exit-zero
-        "
-        echo "Running pylint linter on test"
-        nix develop --command bash -c "
-          uv run pylint test --exit-zero
-        "
+        # Stop the build if there are Python syntax errors or undefined names.
+        uv run flake8 src test scripts --count --select=E9,F63,F7,F82 --show-source --statistics
+        # The rest are warnings only. The GitHub editor is 127 characters wide.
+        uv run flake8 src test scripts --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics
     - name: Test with unittest
+      env:
+        QT_QPA_PLATFORM: offscreen
       run: |
-        nix develop --command uv run python -m unittest discover test
+        uv run python -m unittest discover -s test -t .

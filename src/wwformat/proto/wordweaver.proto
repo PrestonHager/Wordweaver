@@ -1,0 +1,1369 @@
+// wordweaver.proto
+//
+// Payload messages for the v1 .wwproj chunks (see ADR 0003).
+// Each chunk type in wwformat/registry.py maps to one message here.
+//
+// After editing this file, regenerate wordweaver_pb2.py from the repo root:
+//   uv run python -m grpc_tools.protoc -I src/wwformat/proto --python_out=src/wwformat src/wwformat/proto/wordweaver.proto
+//
+// Conventions, so the record tables stay generic:
+// - Fields holding text are uint32 indexes into the string table, where 0 is "".
+// - Every record has a stable `uint64 id = 1` that's unique in the Project.
+// - Every table message is just `repeated <Record> records = 1`.
+// - Only add new fields; never renumber or reuse a field number.
+
+syntax = "proto3";
+
+package wordweaver.v1;
+
+// Chunk STRING_TABLE. Holds the strings for indexes 1..n, since 0 is always "".
+message StringTable {
+  repeated string strings = 1;
+}
+
+// Chunk PROJECT.
+message ProjectInfo {
+  uint32 name = 1;
+  // The next unused record ID, so IDs are never reused after a delete.
+  uint64 next_id = 2;
+  // The Gloss Language as a BCP 47 code, like "en". Empty means English, so older files load as English.
+  uint32 gloss_language = 3;
+  // Fields 25-29 are for Glyphs and fonts (spec #24).
+  // The last automatic Private Use Area code point given to a Grapheme, so they're never handed out twice,
+  // even after their Grapheme is removed. 0 means none has been yet.
+  uint32 last_private_use_code_point = 25;
+}
+
+// A label for a Language. It doesn't change how the Language works.
+// LANGUAGE is 0 so a Language saved without a kind loads as a plain Language.
+enum LanguageKind {
+  LANGUAGE_KIND_LANGUAGE = 0;
+  LANGUAGE_KIND_PROTO_LANGUAGE = 1;
+  LANGUAGE_KIND_DIALECT = 2;
+  LANGUAGE_KIND_CREOLE = 3;
+}
+
+// Which syllable of a Form gets Stress. The values match StressRule in phonotactics.py.
+enum StressRule {
+  STRESS_RULE_INITIAL = 0;
+  STRESS_RULE_FINAL = 1;
+  STRESS_RULE_PENULTIMATE = 2;
+  STRESS_RULE_ANTEPENULTIMATE = 3;
+  STRESS_RULE_FREE = 4;
+}
+
+// The basic order of subject, verb, and object. The values match WordOrder in grammar.py.
+enum WordOrder {
+  WORD_ORDER_SOV = 0;
+  WORD_ORDER_SVO = 1;
+  WORD_ORDER_VSO = 2;
+  WORD_ORDER_VOS = 3;
+  WORD_ORDER_OVS = 4;
+  WORD_ORDER_OSV = 5;
+  WORD_ORDER_FREE = 6;
+}
+
+// How a Language builds words. The values match MorphologicalType in grammar.py.
+enum MorphologicalType {
+  MORPHOLOGICAL_TYPE_AGGLUTINATIVE = 0;
+  MORPHOLOGICAL_TYPE_ISOLATING = 1;
+  MORPHOLOGICAL_TYPE_FUSIONAL = 2;
+  MORPHOLOGICAL_TYPE_POLYSYNTHETIC = 3;
+}
+
+message Language {
+  uint64 id = 1;
+  uint32 name = 2;
+  LanguageKind kind = 3;
+  // The first of the IDs held back for this Language's default Phoneme Classes.
+  // Default Classes aren't saved, so this keeps their IDs the same across loads.
+  // 0 means the file is from before Phoneme Classes.
+  uint64 default_class_ids_start = 4;
+  // Suprasegmentals, which are Language-wide for now.
+  bool stress = 5;
+  // The tones' names. Empty means the Language doesn't use Tone.
+  repeated uint32 tones = 6;
+  bool length = 7;
+  // The stress rule from the Phonotactics. Files from before it load as initial stress.
+  StressRule stress_rule = 8;
+  // The Grammar's Word Order and Morphological Type. Files from before them load as SOV and agglutinative.
+  WordOrder word_order = 9;
+  MorphologicalType morphological_type = 10;
+  // The primary Orthography's ID. 0 means the first one is primary, or the Language has none.
+  uint64 primary_orthography_id = 25;
+  // Fields 55-64 are for exports (spec #25).
+  // A random UUID for the Language, as its 16 bytes, so exports like LIFT can give its records IDs that are unique
+  // across every Project. Empty means the file is from before it, and the Language gets a new one when it's loaded.
+  bytes uuid = 55;
+  // A short description of the Language, for the title page of its exports. 0 means it has none.
+  uint32 description = 57;
+  // The Grammar Sketch's sections that are turned off or have notes. A section that isn't here is on with no notes,
+  // so files from before the Grammar Sketch load with every section on.
+  repeated GrammarSketchSection grammar_sketch_sections = 63;
+  // Fields 70-74 are for Descriptors (#323).
+  // The user's own named Descriptors, like Era or Region, in their order. Files from before them have none.
+  repeated Descriptor descriptors = 70;
+}
+
+// One Descriptor of a Language or a Script: its name and its value, both string indexes.
+message Descriptor {
+  uint32 name = 1;
+  uint32 value = 2;
+}
+
+// One Grammar Sketch section's choice and notes, in a Language.
+message GrammarSketchSection {
+  // The section's key, like "phoneme_inventory". It's kept even when this version doesn't know the section.
+  uint32 key = 1;
+  // Whether the section is turned off. It's off rather than on, so a section that's left out is on.
+  bool off = 2;
+  // The section's notes. 0 means it has none.
+  uint32 notes = 3;
+}
+
+// Chunk LANGUAGES.
+message LanguageTable {
+  repeated Language records = 1;
+}
+
+message Phoneme {
+  uint64 id = 1;
+  uint64 language_id = 2;
+  // The Phoneme's IPA symbol.
+  uint32 symbol = 3;
+  // How common the Phoneme is, as a weight. Left out means it has no Frequency and counts the same as the others.
+  optional double frequency = 4;
+}
+
+// Chunk PHONEMES.
+message PhonemeTable {
+  repeated Phoneme records = 1;
+}
+
+// A Phoneme Class the user made, or a default one they changed.
+// Untouched default Classes aren't saved, since they're rebuilt from IPA features on load.
+message PhonemeClass {
+  uint64 id = 1;
+  uint64 language_id = 2;
+  uint32 name = 3;
+  // For a default Class, which one it is, like "nasal". 0 for the user's own Classes.
+  uint32 default_key = 4;
+  // Whether phoneme_ids is the Class's whole membership.
+  // A default Class that was only renamed leaves this off and keeps filling in from IPA features.
+  bool hand_edited = 5;
+  repeated uint64 phoneme_ids = 6;
+  // The short label Syllable Structures use, like "C". Left out means a default Class keeps its default label.
+  optional uint32 label = 7;
+}
+
+// Chunk PHONEME_CLASSES.
+message PhonemeClassTable {
+  repeated PhonemeClass records = 1;
+}
+
+// Whether an Entry is a word, a Root, or an Affix. The values match MorphemeRole in lexicon.py.
+// WORD is 0, so Entries saved before Morphemes load as words.
+enum MorphemeRole {
+  MORPHEME_ROLE_WORD = 0;
+  MORPHEME_ROLE_ROOT = 1;
+  MORPHEME_ROLE_AFFIX = 2;
+}
+
+// How an Affix attaches to a Root. The values match AffixType in lexicon.py.
+enum AffixType {
+  AFFIX_TYPE_NONE = 0;
+  AFFIX_TYPE_PREFIX = 1;
+  AFFIX_TYPE_SUFFIX = 2;
+  AFFIX_TYPE_INFIX = 3;
+  AFFIX_TYPE_CIRCUMFIX = 4;
+}
+
+// Which side of which matching sound in the Root an infix goes on.
+enum InfixEdge {
+  INFIX_EDGE_NONE = 0;
+  INFIX_EDGE_AFTER_FIRST = 1;
+  INFIX_EDGE_BEFORE_FIRST = 2;
+  INFIX_EDGE_AFTER_LAST = 3;
+  INFIX_EDGE_BEFORE_LAST = 4;
+}
+
+message Entry {
+  uint64 id = 1;
+  uint64 language_id = 2;
+  // The Form, one IPA symbol per Phoneme, in order.
+  repeated uint32 form = 3;
+  // The IDs of the Entry's Tags, in the order they were added.
+  // They live on the Entry, so tagging one Entry only changes that Entry's record.
+  repeated uint64 tag_ids = 4;
+  // The ID of the Entry's Part of Speech, from its Language's Grammar. 0 means it doesn't have one.
+  uint64 part_of_speech_id = 5;
+  MorphemeRole morpheme_role = 6;
+  // Only set on Affixes.
+  AffixType affix_type = 7;
+  // For a word, the Root and Affix Entries it's built from, in order. They're in the same Language.
+  repeated uint64 morpheme_ids = 8;
+  // The ID of the Inflection Class the Entry picked, from its Part of Speech's Classes. 0 means it uses the default.
+  uint64 inflection_class_id = 9;
+  // The Entry this one was derived from, in the same Language. 0 means it wasn't, or its source was removed.
+  uint64 derived_from_id = 10;
+  // The Derivation rule this Entry was made with. 0 means it wasn't, or the rule was removed.
+  uint64 derivation_rule_id = 11;
+  // Where an infix goes into the Root, like after the first sound in a Phoneme Class. Only set on infixes.
+  // NONE means it doesn't have a position yet, and so do files from before Infix Positions.
+  InfixEdge infix_edge = 12;
+  // The ID of the Phoneme Class the infix goes by, in the same Language.
+  uint64 infix_class_id = 13;
+  // How many of a circumfix's Form Phonemes are its front part, like 2 for /get/ as ge-…-t. The rest are its back part.
+  // Only set on circumfixes, and it leaves at least one Phoneme in each part.
+  // 0 means it isn't split yet, and so do files from before circumfix parts.
+  uint32 circumfix_split = 14;
+  // An Entry a Language Change made in a daughter, like a Morpheme a Reanalysis split off or one a Semantic split gave some of a
+  // Polysemous Entry's Definitions: the Change's ID, and which of its Entries it is.
+  // 0 means a Change didn't make it. Recalculation finds it again by these, so it keeps its ID.
+  uint64 made_by_change_id = 42;
+  uint32 made_part = 43;
+}
+
+// Chunk ENTRIES.
+message EntryTable {
+  repeated Entry records = 1;
+}
+
+// The open dictionary a Concept Reference points into.
+// NONE is 0, so a Definition saved without a reference loads without one.
+enum ConceptSource {
+  CONCEPT_SOURCE_NONE = 0;
+  CONCEPT_SOURCE_OPEN_ENGLISH_WORDNET = 1;
+  CONCEPT_SOURCE_OPEN_MULTILINGUAL_WORDNET = 2;
+  CONCEPT_SOURCE_CONCEPTICON = 3;
+}
+
+// An Entry's Definitions are kept in `position` order, then ID order for any ties.
+message Definition {
+  uint64 id = 1;
+  uint64 entry_id = 2;
+  repeated uint32 glosses = 3;
+  // Where the Definition goes among its Entry's Definitions, starting at 0.
+  uint32 position = 4;
+  // Technical linguistic terms, in order.
+  repeated uint32 terms = 5;
+  // A free-text description.
+  uint32 description = 6;
+  // An optional Concept Reference: the source, plus that source's own ID, like "oewn-09213565-n".
+  ConceptSource concept_source = 7;
+  uint32 concept_id = 8;
+}
+
+// Chunk DEFINITIONS.
+message DefinitionTable {
+  repeated Definition records = 1;
+}
+
+// A Tag belongs to the Project, so every Language can use it.
+message Tag {
+  uint64 id = 1;
+  uint32 name = 2;
+}
+
+// Chunk TAGS.
+message TagTable {
+  repeated Tag records = 1;
+}
+
+enum ContextKind {
+  // Nothing in particular, so anything can be there.
+  CONTEXT_ANYTHING = 0;
+  CONTEXT_WORD_BOUNDARY = 1;
+  CONTEXT_PHONEME = 2;
+  CONTEXT_PHONEME_CLASS = 3;
+  // An IPA sound that doesn't have to be a Phoneme of any Language. Only Sound Changes use it.
+  CONTEXT_SOUND = 4;
+}
+
+// One side of a rule's context. Sound Changes use it for their targets too.
+message ContextSide {
+  ContextKind kind = 1;
+  // The Phoneme's or Phoneme Class's ID, for those kinds.
+  uint64 id = 2;
+  // The sound's IPA, as a string index, for CONTEXT_SOUND.
+  uint32 symbol = 3;
+  // What its syllable has to be like, for a Sound Change's context sides, like the s{Coda} in V > {long} / _s{Coda}.
+  SyllableConditions conditions = 4;
+  // 5 to 9 are held for Sound Change contexts.
+}
+
+// Whether a Sound Change context needs a Suprasegmental, rules it out, or doesn't mind.
+enum Requirement {
+  REQUIREMENT_ANY = 0;
+  REQUIREMENT_YES = 1;
+  REQUIREMENT_NO = 2;
+}
+
+// What a Sound Change context says about Tone.
+enum ToneTest {
+  TONE_ANY = 0;
+  // This tone.
+  TONE_IS = 1;
+  // Any tone but this one, or none.
+  TONE_IS_NOT = 2;
+  // No tone.
+  TONE_NONE = 3;
+}
+
+// What a sound's syllable has to be like for a Sound Change to match it, like {Coda, unstressed}.
+message SyllableConditions {
+  // The syllable position: 0 anywhere, then Onset, Nucleus, and Coda from 1, the same as PhonotacticConstraint.part.
+  uint32 part = 1;
+  Requirement stress = 2;
+  Requirement length = 3;
+  // The tone as it's written, like ˥, 55, or high, as a string index, for TONE_IS and TONE_IS_NOT.
+  uint32 tone = 4;
+  ToneTest tone_test = 5;
+}
+
+// What a Sound Change gives or takes away from the sounds it makes, like {long} or {tone ˩}.
+message SuprasegmentalEdit {
+  // Yes moves the Stress onto their syllable, and no takes a written stress mark off it.
+  Requirement stress = 1;
+  Requirement length = 2;
+  // The tone their syllable gets, as a string index. 0 leaves it alone.
+  uint32 tone = 3;
+  // Take their syllable's tone away.
+  bool toneless = 4;
+}
+
+// /phoneme/ → [allophone] / before _ after
+message AllophoneRule {
+  uint64 id = 1;
+  uint64 language_id = 2;
+  uint64 phoneme_id = 3;
+  // The Allophone's IPA, which can have diacritics.
+  uint32 allophone = 4;
+  ContextSide before = 5;
+  ContextSide after = 6;
+}
+
+// Chunk ALLOPHONE_RULES.
+message AllophoneRuleTable {
+  repeated AllophoneRule records = 1;
+}
+
+// A Syllable Structure, kept as the notation the user wrote, like "(C)V(C)".
+// Each position is a Phoneme Class label, so the labels are looked up again on load.
+message SyllableStructure {
+  uint64 id = 1;
+  uint64 language_id = 2;
+  uint32 notation = 3;
+  // Which positions can hold a long Phoneme, as indexes into the notation's positions.
+  repeated uint32 long_positions = 4;
+}
+
+// Chunk SYLLABLE_STRUCTURES.
+message SyllableStructureTable {
+  repeated SyllableStructure records = 1;
+}
+
+// A sequence that a Form may not contain in a given Syllable Part or word position.
+message PhonotacticConstraint {
+  uint64 id = 1;
+  uint64 language_id = 2;
+  repeated uint32 atoms = 3;
+  repeated bool atom_classes = 4;
+  uint32 part = 5;
+  uint32 position = 6;
+  bool across_boundaries = 7;
+  uint32 mode = 8;
+  // Off when set. Older files leave it out, so their constraints load switched on.
+  bool disabled = 9;
+  // A match constraint (mode 2) has the first spot in atoms and part, and the second spot here.
+  // An empty target means any Phoneme, and target_part 0 means anywhere, like part.
+  uint32 target = 10;
+  bool target_class = 11;
+  uint32 target_part = 12;
+  // The IPA feature both spots must share. 0 is place.
+  uint32 feature = 13;
+}
+
+// Chunk PHONOTACTIC_CONSTRAINTS.
+message PhonotacticConstraintTable {
+  repeated PhonotacticConstraint records = 1;
+}
+
+// A Part of Speech in a Language's Grammar, like noun or verb.
+message PartOfSpeech {
+  uint64 id = 1;
+  uint64 language_id = 2;
+  uint32 name = 3;
+  // Where an inherited record came from (see GrammarOrigin in grammar.py): the Descent link that carries it into this daughter,
+  // and the parent's record it's computed from, or the Language Change that made it, with which of its records it is.
+  // A descent of 0 means it's the Language's own. Files from before computed Grammar leave these out.
+  uint64 inherited_descent_id = 20;
+  uint64 inherited_source_id = 21;
+  uint32 inherited_part = 22;
+}
+
+// Chunk PARTS_OF_SPEECH.
+message PartOfSpeechTable {
+  repeated PartOfSpeech records = 1;
+}
+
+// A Grammatical Category in a Language's Grammar, like tense or case.
+// A Language's Categories are kept in `position` order, then ID order for any ties.
+message GrammaticalCategory {
+  uint64 id = 1;
+  uint64 language_id = 2;
+  uint32 name = 3;
+  // The IDs of the Parts of Speech it applies to, in the order they were linked.
+  repeated uint64 part_of_speech_ids = 4;
+  // Where the Category goes among its Language's Categories, starting at 0.
+  uint32 position = 5;
+  // Where an inherited record came from (see GrammarOrigin in grammar.py): the Descent link that carries it into this daughter,
+  // and the parent's record it's computed from, or the Language Change that made it, with which of its records it is.
+  // A descent of 0 means it's the Language's own. Files from before computed Grammar leave these out.
+  uint64 inherited_descent_id = 20;
+  uint64 inherited_source_id = 21;
+  uint32 inherited_part = 22;
+}
+
+// Chunk GRAMMATICAL_CATEGORIES.
+message GrammaticalCategoryTable {
+  repeated GrammaticalCategory records = 1;
+}
+
+// A Value of a Grammatical Category, like past or plural.
+// A Category's Values are kept in `position` order, then ID order for any ties.
+message CategoryValue {
+  uint64 id = 1;
+  uint64 category_id = 2;
+  uint32 name = 3;
+  // The gloss abbreviation, like PST. It can be blank.
+  uint32 abbreviation = 4;
+  // Where the Value goes among its Category's Values, starting at 0.
+  uint32 position = 5;
+  // Where an inherited record came from (see GrammarOrigin in grammar.py): the Descent link that carries it into this daughter,
+  // and the parent's record it's computed from, or the Language Change that made it, with which of its records it is.
+  // A descent of 0 means it's the Language's own. Files from before computed Grammar leave these out.
+  uint64 inherited_descent_id = 20;
+  uint64 inherited_source_id = 21;
+  uint32 inherited_part = 22;
+}
+
+// Chunk CATEGORY_VALUES.
+message CategoryValueTable {
+  repeated CategoryValue records = 1;
+}
+
+// A group of Entries of one Part of Speech that inflect the same way. Each Part of Speech has one default Class.
+message InflectionClass {
+  uint64 id = 1;
+  uint64 part_of_speech_id = 2;
+  uint32 name = 3;
+  bool is_default = 4;
+  // Where an inherited record came from (see GrammarOrigin in grammar.py): the Descent link that carries it into this daughter,
+  // and the parent's record it's computed from, or the Language Change that made it, with which of its records it is.
+  // A descent of 0 means it's the Language's own. Files from before computed Grammar leave these out.
+  uint64 inherited_descent_id = 20;
+  uint64 inherited_source_id = 21;
+  uint32 inherited_part = 22;
+}
+
+// Chunk INFLECTION_CLASSES.
+message InflectionClassTable {
+  repeated InflectionClass records = 1;
+}
+
+// Attaches an Affix Entry to the Paradigm cells that have all of its Values.
+// A Class's rules run in `position` order, then ID order for any ties.
+// Fields 1-19 are for Affix rules, 20-29 are held for a sound condition, and 30-39 for a sound-change action.
+message InflectionRule {
+  uint64 id = 1;
+  uint64 inflection_class_id = 2;
+  // The Values it marks. More than one makes it a fusional Affix.
+  repeated uint64 value_ids = 3;
+  // The Affix Entry it attaches, in the same Language.
+  uint64 affix_id = 4;
+  // Where the rule goes among its Class's rules, starting at 0.
+  uint32 position = 5;
+  // The condition on the sounds next to the Affix, written before _ after, where the _ is the Affix.
+  // Both left out means the rule always applies.
+  ContextSide condition_before = 20;
+  ContextSide condition_after = 21;
+  // What the rule does. Files from before Root changes leave it out, which reads as attaching the Affix.
+  InflectionAction action = 30;
+  // For a Root change, X → Y as Phoneme IDs. A change_to of 0 deletes X. The condition above is the A_B.
+  uint64 change_from = 31;
+  uint64 change_to = 32;
+  // Where an inherited record came from (see GrammarOrigin in grammar.py): the Descent link that carries it into this daughter,
+  // and the parent's record it's computed from, or the Language Change that made it, with which of its records it is.
+  // 20 and 21 are the condition, so these start at 22. A descent of 0 means it's the Language's own. Files from before computed Grammar leave these out.
+  uint64 inherited_descent_id = 22;
+  uint64 inherited_source_id = 23;
+  uint32 inherited_part = 24;
+}
+
+// What a Morpheme action does. Inflection and Derivation rules both use it.
+enum InflectionAction {
+  INFLECTION_ACTION_AFFIX = 0;
+  INFLECTION_ACTION_ROOT_CHANGE = 1;
+}
+
+// Chunk INFLECTION_RULES.
+message InflectionRuleTable {
+  repeated InflectionRule records = 1;
+}
+
+// Where an Irregular Form came from. The values match IrregularOrigin in grammar.py.
+enum IrregularOrigin {
+  IRREGULAR_ORIGIN_HAND_MADE = 0;
+  IRREGULAR_ORIGIN_SUPPLETION = 1;
+  // Made by Recalculating a daughter (ADR 0002). Recalculation replaces these each time.
+  IRREGULAR_ORIGIN_RECALCULATION = 2;
+}
+
+// One Paradigm cell of an Entry that doesn't follow the Inflection rules.
+// Regular cells are never saved, only these.
+message IrregularForm {
+  uint64 id = 1;
+  uint64 entry_id = 2;
+  // The cell's Values. Their order doesn't matter.
+  repeated uint64 value_ids = 3;
+  // The Form, one IPA symbol per Phoneme, in order.
+  repeated uint32 form = 4;
+  IrregularOrigin origin = 5;
+  // For Suppletion, the Root Entry it comes from, in the same Language. 0 otherwise.
+  uint64 suppletion_root_id = 6;
+}
+
+// Chunk IRREGULAR_FORMS.
+message IrregularFormTable {
+  repeated IrregularForm records = 1;
+}
+
+// Makes a new Entry of the target Part of Speech from one of the source Part of Speech by attaching an Affix or changing a sound.
+// Both Parts of Speech and the Affix are in the same Language.
+// Fields 5-15 are the same Morpheme action an InflectionRule has, with the same meanings.
+message DerivationRule {
+  uint64 id = 1;
+  uint64 source_part_of_speech_id = 2;
+  uint64 target_part_of_speech_id = 3;
+  // The Affix Entry it attaches, or 0 for a Root change.
+  uint64 affix_id = 4;
+  // The condition, written before _ after, like an InflectionRule's. Both left out means it always applies.
+  ContextSide condition_before = 5;
+  ContextSide condition_after = 6;
+  // What the rule does. Files from before Root changes leave it out, which reads as attaching the Affix.
+  InflectionAction action = 7;
+  // For a Root change, X → Y as Phoneme IDs. A change_to of 0 deletes X.
+  uint64 change_from = 8;
+  uint64 change_to = 9;
+}
+
+// Chunk DERIVATION_RULES.
+message DerivationRuleTable {
+  repeated DerivationRule records = 1;
+}
+
+// A Descent link: the daughter Language evolved from the parent Language.
+// A Language can have any number of parents and daughters, but a link never makes a loop.
+// The link's Language Changes and Intermediate Stages are in their own tables, LANGUAGE_CHANGES and INTERMEDIATE_STAGES.
+// Exceptions come in later versions.
+message Descent {
+  uint64 id = 1;
+  uint64 parent_language_id = 2;
+  uint64 daughter_language_id = 3;
+  // A digest of the parent's Entries and the link's Changes at the last Recalculation, from descent_fingerprint.py.
+  // Empty means it's never been Recalculated, or the file is from before fingerprints, so the daughter shows as out of date.
+  bytes fingerprint = 10;
+  // 11 to 14 are held for out-of-date tracking.
+  // Whether the link has carried the parent's Grammar into the daughter at a Recalculation yet.
+  // Files from before computed Grammar leave it out, so their first Recalculation fits the Grammar in around the daughter's own (ADR 0005).
+  bool grammar_carried = 25;
+}
+
+// Chunk DESCENTS.
+message DescentTable {
+  repeated Descent records = 1;
+}
+
+// How an Entry came from its Etymon. The values match EtymonKind in descent.py.
+// 0 is never written, so a kind of 0 or one from a newer version is read as unknown.
+enum EtymonKind {
+  ETYMON_KIND_UNKNOWN = 0;
+  ETYMON_KIND_INHERITED = 1;
+  ETYMON_KIND_LOANWORD = 2;
+  ETYMON_KIND_CALQUE = 3;
+}
+
+// One earlier Entry that an Entry came from. An Entry with none is a Coinage.
+message Etymon {
+  uint64 id = 1;
+  // The Entry that came from the earlier one.
+  uint64 entry_id = 2;
+  EtymonKind kind = 3;
+  // The earlier Entry, in another Language.
+  // It can be missing when it was removed since the last Recalculation, which then removes an inherited Entry.
+  uint64 earlier_entry_id = 4;
+  // For an inherited Etymon, the Descent link it came down. 0 for a Borrowing or a detached Etymon.
+  uint64 descent_id = 5;
+  // Where it sits in the Entry's list of Etymons.
+  uint32 position = 6;
+  // A Loanword that's refreshed from its source each time its Language is Recalculated. Only a Loanword can follow its source.
+  bool follows_source = 10;
+  // An inherited Etymon whose link was taken away, by detaching the daughter or removing the parent. Its descent_id is 0.
+  // An inherited Etymon with no link that isn't detached is corrupt, as in files from before detaching.
+  bool detached = 30;
+  // 31 to 34 are held for detaching.
+}
+
+// Chunk ETYMONS.
+message EtymonTable {
+  repeated Etymon records = 1;
+}
+
+// Which kind of Language Change it is. The values match ChangeKind in language_change.py.
+// 0 is never written, so a kind of 0 or one from a newer version is read as unknown.
+enum ChangeKind {
+  CHANGE_KIND_UNKNOWN = 0;
+  CHANGE_KIND_SOUND = 1;
+  // A Semantic Change (semantic_change.py). 3 to 9 are left for other kinds.
+  CHANGE_KIND_SEMANTIC = 2;
+  // A Polysemous Entry splitting into separate Entries, and two Definitions merging into one (polysemy.py).
+  CHANGE_KIND_SEMANTIC_SPLIT = 3;
+  CHANGE_KIND_SEMANTIC_MERGER = 4;
+  // A Grammatical Change that adds or removes a Grammatical Category, or a Value (category_change.py).
+  CHANGE_KIND_CATEGORY = 10;
+  CHANGE_KIND_VALUE = 11;
+  // A Leveling: Irregular Forms from Recalculation become regular again. It has nothing of its own past the Scope.
+  CHANGE_KIND_LEVELING = 12;
+  // An Analogy and an Inflection Class Merge (analogy.py).
+  CHANGE_KIND_ANALOGY = 13;
+  CHANGE_KIND_INFLECTION_CLASS_MERGE = 14;
+  // A Reanalysis, which redraws a word's Morpheme boundaries (#122).
+  CHANGE_KIND_REANALYSIS = 15;
+  // Two Affixes merge into one (fusion.py).
+  CHANGE_KIND_FUSION = 16;
+  // A Grammatical Change that turns a word into an Affix (grammaticalization.py).
+  CHANGE_KIND_GRAMMATICALIZATION = 17;
+  // A Syntactic Change: the basic order of subject, verb, and object changes.
+  CHANGE_KIND_WORD_ORDER_SHIFT = 18;
+}
+
+// Which named kind a Semantic Change is. The values match SemanticKind in semantic_change.py.
+// 0 is never written, and a Semantic Change with a kind this version doesn't know is dropped, like an unknown Change kind.
+enum SemanticKind {
+  SEMANTIC_KIND_UNKNOWN = 0;
+  SEMANTIC_KIND_BROADENING = 1;
+  SEMANTIC_KIND_NARROWING = 2;
+  SEMANTIC_KIND_AMELIORATION = 3;
+  SEMANTIC_KIND_PEJORATION = 4;
+  SEMANTIC_KIND_METAPHOR = 5;
+  SEMANTIC_KIND_METONYMY = 6;
+}
+
+// How a Change's Scope picks Entries. The values match ScopeKind in language_change.py.
+// 0 is never written, and a kind this version doesn't know is read as Regular.
+enum ScopeKind {
+  SCOPE_KIND_UNKNOWN = 0;
+  SCOPE_KIND_REGULAR = 1;
+  // Only the Entries in scope_entry_ids.
+  SCOPE_KIND_SPORADIC = 2;
+}
+
+// One Language Change on a Descent link. The link runs them in position order.
+// Fields 1 to 19 are for every kind, and each kind has its own range after that.
+message LanguageChange {
+  uint64 id = 1;
+  uint64 descent_id = 2;
+  // Where it sits in the link's order.
+  uint32 position = 3;
+  ChangeKind kind = 4;
+  // Turned off, so Recalculation skips it. Off is the odd one out, so it's the one that's written.
+  bool disabled = 5;
+  // The technical name, like "Lenition", and the plain description, as string indexes. 0 means blank.
+  uint32 name = 6;
+  uint32 description = 7;
+  ScopeKind scope = 8;
+  // A Sporadic Scope's parent Entries. A Regular Scope has none.
+  repeated uint64 scope_entry_ids = 9;
+  // The Scope's filters: the parent's Parts of Speech and Inflection Classes, and the Project's Tags.
+  // An Entry has to have one of each filter's values, and an empty filter doesn't filter.
+  repeated uint64 scope_part_of_speech_ids = 10;
+  repeated uint64 scope_inflection_class_ids = 11;
+  repeated uint64 scope_tag_ids = 12;
+  // 13 to 19 are held for more Scope fields and the like.
+
+  // A Sound Change: target > replacement / before _ after.
+  // Each target sound is CONTEXT_SOUND or CONTEXT_PHONEME_CLASS, and an empty target adds a sound.
+  // The Classes are the parent Language's.
+  repeated ContextSide target = 20;
+  // The sounds it becomes, as string indexes. Empty drops the target.
+  repeated uint32 replacement = 21;
+  ContextSide before = 22;
+  ContextSide after = 23;
+  // What each target sound's syllable has to be like, like {Coda} in k > x / {Coda}.
+  SyllableConditions target_conditions = 24;
+  // What the sounds get, like {long}. With no replacement sounds, the target sounds stay and only get this.
+  SuprasegmentalEdit suprasegmentals = 25;
+
+  // An Analogy: the parent's Inflection Class whose pattern the Entries in its Scope take on.
+  uint64 analogy_model_class_id = 65;
+  // An Inflection Class Merge: the parent's Class that goes, and the one of the same Part of Speech that it merges into.
+  uint64 merged_class_id = 66;
+  uint64 merged_into_class_id = 67;
+  // 26 to 39 are held for Sound Changes. The other kinds start at 40.
+
+  // A Semantic Change: one Definition of each Entry in its Scope becomes semantic_definition, written in the user's words.
+  SemanticKind semantic_kind = 45;
+  // The new Definition. It needs a Gloss. Its Concept Reference is the one the changed Definition gets, and none clears it.
+  ExceptionDefinition semantic_definition = 46;
+  // Which of the Entry's Definitions it changes, counting from 0.
+  uint32 semantic_position = 47;
+  // Whether the changed Definition keeps the Concept Reference it had, in place of semantic_definition's.
+  bool keeps_concept_reference = 48;
+  // A Semantic split: the parent Entry it splits, and the Definitions each new Entry takes, by position from 0. The Entry keeps the rest.
+  uint64 split_entry_id = 49;
+  repeated DefinitionGroup split_groups = 50;
+  // A Semantic merger: the two Definitions it joins, by position from 0. The second comes after the first.
+  uint32 merger_first = 51;
+  uint32 merger_second = 52;
+  // 53 and 54 are held for Semantic Changes.
+  // A Category Change (CHANGE_KIND_CATEGORY or CHANGE_KIND_VALUE): whether it removes rather than adds one.
+  bool removes = 55;
+  // The Category or Value it removes, or the Category a new Value goes in. A new Category has none.
+  GrammarTarget grammar_target = 56;
+  // What a new Category or Value is: its name, and a Value's abbreviation or a Category's Parts of Speech and Values.
+  GrammarAddition grammar_addition = 57;
+  // 58 and 59 are held for Category Changes.
+  // 60 to 64 are held for Leveling, which needs none so far.
+  // A Reanalysis: the parent word it redraws, its Form where the Change sits (string indexes), which the boundaries were drawn on,
+  // where each new part starts, counted in Phonemes, and what each part is. There's one part more than there are boundaries.
+  uint64 reanalysis_entry_id = 70;
+  repeated uint32 reanalysis_form = 71;
+  repeated uint32 reanalysis_boundaries = 72;
+  repeated ReanalysedPart reanalysis_parts = 73;
+  // A Fusion: the parent's two Affix Entries, in the order they're written in a word.
+  uint64 fusion_first_affix_id = 75;
+  uint64 fusion_second_affix_id = 76;
+  // The fused Affix's Form, as string indexes, when it's given. Without it, the two Affixes' evolved Forms are joined.
+  bool fusion_keeps_form = 77;
+  repeated uint32 fusion_form = 78;
+  // The fused Affix's Gloss, as a string index. 0 means its Values' abbreviations, like PST.PL.
+  uint32 fusion_gloss = 79;
+
+  // A Grammaticalization (CHANGE_KIND_GRAMMATICALIZATION): the parent's Entry that becomes an Affix, and how the Affix attaches.
+  uint64 grammaticalization_source_id = 85;
+  AffixType affix_type = 86;
+  // The Affix's shape when it's made, one sound per string index. Empty means the word's own Form at that point.
+  repeated uint32 affix_shape = 87;
+  // The Values the Affix marks, in order.
+  repeated GrammaticalizationMark grammaticalization_marks = 88;
+  // The Inflection Classes its rule goes in, in order, by draft key. One that's gone by then is skipped.
+  repeated GrammarTarget grammaticalization_classes = 89;
+  // A Word Order Shift: the Word Order it shifts from and to, which are never the same.
+  WordOrder old_word_order = 90;
+  WordOrder new_word_order = 91;
+  // The parent's Parts of Speech it finds a carried Sentence's verb by, and the nouns that head its subject and object.
+  repeated uint64 verb_part_of_speech_ids = 92;
+  repeated uint64 noun_part_of_speech_ids = 93;
+  // 94 is held for Word Order Shifts.
+}
+
+// A Value a Grammaticalization's Affix marks: one the Grammar has by then (target is the Value),
+// or one it adds (target is its Category, and new_value is set).
+message GrammaticalizationMark {
+  GrammarTarget target = 1;
+  GrammarAdditionValue new_value = 2;
+}
+
+// A Category or Value a Category Change points at, as it is just before the Change: its draft key (see grammar_draft.py).
+// A parent's record is its own ID and part 0, and one an earlier Change on the link made is that Change's ID and its number.
+message GrammarTarget {
+  uint64 source_id = 1;
+  uint32 part = 2;
+  // Whether it's the parent's own record. The Change isn't loaded if that's gone.
+  bool from_parent = 3;
+  // What it and a Value's Category were called when the Change was written, as string indexes, for the notation.
+  uint32 name = 4;
+  uint32 category_name = 5;
+}
+
+// A Value a Category Change adds, or one of a new Category's.
+message GrammarAdditionValue {
+  uint32 name = 1;
+  uint32 abbreviation = 2;
+}
+
+message GrammarAddition {
+  uint32 name = 1;
+  uint32 abbreviation = 2;
+  // A new Category's Parts of Speech, the parent's, and its Values in order.
+  repeated uint64 part_of_speech_ids = 3;
+  repeated GrammarAdditionValue values = 4;
+}
+
+// One part of a Reanalysis's new breakdown: one of the parent's Roots or Affixes, or a new Morpheme the Change makes.
+message ReanalysedPart {
+  // The parent's Root or Affix the part keeps. 0 means it's a new Morpheme, with the fields below.
+  uint64 morpheme_id = 1;
+  MorphemeRole role = 2;
+  // Only set on a new Affix.
+  AffixType affix_type = 3;
+  // The new Morpheme's Glosses, as string indexes.
+  repeated uint32 glosses = 4;
+}
+
+// The Definitions one new Entry from a Semantic split takes, by position from 0.
+message DefinitionGroup {
+  repeated uint32 positions = 1;
+}
+
+// Chunk LANGUAGE_CHANGES.
+message LanguageChangeTable {
+  repeated LanguageChange records = 1;
+}
+
+// What one Definition says, kept by an Exception or written by a Semantic Change. It has no ID, since the Entry's own Definitions keep theirs.
+message ExceptionDefinition {
+  repeated uint32 glosses = 1;
+  repeated uint32 terms = 2;
+  uint32 description = 3;
+  ConceptSource concept_source = 4;
+  uint32 concept_id = 5;
+}
+
+// An Exception: a hand edit to an inherited Entry, kept at the end of a Descent link so it survives Recalculation.
+// It keeps the Form, the Definitions, or both. One that keeps neither is from a newer version and is skipped.
+message DescentException {
+  uint64 id = 1;
+  uint64 descent_id = 2;
+  // The inherited Entry in the link's daughter that it's for.
+  uint64 entry_id = 3;
+  // Whether it keeps the Form, since a kept Form can be empty.
+  bool keeps_form = 4;
+  repeated uint32 form = 5;
+  // The kept Definitions, in order. Empty means it doesn't keep them.
+  repeated ExceptionDefinition definitions = 6;
+  // The Intermediate Stage on the same link it's attached at, or 0 for the end of the link.
+  uint64 stage_id = 7;
+  // 8 to 19 are held for Exceptions.
+}
+
+// Chunk EXCEPTIONS.
+message DescentExceptionTable {
+  repeated DescentException records = 1;
+}
+
+// Which part of a Grammar a Grammar Exception is for. The values match GrammarRecordKind in grammar_exception.py.
+// 0 is never written, so a kind of 0 or one from a newer version makes the Exception be skipped.
+enum GrammarRecordKind {
+  GRAMMAR_RECORD_KIND_UNKNOWN = 0;
+  GRAMMAR_RECORD_KIND_PART_OF_SPEECH = 1;
+  GRAMMAR_RECORD_KIND_CATEGORY = 2;
+  GRAMMAR_RECORD_KIND_VALUE = 3;
+  GRAMMAR_RECORD_KIND_INFLECTION_CLASS = 4;
+  GRAMMAR_RECORD_KIND_INFLECTION_RULE = 5;
+  GRAMMAR_RECORD_KIND_WORD_ORDER = 6;
+  GRAMMAR_RECORD_KIND_MORPHOLOGICAL_TYPE = 7;
+}
+
+// A Grammar Exception: a hand edit to a daughter's inherited Grammar, kept on the Descent link that carries it so it survives Recalculation.
+// It's for the computed record with this kind, source, and part (see GrammarOrigin), which doesn't have to be in the daughter,
+// since a removed one says the daughter leaves that record out. Word Order and Morphological Type have a source of 0.
+// Each part it keeps has a keeps_ flag, since a kept abbreviation can be blank. One that keeps nothing and isn't removed is skipped.
+message GrammarException {
+  uint64 id = 1;
+  uint64 descent_id = 2;
+  GrammarRecordKind kind = 3;
+  uint64 source_id = 4;
+  uint32 part = 5;
+  bool removed = 6;
+  bool keeps_name = 7;
+  uint32 name = 8;
+  bool keeps_abbreviation = 9;
+  uint32 abbreviation = 10;
+  // A Category's Parts of Speech, in the daughter.
+  bool keeps_parts_of_speech = 11;
+  repeated uint64 part_of_speech_ids = 12;
+  // An Inflection rule, in the daughter's terms, written like an InflectionRule record.
+  bool keeps_rule = 13;
+  repeated uint64 rule_value_ids = 14;
+  uint64 rule_affix_id = 15;
+  ContextSide rule_condition_before = 16;
+  ContextSide rule_condition_after = 17;
+  InflectionAction rule_action = 18;
+  uint64 rule_change_from = 19;
+  uint64 rule_change_to = 20;
+  // The Word Order or Morphological Type, as the WordOrder or MorphologicalType enum's value.
+  bool keeps_setting = 21;
+  uint32 setting = 22;
+}
+
+// Chunk GRAMMAR_EXCEPTIONS.
+message GrammarExceptionTable {
+  repeated GrammarException records = 1;
+}
+
+// A named Intermediate Stage partway along a Descent link, like "Middle Proto-X".
+// Only its name and place are saved. Its Lexicon is worked out from the parent by running the Changes before it.
+message IntermediateStage {
+  uint64 id = 1;
+  uint64 descent_id = 2;
+  // The name, as a string index. It's never blank.
+  uint32 name = 3;
+  // How many of the link's Changes come before it: the Changes whose position is less than this.
+  uint32 position = 4;
+}
+
+// Chunk INTERMEDIATE_STAGES.
+message IntermediateStageTable {
+  repeated IntermediateStage records = 1;
+}
+
+// Which way a Script's text runs. The values match WritingDirection in writing.py.
+// LEFT_TO_RIGHT is 0, so a Script saved without one loads left to right.
+enum WritingDirection {
+  WRITING_DIRECTION_LEFT_TO_RIGHT = 0;
+  WRITING_DIRECTION_RIGHT_TO_LEFT = 1;
+  WRITING_DIRECTION_TOP_TO_BOTTOM = 2;
+}
+
+// A Script belongs to the Project, so any of its Languages can write with it.
+// Orthographies point at it by ID.
+message Script {
+  uint64 id = 1;
+  uint32 name = 2;
+  WritingDirection direction = 3;
+  // The font family its Graphemes are shown in, so Private Use Area code points get a shape. 0 is the app's own.
+  uint32 font = 4;
+  // Fields 20-24 are for Glyphs (spec #24).
+  // The guide lines its Glyphs line up on, in em units above the baseline (y = 0). Left out means the default:
+  // 500, 700, 800, and -200.
+  optional sint32 x_height = 20;
+  optional sint32 cap_height = 21;
+  optional sint32 ascender = 22;
+  optional sint32 descender = 23;
+  // Fields 35-39 are for the exported font (#135).
+  // The exported font's family name. 0 means it's named after the Script.
+  uint32 export_font_name = 35;
+  // The exported font's version, like 1.002 is major 1 and minor 2. Left out means 1.000.
+  optional uint32 export_font_version_major = 36;
+  optional uint32 export_font_version_minor = 37;
+  // Fields 40-44 are for Descriptors (#324).
+  // The user's own named Descriptors, like Era or Region, in their order. Files from before them have none.
+  repeated Descriptor descriptors = 40;
+}
+
+// Chunk SCRIPTS.
+message ScriptTable {
+  repeated Script records = 1;
+}
+
+// What a Component tells you about its Grapheme. The values match ComponentRole in writing.py.
+// SHAPE is 0, so a Component saved without a role is just shape.
+enum ComponentRole {
+  COMPONENT_ROLE_SHAPE = 0;
+  COMPONENT_ROLE_SEMANTIC = 1;
+  COMPONENT_ROLE_PHONETIC = 2;
+}
+
+// Where a Component sits within its Grapheme. The values match ComponentPlacement in writing.py.
+enum ComponentPlacement {
+  COMPONENT_PLACEMENT_LEFT = 0;
+  COMPONENT_PLACEMENT_RIGHT = 1;
+  COMPONENT_PLACEMENT_ABOVE = 2;
+  COMPONENT_PLACEMENT_BELOW = 3;
+  COMPONENT_PLACEMENT_INSIDE = 4;
+  COMPONENT_PLACEMENT_AROUND = 5;
+  COMPONENT_PLACEMENT_OVER = 6;
+}
+
+// One Grapheme used as part of a bigger one. It's kept inside the Grapheme it's part of.
+message Component {
+  // Another Grapheme in the same Script.
+  uint64 grapheme_id = 1;
+  ComponentRole role = 2;
+  ComponentPlacement placement = 3;
+  // Fields 4-9 are for composed Glyphs (spec #24).
+  // How far it's moved in the composed Glyph from where its placement puts it, in em units.
+  sint32 x_offset = 4;
+  sint32 y_offset = 5;
+  // How much it's scaled across and up, in thousandths, around the middle of its spot. Left out means 1000, its normal size.
+  optional uint32 x_scale = 6;
+  optional uint32 y_scale = 7;
+}
+
+// One written symbol in a Script.
+// A Script's Graphemes are kept in `position` order, then ID order for any ties.
+// Fields 6-9 are held for the Glyph (spec #24). 11-19 are held for more about Components (spec #22).
+message Grapheme {
+  uint64 id = 1;
+  uint64 script_id = 2;
+  uint32 name = 3;
+  // The Unicode code point, which can be in a Private Use Area.
+  // Files from before automatic code points can leave it out, and the Grapheme gets an automatic one when it's loaded.
+  optional uint32 code_point = 4;
+  // Where the Grapheme goes among its Script's Graphemes, starting at 0.
+  uint32 position = 5;
+  // The Graphemes it's built from, in order. Empty for a plain Grapheme.
+  repeated Component components = 10;
+  // The Source Grapheme it evolved from, in any Script (#322). 0 means it has none, and so do files from before it.
+  uint64 source_id = 11;
+}
+
+// Chunk GRAPHEMES.
+message GraphemeTable {
+  repeated Grapheme records = 1;
+}
+
+// What a point in a Glyph's outline is. The values match PointKind in glyphs.py.
+enum GlyphPointKind {
+  // A point the outline passes through.
+  GLYPH_POINT_KIND_ON_CURVE = 0;
+  // The one control point of a quadratic segment.
+  GLYPH_POINT_KIND_QUADRATIC = 1;
+  // One of the two control points of a cubic segment.
+  GLYPH_POINT_KIND_CUBIC = 2;
+}
+
+// One closed loop of a Glyph's outline. The last point joins back to the first.
+// Between two on-curve points there's nothing (a straight line), one quadratic point, or two cubic points.
+message GlyphContour {
+  // One kind for each point.
+  repeated GlyphPointKind kinds = 1;
+  // The x and then the y of each point, on the 1000-unit em grid with y up, as the change from the point before it.
+  // The changes carry on from one contour to the next, and the Glyph's first point is from 0, 0.
+  repeated sint32 deltas = 2;
+}
+
+// The drawn shape of a Grapheme (see ADR 0003). A Grapheme has at most one, and it goes when the Grapheme does.
+message Glyph {
+  uint64 id = 1;
+  uint64 grapheme_id = 2;
+  repeated GlyphContour contours = 3;
+  // How far, in em units, the next Glyph starts from the start of this one. Left out means 1000, the em square.
+  // The side bearings aren't saved, since they come from where the outline is.
+  optional uint32 advance_width = 4;
+  // True for a composed Grapheme's Glyph that's built from its Components' Glyphs, which has no contours of its own.
+  // It's only saved to keep its width. A composed Grapheme's Glyph with contours is an override drawn for it.
+  bool composed = 5;
+}
+
+// Chunk GLYPHS.
+message GlyphTable {
+  repeated Glyph records = 1;
+}
+
+// One closed shape of a freehand drawing, as it was drawn.
+message FreehandShape {
+  // The x and then the y of each point, on the em grid with y up, as the change from the point before it.
+  // The changes carry on from one shape to the next, and the drawing's first point is from 0, 0.
+  repeated sint32 deltas = 1;
+}
+
+// One pen stroke of a freehand drawing, as it was drawn: the points along its centre line, and its width.
+message FreehandStroke {
+  // The x and then the y of each point, like FreehandShape.deltas. The changes carry on from the last point of the
+  // drawing's last shape (or from 0, 0 if it has none), and from one stroke to the next.
+  repeated sint32 deltas = 1;
+  // How wide the pen is, in em units.
+  uint32 width = 2;
+}
+
+// What was drawn by hand for a Freehand Glyph, kept so it can be refitted with another Smoothness (see ADR 0003).
+// A Glyph has at most one, so it shares the Glyph's ID. The Glyph's outline is saved in GLYPHS as usual, so a reader that
+// skips this chunk still has the Glyph, just not the drawing.
+message FreehandDrawing {
+  // The ID of the Glyph it was fitted for.
+  uint64 id = 1;
+  // From 0 to 100.
+  uint32 smoothness = 2;
+  repeated FreehandShape shapes = 3;
+  // 4-9 are free.
+  repeated FreehandStroke strokes = 10;
+  // How many contours the strokes were fitted to, after the shapes' one each. It's saved so the Glyph's contours still line up
+  // with the drawing if a later version fits strokes differently.
+  uint32 stroke_contours = 11;
+}
+
+// Chunk FREEHAND_DRAWINGS. Ancillary.
+message FreehandDrawingTable {
+  repeated FreehandDrawing records = 1;
+}
+
+// A modifier layer of a Keyboard Layout. The values match Layer in keyboard.py.
+enum KeyboardLayer {
+  KEYBOARD_LAYER_BASE = 0;
+  KEYBOARD_LAYER_SHIFT = 1;
+  KEYBOARD_LAYER_ALTGR = 2;
+  KEYBOARD_LAYER_SHIFT_ALTGR = 3;
+}
+
+// One key on one layer typing one Grapheme, or being a dead key, or both.
+// Fields 6-9 are held for more dead key settings.
+message KeyMapping {
+  // The key's ISO/ANSI position name, like "AD01", in the string table.
+  uint32 key = 1;
+  KeyboardLayer layer = 2;
+  // A Grapheme in the Keyboard Layout's Script.
+  // 0 means the key isn't mapped and types what it does on a US keyboard, which only a dead key saves.
+  uint64 grapheme_id = 3;
+  // Whether it's a dead key, which waits for the next key. What it types on its own is what the key types.
+  bool dead = 4;
+  // What the following keys type after it, if it's a dead key. Following keys left out type the dead key's text, then their own.
+  repeated DeadKeyResult dead_key_results = 5;
+}
+
+// One following key on one layer typing one Grapheme right after a dead key.
+message DeadKeyResult {
+  // The key's ISO/ANSI position name, like "AD01", in the string table.
+  uint32 key = 1;
+  KeyboardLayer layer = 2;
+  // A Grapheme in the Keyboard Layout's Script.
+  uint64 grapheme_id = 3;
+}
+
+// Which keys type which Graphemes, so a Script can be typed outside the app.
+// Each Script has one, so it's saved under its Script's ID, and only once something's mapped, it has a dead key, or it has a name.
+message KeyboardLayout {
+  uint64 id = 1;
+  // The name it's installed under. 0 means its Script's name.
+  uint32 name = 2;
+  repeated KeyMapping keys = 3;
+}
+
+// Chunk KEYBOARD_LAYOUTS.
+message KeyboardLayoutTable {
+  repeated KeyboardLayout records = 1;
+}
+
+// How an Orthography uses its Script. The values match WritingSystemType in orthography.py.
+// It's only a label, and ALPHABET is 0 so an Orthography saved without one loads as an alphabet.
+enum WritingSystemType {
+  WRITING_SYSTEM_TYPE_ALPHABET = 0;
+  WRITING_SYSTEM_TYPE_ABJAD = 1;
+  WRITING_SYSTEM_TYPE_ABUGIDA = 2;
+  WRITING_SYSTEM_TYPE_SYLLABARY = 3;
+  WRITING_SYSTEM_TYPE_LOGOGRAPHY = 4;
+  WRITING_SYSTEM_TYPE_FEATURAL = 5;
+}
+
+// Whether an Orthography capitalizes the first word of a Sentence. The values match Capitalization in conventions.py.
+// NONE is 0, so an Orthography saved before conventions loads with capitalization off.
+enum Capitalization {
+  CAPITALIZATION_NONE = 0;
+  CAPITALIZATION_SENTENCE_START = 1;
+}
+
+// What an Orthography writes between two words. The values match WordBreak in conventions.py.
+// SPACE is 0, so an Orthography saved before conventions loads with spaces.
+enum WordBreak {
+  WORD_BREAK_SPACE = 0;
+  WORD_BREAK_SEPARATOR = 1;
+  WORD_BREAK_NONE = 2;
+}
+
+// A punctuation mark an Orthography writes with its own Graphemes.
+message PunctuationMark {
+  // The mark as it's typed in a Sentence, like "?".
+  uint32 mark = 1;
+  // The Graphemes it's written with, in order. Empty means the mark is left out.
+  // An ID that isn't in the Orthography's Script is a Grapheme that was removed, so the mark is written as typed.
+  repeated uint64 grapheme_ids = 2;
+}
+
+// A Language's conventions for writing its Forms in one of the Project's Scripts.
+// A Language's Orthographies are kept in `position` order, then ID order for any ties.
+// Which one is primary is on the Language.
+message Orthography {
+  uint64 id = 1;
+  uint64 language_id = 2;
+  uint32 name = 3;
+  uint64 script_id = 4;
+  WritingSystemType writing_system_type = 5;
+  uint32 position = 6;
+  // The Collation Order its spellings are sorted in, as Grapheme IDs of its Script, in order.
+  // Empty means the Script's Grapheme order, which is how files from before Collation Orders load.
+  // An ID that isn't in the Script is a Grapheme that was removed, and is skipped.
+  repeated uint64 collation_ids = 7;
+  // Fields 10-19 are the conventions for written text.
+  Capitalization capitalization = 10;
+  WordBreak word_break = 11;
+  // The separator Grapheme, when word_break is SEPARATOR. 0 otherwise.
+  // An ID that isn't in the Script is a Grapheme that was removed, so words are split by spaces until it's fixed.
+  uint64 separator_id = 12;
+  // Marks written with their own Graphemes, in order. Marks not here are written as typed.
+  repeated PunctuationMark punctuation = 13;
+  // Fields 20-29 are the input method of a logography (#309). Files from before it leave them out,
+  // which reads as the default readings: the Form and the first Gloss are on, and no other Orthography's spelling.
+  // Another Orthography of the same Language whose spelling of each Entry is a reading, or 0 for none.
+  // An ID that isn't one of the Language's Orthographies any more is ignored.
+  uint64 reading_orthography_id = 20;
+  // Whether the Form and the first Gloss are left out of the readings. They're "off" fields so 0 means on.
+  bool no_form_readings = 21;
+  bool no_gloss_readings = 22;
+}
+
+// Chunk ORTHOGRAPHIES.
+message OrthographyTable {
+  repeated Orthography records = 1;
+}
+
+// What a Spelling Rule matches. The values match SpellingUnit in orthography.py.
+// PHONEMES is 0, so a rule saved before units loads as a Phoneme rule.
+enum SpellingUnit {
+  SPELLING_UNIT_PHONEMES = 0;
+  // The start of a syllable, usually the whole syllable, for syllabaries.
+  SPELLING_UNIT_SYLLABLE = 1;
+  // A vowel right after a consonant in its syllable, for abugidas. No Graphemes means the inherent vowel.
+  SPELLING_UNIT_VOWEL_MARK = 2;
+}
+
+// One Spelling Rule: a Phoneme sequence and the Graphemes it's written with.
+// An Orthography's rules are kept in `position` order, then ID order for any ties.
+// Fields 6-7 are its context and field 13 its unit. Fields 8-12 and 14-19 are held for the other kinds of rule in spec #22.
+message SpellingRule {
+  uint64 id = 1;
+  uint64 orthography_id = 2;
+  // The Phonemes' IPA symbols, in order. There's always at least one.
+  repeated uint32 phonemes = 3;
+  // The Graphemes it writes, in order. Empty means the Phonemes aren't written.
+  // An ID that isn't in the Orthography's Script is a Grapheme that was removed, so the rule is broken.
+  repeated uint64 grapheme_ids = 4;
+  uint32 position = 5;
+  // Where the rule applies, as before _ after. Files from before contexts leave them out, which reads as anywhere.
+  ContextSide context_before = 6;
+  ContextSide context_after = 7;
+  // What the rule matches. Old files don't have it, so their rules are Phoneme rules.
+  SpellingUnit unit = 13;
+}
+
+// Chunk SPELLING_RULES.
+message SpellingRuleTable {
+  repeated SpellingRule records = 1;
+}
+
+// An Entry-level Spelling Rule: a whole Entry written with Graphemes, like a logogram (#99).
+// It wins over the sound-level rules. An Orthography has at most one per Entry, and the Entry is in its Language.
+// They're in their own chunk rather than in SpellingRule, so an older version refuses the file instead of failing on a rule with no Phonemes.
+message EntrySpellingRule {
+  uint64 id = 1;
+  uint64 orthography_id = 2;
+  uint64 entry_id = 3;
+  // The Graphemes it writes, in order. There's always at least one.
+  // An ID that isn't in the Orthography's Script is a Grapheme that was removed, so the rule is broken.
+  repeated uint64 grapheme_ids = 4;
+  // The order they were added in. It doesn't change spelling.
+  uint32 position = 5;
+  // Fields 6-9 are the input method of a logography (#309): the custom readings you added to the Logogram,
+  // as reading keys (the letters a-z), and how many times you've picked it, which ranks it among the candidates.
+  repeated uint32 readings = 6;
+  uint32 picks = 7;
+}
+
+// Chunk ENTRY_SPELLING_RULES.
+message EntrySpellingRuleTable {
+  repeated EntrySpellingRule records = 1;
+}
+
+// A Composition Rule: the layout of a block, as one placement per Grapheme, like Left + Right + Below (#102).
+// With any, an Orthography writes each syllable as the block whose Components are the syllable's Graphemes with these placements.
+// An Orthography's Composition Rules are kept in `position` order, then ID order for any ties.
+// They're in their own critical chunk, so an older version refuses the file instead of spelling it without blocks.
+message CompositionRule {
+  uint64 id = 1;
+  uint64 orthography_id = 2;
+  // One placement per Grapheme in the block, in order. There are always at least two, and no two rules of an Orthography share a layout.
+  repeated ComponentPlacement placements = 3;
+  uint32 position = 4;
+}
+
+// Chunk COMPOSITION_RULES.
+message CompositionRuleTable {
+  repeated CompositionRule records = 1;
+}
+
+// A passage written in one Language, made of Sentences.
+// A Language's Texts are kept in `position` order, then ID order for any ties.
+// Fields 5-9 are for carrying a Text into daughter Languages (#107). 7-9 are still held.
+message Text {
+  uint64 id = 1;
+  uint64 language_id = 2;
+  uint32 name = 3;
+  uint32 position = 4;
+  // Recalculating a daughter of the Language rebuilds this Text in the daughter.
+  bool carried = 5;
+  // For a daughter's copy of a carried Text, the parent's Text it's rebuilt from. 0 for a Text of the Language's own.
+  // One that isn't in a parent any more is made the daughter's own at the next Recalculation.
+  uint64 carried_from = 6;
+}
+
+// Chunk TEXTS.
+message TextTable {
+  repeated Text records = 1;
+}
+
+// A word in a Sentence: an Entry, and the Values of the Paradigm cell it uses. No Values is the Entry's own Form.
+message WordToken {
+  uint64 entry_id = 1;
+  repeated uint64 value_ids = 2;
+}
+
+// One token of a Sentence. Exactly one of these is set.
+message SentenceToken {
+  oneof kind {
+    WordToken word = 1;
+    // A punctuation mark, as the text to show.
+    uint32 punctuation = 2;
+    // A word that isn't in the Lexicon yet, as it was typed.
+    uint32 unknown_word = 3;
+  }
+}
+
+// One Sentence of a Text: its tokens and a free translation.
+// A Text's Sentences are kept in `position` order, then ID order for any ties.
+// Fields 10-14 are for carried Texts (#107). 12-14 are still held.
+message Sentence {
+  uint64 id = 1;
+  uint64 text_id = 2;
+  repeated SentenceToken tokens = 3;
+  uint32 translation = 4;
+  uint32 position = 5;
+  // In a carried Text's copy, the parent's Sentence it's rebuilt from. 0 for a Sentence of the Text's own.
+  uint64 carried_from = 10;
+  // A carried Sentence edited by hand, so Recalculation keeps it as it is. Only written when carried_from is set.
+  bool edited = 11;
+}
+
+// Chunk SENTENCES.
+message SentenceTable {
+  repeated Sentence records = 1;
+}
+
+// Chunk PATCH. One save's worth of changes, applied on top of everything before it.
+// Patches are generic: they replace whole messages and point at records by table and ID.
+message Patch {
+  // New strings, added to the end of the string table.
+  repeated string strings = 1;
+  repeated ChunkReplace singles = 2;
+  repeated RecordUpsert upserts = 3;
+  repeated RecordDelete deletes = 4;
+}
+
+// Replace a single-message chunk, like PROJECT, with a new message.
+message ChunkReplace {
+  uint32 chunk_type = 1;
+  bytes message = 2;
+}
+
+// Insert a record, or replace the record with the same ID.
+message RecordUpsert {
+  // The chunk type of the record's table.
+  uint32 table = 1;
+  // The serialized record message.
+  bytes record = 2;
+}
+
+message RecordDelete {
+  uint32 table = 1;
+  uint64 id = 2;
+}

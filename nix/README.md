@@ -21,7 +21,7 @@ nix develop
 ```
 
 This will:
-- Install Python 3.12
+- Install Python 3.14
 - Install uv package manager
 - Install system dependencies (Qt6, graphics libraries, etc.)
 - Set up environment variables for Qt on Linux
