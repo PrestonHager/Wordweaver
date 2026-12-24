@@ -9,10 +9,9 @@ since it reads the bundle with PyInstaller's own archive reader.
         A one-file build (Windows) keeps them inside the executable; a folder build (Linux, macOS) keeps the data files in <data folder>.
 
     smoke_test.py run [--gui SECONDS] -- <command> [<args>...]
-        Run `<command> --help`, which imports every module main.py imports at the top, and fail unless it exits with 0.
+        Run `<command> --self-test` (src/self_test.py), and fail unless it exits with 0. It imports the modules loaded on demand,
+        opens the default Project, and exports a font and PDFs, without a window, the network, or the user's files.
         With --gui, also start the app with Qt's offscreen platform and fail if it exits within SECONDS.
-
-A `--self-test` flag in main.py, which imports the on-demand modules and exports a PDF and a font, would check more than this does.
 """
 
 import argparse
@@ -25,8 +24,13 @@ from pathlib import Path
 
 from PyInstaller.archive.readers import pkg_archive_contents
 
-# Modules that src/ imports inside functions, which the spec lists as hidden imports.
-MODULES = ["font_export", "pdf_document", "dictionary_export", "exports", "pathops", "fontTools.ttLib.tables._g_l_y_f", "reportlab.pdfgen.canvas"]
+# Modules that src/ imports inside functions, some of which the spec lists as hidden imports.
+# `main` is here as well as being the script the build starts, because the self test imports it.
+MODULES = ["font_export", "pdf_document", "dictionary_export", "interlinear_pdf", "exports", "pathops", "fontTools.ttLib.tables._g_l_y_f",
+           "reportlab.pdfgen.canvas", "wn", "wn.ili", "self_test", "main"]
+
+# A one-file build on a slow runner takes a while to unpack itself and import everything.
+SELF_TEST_SECONDS = 300
 
 # Data files the app reads at run time, from Wordweaver.spec's datas.
 DATA = [
@@ -84,12 +88,16 @@ def run_app(command: list[str], timeout: float) -> tuple[int | None, str]:
 
 def run(command: list[str], gui_seconds: float | None) -> list[str]:
     problems = []
-    code, output = run_app(command + ["--help"], 120)
+    # Windows doesn't always start a relative path with forward slashes, like dist/Wordweaver.exe.
+    if Path(command[0]).exists():
+        command = [str(Path(command[0]).absolute()), *command[1:]]
+    code, output = run_app(command + ["--self-test"], SELF_TEST_SECONDS)
+    print(output)
     if code is None:
-        # A windowed Windows build shows a traceback dialog and waits when an import fails.
-        problems.append(f"`--help` didn't exit within 120 seconds, so it probably failed to import a module:\n{output}")
+        # A windowed Windows build shows a dialog and waits when it fails before the self test starts.
+        problems.append(f"`--self-test` didn't exit within {SELF_TEST_SECONDS} seconds:\n{output}")
     elif code != 0:
-        problems.append(f"`--help` exited with {code}:\n{output}")
+        problems.append(f"`--self-test` exited with {code}:\n{output}")
     if gui_seconds is not None:
         code, output = run_app(command, gui_seconds)
         if code is None:

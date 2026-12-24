@@ -1,5 +1,12 @@
 # main.py
 
+import sys
+
+# `--self-test` goes before the imports below, so it can report one that fails, and keep the app away from the user's files (self_test.py).
+if __name__ == "__main__" and "--self-test" in sys.argv[1:]:
+    from self_test import run_self_test
+    sys.exit(run_self_test())
+
 from PyQt6.QtWidgets import QApplication, QButtonGroup, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout, QInputDialog, QLayout, QMainWindow, QMenu, QMessageBox, QScrollArea, QStackedWidget, QStatusBar, QVBoxLayout, QWidget
 from PyQt6.QtGui import QCloseEvent, QGuiApplication, QIcon
 from PyQt6.QtCore import Qt
@@ -968,12 +975,17 @@ class App(QMainWindow):
 def main():
     # Parse command line arguments
     import argparse
-    parser = argparse.ArgumentParser(description="Wordweaver: A complete toolbox for all things conlang.")
+    # Without abbreviations, since `--self-test` is looked for by its whole name at the top of this file.
+    parser = argparse.ArgumentParser(description="Wordweaver: A complete toolbox for all things conlang.", allow_abbrev=False)
     parser.add_argument("-v", "--verbose", action="store", help="Enable verbose logging", default="WARNING", choices=["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"])
+    parser.add_argument("--self-test", action="store_true", help="Check that this copy of Wordweaver has everything it needs, without opening a window, and exit with 0 or 1")
     args = parser.parse_args()
+    if args.self_test:
+        # Only the `wordweaver` command gets here. Everything is already imported, and the self test needs a process where it isn't.
+        import subprocess
+        sys.exit(subprocess.call([sys.executable, __file__, "--self-test"]))
     # Setup logging defaults
     logging.basicConfig(filename=user_log_path("Wordweaver", False, ensure_exists=True).joinpath(Path("wordweaver.log")), encoding="utf-8", level=args.verbose, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
-    import sys
     logger = logging.getLogger(__name__)
     basedir = Path(__file__).parent
     # Set the application ID for Windows
