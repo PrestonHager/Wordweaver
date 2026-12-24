@@ -8,12 +8,13 @@ from os import path
 
 sys.path.append(path.abspath(path.join(path.dirname(__file__), '../src')))
 
+from ipa3 import UNICODE_TO_IPA
 from ipa3.ipachar import IPAConsonant, IPAVowel
 
 import wwapi
 from allophones import is_valid_allophone
 from lexicon import Form, check_form
-from phonology import ipa_char, is_valid_phoneme
+from phonology import ipa_char, is_non_syllabic, is_valid_phoneme
 from wordweaver_project import LanguageKind, Project
 from wwapi import Invalid
 
@@ -24,6 +25,7 @@ NASAL_NFD = "a\u0303"
 NASAL_VOWELS = [("\u00e3", "a\u0303"), ("\u1ebd", "e\u0303"), ("\u0129", "i\u0303"), ("\u00f5", "o\u0303"), ("\u0169", "u\u0303")]
 NON_SYLLABIC_E = "e\u032f"
 NON_SYLLABIC_I = "i\u032f"
+NON_SYLLABIC_U = "u\u032f"
 
 class TestValidPhonemes(unittest.TestCase):
     def test_a_letter_with_known_diacritics_is_a_phoneme(self):
@@ -246,6 +248,44 @@ class TestComposedLettersInRules(unittest.TestCase):
                     self.assertEqual(result(f"t > d / _{typed}\u0301"), "d\u00e3\u0301")
                     self.assertEqual(result(f"t > d / _{typed} {{Onset}}"), "d\u00e3\u0301")
 
+class TestNonSyllabicSymbols(unittest.TestCase):
+    """A vowel letter with the non-syllabic mark is that vowel, even u̯, which ipa3 has as another way to write /w/."""
+
+    def test_u_with_the_mark_is_a_vowel(self):
+        char = ipa_char(NON_SYLLABIC_U)
+        assert isinstance(char, IPAVowel)
+        self.assertEqual(char.name, "non-syllabic close back rounded vowel")
+        self.assertEqual(char.unicode_repr, NON_SYLLABIC_U)
+        self.assertTrue(is_non_syllabic(NON_SYLLABIC_U))
+
+    def test_every_vowel_letter_can_have_the_mark(self):
+        vowels = [symbol for symbol, char in UNICODE_TO_IPA.items() if isinstance(char, IPAVowel)]
+        self.assertGreater(len(vowels), 30)
+        for vowel in vowels:
+            plain = ipa_char(vowel)
+            assert isinstance(plain, IPAVowel)
+            for symbol in {f(vowel + "\u032f") for f in (str, lambda s: unicodedata.normalize("NFC", s), lambda s: unicodedata.normalize("NFD", s))}:
+                with self.subTest(symbol=symbol):
+                    char = ipa_char(symbol)
+                    assert isinstance(char, IPAVowel)
+                    self.assertTrue(is_non_syllabic(symbol))
+                    self.assertFalse(is_non_syllabic(vowel))
+                    self.assertEqual((char.height, char.backness, char.roundness), (plain.height, plain.backness, plain.roundness))
+
+    def test_other_marks_can_go_with_it(self):
+        for symbol in ("\u0169\u032f", "u\u032f\u0303", "u\u0303\u032f", "i\u032f\u030a", "i\u030a\u032f", "u\u032f\u02de"):
+            with self.subTest(symbol=symbol):
+                self.assertTrue(is_non_syllabic(symbol))
+
+    def test_consonants_are_still_consonants(self):
+        for symbol in ("w", "\u028d", "j", "\u0265", "\u0270", "k\u02b7", "w\u0303", "w\u0325", "r\u032f"):
+            with self.subTest(symbol=symbol):
+                self.assertIsInstance(ipa_char(symbol), IPAConsonant)
+                self.assertFalse(is_non_syllabic(symbol))
+        # On its own, the mark for labialization is a diacritic, not a sound.
+        for symbol in ("\u02b7", "\u032f", "u\u032f\u032f\u20dd", "au\u032f"):
+            self.assertIsNone(ipa_char(symbol))
+
 class TestNonSyllabicVowels(unittest.TestCase):
     """A non-syllabic vowel like /e̯/ fills a vowel position, but it can't be a syllable's Nucleus on its own."""
 
@@ -273,6 +313,36 @@ class TestNonSyllabicVowels(unittest.TestCase):
         self.assertEqual(self.split("pʰae̯ti̯a"), [("pʰ", "a", NON_SYLLABIC_E), ("t", NON_SYLLABIC_I, "a")])
         # Between two syllabic vowels it could go either way, and maximal Onset gives it to the second syllable, like a glide.
         self.assertEqual(self.split("ae̯a"), [("a",), (NON_SYLLABIC_E, "a")])
+
+    def test_diphthongs_with_u(self):
+        self.language.inventory.set_symbols(["t", "n", "w", "a", "u", NON_SYLLABIC_U])
+        self.assertEqual(self.split("tau̯ta"), [("t", "a", NON_SYLLABIC_U), ("t", "a")])
+        self.assertEqual(self.split("tu̯a"), [("t", NON_SYLLABIC_U, "a")])
+        self.assertIsNone(self.split("tu̯"))
+        # /w/ is a consonant, so it can't end a (C)V(V) syllable.
+        self.assertIsNone(self.split("tawta"))
+        self.assertEqual(self.split("tawa"), [("t", "a"), ("w", "a")])
+
+    def test_u_is_in_the_vowel_class(self):
+        self.language.inventory.set_symbols(["t", "w", "a", "u", NON_SYLLABIC_U])
+        self.assertEqual(self.language.get_class("Vowel").symbols, ["a", "u", NON_SYLLABIC_U])
+        self.assertEqual(self.language.get_class("Consonant").symbols, ["t", "w"])
+
+    def test_sound_changes_see_u_as_a_vowel(self):
+        with tempfile.TemporaryDirectory() as folder:
+            file = path.join(folder, "test.wwproj")
+            project = wwapi.new("Test", file)
+            project.add_language("Parent", "proto-language")
+            project.set_phonemes("Parent", ["p", "t", "n", "w", "a", "u", NON_SYLLABIC_U])
+            project.add_entry("Parent", "pau̯ta", ["diphthong"])
+            project.add_entry("Parent", "pawta", ["glide"])
+            project.add_daughter("Parent", "Daughter")
+            project.add_sound_change("Parent", "Daughter", "t > n / V_V")
+            project.save()
+            project = wwapi.open(file)
+            project.recalculate("Daughter")
+            self.assertEqual(project.entry("Daughter", "diphthong")["form"], "pau̯na")
+            self.assertEqual(project.entry("Daughter", "glide")["form"], "pawta")
 
     def test_two_syllabic_vowels_still_split(self):
         self.assertEqual(self.split("pʰae"), [("pʰ", "a"), ("e",)])

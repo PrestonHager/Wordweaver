@@ -24,6 +24,9 @@ class Phoneme:
     def __str__(self) -> str:
         return self.symbol
 
+# The mark under a vowel that isn't the core of its syllable, like the u̯ in the diphthong /au̯/.
+NON_SYLLABIC_MARK = "\u032f"
+
 @lru_cache(maxsize=4096)
 def ipa_char(symbol: str) -> IPAConsonant | IPAVowel | None:
     """Read a symbol as one IPA consonant or vowel, or give None if it isn't one.
@@ -32,8 +35,14 @@ def ipa_char(symbol: str) -> IPAConsonant | IPAVowel | None:
     Then it has the letter's features with the diacritics' added, so /pʰ/ is still a voiceless bilabial plosive.
     A diacritic for voicing, like the ring in b̥, takes the place of the letter's voicing.
     Composed letters like ã (U+00E3) and ä (U+00E4) are read the same as a letter and its combining mark.
+    A vowel letter marked non-syllabic is always a vowel, so u̯ isn't read as /w/ like ipa3 does.
     A length mark isn't part of a Phoneme, since a long Phoneme is a Phoneme followed by ː.
     """
+    if NON_SYLLABIC_MARK in symbol[1:]:
+        # ipa3 has u̯ as another way to write /w/, and i̯̊ as a voiceless /j/, so read the vowel without the mark and then add it.
+        vowel = ipa_char(symbol[0] + symbol[1:].replace(NON_SYLLABIC_MARK, "", 1))
+        if isinstance(vowel, IPAVowel):
+            return _with_diacritics(vowel, [UNICODE_TO_IPA[NON_SYLLABIC_MARK]], symbol)
     char = UNICODE_TO_IPA.get(symbol)
     if isinstance(char, (IPAConsonant, IPAVowel)):
         return char
