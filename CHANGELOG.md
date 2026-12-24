@@ -3,6 +3,22 @@
 All notable changes to Wordweaver are written here.
 Each version's section is also its GitHub Release's notes.
 
+## [Unreleased]
+
+### Fixed
+- Sound Changes and Allophone Rules accept letters like ã typed as one character, and match them however they're written, including with a tone mark (#357).
+- /u̯/, as in the diphthong /au̯/, is now a non-syllabic vowel instead of the consonant /w/, so Classes, Sound Changes and syllables treat it like /i̯/ (#356).
+  **If a Language uses /u̯/, its daughters can get different words the next time you Recalculate.** They aren't marked out of date by this update.
+- Wordweaver no longer crashes on startup when installed as a Python package, and new Projects there start with the default Project's contents. The MCP server and LIFT exports now give Wordweaver's version (#355).
+
+### Changed
+- Typing shortcuts now include Z-SAMPA codes next to X-SAMPA, for more laterals, clicks, and Extended IPA letters and diacritics (#352).
+  **If you learned Wordweaver's own shortcuts, these changed:** ⱱ is now `\\b` instead of `\\V`, and the tone letters ˥ ˦ ˧ ˨ ˩ are now `\<5>` `\<4>` `\<3>` `\<2>` `\<1>` instead of `\_5` `\_4` `\_3` `\_2` `\_1`.
+  The tie bar is now `\_`, as in `t\_s` for t͡s. The old `\__` still works, and you need it before a letter that's also a diacritic's code, as in `p\__f` for p͡f.
+
+### Documentation
+- The User Guide is a short page of basics, with the detail in separate guides (#353).
+
 ## [0.1.0] - 2026-12-23
 
 Wordweaver 0.1.0 rebuilds the app around a new Project file and grows it from a phonology editor into a whole conlanging toolbox:

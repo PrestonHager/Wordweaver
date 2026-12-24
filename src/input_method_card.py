@@ -57,7 +57,7 @@ class InputMethodCard(Card):
         sources = QHBoxLayout()
         sources.addWidget(label("Read as", "muted", self))
         self.form_check = QCheckBox("Form", self)
-        self.form_check.setToolTip("The Entry's Form in plain letters, like /ʔəŋa/ as qenga. The user guide has the whole table.")
+        self.form_check.setToolTip("The Entry's Form in plain letters, like /ʔəŋa/ as qenga. The Keyboard Layouts guide in the docs has the whole table.")
         self.form_check.toggled.connect(self._on_form_toggled)
         sources.addWidget(self.form_check)
         self.gloss_check = QCheckBox("First Gloss", self)

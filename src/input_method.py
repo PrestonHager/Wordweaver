@@ -11,7 +11,7 @@ from collections.abc import Iterable
 # What each IPA symbol is typed as in a reading. Reading keys only use the letters a to z, since the digits pick a candidate
 # and every input method we export to accepts plain letters. Plain letters that IPA shares with ASCII stay as they are,
 # except j, which is /j/ as in "yes", so it's y. A symbol that isn't here and isn't a letter, like a tone mark, is left out.
-# The user guide's "Typing a logography" section shows this table, so change both together.
+# The Keyboard Layouts guide's "Typing a logography" section (docs/source/guides/keyboards.rst) shows this table, so change both together.
 ROMANIZATION: dict[str, str] = {
     # Affricates first: they're two symbols, and they're tried before one symbol at a time.
     "t͡ʃ": "ch", "tʃ": "ch", "d͡ʒ": "j", "dʒ": "j", "t͡s": "ts", "d͡z": "dz", "t͡ɕ": "ch", "tɕ": "ch", "d͡ʑ": "j", "dʑ": "j",
