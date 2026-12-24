@@ -174,9 +174,9 @@ Optional extras
 Two parts of the Translator page need extra packages that the downloads above don't include:
 
 - The **Analyzer**, which reads text in your Gloss Language so the Translator can turn it into your Language.
-  See "Installing the Analyzer" in the :doc:`user_guide`.
+  See :ref:`installing-the-analyzer`.
 - The **LLM sense picker**, which can ask Anthropic's Claude to pick each word's meaning. It's off unless you turn it on.
-  See "Using an LLM to pick senses" in the :doc:`user_guide`.
+  See :ref:`using-an-llm-to-pick-senses`.
 
 For now, you can only add these to Wordweaver when you run it from source, not to the downloaded app.
 The rest of the app, including the Translator's **Back from** direction, works without them.

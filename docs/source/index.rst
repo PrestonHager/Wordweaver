@@ -32,8 +32,10 @@ Where to start
 
 1. :doc:`installation`: download Wordweaver and get it running on your computer.
 2. :doc:`getting_started`: make your first Language, step by step.
-3. :doc:`user_guide`: every page of the app, in detail.
+3. :doc:`user_guide`: what every page of the app is for, and how to do the common tasks.
 4. :doc:`glossary`: what the language words mean, like Phoneme or Affix.
+
+When you want to go deeper on one topic, like language families or drawing a Script, pick a guide from the **Guides** list below.
 
 If something in these docs is missing or unclear, please `open an issue <https://github.com/PrestonHager/Wordweaver/issues>`_.
 
@@ -53,6 +55,28 @@ If you want to use the application's code in your own project, see the :doc:`api
    getting_started
    user_guide
    glossary
+
+.. toctree::
+   :maxdepth: 1
+   :caption: Guides:
+
+   guides/typing_ipa
+   guides/sounds
+   guides/lexicon
+   guides/grammar
+   guides/scripts
+   guides/keyboards
+   guides/orthographies
+   guides/texts
+   guides/translator
+   guides/language_families
+   guides/language_changes
+   guides/exports
+
+.. toctree::
+   :maxdepth: 1
+   :caption: For developers:
+
    wordweaver_api
    contributing
    api_reference

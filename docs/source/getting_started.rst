@@ -68,7 +68,7 @@ You now have 13 sounds: 8 consonants and the 5 vowels *a e i o u*.
 The **Phoneme Classes** card below groups the sounds by what they have in common, like *Consonant* (**C**) and *Vowel* (**V**).
 Wordweaver fills them in for you, and you'll use them in the next step.
 
-For everything on this page, see :ref:`Phonology`.
+For more about this page, see :ref:`Phonology`.
 
 3. Shape your syllables
 -----------------------
@@ -185,7 +185,7 @@ Then make an Orthography that writes with it:
    :alt: The Romanization Orthography, with a Spelling Rule for each Phoneme.
 
 Back on the Lexicon page, each Entry now shows its spelling next to its Form, like */ʃoso/* ⟨shoso⟩.
-For more, like other alphabets or making your own letters, see the Orthographies and Scripts sections of the :doc:`user_guide`.
+For more, like other alphabets or making your own letters, see :ref:`Orthographies` and :ref:`Scripts` in the User Guide.
 
 7. Translate a sentence
 -----------------------
@@ -212,7 +212,7 @@ Now translate *I see a dog.*:
 
 Under the Sentence, the :term:`Interlinear Gloss` shows each word with its spelling, its Form, and its meaning.
 A word that isn't in the Lexicon is flagged, and you can add it right there with **Coin Entry**.
-See the Texts section of the :doc:`user_guide` for more.
+For more, see :ref:`Texts`.
 
 8. Print a dictionary
 ---------------------
@@ -227,7 +227,7 @@ Wordweaver can turn your Lexicon into a printable dictionary, sorted by spelling
 .. image:: _static/screenshots/dictionary_pdf.png
    :alt: The first two pages of the Kelvari dictionary: a title page, then words from k to m.
 
-The Exports section of the :doc:`user_guide` has the other exports, like a Grammar Sketch PDF.
+For the other exports, like a Grammar Sketch PDF, see :ref:`Exports`.
 
 9. Save your Project
 --------------------
@@ -243,8 +243,8 @@ Where next
 You now have a Language with sounds, syllables, about a hundred words, a little grammar, a spelling, a translated sentence, and a dictionary.
 Here are some places to go from here, all in the :doc:`user_guide`:
 
-- **Language families**: add a :term:`Daughter Language` that descends from Kelvari, and give it :term:`Sound Changes <Sound Change>` to see how its words drift over time.
-- **Scripts**: design your own letters, or :term:`Glyphs <Glyph>`, instead of using the Latin alphabet.
-- **Translator**: translate longer English text with help from your Lexicon and Grammar.
+- :ref:`Language families`: add a :term:`Daughter Language` that descends from Kelvari, and give it :term:`Sound Changes <Sound Change>` to see how its words drift over time.
+- :ref:`Scripts`: design your own letters, or :term:`Glyphs <Glyph>`, instead of using the Latin alphabet.
+- :ref:`Translator`: translate longer English text with help from your Lexicon and Grammar.
 
 If a word in this guide is new to you, the :doc:`glossary` explains it.
