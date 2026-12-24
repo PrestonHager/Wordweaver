@@ -3,10 +3,11 @@ Type=Application
 Name=Wordweaver
 GenericName=Conlang Editor
 Comment=Build constructed languages: sounds, words, grammar and scripts
-Exec=Wordweaver
+Exec=Wordweaver %f
 Icon=com.prestonhager.wordweaver
 Terminal=false
 Categories=Education;Languages;
 Keywords=conlang;language;linguistics;phonology;lexicon;dictionary;
+# The .wwproj file type, from com.prestonhager.wordweaver.xml.
+MimeType=application/x-wordweaver-project;
 StartupWMClass=Wordweaver
-# No MimeType= or %f yet: src/main.py doesn't open a file passed on the command line. Add both when it does.

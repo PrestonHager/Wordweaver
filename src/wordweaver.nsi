@@ -18,6 +18,9 @@ Name "Wordweaver ${VERSION}"
 ; The file to write
 OutFile "dist\Wordweaver-${VERSION}-windows-x86_64-setup.exe"
 
+; The file type .wwproj files are registered as.
+!define PROGID "Wordweaver.Project"
+
 ; Request application privileges for Windows Vista and higher
 RequestExecutionLevel admin
 
@@ -62,6 +65,15 @@ Function un.onInit
   SetShellVarContext all
 FunctionEnd
 
+; Tell Explorer that file types changed (SHCNE_ASSOCCHANGED), so icons update without signing out.
+!macro RefreshFileTypes un
+Function ${un}RefreshFileTypes
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+FunctionEnd
+!macroend
+!insertmacro RefreshFileTypes ""
+!insertmacro RefreshFileTypes "un."
+
 ; The stuff to install
 Section "Wordweaver (required)"
 
@@ -88,8 +100,22 @@ Section "Wordweaver (required)"
   WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Wordweaver" "NoRepair" 1
   WriteUninstaller "$INSTDIR\uninstall.exe"
 
-  ; No .wwproj file association yet: src/main.py doesn't open a file passed on the command line,
-  ; so double-clicking a Project would only start the app. Add one (and remove it in the uninstaller) once main.py does.
+SectionEnd
+
+; Link .wwproj files to the app, for every user. The uninstaller removes it.
+Section "Open .wwproj files with Wordweaver"
+
+  WriteRegStr HKLM "Software\Classes\${PROGID}" "" "Wordweaver Project"
+  WriteRegStr HKLM "Software\Classes\${PROGID}\DefaultIcon" "" "$INSTDIR\Wordweaver.exe,0"
+  WriteRegStr HKLM "Software\Classes\${PROGID}\shell\open\command" "" '"$INSTDIR\Wordweaver.exe" "%1"'
+
+  ; List Wordweaver under "Open with", and make it the default unless another program already is.
+  WriteRegStr HKLM "Software\Classes\.wwproj\OpenWithProgids" "${PROGID}" ""
+  ReadRegStr $0 HKLM "Software\Classes\.wwproj" ""
+  StrCmp $0 "" 0 +2
+    WriteRegStr HKLM "Software\Classes\.wwproj" "" "${PROGID}"
+
+  Call RefreshFileTypes
 
 SectionEnd
 
@@ -111,6 +137,17 @@ Section "Uninstall"
   ; Remove registry keys
   DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\Wordweaver"
   DeleteRegKey HKLM "SOFTWARE\Wordweaver"
+
+  ; Unlink .wwproj files, but leave them alone where another program has taken them over since.
+  ReadRegStr $0 HKLM "Software\Classes\.wwproj" ""
+  StrCmp $0 "${PROGID}" 0 +2
+    DeleteRegValue HKLM "Software\Classes\.wwproj" ""
+  DeleteRegValue HKLM "Software\Classes\.wwproj\OpenWithProgids" "${PROGID}"
+  ; /ifempty keeps a key that still has another program's subkeys or values.
+  DeleteRegKey /ifempty HKLM "Software\Classes\.wwproj\OpenWithProgids"
+  DeleteRegKey /ifempty HKLM "Software\Classes\.wwproj"
+  DeleteRegKey HKLM "Software\Classes\${PROGID}"
+  Call un.RefreshFileTypes
 
   ; Remove files and uninstaller
   Delete $INSTDIR\Wordweaver.exe
