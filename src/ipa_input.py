@@ -75,6 +75,14 @@ def find_inventory(widget: QWidget) -> list[str]:
         current = current.parentWidget()
     return []
 
+def _qt_length(text: str) -> int:
+    # Qt counts in UTF-16, where a symbol outside the BMP, like 𝼆, is two characters long. It's one to Python.
+    return len(text.encode("utf-16-le", "surrogatepass")) // 2
+
+def _from_qt(text: str, position: int) -> int:
+    """Turn a position in a field's text, like its cursor's, into an index into the Python string."""
+    return len(text.encode("utf-16-le", "surrogatepass")[:2 * position].decode("utf-16-le", "surrogatepass"))
+
 class SymbolButton(QPushButton):
     """One symbol to click in the palette."""
 
@@ -148,7 +156,9 @@ class IpaPalette(QFrame):
         # Last, the switch for typing shortcuts.
         self.shortcuts = QCheckBox("Typing shortcuts, like \\? for ʔ and \\@ for ə", self)
         self.shortcuts.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.shortcuts.setToolTip("Type a backslash and an X-SAMPA code to get an IPA symbol. Hover over a symbol to see its shortcut.")
+        self.shortcuts.setToolTip("Type a backslash and an X-SAMPA or Z-SAMPA code to get an IPA symbol. "
+                                  "If the code has a backslash, type two in front instead, so ?\\ is \\\\?.\n"
+                                  "Hover over a symbol to see its shortcut.")
         self.shortcuts.toggled.connect(self._set_shortcuts)
         layout.addWidget(self.shortcuts)
         self.setFixedWidth(600)
@@ -318,7 +328,7 @@ class IpaInput(QObject):
         if self._converting:
             return
         key, self._key = self._key, ""
-        cursor = self.field.cursorPosition()
+        cursor = _from_qt(text, self.field.cursorPosition())
         if not ipa_settings.shortcuts or len(text) != len(old) + 1 or len(key) != 1 or text[cursor - 1:cursor] != key:
             self.typer.reset()
             return
@@ -329,7 +339,7 @@ class IpaInput(QObject):
         # Swap it in through the field, so Undo turns the symbol back into what you typed.
         self._converting = True
         try:
-            self.field.setSelection(start, end - start)
+            self.field.setSelection(_qt_length(text[:start]), _qt_length(text[start:end]))
             self.field.insert(replacement)
         finally:
             self._converting = False

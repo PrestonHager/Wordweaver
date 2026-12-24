@@ -164,6 +164,29 @@ class TestEntryEditorForm(IpaSettingsTestCase):
         saved = IpaSettings(QSettings(self.settings_file, QSettings.Format.IniFormat))
         self.assertTrue(saved.shortcuts)
 
+    def test_shortcuts_work_after_a_symbol_outside_the_bmp(self):
+        # Qt counts 𝼆 as two characters and Python as one.
+        ipa_settings.shortcuts = True
+        self.type_text(self.field, r"a\\Ca\@`t\__s")
+        self.assertEqual(self.field.text(), "a𝼆aɚt͡s")
+        self.field.setCursorPosition(4)
+        self.type_text(self.field, r"\\F")
+        self.assertEqual(self.field.text(), "a𝼆a𝼄ɚt͡s")
+        self.assertEqual(self.field.cursorPosition(), 6)
+
+    def test_shortcut_that_grows_past_a_plain_character(self):
+        # The _ stays in the field until the ! finishes the longer shortcut.
+        ipa_settings.shortcuts = True
+        self.type_text(self.field, r"\t`_")
+        self.assertEqual(self.field.text(), "ʈ_")
+        self.type_text(self.field, "!")
+        self.assertEqual(self.field.text(), "ǃ")
+
+    def test_palette_names_both_kinds_of_code(self):
+        tooltip = self.field.ipa.palette().shortcuts.toolTip()
+        self.assertIn("X-SAMPA", tooltip)
+        self.assertIn("Z-SAMPA", tooltip)
+
     def test_setting_text_never_converts(self):
         ipa_settings.shortcuts = True
         self.field.setText("\\?")
