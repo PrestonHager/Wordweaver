@@ -253,6 +253,9 @@ jobs:
     - name: Build the installer
       if: runner.os == 'Windows'
       shell: bash
+      env:
+        # Git Bash would turn /NOCD and /DVERSION into Windows paths.
+        MSYS_NO_PATHCONV: "1"
       run: |
         # VIProductVersion only takes numbers, so a pre-release like 0.2.0-beta also passes 0.2.0.
         makensis /NOCD "/DVERSION=$VERSION" "/DNUMERIC_VERSION=${VERSION%%-*}" src/wordweaver.nsi
