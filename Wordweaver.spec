@@ -36,6 +36,28 @@ pyz = PYZ(a.pure)
 # A folder starts faster, since nothing is unpacked to a temporary folder on each launch, and each file in it can be code signed.
 ONEFILE = sys.platform == 'win32'
 
+version_info = None
+if sys.platform == 'win32':
+    from PyInstaller.utils.win32.versioninfo import FixedFileInfo, StringFileInfo, StringStruct, StringTable, VarFileInfo, VarStruct, VSVersionInfo
+    # Windows shows these in the file's Properties, and SignPath only signs it if the name and version are right (packaging/windows/).
+    # The numeric version leaves out a suffix like -beta. The installer's own are in src/wordweaver.nsi.
+    numeric = tuple(int(part) for part in VERSION.split('-')[0].split('.')) + (0,)
+    version_info = VSVersionInfo(
+        ffi=FixedFileInfo(filevers=numeric, prodvers=numeric),
+        kids=[
+            StringFileInfo([StringTable('040904B0', [
+                StringStruct('CompanyName', 'Preston Hager'),
+                StringStruct('FileDescription', 'Wordweaver'),
+                StringStruct('FileVersion', '.'.join(map(str, numeric[:3]))),
+                StringStruct('LegalCopyright', 'Preston Hager, GPL v3'),
+                StringStruct('OriginalFilename', 'Wordweaver.exe'),
+                StringStruct('ProductName', 'Wordweaver'),
+                StringStruct('ProductVersion', VERSION),
+            ])]),
+            VarFileInfo([VarStruct('Translation', [0x0409, 1200])]),
+        ],
+    )
+
 exe = EXE(
     pyz,
     a.scripts,
@@ -57,6 +79,7 @@ exe = EXE(
     codesign_identity=None,
     entitlements_file=None,
     icon=['src/icons/wordweaver.ico'],
+    version=version_info,
 )
 
 if not ONEFILE:
@@ -84,7 +107,8 @@ if sys.platform == 'darwin':
             'NSPrincipalClass': 'NSApplication',
             'NSAppleScriptEnabled': False,
             'NSHighResolutionCapable': True,
-            'LSMinimumSystemVersion': '12.0',
+            # PyQt6 6.12's macOS wheel needs macOS 14 (uv.lock).
+            'LSMinimumSystemVersion': '14.0',
             'CFBundleDocumentTypes': [
                 {
                     'CFBundleTypeName': 'Wordweaver Project',

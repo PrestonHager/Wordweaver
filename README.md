@@ -29,9 +29,10 @@ With Wordweaver you can:
 
 Download Wordweaver for your computer from the [latest release][0]:
 
-- Windows: `Wordweaver-0.1.0-windows-x86_64-setup.exe`
-- macOS (Apple Silicon): `Wordweaver-0.1.0-macos.dmg`
-- Linux: `Wordweaver-0.1.0-linux-x86_64.AppImage`
+- Windows: `Wordweaver-0.2.0-windows-x86_64-setup.exe`
+- macOS (Apple Silicon): `Wordweaver-0.2.0-macos.dmg`
+- macOS (Intel): `Wordweaver-0.2.0-macos-intel.dmg`
+- Linux: `Wordweaver-0.2.0-linux-x86_64.AppImage`
 
 The builds aren't code signed yet, so Windows SmartScreen and macOS Gatekeeper warn you the first time you open Wordweaver.
 
@@ -60,6 +61,12 @@ Then follow the [Getting Started tutorial][11] to make your first Language, and 
 - **Wordweaver API**: work on a Project from Python, from an AI agent over MCP, or from the `wwapi` command. See the [API docs][13].
 
 See the [changelog](CHANGELOG.md) for everything in each release.
+
+## Code signing policy
+
+The Windows builds will be signed once SignPath Foundation accepts Wordweaver, and aren't yet:
+free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+The [code signing policy][15] says who approves each signature, and what Wordweaver sends over the network.
 
 ## Contributing
 
@@ -116,3 +123,4 @@ To add another Concepticon list, run `uv run python scripts/make_concept_list.py
 [12]: https://wordweaver-app.readthedocs.io/en/latest/user_guide.html
 [13]: https://wordweaver-app.readthedocs.io/en/latest/wordweaver_api.html
 [14]: https://wordweaver-app.readthedocs.io/en/latest/contributing.html
+[15]: https://wordweaver-app.readthedocs.io/en/latest/code_signing_policy.html

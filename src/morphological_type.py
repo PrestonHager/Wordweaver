@@ -37,7 +37,7 @@ def type_name(kind: MorphologicalType) -> str:
 def read_type(grammar: Grammar, lexicon: Lexicon) -> TypeReading | None:
     """Work out which Morphological Type the Grammar looks like, or None when there's not enough to tell.
 
-    It looks at two things (see the user guide's "Morphological Type" section):
+    It looks at two things (see the Morphological Type section of docs/source/guides/grammar.rst):
     - **Morphemes per word.** Every word form of the Entries that inflect (a cell of their Paradigm, when their Part of Speech has Categories)
       or are built from Morphemes counts its Morphemes: the Entry's own (one, or its Morpheme list) plus each Affix the cell's rules attach.
       Affixes and Entries with no Paradigm and no Morphemes aren't words of their own here, so they're left out.

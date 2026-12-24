@@ -10,13 +10,16 @@ Every version is on the `releases page <https://github.com/PrestonHager/Wordweav
 Scroll down to **Assets** and download the one file for your computer.
 In the file names, *<version>* is the version number, like *0.1.0*.
 
-==========  ====================================================
-Computer    File to download
-==========  ====================================================
-Windows     ``Wordweaver-<version>-windows-x86_64-setup.exe``
-macOS       ``Wordweaver-<version>-macos.dmg``
-Linux       ``Wordweaver-<version>-linux-x86_64.AppImage``
-==========  ====================================================
+=====================  ====================================================
+Computer               File to download
+=====================  ====================================================
+Windows                ``Wordweaver-<version>-windows-x86_64-setup.exe``
+macOS (Apple silicon)  ``Wordweaver-<version>-macos.dmg``
+macOS (Intel)          ``Wordweaver-<version>-macos-intel.dmg``
+Linux                  ``Wordweaver-<version>-linux-x86_64.AppImage``
+=====================  ====================================================
+
+Version 0.1.0 has no download for Intel Macs, and doesn't open a ``.wwproj`` file when you double-click it. Both came in version 0.2.0.
 
 .. note::
 
@@ -25,6 +28,7 @@ Linux       ``Wordweaver-<version>-linux-x86_64.AppImage``
    Without it, Windows and macOS warn you the first time you open Wordweaver.
    The steps below say how to get past the warning.
    If you'd like to be sure the file is the one we published, see `Checking your download`_.
+   We plan to sign the Windows downloads through SignPath Foundation: see the :doc:`code_signing_policy`.
 
 Windows
 -------
@@ -38,21 +42,23 @@ Wordweaver needs 64-bit Windows 10 or 11.
    Click **More info**, then **Run anyway**.
 4. Windows asks whether to let the installer make changes to your device. Click **Yes**.
    It needs this to install into your Program Files folder.
-5. The installer lets you pick what to install. Keep **Start Menu Shortcuts** ticked, and click **Next**.
+5. The installer lets you pick what to install. Keep **Open .wwproj files with Wordweaver** and **Start Menu Shortcuts** ticked, and click **Next**.
 6. Pick the folder to install into, or keep the one it suggests, and click **Install**.
 7. When it says *Completed*, click **Close**.
 
 To open Wordweaver, open the Start menu, and type *Wordweaver*, or find the **Wordweaver** folder in the list of apps.
 
-Double-clicking a ``.wwproj`` file doesn't open it in Wordweaver yet.
-Open Wordweaver first, then use **Open Project** to pick the file.
+Double-click a ``.wwproj`` file to open it in Wordweaver.
+If another program opens instead, right-click the file, pick **Open with** → **Choose another app**, and pick Wordweaver.
 
 macOS
 -----
 
-Wordweaver is built for Macs with Apple silicon (an M1 chip or newer).
+Wordweaver needs macOS 14 or newer.
+There are two downloads: one for Macs with Apple silicon (an M1 chip or newer), and one for Macs with an Intel processor.
+To see which you have, open the Apple menu → **About This Mac**: it shows a **Chip** for Apple silicon, or a **Processor** for Intel.
 
-1. Download ``Wordweaver-<version>-macos.dmg`` from the `releases page <https://github.com/PrestonHager/Wordweaver/releases/latest>`_.
+1. Download ``Wordweaver-<version>-macos.dmg`` for Apple silicon, or ``Wordweaver-<version>-macos-intel.dmg`` for Intel, from the `releases page <https://github.com/PrestonHager/Wordweaver/releases/latest>`_.
 2. Double-click the ``.dmg`` file to open it. A window opens with the Wordweaver app in it.
 3. Drag **Wordweaver** into your **Applications** folder.
 4. Eject the disk image: click the eject button next to *Wordweaver* in the Finder's sidebar.
@@ -64,6 +70,7 @@ To open it anyway, do one of these:
 - Or try to open it once, then go to **System Settings** → **Privacy & Security**, scroll down to the message about Wordweaver, and click **Open Anyway**.
 
 After that, Wordweaver opens like any other app, from Applications, Launchpad or Spotlight.
+You can also double-click a ``.wwproj`` file to open it in Wordweaver.
 If macOS says Wordweaver *is damaged and can't be opened*, see `Troubleshooting`_.
 
 Linux
@@ -86,6 +93,9 @@ Wordweaver comes as an AppImage: a single file that runs on most 64-bit Linux di
    .. code-block:: bash
 
        ./Wordweaver-<version>-linux-x86_64.AppImage
+
+To open a Project from a terminal, put its file after the AppImage's name.
+To open ``.wwproj`` files by double-clicking, add the AppImage to your desktop with a tool like AppImageLauncher or Gear Lever.
 
 AppImages need FUSE 2 to run.
 Most desktop distributions have it, but recent Ubuntu releases don't install it by default.
@@ -119,7 +129,7 @@ On Windows, in PowerShell:
 
     Get-FileHash .\Wordweaver-<version>-windows-x86_64-setup.exe -Algorithm SHA256
 
-On macOS, in Terminal:
+On macOS, in Terminal (on an Intel Mac, use the file name that ends in ``-macos-intel.dmg``):
 
 .. code-block:: bash
 
@@ -174,9 +184,9 @@ Optional extras
 Two parts of the Translator page need extra packages that the downloads above don't include:
 
 - The **Analyzer**, which reads text in your Gloss Language so the Translator can turn it into your Language.
-  See "Installing the Analyzer" in the :doc:`user_guide`.
+  See :ref:`installing-the-analyzer`.
 - The **LLM sense picker**, which can ask Anthropic's Claude to pick each word's meaning. It's off unless you turn it on.
-  See "Using an LLM to pick senses" in the :doc:`user_guide`.
+  See :ref:`using-an-llm-to-pick-senses`.
 
 For now, you can only add these to Wordweaver when you run it from source, not to the downloaded app.
 The rest of the app, including the Translator's **Back from** direction, works without them.

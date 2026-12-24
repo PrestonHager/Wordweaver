@@ -13,7 +13,7 @@ from allophones import is_valid_allophone
 from language_change import REGULAR, ChangeKind, Draft, LanguageChange, Scope
 from lexicon import LENGTH_MARK, Form
 from phoneme_classes import PhonemeClass
-from phonology import TIE_BARS
+from phonology import TIE_BARS, same_sound
 from phonotactics import Phonotactics, SyllablePart
 from sound_context import ANYWHERE, WORD_BOUNDARY, Context, ContextSide, Segment, Sound, WordBoundary, rewrite
 from syllable_context import ANY_SYLLABLE, NO_EDIT, Outcome, SuprasegmentalEdit, SyllableConditions, ToneTest, has_marks, run, split_tone
@@ -193,7 +193,7 @@ def parse_notation(text: str, symbols: Iterable[str], classes: Iterable[PhonemeC
     if not target and not sounds:
         raise NotationError("∅ > ∅ doesn't change anything" if edit.is_empty else "Adding a sound needs the sound it adds, like ∅ > e / #_s")
     if (edit.is_empty and all(isinstance(part, Sound) for part in target)
-            and tuple(part.symbol for part in target if isinstance(part, Sound)) == sounds):
+            and len(target) == len(sounds) and all(same_sound(str(part), sound) for part, sound in zip(target, sounds))):
         raise NotationError(f"{_write_segments(target)} > {_write_segments(target)} doesn't change anything")
     if not target and context.is_empty:
         raise NotationError("Adding a sound needs a context that says where, like ∅ > e / #_s")

@@ -33,6 +33,7 @@ from pathlib import Path
 from collections.abc import Iterable
 from typing import TYPE_CHECKING
 
+from app_version import VERSION
 from interlinear import PRIMARY, OrthographyChoice
 from lexicon import AffixType, Definition, Entry, EtymonKind, MorphemeRole
 from orthography import Orthography
@@ -92,7 +93,7 @@ def export_lift(project: "Project", language: "Language", path: str | Path | Non
     if language not in project.languages:
         raise ValueError(f"Language {language.id} isn't in this Project")
     gloss_language = project.gloss_language
-    root = ET.Element("lift", version=LIFT_VERSION, producer=_producer())
+    root = ET.Element("lift", version=LIFT_VERSION, producer=f"Wordweaver {VERSION}")
     header = ET.SubElement(root, "header")
     _multitext(ET.SubElement(header, "description"), gloss_language, f"The Lexicon of {language.name}, exported from Wordweaver.")
     entries = list(language.lexicon)
@@ -249,13 +250,6 @@ def _base36(number: int) -> str:
         out = digits[digit] + out
         if not number:
             return out
-
-def _producer() -> str:
-    try:
-        version = (Path(__file__).parent / "VERSION").read_text(encoding="utf-8").strip()
-    except OSError:
-        return "Wordweaver"
-    return f"Wordweaver {version}"
 
 __all__ = ["IPA_VARIANT", "LIFT_VERSION", "UNCODED_LANGUAGE", "export_dictionary_pdf", "export_grammar_sketch_pdf", "export_interlinear_pdf", "export_lift",
            "lift_writing_system"]

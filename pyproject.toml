@@ -1,6 +1,6 @@
 [project]
 name = "wordweaver"
-version = "0.1.0"
+version = "0.2.0"
 description = "A complete toolbox for all things conlang"
 readme = "README.md"
 requires-python = ">=3.14"
@@ -47,10 +47,18 @@ wwapi-mcp = "wwapi.mcp_server:entry_point"
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
+# Hatchling leaves out what .gitignore ignores, which is every .wwproj file. New Projects start from this one.
+[tool.hatch.build]
+artifacts = ["src/default.wwproj"]
+
 # The app's modules import each other by their bare names (`import descent`), so the whole of src goes in at the top level.
 [tool.hatch.build.targets.wheel]
 only-include = ["src"]
 sources = ["src"]
+
+# The version the app shows (app_version.py), next to the modules like in a PyInstaller build.
+[tool.hatch.build.targets.wheel.force-include]
+"VERSION" = "VERSION"
 
 [tool.uv.sources]
 en-core-web-sm = { url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" }
