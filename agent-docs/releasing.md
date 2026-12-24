@@ -12,6 +12,7 @@ A `v*` tag also runs the tests, then makes a draft GitHub Release with the build
    The workflow fails if `VERSION`, `pyproject.toml` and the tag disagree.
 3. Add a `## [X.Y.Z] - YYYY-MM-DD` section to `CHANGELOG.md`.
    Everything from that heading to the next `## [` heading becomes the Release notes; the workflow fails if there's no section.
+   Update the file names in `README.md`'s download list too, and add the Intel Mac download there once a release has it.
 4. Merge to `dev` (and `main`, if you release from there) and wait for the Build workflow to pass on that commit.
    That catches packaging problems, like a missing hidden import, before the tag.
 5. Tag the commit and push the tag:

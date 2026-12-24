@@ -130,11 +130,11 @@ def rewrite(sounds: Sequence[str], target: Sequence[Segment], replacement: Seque
     return tuple(changed), spots
 
 def check_phoneme(phoneme: Phoneme | str, inventory: PhonemeInventory) -> Phoneme:
-    """Get a Phoneme from the inventory, given as itself or its IPA symbol.
+    """Get a Phoneme from the inventory, given as itself or its IPA symbol, with any marks composed or not, like ã.
 
     :raises ValueError: If it isn't in the inventory.
     """
-    symbol = phoneme.symbol if isinstance(phoneme, Phoneme) else phoneme
+    symbol = phoneme.symbol if isinstance(phoneme, Phoneme) else inventory.spelling_of(phoneme) or phoneme
     found = inventory.get(symbol)
     if found is None or (isinstance(phoneme, Phoneme) and found != phoneme):
         raise ValueError(f"/{symbol}/ isn't in this Language's Phoneme Inventory")
