@@ -18,6 +18,7 @@ from typing import IO, Any
 from urllib.parse import quote, unquote
 
 import wwapi
+from app_version import VERSION
 from wwapi.errors import WWError
 from wwapi.introspect import Operation, input_schema, operations, schema_problem
 from wwapi.project import WWProject
@@ -121,7 +122,7 @@ class Server:
         return {
             "protocolVersion": PROTOCOL_VERSION,
             "capabilities": self._capabilities(),
-            "serverInfo": {"name": SERVER_NAME, "title": "Wordweaver", "version": _version()},
+            "serverInfo": {"name": SERVER_NAME, "title": "Wordweaver", "version": VERSION},
             "instructions": INSTRUCTIONS,
         }
 
@@ -213,13 +214,6 @@ class Server:
 
 def _resource(uri: str, name: str, title: str, description: str) -> dict:
     return {"uri": uri, "name": name, "title": title, "description": description, "mimeType": "application/json"}
-
-def _version() -> str:
-    try:
-        with open(os.path.join(os.path.dirname(os.path.dirname(__file__)), "VERSION"), encoding="utf-8") as file:
-            return file.read().strip()
-    except OSError:
-        return "0"
 
 def serve(server: Server, input: IO[str], output: IO[str]):
     """Answer messages from `input`, one JSON-RPC message per line, writing answers to `output`, until `input` closes."""
