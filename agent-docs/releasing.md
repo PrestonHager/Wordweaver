@@ -7,7 +7,7 @@ A `v*` tag also runs the tests, then makes a draft GitHub Release with the build
 
 ## Cutting a release
 
-1. Pick the version, `X.Y.Z` (three numbers: the Windows installer's file details need them).
+1. Pick the version, `X.Y.Z`, or `X.Y.Z-beta` for a pre-release. The Windows installer puts only the numbers in its file details.
 2. Set it in both `VERSION` and `pyproject.toml`'s `version`, then run `~/.local/bin/uv lock` so `uv.lock` records it.
    The workflow fails if `VERSION`, `pyproject.toml` and the tag disagree.
 3. Add a `## [X.Y.Z] - YYYY-MM-DD` section to `CHANGELOG.md`.

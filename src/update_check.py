@@ -248,10 +248,12 @@ class UpdateChecker(QObject):
         self._thread.start()
         return True
 
-    def wait(self, milliseconds: int = TIMEOUT_SECONDS * 1000 + 1000):
-        """Wait for a running check to finish, like when the window closes."""
+    def wait(self):
+        """Wait for a running check to finish, like when the window closes.
+        There's no time limit: the request's timeout doesn't cover looking up GitHub's address, and Qt aborts the app
+        if a QThread is destroyed while it's still running."""
         if self._thread is not None:
-            self._thread.wait(milliseconds)
+            self._thread.wait()
 
 __all__ = ["CHECK_INTERVAL", "LATEST_RELEASE_URL", "RELEASES_PAGE", "CheckFailed", "GitHubReleases", "Release", "ReleaseSource",
            "UpdateAvailable", "UpdateCheckError", "UpdateChecker", "UpdateResult", "UpdateSettings", "UpToDate", "Version", "check",

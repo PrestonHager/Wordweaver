@@ -2,10 +2,14 @@
 ;--------------------------------
 
 ; Paths are from the repository root. Run this there, after PyInstaller has built dist\Wordweaver.exe:
-;   makensis /NOCD /DVERSION=0.1.0 src/wordweaver.nsi
-; The release workflow passes the version from the VERSION file. It must be three numbers (X.Y.Z), for VIProductVersion.
+;   makensis /NOCD /DVERSION=0.1.0 /DNUMERIC_VERSION=0.1.0 src/wordweaver.nsi
+; The release workflow passes the version from the VERSION file, like 0.1.0 or 0.2.0-beta, and NUMERIC_VERSION, the same
+; without any -suffix (0.2.0), since VIProductVersion and FileVersion only take numbers.
 !ifndef VERSION
   !define VERSION "0.0.0"
+!endif
+!ifndef NUMERIC_VERSION
+  !define NUMERIC_VERSION "${VERSION}"
 !endif
 
 ; The name of the installer
@@ -28,10 +32,10 @@ InstallDir $PROGRAMFILES64\Wordweaver
 InstallDirRegKey HKLM "Software\Wordweaver" "Install_Dir"
 
 ; The installer's own file details, which Windows shows in its Properties.
-VIProductVersion "${VERSION}.0"
+VIProductVersion "${NUMERIC_VERSION}.0"
 VIAddVersionKey "ProductName" "Wordweaver"
 VIAddVersionKey "ProductVersion" "${VERSION}"
-VIAddVersionKey "FileVersion" "${VERSION}"
+VIAddVersionKey "FileVersion" "${NUMERIC_VERSION}"
 VIAddVersionKey "FileDescription" "Wordweaver ${VERSION} Setup"
 VIAddVersionKey "CompanyName" "Preston Hager"
 VIAddVersionKey "LegalCopyright" "Preston Hager, GPL v3"

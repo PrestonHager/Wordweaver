@@ -254,7 +254,8 @@ jobs:
       if: runner.os == 'Windows'
       shell: bash
       run: |
-        makensis /NOCD "/DVERSION=$VERSION" src/wordweaver.nsi
+        # VIProductVersion only takes numbers, so a pre-release like 0.2.0-beta also passes 0.2.0.
+        makensis /NOCD "/DVERSION=$VERSION" "/DNUMERIC_VERSION=${VERSION%%-*}" src/wordweaver.nsi
     - name: Sign the installer
       if: runner.os == 'Windows' && steps.signing.outputs.sign == 'true'
       shell: pwsh
