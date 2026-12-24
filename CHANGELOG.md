@@ -5,9 +5,14 @@ Each version's section is also its GitHub Release's notes.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-24
+
+Wordweaver 0.2.0 opens Projects with a double-click, adds a download for Intel Macs, and fixes bugs with accented letters, /u̯/ and losing unsaved work.
+
 ### Added
 - Double-click a `.wwproj` file to open it in Wordweaver on Windows and macOS, and on Linux once the AppImage is added to the desktop. You can also give the file on the command line (#348).
 - A download for Intel Macs, next to the Apple silicon one. Both need macOS 14 or newer (#348).
+- `Wordweaver.exe` shows its name and version in its Properties (#350).
 - `Wordweaver --self-test` checks that a copy of the app has everything it needs, and every release build has to pass it (#348).
 
 ### Fixed
@@ -25,6 +30,7 @@ Each version's section is also its GitHub Release's notes.
 
 ### Documentation
 - The User Guide is a short page of basics, with the detail in separate guides (#353).
+- A code signing policy page, which also lists everything Wordweaver sends over the network (#350).
 
 ## [0.1.0] - 2026-12-23
 
@@ -127,5 +133,6 @@ Projects saved by 0.0.1 don't open in 0.1.0: it reports them as damaged.
 
 The first preview: a Phoneme Inventory editor with the IPA chart.
 
+[0.2.0]: https://github.com/PrestonHager/Wordweaver/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/PrestonHager/Wordweaver/compare/v0.0.1-beta...v0.1.0
 [0.0.1-beta]: https://github.com/PrestonHager/Wordweaver/releases/tag/v0.0.1-beta

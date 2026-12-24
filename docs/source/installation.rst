@@ -19,7 +19,7 @@ macOS (Intel)          ``Wordweaver-<version>-macos-intel.dmg``
 Linux                  ``Wordweaver-<version>-linux-x86_64.AppImage``
 =====================  ====================================================
 
-Version 0.1.0 has no download for Intel Macs, and doesn't open a ``.wwproj`` file when you double-click it. Both came in the version after it.
+Version 0.1.0 has no download for Intel Macs, and doesn't open a ``.wwproj`` file when you double-click it. Both came in version 0.2.0.
 
 .. note::
 
