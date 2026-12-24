@@ -1,0 +1,133 @@
+# Releasing Wordweaver
+
+The Build workflow (`.github/workflows/python-app-build.yml`) builds the apps on every push to `dev` and `main`,
+and on pull requests that change the packaging (`Wordweaver.spec`, `src/wordweaver.nsi`, `packaging/**`, `pyproject.toml`, `uv.lock`, `.github/workflows/**`).
+Those builds are workflow artifacts only.
+A `v*` tag also runs the tests, then makes a draft GitHub Release with the builds, `SHA256SUMS`, and the version's notes from `CHANGELOG.md`.
+
+## Cutting a release
+
+1. Pick the version, `X.Y.Z` (three numbers: the Windows installer's file details need them).
+2. Set it in both `VERSION` and `pyproject.toml`'s `version`, then run `~/.local/bin/uv lock` so `uv.lock` records it.
+   The workflow fails if `VERSION`, `pyproject.toml` and the tag disagree.
+3. Add a `## [X.Y.Z] - YYYY-MM-DD` section to `CHANGELOG.md`.
+   Everything from that heading to the next `## [` heading becomes the Release notes; the workflow fails if there's no section.
+4. Merge to `dev` (and `main`, if you release from there) and wait for the Build workflow to pass on that commit.
+   That catches packaging problems, like a missing hidden import, before the tag.
+5. Tag the commit and push the tag:
+   ```sh
+   git tag -a vX.Y.Z -m "Wordweaver X.Y.Z"
+   git push origin vX.Y.Z
+   ```
+6. Wait for the Build workflow on the tag: `version`, `test`, the three `build` jobs, then `release`.
+   Read each build job's summary, which says which builds weren't signed and why.
+7. Open the draft on the Releases page. Check every file below is there, download each one, and try it on its OS:
+   it should start, open the default Project, and export a Dictionary PDF and a font.
+   Those exports load modules and data files on demand, so they're where a build breaks.
+8. Publish the draft. Only a published, non-pre-release Release is "latest", which the in-app update check and AppImage updates read.
+
+To redo a release, delete the draft and the tag (`git push origin :refs/tags/vX.Y.Z`), fix things, and tag again.
+
+## Release files
+
+| OS | File | Notes |
+| --- | --- | --- |
+| Windows | `Wordweaver-X.Y.Z-windows-x86_64-setup.exe` | NSIS installer from `src/wordweaver.nsi`: installs to Program Files, adds a Start menu folder and an uninstaller. |
+| macOS | `Wordweaver-X.Y.Z-macos.dmg` | `Wordweaver.app` and a link to Applications. Built on Apple Silicon (`macos-latest`), so it's arm64 only. |
+| Linux | `Wordweaver-X.Y.Z-linux-x86_64.AppImage` | Built on Ubuntu 22.04, so it runs on distributions with glibc 2.35 or newer. |
+| Linux | `Wordweaver-X.Y.Z-linux-x86_64.AppImage.zsync` | For AppImage delta updates. The AppImage embeds `gh-releases-zsync\|PrestonHager\|Wordweaver\|latest\|Wordweaver-*-linux-x86_64.AppImage.zsync`. |
+| All | `SHA256SUMS` | `sha256sum --check --ignore-missing SHA256SUMS` checks a download. |
+| All | `SHA256SUMS.asc` | GPG signature of `SHA256SUMS`, only when the GPG secrets are set. |
+
+macOS ships a `.dmg` and no longer a `.pkg`: dragging an app to Applications is what Mac users expect,
+it needs no administrator password, and signing a `.pkg` would need a second certificate (Developer ID Installer).
+
+## How the builds are made
+
+- `Wordweaver.spec` is the one PyInstaller spec. Windows gets a one-file `dist/Wordweaver.exe`;
+  Linux and macOS get a folder, `dist/Wordweaver/`, which macOS wraps in `dist/Wordweaver.app`.
+- `packaging/linux/build-appimage.sh` wraps `dist/Wordweaver/` in an AppImage with the `.desktop` file, icon, AppStream metadata and `application/x-wordweaver-project` MIME type from `packaging/linux/`.
+  It downloads a pinned appimagetool and AppImage runtime and checks their SHA-256 sums; the comment at its top says how to update them.
+- `packaging/macos/build-dmg.sh` makes the disk image with `hdiutil`.
+- `packaging/smoke_test.py` checks each build: that the modules and data files loaded on demand are in the bundle,
+  that `--help` exits cleanly (which imports everything `main.py` imports), and on Linux and macOS that the app keeps running offscreen for 15 seconds.
+
+You can build the Linux AppImage locally:
+
+```sh
+~/.local/bin/uv run python -m PyInstaller --noconfirm Wordweaver.spec
+packaging/linux/build-appimage.sh
+~/.local/bin/uv run python packaging/smoke_test.py contents dist/Wordweaver/Wordweaver dist/Wordweaver/_internal
+APPIMAGE_EXTRACT_AND_RUN=1 ~/.local/bin/uv run python packaging/smoke_test.py run --gui 15 -- dist/Wordweaver-*-linux-x86_64.AppImage
+```
+
+`.wwproj` files aren't linked to the app on Windows or Linux yet, because `src/main.py` doesn't open a file passed on the command line.
+When it does, add `MimeType=application/x-wordweaver-project;` and `%f` to the `.desktop` file, and a file association to `src/wordweaver.nsi`.
+
+## Code signing
+
+Signing is skipped, with a line in the job summary, when its secrets aren't set and on pull requests.
+Add the secrets under **Settings → Secrets and variables → Actions** in the GitHub repository. Never commit a certificate or password.
+Binary files (`.p12`, `.pfx`) go in as base64: `base64 -w0 file` on Linux, `base64 -i file` on macOS.
+
+### macOS: Developer ID and notarization
+
+| Secret | What it is |
+| --- | --- |
+| `MACOS_CERTIFICATE_P12` | The Developer ID Application certificate and its private key, exported from Keychain Access as `.p12`, in base64. |
+| `MACOS_CERTIFICATE_PASSWORD` | The password you gave the `.p12` when you exported it. |
+| `MACOS_SIGNING_IDENTITY` | The certificate's name, such as `Developer ID Application: Preston Hager (TEAMID1234)` (`security find-identity -v -p codesigning`). |
+| `APPLE_ID` | The Apple Account email of the developer account. |
+| `APPLE_TEAM_ID` | The 10-character Team ID from the Apple Developer membership page. |
+| `APPLE_APP_PASSWORD` | An app-specific password for that Apple Account, from account.apple.com → Sign-In and Security. |
+
+To get them:
+1. Join the Apple Developer Program (99 USD a year).
+2. In Certificates, Identifiers & Profiles, create a **Developer ID Application** certificate from a certificate signing request made in Keychain Access.
+3. Install it, then export it with its private key from Keychain Access as a `.p12`.
+4. Make the app-specific password for `notarytool`.
+
+The workflow imports the certificate into a temporary keychain (`packaging/macos/setup-keychain.sh`),
+signs `Wordweaver.app` with the hardened runtime and `packaging/macos/entitlements.plist`, checks the signed app still starts,
+then signs the `.dmg`, notarizes it with `xcrun notarytool submit --wait`, staples the ticket, and checks it with `spctl`.
+The entitlements allow unsigned executable memory (Python's ctypes needs it) and turn off library validation (for the bundled Python extensions and Qt plugins).
+
+### Windows: Authenticode
+
+| Secret | What it is |
+| --- | --- |
+| `WINDOWS_CERTIFICATE_PFX` | A code signing certificate with its private key as `.pfx`, in base64. |
+| `WINDOWS_CERTIFICATE_PASSWORD` | The `.pfx` password. |
+
+The workflow signs `Wordweaver.exe` before NSIS packs it, then the installer, with `signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256`, and checks both with `signtool verify /pa`.
+
+The choices, which #350 asks to record in an ADR once one is picked:
+- **OV (Organization Validation) certificate**, from a CA such as DigiCert, Sectigo or SSL.com, a few hundred USD a year.
+  Since June 2023 CAs only issue code signing keys on hardware tokens or cloud HSMs, so a plain `.pfx` usually isn't available any more,
+  and you'd use the CA's cloud signing tool in place of the `signtool /f` steps.
+  SmartScreen still warns until the certificate builds up reputation from downloads.
+- **EV (Extended Validation) certificate**: more checks and cost, on a hardware token or cloud HSM.
+  It no longer skips SmartScreen's reputation check, so it buys little over OV for this project.
+- **Azure Trusted Signing** (now called Azure Artifact Signing): Microsoft's cloud signing service, about 10 USD a month,
+  with identity validation for individuals or organizations in supported countries. No certificate file to keep safe.
+  The workflow has a commented-out `azure/artifact-signing-action` step to use in place of the `signtool` steps.
+- **SignPath Foundation**: free code signing for open-source projects that meet its rules,
+  where SignPath holds the certificate and signs builds from GitHub Actions after a manual or policy approval.
+  It would replace the `signtool` steps with SignPath's GitHub action.
+
+### Linux: GPG
+
+| Secret | What it is |
+| --- | --- |
+| `GPG_SIGNING_KEY` | An ASCII-armored secret key: `gpg --armor --export-secret-keys <key id>`. |
+| `GPG_PASSPHRASE` | The key's passphrase. |
+
+Make a signing key just for releases (`gpg --full-generate-key`, an ed25519 or RSA 4096 signing key),
+and publish its public key, for example in the repository and on keys.openpgp.org, so users can run:
+
+```sh
+gpg --verify SHA256SUMS.asc SHA256SUMS
+sha256sum --check --ignore-missing SHA256SUMS
+```
+
+The release job signs `SHA256SUMS`, which covers the AppImage and every other file, as `SHA256SUMS.asc`.

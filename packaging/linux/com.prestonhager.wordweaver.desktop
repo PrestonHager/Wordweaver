@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Wordweaver
+GenericName=Conlang Editor
+Comment=Build constructed languages: sounds, words, grammar and scripts
+Exec=Wordweaver
+Icon=com.prestonhager.wordweaver
+Terminal=false
+Categories=Education;Languages;
+Keywords=conlang;language;linguistics;phonology;lexicon;dictionary;
+StartupWMClass=Wordweaver
+# No MimeType= or %f yet: src/main.py doesn't open a file passed on the command line. Add both when it does.

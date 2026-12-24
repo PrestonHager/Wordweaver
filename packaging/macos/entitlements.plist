@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Entitlements for signing Wordweaver.app with the hardened runtime, which notarization needs.
+  A PyInstaller app needs these two:
+  - allow-unsigned-executable-memory: Python's ctypes (libffi) writes code into memory at run time.
+  - disable-library-validation: the app loads Python extension modules and Qt plugins from its bundle,
+    and this lets it load them even if one of them wasn't re-signed with the same Team ID.
+-->
+<plist version="1.0">
+<dict>
+    <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+    <true/>
+    <key>com.apple.security.cs.disable-library-validation</key>
+    <true/>
+</dict>
+</plist>

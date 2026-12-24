@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The .wwproj file type, for shared-mime-info. AppImage integration tools install it from usr/share/mime/packages. -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-wordweaver-project">
+    <comment>Wordweaver Project</comment>
+    <icon name="com.prestonhager.wordweaver"/>
+    <glob pattern="*.wwproj"/>
+  </mime-type>
+</mime-info>
