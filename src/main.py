@@ -22,7 +22,8 @@ import os
 from collections.abc import Callable
 from webbrowser import open as web_open
 
-from about import VERSION, About
+from about import About
+from app_version import VERSION
 from descriptors_card import LanguageDetailsDialog
 from detach_dialog import DetachDialog
 from dictionary_export_dialog import ExportDictionaryDialog
@@ -93,9 +94,9 @@ class App(QMainWindow):
         # The Language being edited, picked from the sidebar.
         self.language: Language | None = None
         # The message about a Project file that couldn't be opened, while it's shown.
-        self.open_error: QMessageBox | None = None
+        self.open_error_box: QMessageBox | None = None
         # A file to open once the dialog that's open now closes.
-        self._waiting_file: str | None = None
+        self._file_after_dialog: str | None = None
 
         # Construct GUI
         self.logger.debug("Constructing GUI")
@@ -711,9 +712,9 @@ class App(QMainWindow):
         """Open a Project file the system handed to the running app, like one double-clicked in Finder on macOS."""
         # A dialog may be editing the open Project, so wait until it's closed.
         if QApplication.activeModalWidget() is not None:
-            if self._waiting_file is None:
+            if self._file_after_dialog is None:
                 QTimer.singleShot(250, self._open_waiting_file)
-            self._waiting_file = file
+            self._file_after_dialog = file
             return
         self.raise_()
         self.activateWindow()
@@ -725,7 +726,7 @@ class App(QMainWindow):
             self._show_project(project)
 
     def _open_waiting_file(self):
-        file, self._waiting_file = self._waiting_file, None
+        file, self._file_after_dialog = self._file_after_dialog, None
         if file is not None:
             self.open_project_file(file)
 
@@ -750,7 +751,7 @@ class App(QMainWindow):
         box = QMessageBox(QMessageBox.Icon.Warning, "Couldn't Open Project", message, QMessageBox.StandardButton.Ok, self)
         # Show a file name as it is, even if it looks like HTML.
         box.setTextFormat(Qt.TextFormat.PlainText)
-        self.open_error = box
+        self.open_error_box = box
         box.open()
 
     def close_project(self):

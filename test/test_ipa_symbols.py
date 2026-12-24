@@ -147,7 +147,7 @@ class TestTypingShortcuts(unittest.TestCase):
         self.assertEqual(convert(r"t\\_?"), "tˤ")
 
     def test_start_of_a_longer_shortcut_keeps_the_symbol(self):
-        # \t` is ʈ and \t`_! is ǃ, but the _ after a ʈ can also be a Sound Change's environment.
+        # \t` is ʈ and \t`_! is ǃ, but the _ after a ʈ can also be in a Sound Change's context.
         self.assertEqual(convert(r"a > e / \t`_"), "a > e / ʈ_")
         self.assertEqual(convert(r"a > e / \t`_#"), "a > e / ʈ_#")
         self.assertEqual(convert(r"\\J_\?"), "ɟ_ʔ")

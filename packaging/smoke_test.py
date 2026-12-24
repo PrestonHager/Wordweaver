@@ -24,10 +24,13 @@ from pathlib import Path
 
 from PyInstaller.archive.readers import pkg_archive_contents
 
-# Modules that src/ imports inside functions, some of which the spec lists as hidden imports.
+# self_test.py only imports the standard library until it runs, so this doesn't load the app.
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+from self_test import ON_DEMAND_MODULES
+
+# The modules src/ imports inside functions, which PyInstaller can miss.
 # `main` is here as well as being the script the build starts, because the self test imports it.
-MODULES = ["font_export", "pdf_document", "dictionary_export", "interlinear_pdf", "exports", "pathops", "fontTools.ttLib.tables._g_l_y_f",
-           "reportlab.pdfgen.canvas", "wn", "wn.ili", "self_test", "main"]
+MODULES = [*ON_DEMAND_MODULES, "self_test", "main"]
 
 # A one-file build on a slow runner takes a while to unpack itself and import everything.
 SELF_TEST_SECONDS = 300

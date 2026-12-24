@@ -38,4 +38,4 @@ class About(QDialog):
         from webbrowser import open as web_open
         web_open(GITHUB_URL)
 
-__all__ = ["About", "VERSION"]
+__all__ = ["About"]

@@ -41,7 +41,7 @@ It would also be the only shortcut that changes text you typed before it.
 
 A shortcut that starts a longer one gives its symbol first, and swaps when the longer one is done.
 If that takes more than one character, the ones in between stay in the field as they are: `` \t` `` is ʈ, `` \t`_ `` is ʈ_, and `` \t`_! `` is ǃ.
-Before, the field went back to showing the raw shortcut, which broke typing ʈ_ or ɟ_ in a Sound Change's environment.
+Before, the field went back to showing the raw shortcut, which broke typing ʈ_ or ɟ_ in a Sound Change's context.
 
 A shortcut also isn't swapped in while a longer one that starts earlier is still being typed, so the `\_` in `\\_?` doesn't become a tie bar.
 

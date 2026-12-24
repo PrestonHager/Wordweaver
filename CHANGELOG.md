@@ -14,7 +14,7 @@ Each version's section is also its GitHub Release's notes.
 - Closing the app on Windows works with a Project whose file name has letters outside the system's encoding, like `ʃ`.
 - Sound Changes and Allophone Rules accept letters like ã typed as one character, and match them however they're written, including with a tone mark (#357).
 - /u̯/, as in the diphthong /au̯/, is now a non-syllabic vowel instead of the consonant /w/, so Classes, Sound Changes and syllables treat it like /i̯/ (#356).
-  **If a Language uses /u̯/, its daughters can get different words the next time you Recalculate.** They aren't marked out of date by this update.
+  **If a Language uses /u̯/, its daughters can get different words the next time you Recalculate.** A daughter shows as out of date if its Sound Changes use a Class that /u̯/ moved into or out of, like Vowel or Consonant.
 - Wordweaver no longer crashes on startup when installed as a Python package, and new Projects there start with the default Project's contents. The MCP server and LIFT exports now give Wordweaver's version (#355).
 
 ### Changed

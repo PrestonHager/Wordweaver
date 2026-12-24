@@ -125,7 +125,7 @@ class TestOpenInWindow(OpenFileTestCase):
         self.addCleanup(setattr, self.window, "project", None)
 
     def error_box(self) -> QMessageBox | None:
-        return self.window.open_error
+        return self.window.open_error_box
 
     def test_it_switches_to_the_project(self):
         self.window._open_page("lexicon")
@@ -210,7 +210,7 @@ import main
 from PyQt6.QtWidgets import QApplication
 def look(app=None):
     window = next(w for w in QApplication.topLevelWidgets() if isinstance(w, main.App))
-    print("OPENED", ascii(window.project and window.project.name), window.isVisible(), "ERROR", ascii(window.open_error and window.open_error.text()))
+    print("OPENED", ascii(window.project and window.project.name), window.isVisible(), "ERROR", ascii(window.open_error_box and window.open_error_box.text()))
 main.WordweaverApplication.exec = look
 main.App.check_for_updates_on_startup = lambda self: None
 main.main()

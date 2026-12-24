@@ -4,6 +4,7 @@
 # It changes platformdirs and Qt for its whole process, so these run it in one of its own.
 
 import os
+import re
 import subprocess
 import sys
 import unittest
@@ -78,11 +79,12 @@ runpy.run_path(os.path.join(SRC, "main.py"), run_name="__main__")
         self.assertIn("FAILED to open the default Project", done.stdout)
         self.assertEqual(done.stderr, "")
 
-    def test_it_covers_the_spec_and_the_smoke_tests_modules(self):
-        smoke_test = (ROOT / "packaging" / "smoke_test.py").read_text(encoding="utf-8")
-        for name in ON_DEMAND_MODULES:
-            with self.subTest(module=name):
-                self.assertIn(f'"{name}"', smoke_test)
+    def test_it_covers_the_specs_hidden_imports(self):
+        # The spec only lists modules by name that are loaded on demand, so the self test should load each of them.
+        spec = (ROOT / "Wordweaver.spec").read_text(encoding="utf-8")
+        names = [name for line in spec.splitlines() if line.startswith("hiddenimports") for name in re.findall(r"'([\w.]+)'", line.split(" + ")[0])]
+        self.assertIn("font_export", names)
+        self.assertLessEqual(set(names), set(ON_DEMAND_MODULES))
 
 if __name__ == "__main__":
     unittest.main()

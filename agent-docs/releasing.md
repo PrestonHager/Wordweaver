@@ -59,7 +59,7 @@ GitHub has no free `latest` label for Intel, so when it retires `macos-26-intel`
 - `Wordweaver --self-test` (`src/self_test.py`) imports the modules loaded on demand, reads the bundled data files, builds the window
   with the default Project without showing it, and exports a font, a Dictionary PDF and a Grammar Sketch PDF to a temporary folder.
   It exits with 0 or 1 and prints what failed. It doesn't touch the user's settings, cache or Projects, or use the network.
-  When you add a module that's only imported inside a function, add it to `ON_DEMAND_MODULES` there and to `MODULES` in the smoke test.
+  When you add a module that's only imported inside a function, add it to `ON_DEMAND_MODULES` there. The smoke test reads that list too.
 
 You can build the Linux AppImage locally:
 

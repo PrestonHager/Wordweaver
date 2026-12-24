@@ -135,8 +135,7 @@ class PhonemeInventory:
         """Get how the Inventory writes a sound, like a and a combining tilde for ã (U+00E3), or None if it doesn't have it."""
         if sound in self._phonemes:
             return sound
-        composed = unicodedata.normalize("NFC", sound)
-        return next((symbol for symbol in self._phonemes if unicodedata.normalize("NFC", symbol) == composed), None)
+        return next((symbol for symbol in self._phonemes if same_sound(symbol, sound)), None)
 
     def frequency(self, symbol: str) -> float | None:
         return self._frequencies.get(self._phonemes[symbol].id)
