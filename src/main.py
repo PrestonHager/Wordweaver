@@ -9,15 +9,17 @@ if __name__ == "__main__" and "--self-test" in sys.argv[1:]:
 
 from PyQt6.QtWidgets import QApplication, QButtonGroup, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout, QInputDialog, QLayout, QMainWindow, QMenu, QMessageBox, QScrollArea, QStackedWidget, QStatusBar, QVBoxLayout, QWidget
 from PyQt6.QtGui import QCloseEvent, QGuiApplication, QIcon
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import QEvent, Qt, QTimer
 from datetime import datetime, timezone
 from pathlib import Path
 from platformdirs import user_cache_path, user_log_path
 # Note: you may also need user_data_dir,
 # user_log_dir, and user_runtime_dir (aka temp folder)
 
+import argparse
 import logging
 import os
+from collections.abc import Callable
 from webbrowser import open as web_open
 
 from about import VERSION, About
@@ -73,6 +75,12 @@ def nav_shortcut(number: int) -> str:
     """The View menu's shortcut for the page at `number` in the sidebar, from 1: Ctrl+1 to Ctrl+9, then Ctrl+0 for the tenth."""
     return f"Ctrl+{number % 10}" if number <= 10 else ""
 
+def open_error_text(file: str | Path, error: Exception) -> str:
+    """What to tell the user when a Project file can't be opened."""
+    if isinstance(error, FileNotFoundError):
+        return f"{file} doesn't exist. It may have been moved, renamed or deleted."
+    return f"{file} couldn't be opened. {error}"
+
 class App(QMainWindow):
     def __init__(self, project: Project | None=None):
         super().__init__()
@@ -84,6 +92,10 @@ class App(QMainWindow):
         self.project = project
         # The Language being edited, picked from the sidebar.
         self.language: Language | None = None
+        # The message about a Project file that couldn't be opened, while it's shown.
+        self.open_error: QMessageBox | None = None
+        # A file to open once the dialog that's open now closes.
+        self._waiting_file: str | None = None
 
         # Construct GUI
         self.logger.debug("Constructing GUI")
@@ -691,16 +703,55 @@ class App(QMainWindow):
         dialog.setFileMode(QFileDialog.FileMode.ExistingFile)
         dialog.setNameFilters(("Wordweaver Project (*.wwproj)", "All Files (*)"))
         if dialog.exec() == QFileDialog.DialogCode.Accepted:
-            try:
-                self.project = Project.load(dialog.selectedFiles()[0])
-            except (OSError, ProjectFileError) as e:
-                self.logger.warning(f"Couldn't open project: {e}")
-                QMessageBox.warning(self, "Couldn't Open Project", str(e))
-                return
-            self.language = None
-            self._open_page("overview")
-            self._update_main_view()
-            self.logger.info(f"Opened project: {self.project.name}")
+            project = self._load_project(dialog.selectedFiles()[0])
+            if project is not None:
+                self._show_project(project)
+
+    def open_project_file(self, file: str):
+        """Open a Project file the system handed to the running app, like one double-clicked in Finder on macOS."""
+        # A dialog may be editing the open Project, so wait until it's closed.
+        if QApplication.activeModalWidget() is not None:
+            if self._waiting_file is None:
+                QTimer.singleShot(250, self._open_waiting_file)
+            self._waiting_file = file
+            return
+        self.raise_()
+        self.activateWindow()
+        if self.project is not None and self.project.file is not None and _same_file(self.project.file, file):
+            return
+        # Load it before asking about unsaved changes, so a file that can't be opened doesn't ask.
+        project = self._load_project(file)
+        if project is not None and self.prompt_save():
+            self._show_project(project)
+
+    def _open_waiting_file(self):
+        file, self._waiting_file = self._waiting_file, None
+        if file is not None:
+            self.open_project_file(file)
+
+    def _load_project(self, file: str) -> Project | None:
+        # Load a Project, or say why it can't be opened.
+        try:
+            return Project.load(file)
+        except (OSError, ProjectFileError) as e:
+            self.logger.warning(f"Couldn't open project: {e}")
+            self.show_open_error(open_error_text(file, e))
+            return None
+
+    def _show_project(self, project: Project):
+        self.project = project
+        self.language = None
+        self._open_page("overview")
+        self._update_main_view()
+        self.logger.info(f"Opened project: {project.name}")
+
+    def show_open_error(self, message: str):
+        """Say why a Project file couldn't be opened, without blocking, so the app still starts behind it."""
+        box = QMessageBox(QMessageBox.Icon.Warning, "Couldn't Open Project", message, QMessageBox.StandardButton.Ok, self)
+        # Show a file name as it is, even if it looks like HTML.
+        box.setTextFormat(Qt.TextFormat.PlainText)
+        self.open_error = box
+        box.open()
 
     def close_project(self):
         # If there is an unsaved project, then prompt the user to save it
@@ -959,7 +1010,7 @@ class App(QMainWindow):
                     a0.ignore()
                 return
             # Save the window metadata for later
-            with open(user_cache_path("Wordweaver", False, ensure_exists=True).joinpath(Path(".editor")), "w") as f_out:
+            with open(user_cache_path("Wordweaver", False, ensure_exists=True).joinpath(Path(".editor")), "w", encoding="utf-8") as f_out:
                 f_out.write(f"{self.project.file}")
             self.logger.info("Saved project file location to cache file.")
         else:
@@ -972,14 +1023,81 @@ class App(QMainWindow):
         self.update_checker.wait()
         return super().closeEvent(a0)
 
-def main():
-    # Parse command line arguments
-    import argparse
+class WordweaverApplication(QApplication):
+    """The app, which on macOS is also told about the Project files you double-click in Finder. Windows and Linux pass them as arguments."""
+
+    def __init__(self, argv: list[str]):
+        super().__init__(argv)
+        # A file that came before there was a window to open it.
+        self.waiting_file: str | None = None
+        # Opens a file in the window, once there is one.
+        self.open_file: Callable[[str], None] | None = None
+
+    def event(self, a0: QEvent | None) -> bool:
+        if a0 is None or a0.type() != QEvent.Type.FileOpen:
+            return super().event(a0)
+        # It's a QFileOpenEvent, which the stubs don't know from its type.
+        file = a0.file()  # pyright: ignore[reportAttributeAccessIssue]
+        if not file:
+            return False
+        if self.open_file is None:
+            self.waiting_file = file
+        else:
+            self.open_file(file)
+        return True
+
+def _same_file(first: str | Path, second: str | Path) -> bool:
+    try:
+        return os.path.samefile(first, second)
+    except OSError:
+        return False
+
+def parse_arguments(argv: list[str] | None=None) -> argparse.Namespace:
     # Without abbreviations, since `--self-test` is looked for by its whole name at the top of this file.
     parser = argparse.ArgumentParser(description="Wordweaver: A complete toolbox for all things conlang.", allow_abbrev=False)
     parser.add_argument("-v", "--verbose", action="store", help="Enable verbose logging", default="WARNING", choices=["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"])
     parser.add_argument("--self-test", action="store_true", help="Check that this copy of Wordweaver has everything it needs, without opening a window, and exit with 0 or 1")
-    args = parser.parse_args()
+    parser.add_argument("project", nargs="?", help="A Project file (.wwproj) to open instead of the last one you had open")
+    return parser.parse_args(argv)
+
+def _last_project_file() -> str | None:
+    # closeEvent leaves the open Project's file name here.
+    cache = user_cache_path("Wordweaver", False).joinpath(".editor")
+    try:
+        # Version 0.1.0 and before used the system's encoding, so a name from one may come out wrong, and then its file isn't found.
+        return cache.read_text(encoding="utf-8", errors="replace").strip()
+    except OSError:
+        return None
+
+def startup_project(file: str | None) -> tuple[Project | None, str | None]:
+    """The Project to start with, and a message for the user if `file` couldn't be opened.
+
+    That's the Project in `file`, or the last one that was open if there's no `file` or it can't be opened.
+    """
+    logger = logging.getLogger(__name__)
+    error = None
+    if file is not None:
+        path = os.path.abspath(file)
+        try:
+            return Project.load(path), None
+        except (OSError, ProjectFileError) as e:
+            logger.warning(f"Couldn't open project: {e}")
+            error = open_error_text(path, e)
+    last = _last_project_file()
+    if last is None:
+        return None, error
+    # Old pre-v1 project files can't be opened anymore, so those fail here too.
+    try:
+        project = Project.load(last)
+        logger.info("Successfully loaded project from cache file.")
+        return project, error
+    except (OSError, ProjectFileError) as e:
+        logger.info(f"Failed to load project from cache file: {e}")
+        return None, error
+
+def main():
+    # Parse command line arguments
+    args = parse_arguments()
     if args.self_test:
         # Only the `wordweaver` command gets here. Everything is already imported, and the self test needs a process where it isn't.
         import subprocess
@@ -996,35 +1114,28 @@ def main():
         windll.shell32.SetCurrentProcessExplicitAppUserModelID(myappid)
     except ImportError:
         pass
-    # Look for current cache file
-    if user_cache_path("Wordweaver", False).joinpath(Path(".editor")).exists():
-        logger.info("Found cache file, trying to load project...")
-        with open(user_cache_path("Wordweaver", False).joinpath(Path(".editor")), "r") as f_in:
-            project_file = f_in.read().strip()
-        # Old pre-v1 project files can't be opened anymore, so those fail here too.
-        try:
-            project = Project.load(project_file)
-            logger.info("Successfully loaded project from cache file.")
-        except (OSError, ProjectFileError) as e:
-            project = None
-            logger.info(f"Failed to load project from cache file: {e}")
-    else:
-        project = None
     # Create an application and run it
     logger.debug("Create application")
     if "QT_QPA_FONTDIR" not in os.environ and sys.platform == "win32":
         windows_fonts = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"
         if windows_fonts.is_dir():
             os.environ["QT_QPA_FONTDIR"] = str(windows_fonts)
-    app = QApplication(sys.argv)
+    app = WordweaverApplication(sys.argv)
     icon = QIcon()
     icon.addFile(str(basedir.joinpath(Path("icons/wordweaver.ico")).absolute()))
     app.setWindowIcon(icon)
     # Apply the theme before building any widgets, so their icons get the right colors.
     theme.apply(app)
     theme.follow_system(app)
+    if sys.platform == "darwin":
+        # Double-clicking a Project in Finder starts the app, then sends the file, so take it before opening the last Project instead.
+        app.processEvents()
+    project, open_error = startup_project(args.project or app.waiting_file)
     window = App(project)
+    app.open_file = window.open_project_file
     window.show()
+    if open_error is not None:
+        window.show_open_error(open_error)
     window.check_for_updates_on_startup()
     logger.debug("Running application")
     app.exec()
