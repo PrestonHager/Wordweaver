@@ -153,8 +153,9 @@ Updating
 --------
 
 Wordweaver checks for a new version when it starts, at most once a day.
-If there is one, the status bar at the bottom of the window says so, with a link to download it.
-To check straight away, click **Help** → **Check for Updates**.
+If there is one, a **Wordweaver X is available** button appears at the right end of the status bar. Click it to open the release page.
+If you're up to date, or the check fails because you're offline, it shows nothing.
+To check straight away, click **Help** → **Check for Updates**. It always tells you the result.
 
 The check only asks GitHub for the number of the latest version. It sends nothing from your Projects.
 To turn it off, untick **Help** → **Check for Updates Automatically**.
@@ -226,7 +227,7 @@ This removes the "downloaded from the internet" mark from the app, so macOS open
 
 **Something else went wrong.**
 Please `report a bug on GitHub <https://github.com/PrestonHager/Wordweaver/issues>`_.
-Say which version of Wordweaver you have (it's in **File** → **About**), your operating system, and what happened.
+Say which version of Wordweaver you have (it's in **Help** → **About**, or press F1), your operating system, and what happened.
 Anything Wordweaver printed in a terminal helps too.
 
 For help using the app itself, see the :doc:`user_guide`.

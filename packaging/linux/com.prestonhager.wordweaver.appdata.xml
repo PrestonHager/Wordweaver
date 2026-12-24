@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AppStream metadata. build-appimage.sh fills in @VERSION@ and @DATE@. -->
+<component type="desktop-application">
+  <id>com.prestonhager.wordweaver</id>
+  <name>Wordweaver</name>
+  <summary>Build constructed languages</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+  <developer id="com.prestonhager">
+    <name>Preston Hager</name>
+  </developer>
+  <description>
+    <p>Wordweaver is a toolbox for building constructed languages (conlangs), from their sounds to their scripts.</p>
+    <p>Set up a Language's sounds and syllables, generate and keep words in its lexicon, describe its grammar, design its writing systems, and export a dictionary or grammar sketch as a PDF.</p>
+  </description>
+  <launchable type="desktop-id">com.prestonhager.wordweaver.desktop</launchable>
+  <url type="homepage">https://github.com/PrestonHager/Wordweaver</url>
+  <url type="bugtracker">https://github.com/PrestonHager/Wordweaver/issues</url>
+  <categories>
+    <category>Education</category>
+    <category>Languages</category>
+  </categories>
+  <provides>
+    <mediatype>application/x-wordweaver-project</mediatype>
+  </provides>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="@VERSION@" date="@DATE@"/>
+  </releases>
+</component>

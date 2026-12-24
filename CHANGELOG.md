@@ -3,7 +3,7 @@
 All notable changes to Wordweaver are written here.
 Each version's section is also its GitHub Release's notes.
 
-## [0.1.0] - 2026-12-22
+## [0.1.0] - 2026-12-23
 
 Wordweaver 0.1.0 rebuilds the app around a new Project file and grows it from a phonology editor into a whole conlanging toolbox:
 Lexicon, Phonotactics, Grammar, language families and Sound Changes, Scripts with their own Glyphs, fonts and keyboards,
@@ -77,13 +77,18 @@ Projects saved by 0.0.1 don't open in 0.1.0: it reports them as damaged.
 - Sidebar sections for Project, Language and Family, with Sound Changes as its own page (#293). Sidebar rows stay readable at the default size (#338).
 - Dropdowns, number boxes and sliders leave the mouse wheel to the page unless you've clicked into them (#336).
 - Edit › Copy uses Qt's clipboard. On Linux, Wordweaver no longer fails to open when xclip, xsel or wl-clipboard isn't installed, and it no longer depends on pyperclip.
+- Wordweaver checks GitHub for a newer version at most once a day and shows a notice with a link when there is one. It sends no Project data. A new Help menu has Check for Updates and a switch to turn the daily check off (#348).
 
 ### Building and development
 - Dependencies are managed with uv, with a Nix flake for development (#5). `requirements.txt` is gone.
 - Wordweaver needs Python 3.14.
 - CI builds Linux, macOS and Windows executables with current GitHub Actions (#7). A version tag puts the builds in a draft GitHub Release.
+- Downloads are a Windows installer, a macOS disk image for Apple Silicon and a Linux AppImage, with a `SHA256SUMS` file to check them (#348). They aren't code signed yet, so Windows and macOS warn you the first time you open Wordweaver (#350).
 - The app has one version number, in `VERSION`.
 - The macOS bundle and Windows app ID are now `com.prestonhager.wordweaver` (#5).
+
+### Documentation
+- A Getting Started tutorial with screenshots (#344), a Glossary (#346), an installation guide (#347), and a fuller User Guide.
 
 ### Known limitations
 - The packaged executables don't include the Translator's Analyzer (spaCy and its pipelines) or the LLM sense picker (`anthropic`, `keyring`). To use them, run Wordweaver from source with `uv sync --extra translator`.
