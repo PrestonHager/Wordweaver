@@ -70,6 +70,9 @@ jobs:
           # Apple Silicon.
           - os: macos-latest
             name: macos
+          # GitHub's newest Intel macOS runner. macos-latest is Apple Silicon only, so this one has its version in its name.
+          - os: macos-26-intel
+            name: macos-intel
           - os: windows-latest
             name: windows
     runs-on: ${{ matrix.os }}
@@ -184,7 +187,7 @@ jobs:
         APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
       run: |
-        dmg="dist/Wordweaver-$VERSION-macos.dmg"
+        dmg="dist/Wordweaver-$VERSION-${{ matrix.name }}.dmg"
         codesign --force --timestamp --sign "$MACOS_SIGNING_IDENTITY" "$dmg"
         # Notarizing the disk image notarizes the app inside it too.
         xcrun notarytool submit "$dmg" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
@@ -239,7 +242,7 @@ jobs:
       shell: bash
       run: |
         uv run python packaging/smoke_test.py contents dist/Wordweaver.exe
-        # Only --help: a windowed build can't be left running and stopped cleanly here.
+        # No --gui: a windowed build can't be left running and stopped cleanly here.
         uv run python packaging/smoke_test.py run -- dist/Wordweaver.exe
     - name: Install NSIS
       if: runner.os == 'Windows'
@@ -283,6 +286,7 @@ jobs:
           dist/Wordweaver-${{ env.VERSION }}-linux-x86_64.AppImage
           dist/Wordweaver-${{ env.VERSION }}-linux-x86_64.AppImage.zsync
           dist/Wordweaver-${{ env.VERSION }}-macos.dmg
+          dist/Wordweaver-${{ env.VERSION }}-macos-intel.dmg
           dist/Wordweaver-${{ env.VERSION }}-windows-x86_64-setup.exe
         if-no-files-found: error
         # Release builds go in the Release; the others only need to last long enough to try out.
@@ -306,7 +310,7 @@ jobs:
     - name: Check every build is there
       run: |
         for file in "Wordweaver-$VERSION-linux-x86_64.AppImage" "Wordweaver-$VERSION-linux-x86_64.AppImage.zsync" \
-          "Wordweaver-$VERSION-macos.dmg" "Wordweaver-$VERSION-windows-x86_64-setup.exe"; do
+          "Wordweaver-$VERSION-macos.dmg" "Wordweaver-$VERSION-macos-intel.dmg" "Wordweaver-$VERSION-windows-x86_64-setup.exe"; do
           test -f "artifacts/$file" || { echo "::error::$file is missing."; exit 1; }
         done
     - name: Write SHA256SUMS

@@ -84,7 +84,8 @@ if sys.platform == 'darwin':
             'NSPrincipalClass': 'NSApplication',
             'NSAppleScriptEnabled': False,
             'NSHighResolutionCapable': True,
-            'LSMinimumSystemVersion': '12.0',
+            # PyQt6 6.12's macOS wheel needs macOS 14 (uv.lock).
+            'LSMinimumSystemVersion': '14.0',
             'CFBundleDocumentTypes': [
                 {
                     'CFBundleTypeName': 'Wordweaver Project',
