@@ -40,3 +40,20 @@ jobs:
         QT_QPA_PLATFORM: offscreen
       run: |
         uv run python -m unittest discover -s test -t .
+    # The tests run from source, so they can't tell when the wheel leaves out a file the app needs.
+    # `python -I` and the other folder keep the source tree off the import path.
+    - name: Install the wheel and import the app
+      env:
+        QT_QPA_PLATFORM: offscreen
+      run: |
+        uv build --wheel --out-dir "$RUNNER_TEMP/wheel"
+        uv venv --python 3.14 "$RUNNER_TEMP/installed"
+        uv pip install --python "$RUNNER_TEMP/installed" "$RUNNER_TEMP"/wheel/*.whl
+        version="$(tr -d '\r\n' < VERSION)"
+        # Every file in src has to be installed, like the fonts and default.wwproj, which importing main doesn't read.
+        installed="$("$RUNNER_TEMP/installed/bin/python" -I -c "import sysconfig; print(sysconfig.get_path('purelib'))")"
+        git -C src ls-files | while read -r file; do
+          test -f "$installed/$file" || { echo "::error file=pyproject.toml::The wheel leaves out src/$file"; exit 1; }
+        done
+        cd "$RUNNER_TEMP"
+        installed/bin/python -I -c "import sys, main; assert main.VERSION == sys.argv[1], main.VERSION" "$version"
