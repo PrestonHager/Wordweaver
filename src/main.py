@@ -3,6 +3,7 @@
 from PyQt6.QtWidgets import QApplication, QButtonGroup, QComboBox, QDialog, QFileDialog, QFrame, QHBoxLayout, QInputDialog, QLayout, QMainWindow, QMenu, QMessageBox, QScrollArea, QStackedWidget, QStatusBar, QVBoxLayout, QWidget
 from PyQt6.QtGui import QCloseEvent, QIcon
 from PyQt6.QtCore import Qt
+from datetime import datetime, timezone
 from pathlib import Path
 from platformdirs import user_cache_path, user_log_path
 # Note: you may also need user_data_dir,
@@ -11,8 +12,9 @@ from platformdirs import user_cache_path, user_log_path
 import logging
 import os
 import pyperclip
+from webbrowser import open as web_open
 
-from about import About
+from about import VERSION, About
 from descriptors_card import LanguageDetailsDialog
 from detach_dialog import DetachDialog
 from dictionary_export_dialog import ExportDictionaryDialog
@@ -35,6 +37,7 @@ from scripts_page import ScriptsPage
 from texts_page import TextsPage
 from theme import theme
 from translator.page import TranslatorPage
+from update_check import CheckFailed, GitHubReleases, ReleaseSource, UpdateAvailable, UpdateChecker, UpdateResult, check_due, update_settings
 from widgets import Button, guard_wheel, label
 from texts import Text
 from wordweaver_project import Language, LanguageKind, Project, ProjectFileError
@@ -160,6 +163,7 @@ class App(QMainWindow):
         self.status_bar = QStatusBar(self)
         self.status_bar.setSizeGripEnabled(False)
         self.setStatusBar(self.status_bar)
+        self._build_update_check()
         self._open_page("overview")
         self._update_main_view()
 
@@ -344,7 +348,6 @@ class App(QMainWindow):
             ("seed", "Seed from &Concept List…", None, "", self.seed_from_concept_list),
             ("settings", "Project Se&ttings…", None, "", self.edit_project_settings),
             None,
-            ("about", "A&bout", "info", "F1", self.open_about),
             ("exit", "&Exit", "log-out", "Alt+F4", self.close),
         ):
             if entry is None:
@@ -365,6 +368,16 @@ class App(QMainWindow):
         self.view_menu.addSeparator()
         self.menu_actions["theme"] = self._action(self.view_menu, "Toggle &Dark Mode", "moon", "Ctrl+Shift+L", self.toggle_theme)
         menubar.addMenu(self.view_menu)
+
+        self.help_menu = QMenu("&Help", self)
+        self.menu_actions["check_updates"] = self._action(self.help_menu, "Check for &Updates", "refresh-cw", "", self.check_for_updates)
+        automatic = self._action(self.help_menu, "Check for Updates &Automatically", None, "", self._set_automatic_updates)
+        automatic.setCheckable(True)
+        automatic.setChecked(update_settings.enabled)
+        self.menu_actions["auto_updates"] = automatic
+        self.help_menu.addSeparator()
+        self.menu_actions["about"] = self._action(self.help_menu, "A&bout", "info", "F1", self.open_about)
+        menubar.addMenu(self.help_menu)
 
     def _action(self, menu: QMenu, text: str, icon_name: str | None, shortcut: str, slot):
         action = menu.addAction(text)
@@ -843,6 +856,74 @@ class App(QMainWindow):
         self.about_window.activateWindow()
         self.about_window.closeEvent = self._close_about_window
 
+    def _build_update_check(self):
+        # The update check (ADR 0012). The window never checks by itself: main() starts the startup check, so tests that build
+        # the window never reach the network. Tests swap `release_source` for a fake.
+        self.release_source: ReleaseSource = GitHubReleases(VERSION)
+        self.update_checker = UpdateChecker(self)
+        self.update_checker.finished.connect(self._update_checked)
+        self._report_update_check = False
+        # A newer version's notice stays in the status bar's right corner, and opens the release page when clicked.
+        self.update_notice = Button("A new version is available", "download", "ghost", "Open the release page to download it",
+                                    self.status_bar, icon_size=16)
+        self.update_notice.clicked.connect(self._open_update_page)
+        self.update_notice.hide()
+        self._update_url = ""
+        self.status_bar.addPermanentWidget(self.update_notice)
+
+    def check_for_updates_on_startup(self):
+        """Check quietly for a newer version, if it's turned on and it's been a day. Only a newer version shows anything."""
+        now = datetime.now(timezone.utc)
+        if not update_settings.enabled or not check_due(update_settings.last_checked, now):
+            return
+        if self.update_checker.start(self.release_source, VERSION):
+            update_settings.last_checked = now
+            self.logger.info("Checking GitHub for a newer version")
+
+    def check_for_updates(self):
+        """Help > Check for Updates: check now, and always say what was found."""
+        self._report_update_check = True
+        if self.update_checker.start(self.release_source, VERSION):
+            update_settings.last_checked = datetime.now(timezone.utc)
+        self.status_bar.showMessage("Checking for updates…", 4000)
+
+    def _set_automatic_updates(self, on: bool):
+        update_settings.enabled = on
+
+    def _update_checked(self, result: UpdateResult):
+        report, self._report_update_check = self._report_update_check, False
+        if isinstance(result, UpdateAvailable):
+            self._update_url = result.html_url
+            self.update_notice.setText(f"Wordweaver {result.version} is available")
+            self.update_notice.show()
+        if isinstance(result, CheckFailed):
+            self.logger.info(f"Couldn't check for updates: {result.reason}")
+        if not report:
+            return
+        self.status_bar.clearMessage()
+        box = QMessageBox(self)
+        box.setWindowTitle("Check for Updates")
+        if isinstance(result, UpdateAvailable):
+            box.setIcon(QMessageBox.Icon.Information)
+            box.setText(f"Wordweaver {result.version} is available. You have {VERSION}.")
+            download = box.addButton("Open Release Page", QMessageBox.ButtonRole.AcceptRole)
+            box.addButton(QMessageBox.StandardButton.Close)
+            box.exec()
+            if box.clickedButton() is download:
+                self._open_update_page()
+        elif isinstance(result, CheckFailed):
+            box.setIcon(QMessageBox.Icon.Warning)
+            box.setText(f"Couldn't check for updates. {result.reason}")
+            box.exec()
+        else:
+            box.setIcon(QMessageBox.Icon.Information)
+            box.setText(f"You're on the latest version, {VERSION}.")
+            box.exec()
+
+    def _open_update_page(self):
+        if self._update_url:
+            web_open(self._update_url)
+
     def copy(self):
         # Copy the current Language's Phoneme Inventory.
         self.phonology_page.copy()
@@ -880,6 +961,7 @@ class App(QMainWindow):
                 user_cache_path("Wordweaver", False).joinpath(Path(".editor")).unlink()
         # A thread still analyzing text for the Translator would crash the app if it were deleted while running.
         self.translator_page.wait()
+        self.update_checker.wait()
         return super().closeEvent(a0)
 
 def main():
@@ -930,6 +1012,7 @@ def main():
     theme.follow_system(app)
     window = App(project)
     window.show()
+    window.check_for_updates_on_startup()
     logger.debug("Running application")
     app.exec()
 
