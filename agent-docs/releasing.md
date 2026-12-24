@@ -12,6 +12,7 @@ A `v*` tag also runs the tests, then makes a draft GitHub Release with the build
    The workflow fails if `VERSION`, `pyproject.toml` and the tag disagree.
 3. Add a `## [X.Y.Z] - YYYY-MM-DD` section to `CHANGELOG.md`.
    Everything from that heading to the next `## [` heading becomes the Release notes; the workflow fails if there's no section.
+   Update the file names in `README.md`'s download list too, and add the Intel Mac download there once a release has it.
 4. Merge to `dev` (and `main`, if you release from there) and wait for the Build workflow to pass on that commit.
    That catches packaging problems, like a missing hidden import, before the tag.
 5. Tag the commit and push the tag:
@@ -19,7 +20,7 @@ A `v*` tag also runs the tests, then makes a draft GitHub Release with the build
    git tag -a vX.Y.Z -m "Wordweaver X.Y.Z"
    git push origin vX.Y.Z
    ```
-6. Wait for the Build workflow on the tag: `version`, `test`, the three `build` jobs, then `release`.
+6. Wait for the Build workflow on the tag: `version`, `test`, the four `build` jobs, then `release`.
    Read each build job's summary, which says which builds weren't signed and why.
 7. Open the draft on the Releases page. Check every file below is there, download each one, and try it on its OS:
    it should start, open the default Project, and export a Dictionary PDF and a font.
@@ -32,8 +33,9 @@ To redo a release, delete the draft and the tag (`git push origin :refs/tags/vX.
 
 | OS | File | Notes |
 | --- | --- | --- |
-| Windows | `Wordweaver-X.Y.Z-windows-x86_64-setup.exe` | NSIS installer from `src/wordweaver.nsi`: installs to Program Files, adds a Start menu folder and an uninstaller. |
-| macOS | `Wordweaver-X.Y.Z-macos.dmg` | `Wordweaver.app` and a link to Applications. Built on Apple Silicon (`macos-latest`), so it's arm64 only. |
+| Windows | `Wordweaver-X.Y.Z-windows-x86_64-setup.exe` | NSIS installer from `src/wordweaver.nsi`: installs to Program Files, adds a Start menu folder and an uninstaller, and links `.wwproj` files to the app. |
+| macOS (Apple Silicon) | `Wordweaver-X.Y.Z-macos.dmg` | `Wordweaver.app` and a link to Applications. Built on `macos-latest`, so it's arm64 only. Needs macOS 14 or newer, which PyQt6 needs. |
+| macOS (Intel) | `Wordweaver-X.Y.Z-macos-intel.dmg` | The same, built on `macos-26-intel`, so it's x86_64 only. |
 | Linux | `Wordweaver-X.Y.Z-linux-x86_64.AppImage` | Built on Ubuntu 22.04, so it runs on distributions with glibc 2.35 or newer. |
 | Linux | `Wordweaver-X.Y.Z-linux-x86_64.AppImage.zsync` | For AppImage delta updates. The AppImage embeds `gh-releases-zsync\|PrestonHager\|Wordweaver\|latest\|Wordweaver-*-linux-x86_64.AppImage.zsync`. |
 | All | `SHA256SUMS` | `sha256sum --check --ignore-missing SHA256SUMS` checks a download. |
@@ -41,6 +43,10 @@ To redo a release, delete the draft and the tag (`git push origin :refs/tags/vX.
 
 macOS ships a `.dmg` and no longer a `.pkg`: dragging an app to Applications is what Mac users expect,
 it needs no administrator password, and signing a `.pkg` would need a second certificate (Developer ID Installer).
+
+There are two disk images and not one universal2 app, because some of the locked wheels (`pyqt6-qt6`, `pillow`) only come for one architecture each.
+GitHub has no free `latest` label for Intel, so when it retires `macos-26-intel`, pick a newer one from
+[its list of runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners), or drop the Intel build if there's none left.
 
 ## How the builds are made
 
@@ -50,7 +56,11 @@ it needs no administrator password, and signing a `.pkg` would need a second cer
   It downloads a pinned appimagetool and AppImage runtime and checks their SHA-256 sums; the comment at its top says how to update them.
 - `packaging/macos/build-dmg.sh` makes the disk image with `hdiutil`.
 - `packaging/smoke_test.py` checks each build: that the modules and data files loaded on demand are in the bundle,
-  that `--help` exits cleanly (which imports everything `main.py` imports), and on Linux and macOS that the app keeps running offscreen for 15 seconds.
+  that `--self-test` exits with 0, and on Linux and macOS that the app keeps running offscreen for 15 seconds.
+- `Wordweaver --self-test` (`src/self_test.py`) imports the modules loaded on demand, reads the bundled data files, builds the window
+  with the default Project without showing it, and exports a font, a Dictionary PDF and a Grammar Sketch PDF to a temporary folder.
+  It exits with 0 or 1 and prints what failed. It doesn't touch the user's settings, cache or Projects, or use the network.
+  When you add a module that's only imported inside a function, add it to `ON_DEMAND_MODULES` there. The smoke test reads that list too.
 
 You can build the Linux AppImage locally:
 
@@ -61,8 +71,19 @@ packaging/linux/build-appimage.sh
 APPIMAGE_EXTRACT_AND_RUN=1 ~/.local/bin/uv run python packaging/smoke_test.py run --gui 15 -- dist/Wordweaver-*-linux-x86_64.AppImage
 ```
 
-`.wwproj` files aren't linked to the app on Windows or Linux yet, because `src/main.py` doesn't open a file passed on the command line.
-When it does, add `MimeType=application/x-wordweaver-project;` and `%f` to the `.desktop` file, and a file association to `src/wordweaver.nsi`.
+## Opening `.wwproj` files
+
+Double-clicking a Project opens it in Wordweaver. `src/main.py` takes the file as an argument, or from macOS as a `QFileOpenEvent`.
+
+- **Windows**: `src/wordweaver.nsi` registers the `Wordweaver.Project` file type for every user, in a component you can turn off.
+  It's always listed under **Open with**, and it's the default unless another program already is.
+  The uninstaller removes the file type, and `.wwproj`'s default only if it's still Wordweaver's.
+- **macOS**: `Wordweaver.spec` declares the file type in the app's `Info.plist`.
+- **Linux**: the `.desktop` file has the MIME type and `%f`. An AppImage isn't installed by itself, so this only works once a tool
+  like AppImageLauncher or Gear Lever has added it to the desktop.
+
+Check it by hand when you change it, since the Build workflow never installs the app: double-click a Project, with Wordweaver closed and,
+on macOS, open. On Windows, uninstall it afterwards and check that `HKLM\Software\Classes\Wordweaver.Project` is gone.
 
 ## Code signing
 

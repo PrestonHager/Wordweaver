@@ -12,7 +12,8 @@ class IpaSymbol(NamedTuple):
 
     :param symbol: What gets inserted. Diacritics are the combining character on its own.
     :param name: Its IPA name, like "voiceless glottal plosive".
-    :param escape: The typing shortcut, like ``\\?``, or "" for a symbol that's on the keyboard already, like p.
+    :param escape: The typing shortcut the tooltip shows, like ``\\?``, or "" for a symbol that's on the keyboard already, like p.
+        Some symbols have more than one, see `OTHER_CODES`.
     """
     symbol: str
     name: str
@@ -26,49 +27,71 @@ class IpaSymbol(NamedTuple):
 # The typing shortcuts are X-SAMPA (https://en.wikipedia.org/wiki/X-SAMPA) with a backslash in front, so \? is ʔ and \@ is ə.
 # X-SAMPA codes that have a backslash of their own, like ?\ for ʕ, drop it and get a second backslash in front instead: \\? is ʕ.
 # That way a backslash always starts a shortcut, and \?\@ is ʔə.
-# NOTE: X-SAMPA has no codes for the labiodental flap, the tie bar, or the tone letters, so those are our own (marked "ours").
-XSAMPA = {
+# Z-SAMPA extends X-SAMPA, and we take the codes for symbols X-SAMPA doesn't have from it (#352).
+# NOTE: agent-docs/z-sampa.md lists which Z-SAMPA codes are in and which are left out, and why.
+
+# The code for each symbol. It's the one the tooltip shows.
+CODES = {
     # Pulmonic consonants that aren't plain letters.
     "ʈ": "t`", "ɖ": "d`", "ɟ": "J\\", "ɡ": "g", "ɢ": "G\\", "ʔ": "?",
     "ɱ": "F", "ɳ": "n`", "ɲ": "J", "ŋ": "N", "ɴ": "N\\",
     "ʙ": "B\\", "ʀ": "R\\",
-    "ⱱ": "V\\",  # ours
+    "ⱱ": "b\\",
     "ɾ": "4", "ɽ": "r`",
     "ɸ": "p\\", "β": "B", "θ": "T", "ð": "D", "ʃ": "S", "ʒ": "Z", "ʂ": "s`", "ʐ": "z`", "ç": "C", "ʝ": "j\\",
     "ɣ": "G", "χ": "X", "ʁ": "R", "ħ": "X\\", "ʕ": "?\\", "ɦ": "h\\",
     "ɬ": "K", "ɮ": "K\\",
     "ʋ": "P", "ɹ": "r\\", "ɻ": "r\\`", "ɰ": "M\\",
     "ɭ": "l`", "ʎ": "L", "ʟ": "L\\",
+    "ꞎ": "K`", "𝼅": "K`\\", "𝼆": "C\\", "𝼄": "F\\", "ʪ": "S\\", "ʫ": "Z\\", "ʩ": "f\\",
     # Non-pulmonic consonants.
     "ʘ": "O\\", "ǀ": "|\\", "ǃ": "!\\", "ǂ": "=\\", "ǁ": "|\\|\\",
     "ɓ": "b_<", "ɗ": "d_<", "ʄ": "J\\_<", "ɠ": "g_<", "ʛ": "G\\_<",
+    "ʞ": "k\\", "ʬ": "w\\", "ʭ": "t\\", "¡": ";",
     "pʼ": "p_>", "tʼ": "t_>", "kʼ": "k_>", "sʼ": "s_>",
     # Other symbols.
-    "ʍ": "W", "ɥ": "H", "ʜ": "H\\", "ʢ": "<\\", "ʡ": ">\\", "ɕ": "s\\", "ʑ": "z\\", "ɺ": "l\\", "ɧ": "x\\", "ɫ": "5",
+    "ʍ": "W", "ɥ": "H", "ʜ": "H\\", "ʢ": "<\\", "ʡ": ">\\", "ɕ": "s\\", "ʑ": "z\\", "ɺ": "l\\", "𝼈": "l\\`", "ɧ": "x\\", "ɫ": "5",
     "ɚ": "@`", "ɝ": "3`",
-    "͡": "__",  # ours
+    "͡": "_", "͢": "$",
     # Vowels.
     "ɨ": "1", "ʉ": "}", "ɯ": "M", "ɪ": "I", "ʏ": "Y", "ʊ": "U", "ø": "2", "ɘ": "@\\", "ɵ": "8", "ɤ": "7",
     "ə": "@", "ɛ": "E", "œ": "9", "ɜ": "3", "ɞ": "3\\", "ʌ": "V", "ɔ": "O", "æ": "{", "ɐ": "6", "ɶ": "&", "ɑ": "A", "ɒ": "Q",
+    "ᵻ": "I\\", "ᵿ": "U\\",
     # Diacritics.
     "̥": "_0", "̬": "_v", "ʰ": "_h", "̹": "_O", "̜": "_c", "̟": "_+", "̠": "_-",
     "̈": "_\"", "̽": "_x", "̩": "=", "̯": "_^", "˞": "`", "̤": "_t", "̰": "_k",
     "̼": "_N", "ʷ": "_w", "ʲ": "'", "ˠ": "_G", "ˤ": "_?\\", "̴": "_e", "̝": "_r", "̞": "_o",
     "̘": "_A", "̙": "_q", "̪": "_d", "̺": "_a", "̻": "_m", "̃": "~", "ⁿ": "_n",
-    "ˡ": "_l", "̚": "_}", "ʼ": "_>",
+    "ˡ": "_l", "̚": "_}", "ʼ": "_>", "ˀ": "_?", "ᶹ": "_P",
+    # Diacritics from the Extended IPA, for disordered speech.
+    "͇": "_a\\", "͆": "_d\\", "͍": "_C", "͎": "_f", "͌": "_f\\", "͋": "_;", "͊": "_~\\", "͈": "_Y", "͉": "_y",
+    "˭": "_=\\", "ˬ": "_V\\", "↓": "_<\\", "↑": "_>\\",
     # Suprasegmentals.
     "ˈ": "\"", "ˌ": "%", "ː": ":", "ˑ": ":\\", "̆": "_X", "‖": "||", "‿": "-\\",
     # Tones.
     "̋": "_T", "́": "_H", "̄": "_M", "̀": "_L", "̏": "_B", "̌": "_R", "̂": "_F",
-    "˥": "_5", "˦": "_4", "˧": "_3", "˨": "_2", "˩": "_1",  # ours
+    "˥": "<5>", "˦": "<4>", "˧": "<3>", "˨": "<2>", "˩": "<1>",
     "ꜜ": "!", "ꜛ": "^", "↗": "<R>", "↘": "<F>",
 }
 
-def escape_for(xsampa: str) -> str:
-    """Turn an X-SAMPA code into the shortcut you type, so ? is \\? and ?\\ is \\\\?."""
-    if "\\" in xsampa:
-        return "\\\\" + xsampa.replace("\\", "")
-    return "\\" + xsampa
+# More codes for symbols that have one above already, by code.
+OTHER_CODES = {
+    "v\\": "ʋ", "i\\": "ɨ", "u\\": "ʉ",
+    # Clicks as a plosive with Z-SAMPA's click diacritic, _!. _7 is short for _l_!.
+    "p_!": "ʘ", "t_!": "ǀ", "t`_!": "ǃ", "c_!": "ǂ", "t_l_!": "ǁ", "t_7": "ǁ", "k_!": "ʞ",
+    # The diacritics that don't need an underscore can have one.
+    "_=": "̩", "_~": "̃", "_`": "˞", "_'": "ʲ", "_:": "ː", "_:\\": "ˑ",
+    "_j": "ʲ", "_/": "̌", ",": "ˌ",
+    # NOTE: This one is ours. \_ is the start of the diacritics' shortcuts too, so \_f is a diacritic and not a tie bar and an f.
+    # The second _ finishes the tie bar, so p\__f is p͡f.
+    "__": "͡",
+}
+
+def escape_for(code: str) -> str:
+    """Turn an X-SAMPA or Z-SAMPA code into the shortcut you type, so ? is \\? and ?\\ is \\\\?."""
+    if "\\" in code:
+        return "\\\\" + code.replace("\\", "")
+    return "\\" + code
 
 def is_combining(symbol: str) -> bool:
     # Combining diacritics and the tie bar sit on the letter before them.
@@ -80,7 +103,7 @@ _MANNERS = {"tap": "tap or flap", "lateral-fricative": "lateral fricative", "lat
             "lateral-click": "lateral click", "ejective-fricative": "ejective fricative"}
 
 def _symbol(symbol: str, name: str) -> IpaSymbol:
-    return IpaSymbol(symbol, name, escape_for(XSAMPA[symbol]) if symbol in XSAMPA else "")
+    return IpaSymbol(symbol, name, escape_for(CODES[symbol]) if symbol in CODES else "")
 
 def _consonant_groups(chart: dict[str, dict[str, dict[str, str]]]) -> list[tuple[str, list[IpaSymbol]]]:
     # One row per manner, in the chart's order, voiceless before voiced.
@@ -125,12 +148,33 @@ SECTIONS: list[tuple[str, list[tuple[str, list[IpaSymbol]]]]] = [
             ɧ=simultaneous ʃ and x
             ɫ=velarized alveolar lateral approximant
         """),
+        _group("More laterals", """
+            ꞎ=voiceless retroflex lateral fricative
+            𝼅=voiced retroflex lateral fricative
+            𝼆=voiceless palatal lateral fricative
+            𝼄=voiceless velar lateral fricative
+            𝼈=voiced retroflex lateral flap
+        """),
+        _group("Extended IPA", """
+            ʪ=voiceless alveolar lateral and central fricative
+            ʫ=voiced alveolar lateral and central fricative
+            ʩ=velopharyngeal fricative
+            ʬ=bilabial percussive
+            ʭ=bidental percussive
+            ¡=sublaminal lower alveolar percussive click
+            ʞ=velar click
+        """),
+        _group("Central vowels", """
+            ᵻ=near-close central unrounded vowel
+            ᵿ=near-close central rounded vowel
+        """),
         _group("Rhotic vowels", """
             ɚ=rhotic mid central vowel
             ɝ=rhotic open-mid central vowel
         """),
         _group("Joining", """
             ͡=tie bar, for affricates like t͡s
+            ͢=sliding articulation, from one sound to the next like s͢θ
         """),
     ]),
     ("Vowels", _vowel_groups()),
@@ -149,6 +193,8 @@ SECTIONS: list[tuple[str, list[tuple[str, list[IpaSymbol]]]]] = [
             ˤ=pharyngealized
             ̴=velarized or pharyngealized
             ʼ=ejective
+            ˀ=glottalized
+            ᶹ=labiodentalized
         """),
         _group("Place", """
             ̪=dental
@@ -176,6 +222,21 @@ SECTIONS: list[tuple[str, list[tuple[str, list[IpaSymbol]]]]] = [
             ⁿ=nasal release
             ˡ=lateral release
             ̚=no audible release
+        """),
+        _group("Extended IPA", """
+            ͇=alveolar
+            ͆=dentolabial
+            ͍=labial spreading
+            ͎=whistled
+            ͌=velopharyngeal friction
+            ͋=nasal escape
+            ͊=denasal
+            ͈=strong articulation
+            ͉=weak articulation
+            ˭=unaspirated
+            ˬ=post-voicing
+            ↓=ingressive airflow
+            ↑=egressive airflow
         """),
     ]),
     ("Suprasegmentals", [
@@ -227,8 +288,9 @@ for _, _groups in SECTIONS:
     for _, _symbols in _groups:
         for _item in _symbols:
             SYMBOLS.setdefault(_item.symbol, _item)
-# The shortcut for each symbol.
+# The symbol for each shortcut, with every way to type it.
 ESCAPES: dict[str, str] = {item.escape: item.symbol for item in SYMBOLS.values() if item.escape}
+ESCAPES.update({escape_for(code): symbol for code, symbol in OTHER_CODES.items()})
 _PREFIXES = {escape[:i] for escape in ESCAPES for i in range(1, len(escape))}
 _LONGEST = max(len(escape) for escape in ESCAPES)
 
@@ -244,12 +306,14 @@ class EscapeTyper:
     """Turns typing shortcuts into IPA symbols as you type.
 
     Call `typed` after each character typed into a field. A shortcut turns into its symbol as soon as it's complete,
-    and if the next character makes it a longer shortcut, like the ` in \\@` (ɚ) after \\@ (ə), the symbol is swapped.
+    and if the next characters make it a longer shortcut, like the ` in \\@` (ɚ) after \\@ (ə), the symbol is swapped.
+    When that takes more than one character, like the _< that turns ɟ into ʄ, they stay in the field after the symbol until then.
     """
 
     def __init__(self):
-        # The last shortcut we turned into a symbol: where the symbol starts, the shortcut, and the text right after.
-        self._last: tuple[int, str, str] | None = None
+        # The last shortcut we turned into a symbol: where the symbol starts, everything typed from its backslash on,
+        # where that ends in the text, and the text right after.
+        self._last: tuple[int, str, int, str] | None = None
 
     def reset(self):
         self._last = None
@@ -261,26 +325,30 @@ class EscapeTyper:
         """
         last, self._last = self._last, None
         if last is not None:
-            start, escape, before = last
-            end = start + len(ESCAPES[escape])
-            # Only if the character went right after the symbol and nothing else changed.
+            start, escape, end, before = last
+            # Only if the character went right after the last one and nothing else changed.
             if cursor == end + 1 and text[:end] == before[:end] and text[cursor:] == before[end:]:
                 longer = escape + text[end]
                 if longer in ESCAPES:
                     return self._replace(text, start, cursor, longer)
                 if longer in _PREFIXES:
-                    # It's the start of a longer shortcut, so put the shortcut back to finish typing it.
-                    return start, cursor, longer
+                    # It could be a longer shortcut. Leave the symbol and what's after it, since it could also be just that,
+                    # like the _ after a ʈ in a Sound Change.
+                    self._last = (start, longer, cursor, text)
+                    return None
         # Otherwise look for a whole shortcut just before the cursor, taking the longest, so \\? (ʕ) wins over \? (ʔ).
         for length in range(min(_LONGEST, cursor), 1, -1):
             escape = text[cursor - length:cursor]
             if escape in ESCAPES:
                 return self._replace(text, cursor - length, cursor, escape)
+            if escape in _PREFIXES:
+                # It's still being typed, so the \_ in \\_? doesn't turn into a tie bar on the way.
+                return None
         return None
 
     def _replace(self, text: str, start: int, end: int, escape: str) -> tuple[int, int, str]:
         symbol = ESCAPES[escape]
-        self._last = (start, escape, text[:start] + symbol + text[end:])
+        self._last = (start, escape, start + len(symbol), text[:start] + symbol + text[end:])
         return start, end, symbol
 
 def convert(text: str, typer: EscapeTyper | None = None) -> str:
@@ -297,4 +365,4 @@ def convert(text: str, typer: EscapeTyper | None = None) -> str:
             cursor = start + len(replacement)
     return result
 
-__all__ = ["IpaSymbol", "SECTIONS", "SYMBOLS", "ESCAPES", "XSAMPA", "EscapeTyper", "convert", "describe", "escape_for", "is_combining"]
+__all__ = ["IpaSymbol", "SECTIONS", "SYMBOLS", "ESCAPES", "CODES", "OTHER_CODES", "EscapeTyper", "convert", "describe", "escape_for", "is_combining"]

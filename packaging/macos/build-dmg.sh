@@ -4,11 +4,17 @@
 #   packaging/macos/build-dmg.sh
 #
 # Run it from the repository root on macOS, after PyInstaller (and signing, if you sign).
-# It writes dist/Wordweaver-<version>-macos.dmg.
+# It writes dist/Wordweaver-<version>-macos.dmg on Apple Silicon, or dist/Wordweaver-<version>-macos-intel.dmg on an Intel Mac,
+# since PyInstaller builds the app for the machine it runs on.
 set -euo pipefail
 
 VERSION="$(tr -d '\r\n' < VERSION)"
-OUTPUT="dist/Wordweaver-${VERSION}-macos.dmg"
+case "$(uname -m)" in
+    arm64) SUFFIX="macos" ;;
+    x86_64) SUFFIX="macos-intel" ;;
+    *) echo "There's no disk image name for $(uname -m)." >&2; exit 1 ;;
+esac
+OUTPUT="dist/Wordweaver-${VERSION}-${SUFFIX}.dmg"
 STAGING="build/dmg"
 
 test -d dist/Wordweaver.app || { echo "dist/Wordweaver.app is missing: run PyInstaller first." >&2; exit 1; }

@@ -55,6 +55,16 @@ class TestAllophoneRules(unittest.TestCase):
         self.assertIs(rules["p"].after, loaded.inventory.get("a"))
         self.assertIsNone(rules["k"].after)
 
+    def test_phonemes_can_be_typed_composed_or_not(self):
+        composed, decomposed = "\u00e3", "a\u0303"
+        for stored, typed in ((composed, decomposed), (decomposed, composed)):
+            with self.subTest(stored=ascii(stored)):
+                language = Project("Test").add_language("Nasal")
+                language.inventory.set_symbols(["t", stored])
+                rule = language.add_allophone_rule(typed, "ɑ̃", before=typed, after=typed)
+                nasal = language.inventory.get(stored)
+                self.assertEqual((rule.phoneme, rule.before, rule.after), (nasal, nasal, nasal))
+
     def test_edit_and_remove_rules(self):
         vowel = self.language.get_class("Vowel")
         rule = self.language.add_allophone_rule("t", "ɾ", before=vowel, after=vowel)

@@ -3,6 +3,29 @@
 All notable changes to Wordweaver are written here.
 Each version's section is also its GitHub Release's notes.
 
+## [Unreleased]
+
+### Added
+- Double-click a `.wwproj` file to open it in Wordweaver on Windows and macOS, and on Linux once the AppImage is added to the desktop. You can also give the file on the command line (#348).
+- A download for Intel Macs, next to the Apple silicon one. Both need macOS 14 or newer (#348).
+- `Wordweaver --self-test` checks that a copy of the app has everything it needs, and every release build has to pass it (#348).
+
+### Fixed
+- File › New Project asks to save unsaved changes before it replaces the open Project, instead of losing them.
+- Closing the app on Windows works with a Project whose file name has letters outside the system's encoding, like `ʃ`.
+- Sound Changes and Allophone Rules accept letters like ã typed as one character, and match them however they're written, including with a tone mark (#357).
+- /u̯/, as in the diphthong /au̯/, is now a non-syllabic vowel instead of the consonant /w/, so Classes, Sound Changes and syllables treat it like /i̯/ (#356).
+  **If a Language uses /u̯/, its daughters can get different words the next time you Recalculate.** A daughter shows as out of date if its Sound Changes use a Class that /u̯/ moved into or out of, like Vowel or Consonant.
+- Wordweaver no longer crashes on startup when installed as a Python package, and new Projects there start with the default Project's contents. The MCP server and LIFT exports now give Wordweaver's version (#355).
+
+### Changed
+- Typing shortcuts now include Z-SAMPA codes next to X-SAMPA, for more laterals, clicks, and Extended IPA letters and diacritics (#352).
+  **If you learned Wordweaver's own shortcuts, these changed:** ⱱ is now `\\b` instead of `\\V`, and the tone letters ˥ ˦ ˧ ˨ ˩ are now `\<5>` `\<4>` `\<3>` `\<2>` `\<1>` instead of `\_5` `\_4` `\_3` `\_2` `\_1`.
+  The tie bar is now `\_`, as in `t\_s` for t͡s. The old `\__` still works, and you need it before a letter that's also a diacritic's code, as in `p\__f` for p͡f.
+
+### Documentation
+- The User Guide is a short page of basics, with the detail in separate guides (#353).
+
 ## [0.1.0] - 2026-12-23
 
 Wordweaver 0.1.0 rebuilds the app around a new Project file and grows it from a phonology editor into a whole conlanging toolbox:

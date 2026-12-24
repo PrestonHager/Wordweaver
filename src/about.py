@@ -1,13 +1,10 @@
 # about.py
 
 from PyQt6.QtWidgets import QDialog, QHBoxLayout, QMainWindow, QVBoxLayout
-from pathlib import Path
 
+from app_version import VERSION
 from widgets import Button, label
 
-# The repository's one VERSION file. A PyInstaller build puts it next to this module; from source it's one folder up, at the repository root.
-_HERE = Path(__file__).parent
-VERSION = next(path for path in (_HERE / "VERSION", _HERE.parent / "VERSION") if path.exists()).read_text(encoding="utf-8").strip()
 GITHUB_URL = "https://github.com/PrestonHager/Wordweaver"
 
 class About(QDialog):

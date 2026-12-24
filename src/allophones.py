@@ -1,8 +1,9 @@
 # allophones.py
 
+import unicodedata
 from collections.abc import Callable, Iterator, Sequence
 
-from ipa3 import UNICODE_TO_IPA, is_valid_ipa
+from ipa3 import UNICODE_TO_IPA
 
 from phoneme_classes import PhonemeClasses
 from phonology import Phoneme, PhonemeInventory
@@ -11,11 +12,16 @@ from sound_context import WORD_BOUNDARY, Context, ContextSide, check_phoneme, ch
 def is_valid_allophone(allophone: str) -> bool:
     """Check that an Allophone is IPA with at least one sound in it, like [ɾ] or [tʰ].
 
-    Unlike a Phoneme, it can carry diacritics and length marks.
+    Unlike a Phoneme, it can carry length marks, and have more than one sound.
+    Composed letters like ã (U+00E3) are read the same as a letter and its combining mark.
     """
-    if not allophone or any(c.isspace() for c in allophone) or not is_valid_ipa(allophone):
+    chars: list[str] = []
+    for c in unicodedata.normalize("NFC", allophone):
+        # Some IPA letters, like ç, are only in ipa3's table composed, so only take apart the ones it doesn't know.
+        chars.extend([c] if c in UNICODE_TO_IPA else unicodedata.normalize("NFD", c))
+    if any(c.isspace() or c not in UNICODE_TO_IPA for c in chars):
         return False
-    return any(UNICODE_TO_IPA.get(c) is not None and (UNICODE_TO_IPA[c].is_consonant or UNICODE_TO_IPA[c].is_vowel) for c in allophone)
+    return any(UNICODE_TO_IPA.get(c) is not None and (UNICODE_TO_IPA[c].is_consonant or UNICODE_TO_IPA[c].is_vowel) for c in chars)
 
 class AllophoneRule:
     """Says a Phoneme is pronounced as an Allophone when it comes between the `before` and `after` contexts."""
