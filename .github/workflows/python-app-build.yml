@@ -1,28 +1,80 @@
-# Build the Wordweaver executables and installers on Linux, macOS and Windows.
-# A push to main builds them as workflow artifacts.
-# A version tag (v0.1.0) builds them too, then puts them in a draft GitHub Release, with that version's notes from CHANGELOG.md, to check and publish by hand.
+# Build the Wordweaver apps on Linux, macOS and Windows, and check that each one starts.
+# Pushes to dev and main, and pull requests that change the packaging, build them as workflow artifacts.
+# A version tag (v0.1.0) runs the tests first, builds them, then puts them in a draft GitHub Release,
+# with SHA256SUMS and that version's notes from CHANGELOG.md, to check and publish by hand.
+# The builds are signed when the signing secrets are set. See agent-docs/releasing.md.
 
 name: Build
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "dev", "main" ]
     tags: [ "v*" ]
+  pull_request:
+    branches: [ "dev", "main" ]
+    paths:
+      - "Wordweaver.spec"
+      - "src/wordweaver.nsi"
+      - "packaging/**"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/**"
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: build-${{ github.ref }}
+  # Never cancel a release build halfway.
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      value: ${{ steps.version.outputs.value }}
+    steps:
+    - uses: actions/checkout@v6
+    - name: Check VERSION, pyproject.toml and the tag agree
+      id: version
+      run: |
+        version="$(tr -d '\r\n' < VERSION)"
+        project_version="$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')"
+        if [ "$project_version" != "$version" ]; then
+          echo "::error file=pyproject.toml::pyproject.toml's version is $project_version, but VERSION is $version."
+          exit 1
+        fi
+        if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "${GITHUB_REF_NAME#v}" != "$version" ]; then
+          echo "::error file=VERSION::The tag is $GITHUB_REF_NAME, but VERSION is $version."
+          exit 1
+        fi
+        echo "value=$version" >> "$GITHUB_OUTPUT"
+
+  test:
+    # Pushes and pull requests run the Test workflow by themselves; a release runs it here, so it can't ship if a test fails.
+    if: startsWith(github.ref, 'refs/tags/v')
+    uses: ./.github/workflows/python-app.yml
+
   build:
+    needs: [ version, test ]
+    # Run when the tests passed or were skipped (not a tag).
+    if: ${{ !failure() && !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
-        os:
-          - ubuntu-latest
-          - macos-latest
-          - windows-latest
+        include:
+          # The oldest supported Ubuntu, so the AppImage runs on distributions with an older glibc.
+          - os: ubuntu-22.04
+            name: linux
+          # Apple Silicon.
+          - os: macos-latest
+            name: macos
+          - os: windows-latest
+            name: windows
     runs-on: ${{ matrix.os }}
+    env:
+      VERSION: ${{ needs.version.outputs.value }}
     steps:
     - uses: actions/checkout@v6
     - name: Install uv and Python 3.14
@@ -32,27 +84,163 @@ jobs:
     - name: Install dependencies
       run: |
         uv sync --locked
-    - name: Build executable
+
+    # Secrets can't be read in `if:`, so this step says which ones are set.
+    # Pull requests never sign, and forks don't get the secrets anyway.
+    - name: Check for signing secrets
+      id: signing
+      shell: bash
+      env:
+        MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+        MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+        APPLE_ID: ${{ secrets.APPLE_ID }}
+        APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        WINDOWS_CERTIFICATE_PFX: ${{ secrets.WINDOWS_CERTIFICATE_PFX }}
+        WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+      run: |
+        sign=false
+        if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+          reason="pull requests aren't signed"
+        elif [ "$RUNNER_OS" = "macOS" ]; then
+          if [ -n "$MACOS_CERTIFICATE_P12" ] && [ -n "$MACOS_CERTIFICATE_PASSWORD" ] && [ -n "$MACOS_SIGNING_IDENTITY" ] \
+            && [ -n "$APPLE_ID" ] && [ -n "$APPLE_TEAM_ID" ] && [ -n "$APPLE_APP_PASSWORD" ]; then
+            sign=true
+          else
+            reason="the MACOS_CERTIFICATE_P12, MACOS_CERTIFICATE_PASSWORD, MACOS_SIGNING_IDENTITY, APPLE_ID, APPLE_TEAM_ID and APPLE_APP_PASSWORD secrets aren't all set"
+          fi
+        elif [ "$RUNNER_OS" = "Windows" ]; then
+          if [ -n "$WINDOWS_CERTIFICATE_PFX" ] && [ -n "$WINDOWS_CERTIFICATE_PASSWORD" ]; then
+            sign=true
+          else
+            reason="the WINDOWS_CERTIFICATE_PFX and WINDOWS_CERTIFICATE_PASSWORD secrets aren't set"
+          fi
+        else
+          reason="the AppImage isn't signed itself; the release job signs SHA256SUMS"
+        fi
+        echo "sign=$sign" >> "$GITHUB_OUTPUT"
+        if [ "$sign" = false ]; then
+          echo "Not signing the ${{ matrix.name }} build: $reason." >> "$GITHUB_STEP_SUMMARY"
+        fi
+
+    - name: Build the app with PyInstaller
       run: |
         uv run python -m PyInstaller --noconfirm Wordweaver.spec
-    - name: Get the version
-      id: version
-      shell: bash
-      run: |
-        echo "value=$(tr -d '\r\n' < VERSION)" >> "$GITHUB_OUTPUT"
-    - name: Package the Linux executable
+
+    # Linux: an AppImage.
+    - name: Install the libraries Qt needs, and the AppImage checkers
       if: runner.os == 'Linux'
       run: |
-        tar -czf "dist/Wordweaver-${{ steps.version.outputs.value }}-linux-x86_64.tar.gz" -C dist Wordweaver
-    - name: Build macOS installer
+        sudo apt-get update
+        sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libxkbcommon-x11-0 libfontconfig1 libdbus-1-3 desktop-file-utils appstream
+    - name: Check the bundle has its on-demand modules and data files
+      if: runner.os == 'Linux'
+      run: |
+        uv run python packaging/smoke_test.py contents dist/Wordweaver/Wordweaver dist/Wordweaver/_internal
+    - name: Build the AppImage
+      if: runner.os == 'Linux'
+      run: |
+        packaging/linux/build-appimage.sh
+    - name: Start the AppImage
+      if: runner.os == 'Linux'
+      env:
+        # Runners have no FUSE to mount the AppImage, so it unpacks itself to a temporary folder instead.
+        APPIMAGE_EXTRACT_AND_RUN: "1"
+      run: |
+        uv run python packaging/smoke_test.py run --gui 15 -- "dist/Wordweaver-$VERSION-linux-x86_64.AppImage"
+
+    # macOS: a disk image with Wordweaver.app.
+    - name: Import the signing certificate
+      if: runner.os == 'macOS' && steps.signing.outputs.sign == 'true'
+      env:
+        MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+        MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+      run: |
+        packaging/macos/setup-keychain.sh
+    - name: Sign Wordweaver.app
+      if: runner.os == 'macOS' && steps.signing.outputs.sign == 'true'
+      env:
+        MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+      run: |
+        codesign --force --deep --options runtime --timestamp \
+          --entitlements packaging/macos/entitlements.plist \
+          --sign "$MACOS_SIGNING_IDENTITY" dist/Wordweaver.app
+        codesign --verify --deep --strict --verbose=2 dist/Wordweaver.app
+    - name: Check the app has its on-demand modules and data files, and starts
       if: runner.os == 'macOS'
-      uses: akiojin/generate-mac-installer-github-action@v1.0.4
-      with:
-        output-directory: dist
-        root-directory: dist
-        bundle-path: Wordweaver.app
-        identifier: com.prestonhager.wordweaver
-        version: ${{ steps.version.outputs.value }}
+      run: |
+        uv run python packaging/smoke_test.py contents dist/Wordweaver.app/Contents/MacOS/Wordweaver dist/Wordweaver.app/Contents/Resources
+        uv run python packaging/smoke_test.py run --gui 15 -- dist/Wordweaver.app/Contents/MacOS/Wordweaver
+    - name: Build the disk image
+      if: runner.os == 'macOS'
+      run: |
+        packaging/macos/build-dmg.sh
+    - name: Sign, notarize and staple the disk image
+      if: runner.os == 'macOS' && steps.signing.outputs.sign == 'true'
+      env:
+        MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+        APPLE_ID: ${{ secrets.APPLE_ID }}
+        APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+      run: |
+        dmg="dist/Wordweaver-$VERSION-macos.dmg"
+        codesign --force --timestamp --sign "$MACOS_SIGNING_IDENTITY" "$dmg"
+        # Notarizing the disk image notarizes the app inside it too.
+        xcrun notarytool submit "$dmg" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
+        xcrun stapler staple "$dmg"
+        xcrun stapler validate "$dmg"
+        spctl --assess --type open --context context:primary-signature --verbose=2 "$dmg"
+    - name: Delete the signing keychain
+      if: always() && runner.os == 'macOS' && steps.signing.outputs.sign == 'true'
+      run: |
+        security delete-keychain "$RUNNER_TEMP/wordweaver-signing.keychain-db" || true
+
+    # Windows: an NSIS installer.
+    - name: Find signtool and import the signing certificate
+      id: signtool
+      if: runner.os == 'Windows' && steps.signing.outputs.sign == 'true'
+      shell: pwsh
+      env:
+        WINDOWS_CERTIFICATE_PFX: ${{ secrets.WINDOWS_CERTIFICATE_PFX }}
+      run: |
+        $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+        if (-not $signtool) { throw "signtool.exe isn't installed." }
+        $pfx = Join-Path $env:RUNNER_TEMP "wordweaver-certificate.pfx"
+        [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE_PFX))
+        "path=$($signtool.FullName)" >> $env:GITHUB_OUTPUT
+        "pfx=$pfx" >> $env:GITHUB_OUTPUT
+    - name: Sign Wordweaver.exe
+      if: runner.os == 'Windows' && steps.signing.outputs.sign == 'true'
+      shell: pwsh
+      env:
+        WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+      run: |
+        & "${{ steps.signtool.outputs.path }}" sign /f "${{ steps.signtool.outputs.pfx }}" /p "$env:WINDOWS_CERTIFICATE_PASSWORD" /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /d Wordweaver dist\Wordweaver.exe
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    # Azure Trusted Signing (now Azure Artifact Signing) instead of a .pfx certificate: delete the two steps above and the
+    # "Sign the installer" step below, add AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET secrets, and sign each file
+    # (dist\Wordweaver.exe here, the installer after makensis) with:
+    # - name: Sign Wordweaver.exe with Azure Artifact Signing
+    #   uses: azure/artifact-signing-action@v2.0.0
+    #   with:
+    #     azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+    #     azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+    #     azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+    #     endpoint: https://eus.codesigning.azure.net/
+    #     signing-account-name: <account name>
+    #     certificate-profile-name: <certificate profile name>
+    #     files: ${{ github.workspace }}\dist\Wordweaver.exe
+    #     file-digest: SHA256
+    #     timestamp-rfc3161: http://timestamp.acs.microsoft.com
+    #     timestamp-digest: SHA256
+    - name: Check the app has its on-demand modules and data files, and starts
+      if: runner.os == 'Windows'
+      shell: bash
+      run: |
+        uv run python packaging/smoke_test.py contents dist/Wordweaver.exe
+        # Only --help: a windowed build can't be left running and stopped cleanly here.
+        uv run python packaging/smoke_test.py run -- dist/Wordweaver.exe
     - name: Install NSIS
       if: runner.os == 'Windows'
       uses: MinoruSekine/setup-scoop@v4.0.2
@@ -62,41 +250,99 @@ jobs:
         apps: nsis
         scoop_update: true
         update_path: true
-    - name: Build Windows installer
+    - name: Build the installer
       if: runner.os == 'Windows'
+      shell: bash
       run: |
-        makensis /NOCD src/wordweaver.nsi
-    - name: Upload artifacts
+        makensis /NOCD "/DVERSION=$VERSION" src/wordweaver.nsi
+    - name: Sign the installer
+      if: runner.os == 'Windows' && steps.signing.outputs.sign == 'true'
+      shell: pwsh
+      env:
+        WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+      run: |
+        & "${{ steps.signtool.outputs.path }}" sign /f "${{ steps.signtool.outputs.pfx }}" /p "$env:WINDOWS_CERTIFICATE_PASSWORD" /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /d "Wordweaver Setup" "dist\Wordweaver-$env:VERSION-windows-x86_64-setup.exe"
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        & "${{ steps.signtool.outputs.path }}" verify /pa /v dist\Wordweaver.exe "dist\Wordweaver-$env:VERSION-windows-x86_64-setup.exe"
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    - name: Delete the signing certificate
+      if: always() && runner.os == 'Windows' && steps.signtool.outputs.pfx != ''
+      shell: pwsh
+      run: |
+        Remove-Item -Force -ErrorAction SilentlyContinue "${{ steps.signtool.outputs.pfx }}"
+
+    - name: Upload the build
       uses: actions/upload-artifact@v6
       with:
-        name: wordweaver-${{ runner.os }}
+        name: wordweaver-${{ matrix.name }}
         path: |
-          dist/*.tar.gz
-          dist/*.pkg
-          dist/*.exe
+          dist/Wordweaver-${{ env.VERSION }}-linux-x86_64.AppImage
+          dist/Wordweaver-${{ env.VERSION }}-linux-x86_64.AppImage.zsync
+          dist/Wordweaver-${{ env.VERSION }}-macos.dmg
+          dist/Wordweaver-${{ env.VERSION }}-windows-x86_64-setup.exe
         if-no-files-found: error
+        # Release builds go in the Release; the others only need to last long enough to try out.
+        retention-days: ${{ startsWith(github.ref, 'refs/tags/v') && 30 || 14 }}
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    needs: [ version, build ]
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.value }}
     steps:
     - uses: actions/checkout@v6
-    - name: Download artifacts
+    - name: Download the builds
       uses: actions/download-artifact@v7
       with:
         path: artifacts
         merge-multiple: true
+    - name: Check every build is there
+      run: |
+        for file in "Wordweaver-$VERSION-linux-x86_64.AppImage" "Wordweaver-$VERSION-linux-x86_64.AppImage.zsync" \
+          "Wordweaver-$VERSION-macos.dmg" "Wordweaver-$VERSION-windows-x86_64-setup.exe"; do
+          test -f "artifacts/$file" || { echo "::error::$file is missing."; exit 1; }
+        done
+    - name: Write SHA256SUMS
+      working-directory: artifacts
+      run: |
+        sha256sum -- * > SHA256SUMS
+        cat SHA256SUMS
+    - name: Check for the GPG signing secrets
+      id: gpg
+      env:
+        GPG_SIGNING_KEY: ${{ secrets.GPG_SIGNING_KEY }}
+        GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+      run: |
+        if [ -n "$GPG_SIGNING_KEY" ] && [ -n "$GPG_PASSPHRASE" ]; then
+          echo "sign=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "sign=false" >> "$GITHUB_OUTPUT"
+          echo "Not signing SHA256SUMS: the GPG_SIGNING_KEY and GPG_PASSPHRASE secrets aren't set." >> "$GITHUB_STEP_SUMMARY"
+        fi
+    - name: Sign SHA256SUMS
+      if: steps.gpg.outputs.sign == 'true'
+      working-directory: artifacts
+      env:
+        GPG_SIGNING_KEY: ${{ secrets.GPG_SIGNING_KEY }}
+        GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+      run: |
+        export GNUPGHOME="$RUNNER_TEMP/gnupg"
+        mkdir -m 700 "$GNUPGHOME"
+        printf '%s\n' "$GPG_SIGNING_KEY" | gpg --batch --import
+        printf '%s' "$GPG_PASSPHRASE" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
+          --armor --detach-sign --output SHA256SUMS.asc SHA256SUMS
+        gpg --batch --verify SHA256SUMS.asc SHA256SUMS
+        rm -rf "$GNUPGHOME"
     - name: Make a draft release
       env:
         GH_TOKEN: ${{ github.token }}
         TAG: ${{ github.ref_name }}
       run: |
-        version="${TAG#v}"
         # This version's section of CHANGELOG.md, from its heading up to the next one.
-        awk -v v="$version" '$0 ~ "^## \\[" v "\\]" {on=1; next} /^## \[/ {on=0} on' CHANGELOG.md > notes.md
-        test -s notes.md || { echo "CHANGELOG.md has no section for $version"; exit 1; }
+        awk -v v="$VERSION" '$0 ~ "^## \\[" v "\\]" {on=1; next} /^## \[/ {on=0} on' CHANGELOG.md > notes.md
+        test -s notes.md || { echo "CHANGELOG.md has no section for $VERSION"; exit 1; }
         ls -l artifacts
-        gh release create "$TAG" artifacts/* --draft --title "Wordweaver $version" --notes-file notes.md
+        gh release create "$TAG" artifacts/* --draft --title "Wordweaver $VERSION" --notes-file notes.md
