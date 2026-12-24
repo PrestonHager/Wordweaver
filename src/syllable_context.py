@@ -11,6 +11,7 @@ from enum import Enum, IntEnum
 
 from lexicon import LENGTH_MARK
 from phoneme_classes import PhonemeClass
+from phonology import same_sound
 from phonotactics import STRESS_MARK, TONE_DIACRITICS, TONE_LETTERS, Phonotactics, SyllablePart, tone_mark
 from sound_context import Context, ContextSide, Membership, Segment, Sound, WordBoundary
 
@@ -288,7 +289,7 @@ class _Layout:
         text = self.texts[self.sounds[p]]
         if isinstance(side, PhonemeClass):
             return member(side, self.bases[p]) or (text != self.bases[p] and member(side, text))
-        return side.symbol in (self.bases[p], text)
+        return same_sound(side.symbol, self.bases[p]) or same_sound(side.symbol, text)
 
     def find(self, target: Sequence[Segment], context: Context, conditions: SyllableConditions, before: SyllableConditions,
              after: SyllableConditions, member: Membership, check: bool) -> list[int]:
@@ -332,7 +333,7 @@ class _Layout:
             made = [_Token(sound, True) for sound in replacement]
             for j, segment in enumerate(target):
                 tone = self.diacritics[p + j]
-                named = isinstance(segment, Sound) and segment.symbol == self.texts[self.sounds[p + j]]
+                named = isinstance(segment, Sound) and same_sound(segment.symbol, self.texts[self.sounds[p + j]])
                 if made and tone is not None and not named:
                     k = min(j, len(made) - 1)
                     if split_tone(made[k].text)[1] is None:
@@ -409,6 +410,7 @@ def _lengthen(tokens: list[_Token], long: bool) -> list[_Token]:
 
 def _join_marks(sounds: Sequence[str]) -> list[str]:
     # Form.parse makes each tone letter or superscript its own sound, so ˥˩ comes out as ˥, ˩, and ⁽ʰⁱᵍʰ⁾ as six. Join each run back into one mark.
+    # A tone diacritic after one of the Language's Phonemes comes out on its own too, like ã and ◌́, and that goes back on its sound.
     joined: list[str] = []
     i = 0
     while i < len(sounds):
@@ -420,7 +422,10 @@ def _join_marks(sounds: Sequence[str]) -> list[str]:
                     end += 1
         if sound == "⁽" and "⁾" in sounds[i + 1:]:
             end = sounds.index("⁾", i + 1) + 1
-        joined.append("".join(sounds[i:end]))
+        if joined and sound and all(c in TONE_DIACRITICS for c in sound) and _kind(joined[-1]) is _Kind.SOUND:
+            joined[-1] += sound
+        else:
+            joined.append("".join(sounds[i:end]))
         i = end
     return joined
 
@@ -435,11 +440,16 @@ def _kind(text: str) -> _Kind:
     return _Kind.SOUND
 
 def split_tone(text: str) -> tuple[str, str | None]:
-    """Take any tone diacritics off a sound, like á to a and ◌́, giving back the plain sound and the tone, or None if it has none."""
+    """Take any tone diacritics off a sound, like á to a and ◌́, giving back the plain sound and the tone, or None if it has none.
+
+    Any other marks stay written how they were, so a nasal vowel stored as a and a combining tilde still is once its tone is off.
+    """
     decomposed = unicodedata.normalize("NFD", text)
     tone = "".join(c for c in decomposed if c in TONE_DIACRITICS)
     if not tone:
         return text, None
+    if all(c in text for c in tone):
+        return "".join(c for c in text if c not in TONE_DIACRITICS), tone
     return unicodedata.normalize("NFC", "".join(c for c in decomposed if c not in TONE_DIACRITICS)), tone
 
 def _with_tone(text: str, tone: str) -> str:

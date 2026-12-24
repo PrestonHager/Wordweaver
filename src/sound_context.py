@@ -8,7 +8,7 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 
 from phoneme_classes import PhonemeClass
-from phonology import Phoneme, PhonemeInventory
+from phonology import Phoneme, PhonemeInventory, same_sound
 
 class WordBoundary:
     """The edge of a word, written # in rules. There's only one, WORD_BOUNDARY."""
@@ -59,7 +59,7 @@ def side_matches(side: ContextSide, sounds: Sequence[str], index: int, member: M
         return False
     if isinstance(side, PhonemeClass):
         return member(side, sounds[index])
-    return sounds[index] == side.symbol
+    return same_sound(sounds[index], side.symbol)
 
 @dataclass(frozen=True)
 class Context:
