@@ -202,10 +202,11 @@ class PhonemeClass:
         A sound that's in the inventory is in the Class when it's one of its Phonemes, the same as `in`.
         A sound outside the inventory, like one an earlier Sound Change made, is in an untouched default Class when it has the Class's IPA features,
         so a new vowel still counts as a Vowel. Classes made or edited by hand only ever hold their own Phonemes.
-        A long sound like aː goes by its base sound.
+        A long sound like aː goes by its base sound. It doesn't matter whether marks are composed, like in ã.
         """
-        if sound in self._inventory:
-            return sound in self
+        phoneme = self._inventory.spelling_of(sound)
+        if phoneme is not None:
+            return phoneme in self
         if self._member_ids is not None or self._default is None:
             return False
         char = ipa_char(sound) or ipa_char(sound.rstrip("ː"))

@@ -24,6 +24,9 @@ class Phoneme:
     def __str__(self) -> str:
         return self.symbol
 
+# The mark under a vowel that isn't the core of its syllable, like the u̯ in the diphthong /au̯/.
+NON_SYLLABIC_MARK = "\u032f"
+
 @lru_cache(maxsize=4096)
 def ipa_char(symbol: str) -> IPAConsonant | IPAVowel | None:
     """Read a symbol as one IPA consonant or vowel, or give None if it isn't one.
@@ -31,18 +34,32 @@ def ipa_char(symbol: str) -> IPAConsonant | IPAVowel | None:
     The symbol can be a letter ipa3 knows, like p or t͡s, followed by IPA diacritics, like pʰ, ã or e̯.
     Then it has the letter's features with the diacritics' added, so /pʰ/ is still a voiceless bilabial plosive.
     A diacritic for voicing, like the ring in b̥, takes the place of the letter's voicing.
-    Composed letters like ã (U+00E3) are read the same as a letter and its combining mark.
+    Composed letters like ã (U+00E3) and ä (U+00E4) are read the same as a letter and its combining mark.
+    A vowel letter marked non-syllabic is always a vowel, so u̯ isn't read as /w/ like ipa3 does.
     A length mark isn't part of a Phoneme, since a long Phoneme is a Phoneme followed by ː.
     """
+    if NON_SYLLABIC_MARK in symbol[1:]:
+        # ipa3 has u̯ as another way to write /w/, and i̯̊ as a voiceless /j/, so read the vowel without the mark and then add it.
+        vowel = ipa_char(symbol[0] + symbol[1:].replace(NON_SYLLABIC_MARK, "", 1))
+        if isinstance(vowel, IPAVowel):
+            return _with_diacritics(vowel, [UNICODE_TO_IPA[NON_SYLLABIC_MARK]], symbol)
     char = UNICODE_TO_IPA.get(symbol)
     if isinstance(char, (IPAConsonant, IPAVowel)):
         return char
-    # Try the symbol as written first, since some IPA letters, like ç, are only in ipa3's table composed.
-    for text in dict.fromkeys((symbol, unicodedata.normalize("NFC", symbol), unicodedata.normalize("NFD", symbol))):
+    composed = unicodedata.normalize("NFC", symbol)
+    spellings = [symbol, composed, unicodedata.normalize("NFD", symbol)]
+    # Two IPA letters, ç and ü, are only in ipa3's table composed. Try them that way first, so u and a diaeresis is read as ü, not as a u with a mark.
+    if composed[:1] != symbol[:1] and composed[:1] in UNICODE_TO_IPA:
+        spellings.insert(0, composed)
+    for text in dict.fromkeys(spellings):
         chars = _ipa_chars(text)
-        if chars and len(chars) > 1 and isinstance(chars[0], (IPAConsonant, IPAVowel)) and all(_is_diacritic(c) for c in chars[1:]):
+        if chars and isinstance(chars[0], (IPAConsonant, IPAVowel)) and all(_is_diacritic(c) for c in chars[1:]):
             return _with_diacritics(chars[0], chars[1:], symbol)
     return None
+
+def same_sound(a: str, b: str) -> bool:
+    """Check that two symbols are the same sound, even if one has its marks composed and the other doesn't, like ã as U+00E3 or as a and a tilde."""
+    return a == b or unicodedata.normalize("NFC", a) == unicodedata.normalize("NFC", b)
 
 # Tie bars join two letters into one Phoneme, like the affricate /t͡s/.
 # They're diacritics to ipa3, but a letter with one after it isn't a Phoneme until the second letter comes.
@@ -114,6 +131,13 @@ class PhonemeInventory:
     def get(self, symbol: str) -> Phoneme | None:
         return self._phonemes.get(symbol)
 
+    def spelling_of(self, sound: str) -> str | None:
+        """Get how the Inventory writes a sound, like a and a combining tilde for ã (U+00E3), or None if it doesn't have it."""
+        if sound in self._phonemes:
+            return sound
+        composed = unicodedata.normalize("NFC", sound)
+        return next((symbol for symbol in self._phonemes if unicodedata.normalize("NFC", symbol) == composed), None)
+
     def frequency(self, symbol: str) -> float | None:
         return self._frequencies.get(self._phonemes[symbol].id)
 
@@ -146,4 +170,4 @@ class PhonemeInventory:
     def __contains__(self, symbol: str) -> bool:
         return symbol in self._phonemes
 
-__all__ = ["TIE_BARS", "Phoneme", "PhonemeInventory", "ipa_char", "is_ipa_diacritic", "is_valid_phoneme"]
+__all__ = ["TIE_BARS", "Phoneme", "PhonemeInventory", "ipa_char", "is_ipa_diacritic", "is_valid_phoneme", "same_sound"]

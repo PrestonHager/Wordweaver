@@ -2,22 +2,30 @@
 
 import sys
 import tempfile
+import unicodedata
 import unittest
 from os import path
 
 sys.path.append(path.abspath(path.join(path.dirname(__file__), '../src')))
 
+from ipa3 import UNICODE_TO_IPA
 from ipa3.ipachar import IPAConsonant, IPAVowel
 
+import wwapi
+from allophones import is_valid_allophone
 from lexicon import Form, check_form
-from phonology import ipa_char, is_valid_phoneme
+from phonology import ipa_char, is_non_syllabic, is_valid_phoneme
 from wordweaver_project import LanguageKind, Project
+from wwapi import Invalid
 
 ASPIRATED = ["pʰ", "tʰ", "kʰ"]
 NASAL_NFC = "\u00e3"
 NASAL_NFD = "a\u0303"
+# ã ẽ ĩ õ ũ, each composed and then as a letter and a combining tilde.
+NASAL_VOWELS = [("\u00e3", "a\u0303"), ("\u1ebd", "e\u0303"), ("\u0129", "i\u0303"), ("\u00f5", "o\u0303"), ("\u0169", "u\u0303")]
 NON_SYLLABIC_E = "e\u032f"
 NON_SYLLABIC_I = "i\u032f"
+NON_SYLLABIC_U = "u\u032f"
 
 class TestValidPhonemes(unittest.TestCase):
     def test_a_letter_with_known_diacritics_is_a_phoneme(self):
@@ -58,6 +66,14 @@ class TestValidPhonemes(unittest.TestCase):
             char = ipa_char(symbol)
             assert isinstance(char, IPAConsonant)
             self.assertEqual(char.voicing, voicing)
+
+    def test_both_ways_of_writing_a_letter_have_the_same_features(self):
+        # ç and ü are only in ipa3's table composed, and ä only with its mark apart.
+        for composed, apart in NASAL_VOWELS + [("\u00e7", "c\u0327"), ("\u00fc", "u\u0308"), ("\u00e4", "a\u0308"), ("\u00fc\u0303", "u\u0308\u0303")]:
+            with self.subTest(symbol=composed):
+                chars = ipa_char(composed), ipa_char(apart)
+                self.assertIsNotNone(chars[0])
+                self.assertEqual(*(getattr(char, "name", None) for char in chars))
 
     def test_a_name_says_what_the_diacritics_add(self):
         self.assertEqual(getattr(ipa_char("pʰ"), "name", None), "aspirated voiceless bilabial plosive consonant")
@@ -132,6 +148,144 @@ class TestDiacriticPhonemesInALanguage(unittest.TestCase):
         [entry] = daughter.lexicon
         self.assertEqual(entry.form.phonemes, ("sʰ", "a"))
 
+class TestComposedLettersInRules(unittest.TestCase):
+    """Sound Changes and Allophone Rules read a letter with a mark the same whether it's one composed character or two."""
+
+    def test_allophones_can_be_written_either_way(self):
+        for symbol in [s for pair in NASAL_VOWELS for s in pair] + ["\u00e7", "c\u0327", "\u00e7a\u0303", "\u00e4", "t\u0361s\u00e3"]:
+            with self.subTest(symbol=symbol):
+                self.assertTrue(is_valid_allophone(symbol))
+
+    def test_unknown_marks_and_lone_diacritics_arent_allophones(self):
+        # The hooks under ą and ş aren't IPA, composed or not.
+        for symbol in ["\u0303", "\u02b0", "\u032f", "p\u20dd", "\u0105", "a\u0328", "\u015f", "s\u0327", "\u00e3 ", "\u02d0", ""]:
+            with self.subTest(symbol=symbol):
+                self.assertFalse(is_valid_allophone(symbol))
+
+    def test_allophone_rules_take_composed_letters(self):
+        language = Project("Test").add_language("Test")
+        language.inventory.set_symbols(["a", "n", "k"])
+        rule = language.add_allophone_rule("a", NASAL_NFC, after="n")
+        self.assertEqual(rule.allophone, NASAL_NFC)
+        self.assertEqual(language.add_allophone_rule("k", "\u00e7").allophone, "\u00e7")
+        with self.assertRaises(ValueError):
+            language.add_allophone_rule("a", "\u0105")
+
+    def derive(self, phonemes, word, *notations):
+        with tempfile.TemporaryDirectory() as folder:
+            file = path.join(folder, "test.wwproj")
+            project = wwapi.new("Test", file)
+            project.add_language("Parent", "proto-language")
+            project.set_phonemes("Parent", phonemes)
+            project.add_entry("Parent", word, ["word"])
+            project.add_daughter("Parent", "Daughter")
+            for notation in notations:
+                project.add_sound_change("Parent", "Daughter", notation)
+            project.save()
+            # Read it back from the file, so the way each symbol is written has been saved too.
+            project = wwapi.open(file)
+            project.recalculate("Daughter")
+            return project.entry("Daughter", "word")["form"]
+
+    def test_every_part_of_a_sound_change_takes_either_way(self):
+        for pair in NASAL_VOWELS:
+            for stored in pair:
+                for typed in pair:
+                    with self.subTest(stored=stored, typed=typed):
+                        phonemes = ["t", "n", "a", stored]
+                        self.assertEqual(self.derive(phonemes, f"t{typed}", f"{typed} > an"), "tan")
+                        self.assertEqual(self.derive(phonemes, "ta", f"a > {typed}"), f"t{stored}")
+                        self.assertEqual(self.derive(phonemes, f"{typed}t", f"t > n / {typed}_"), f"{stored}n")
+                        self.assertEqual(self.derive(phonemes, f"t{typed}", f"t > n / _{typed}"), f"n{stored}")
+
+    def test_a_sound_outside_the_inventory_matches_either_way(self):
+        # One Change makes the sound and later ones look for it, written every way round.
+        for first in (NASAL_NFC, NASAL_NFD):
+            for second in (NASAL_NFC, NASAL_NFD):
+                with self.subTest(first=first, second=second):
+                    self.assertEqual(self.derive(["t", "k", "a", "e"], "ta", f"a > {first}", f"t > k / _{second}", f"{second} > e"), "ke")
+
+    def test_c_cedilla_works_either_way(self):
+        for stored in ("\u00e7", "c\u0327"):
+            for typed in ("\u00e7", "c\u0327"):
+                with self.subTest(stored=stored, typed=typed):
+                    self.assertEqual(self.derive([stored, "a"], f"{typed}a", f"{typed} > k"), "ka")
+                    self.assertEqual(self.derive(["k", "a"], "ka", f"k > {typed}"), f"{typed}a")
+
+    def test_sound_changes_still_refuse_what_isnt_a_sound(self):
+        for bad in ("\u0105", "p\u20dd", "\u0303", "\u02b0"):
+            for notation in (f"{bad} > a", f"a > {bad}", f"t > n / {bad}_"):
+                with self.subTest(notation=notation), self.assertRaises(Invalid):
+                    self.derive(["t", "n", "a"], "ta", notation)
+
+    def test_a_change_between_two_ways_of_writing_a_sound_does_nothing(self):
+        with self.assertRaisesRegex(Invalid, "doesn't change anything"):
+            self.derive(["t", "a"], "ta", f"{NASAL_NFC} > {NASAL_NFD}")
+
+    def test_a_nasal_vowel_with_a_tone_mark(self):
+        for stored in (NASAL_NFC, NASAL_NFD):
+            for typed in (NASAL_NFC, NASAL_NFD):
+                with self.subTest(stored=stored, typed=typed):
+                    project = Project("Family")
+                    parent = project.add_language("Parent", LanguageKind.PROTO_LANGUAGE)
+                    parent.inventory.set_symbols(["t", "d", "a", "e", stored])
+                    # A Class made by hand only has its own Phonemes, so it can't go by the sound's features.
+                    parent.add_class("Nasal vowel", "Nv").add(stored)
+                    parent.phonotactics.add_syllable_structure("CNv")
+                    daughter = project.add_daughter(parent, "Daughter")
+                    [link] = project.descents.links_into(daughter)
+                    form = Form.parse(f"t{typed}\u0301", parent.inventory.symbols)
+
+                    def result(notation):
+                        change = project.descents.add_sound_change(link, notation)
+                        return unicodedata.normalize("NFC", str(change.apply_to(form)))
+
+                    # The tone stays on the vowel, unless the Change names it.
+                    self.assertEqual(result(f"{typed} > e"), "t\u00e9")
+                    self.assertEqual(result("Nv > e"), "t\u00e9")
+                    self.assertEqual(result(f"{typed}\u0301 > e"), "te")
+                    self.assertEqual(result("Nv > {toneless}"), "t\u00e3")
+                    self.assertEqual(result(f"t > d / _{typed}\u0301"), "d\u00e3\u0301")
+                    self.assertEqual(result(f"t > d / _{typed} {{Onset}}"), "d\u00e3\u0301")
+
+class TestNonSyllabicSymbols(unittest.TestCase):
+    """A vowel letter with the non-syllabic mark is that vowel, even u̯, which ipa3 has as another way to write /w/."""
+
+    def test_u_with_the_mark_is_a_vowel(self):
+        char = ipa_char(NON_SYLLABIC_U)
+        assert isinstance(char, IPAVowel)
+        self.assertEqual(char.name, "non-syllabic close back rounded vowel")
+        self.assertEqual(char.unicode_repr, NON_SYLLABIC_U)
+        self.assertTrue(is_non_syllabic(NON_SYLLABIC_U))
+
+    def test_every_vowel_letter_can_have_the_mark(self):
+        vowels = [symbol for symbol, char in UNICODE_TO_IPA.items() if isinstance(char, IPAVowel)]
+        self.assertGreater(len(vowels), 30)
+        for vowel in vowels:
+            plain = ipa_char(vowel)
+            assert isinstance(plain, IPAVowel)
+            for symbol in {f(vowel + "\u032f") for f in (str, lambda s: unicodedata.normalize("NFC", s), lambda s: unicodedata.normalize("NFD", s))}:
+                with self.subTest(symbol=symbol):
+                    char = ipa_char(symbol)
+                    assert isinstance(char, IPAVowel)
+                    self.assertTrue(is_non_syllabic(symbol))
+                    self.assertFalse(is_non_syllabic(vowel))
+                    self.assertEqual((char.height, char.backness, char.roundness), (plain.height, plain.backness, plain.roundness))
+
+    def test_other_marks_can_go_with_it(self):
+        for symbol in ("\u0169\u032f", "u\u032f\u0303", "u\u0303\u032f", "i\u032f\u030a", "i\u030a\u032f", "u\u032f\u02de"):
+            with self.subTest(symbol=symbol):
+                self.assertTrue(is_non_syllabic(symbol))
+
+    def test_consonants_are_still_consonants(self):
+        for symbol in ("w", "\u028d", "j", "\u0265", "\u0270", "k\u02b7", "w\u0303", "w\u0325", "r\u032f"):
+            with self.subTest(symbol=symbol):
+                self.assertIsInstance(ipa_char(symbol), IPAConsonant)
+                self.assertFalse(is_non_syllabic(symbol))
+        # On its own, the mark for labialization is a diacritic, not a sound.
+        for symbol in ("\u02b7", "\u032f", "u\u032f\u032f\u20dd", "au\u032f"):
+            self.assertIsNone(ipa_char(symbol))
+
 class TestNonSyllabicVowels(unittest.TestCase):
     """A non-syllabic vowel like /e̯/ fills a vowel position, but it can't be a syllable's Nucleus on its own."""
 
@@ -159,6 +313,36 @@ class TestNonSyllabicVowels(unittest.TestCase):
         self.assertEqual(self.split("pʰae̯ti̯a"), [("pʰ", "a", NON_SYLLABIC_E), ("t", NON_SYLLABIC_I, "a")])
         # Between two syllabic vowels it could go either way, and maximal Onset gives it to the second syllable, like a glide.
         self.assertEqual(self.split("ae̯a"), [("a",), (NON_SYLLABIC_E, "a")])
+
+    def test_diphthongs_with_u(self):
+        self.language.inventory.set_symbols(["t", "n", "w", "a", "u", NON_SYLLABIC_U])
+        self.assertEqual(self.split("tau̯ta"), [("t", "a", NON_SYLLABIC_U), ("t", "a")])
+        self.assertEqual(self.split("tu̯a"), [("t", NON_SYLLABIC_U, "a")])
+        self.assertIsNone(self.split("tu̯"))
+        # /w/ is a consonant, so it can't end a (C)V(V) syllable.
+        self.assertIsNone(self.split("tawta"))
+        self.assertEqual(self.split("tawa"), [("t", "a"), ("w", "a")])
+
+    def test_u_is_in_the_vowel_class(self):
+        self.language.inventory.set_symbols(["t", "w", "a", "u", NON_SYLLABIC_U])
+        self.assertEqual(self.language.get_class("Vowel").symbols, ["a", "u", NON_SYLLABIC_U])
+        self.assertEqual(self.language.get_class("Consonant").symbols, ["t", "w"])
+
+    def test_sound_changes_see_u_as_a_vowel(self):
+        with tempfile.TemporaryDirectory() as folder:
+            file = path.join(folder, "test.wwproj")
+            project = wwapi.new("Test", file)
+            project.add_language("Parent", "proto-language")
+            project.set_phonemes("Parent", ["p", "t", "n", "w", "a", "u", NON_SYLLABIC_U])
+            project.add_entry("Parent", "pau̯ta", ["diphthong"])
+            project.add_entry("Parent", "pawta", ["glide"])
+            project.add_daughter("Parent", "Daughter")
+            project.add_sound_change("Parent", "Daughter", "t > n / V_V")
+            project.save()
+            project = wwapi.open(file)
+            project.recalculate("Daughter")
+            self.assertEqual(project.entry("Daughter", "diphthong")["form"], "pau̯na")
+            self.assertEqual(project.entry("Daughter", "glide")["form"], "pawta")
 
     def test_two_syllabic_vowels_still_split(self):
         self.assertEqual(self.split("pʰae"), [("pʰ", "a"), ("e",)])
