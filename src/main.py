@@ -677,6 +677,9 @@ class App(QMainWindow):
             self._update_project_view()
 
     def new_project(self):
+        # If there is an unsaved project, then prompt the user to save it
+        if not self.prompt_save():
+            return
         # Prompt the user for a project name
         name, ok = QInputDialog.getText(self,
                                         "New Project",

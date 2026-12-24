@@ -11,6 +11,7 @@ Each version's section is also its GitHub Release's notes.
 - `Wordweaver --self-test` checks that a copy of the app has everything it needs, and every release build has to pass it (#348).
 
 ### Fixed
+- File › New Project asks to save unsaved changes before it replaces the open Project, instead of losing them.
 - Closing the app on Windows works with a Project whose file name has letters outside the system's encoding, like `ʃ`.
 - Sound Changes and Allophone Rules accept letters like ã typed as one character, and match them however they're written, including with a tone mark (#357).
 - /u̯/, as in the diphthong /au̯/, is now a non-syllabic vowel instead of the consonant /w/, so Classes, Sound Changes and syllables treat it like /i̯/ (#356).

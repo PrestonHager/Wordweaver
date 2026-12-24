@@ -20,9 +20,9 @@ Projects
 
 A :term:`Project` is one file on your computer, ending in ``.wwproj``, with all your Languages and Scripts in it.
 
-- **Make one**: click **New Project** on the welcome page, or pick **File › New Project** (**Ctrl+N**). Save the Project you have open first, since this one doesn't ask.
+- **Make one**: click **New Project** on the welcome page, or pick **File › New Project** (**Ctrl+N**).
 - **Open one**: **File › Open Project** (**Ctrl+O**). The Project you had open when you quit opens by itself next time.
-- **Save**: **File › Save Project** (**Ctrl+S**), or **Save Project As** (**Ctrl+Shift+S**) to save it to another file. If you quit with unsaved changes, Wordweaver asks first.
+- **Save**: **File › Save Project** (**Ctrl+S**), or **Save Project As** (**Ctrl+Shift+S**) to save it to another file. If you quit, or make or open another Project, with unsaved changes, Wordweaver asks first.
 - **Rename it**: click **Rename** at the top of the Overview.
 - **Make the file smaller**: **File › Compact Project File** saves it without the history of small edits that quick saves add to it.
 
