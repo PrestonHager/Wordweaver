@@ -1,0 +1,2 @@
+# Shell scripts have to keep LF line endings on Windows too, or bash refuses to run them.
+*.sh text eol=lf

@@ -28,6 +28,7 @@ Version 0.1.0 has no download for Intel Macs, and doesn't open a ``.wwproj`` fil
    Without it, Windows and macOS warn you the first time you open Wordweaver.
    The steps below say how to get past the warning.
    If you'd like to be sure the file is the one we published, see `Checking your download`_.
+   We plan to sign the Windows downloads through SignPath Foundation: see the :doc:`code_signing_policy`.
 
 Windows
 -------

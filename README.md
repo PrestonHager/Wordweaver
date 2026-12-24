@@ -61,6 +61,12 @@ Then follow the [Getting Started tutorial][11] to make your first Language, and 
 
 See the [changelog](CHANGELOG.md) for everything in each release.
 
+## Code signing policy
+
+The Windows builds will be signed once SignPath Foundation accepts Wordweaver, and aren't yet:
+free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+The [code signing policy][15] says who approves each signature, and what Wordweaver sends over the network.
+
 ## Contributing
 
 Bug reports, feature requests, code and documentation are all welcome.
@@ -116,3 +122,4 @@ To add another Concepticon list, run `uv run python scripts/make_concept_list.py
 [12]: https://wordweaver-app.readthedocs.io/en/latest/user_guide.html
 [13]: https://wordweaver-app.readthedocs.io/en/latest/wordweaver_api.html
 [14]: https://wordweaver-app.readthedocs.io/en/latest/contributing.html
+[15]: https://wordweaver-app.readthedocs.io/en/latest/code_signing_policy.html

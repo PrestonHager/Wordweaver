@@ -100,8 +100,10 @@ jobs:
         APPLE_ID: ${{ secrets.APPLE_ID }}
         APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
-        WINDOWS_CERTIFICATE_PFX: ${{ secrets.WINDOWS_CERTIFICATE_PFX }}
-        WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+        SIGNPATH_ORGANIZATION_ID: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+        SIGNPATH_PROJECT: ${{ vars.SIGNPATH_PROJECT }}
+        SIGNPATH_POLICY: ${{ vars.SIGNPATH_POLICY }}
       run: |
         sign=false
         if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
@@ -114,10 +116,12 @@ jobs:
             reason="the MACOS_CERTIFICATE_P12, MACOS_CERTIFICATE_PASSWORD, MACOS_SIGNING_IDENTITY, APPLE_ID, APPLE_TEAM_ID and APPLE_APP_PASSWORD secrets aren't all set"
           fi
         elif [ "$RUNNER_OS" = "Windows" ]; then
-          if [ -n "$WINDOWS_CERTIFICATE_PFX" ] && [ -n "$WINDOWS_CERTIFICATE_PASSWORD" ]; then
+          if [ "$GITHUB_REF_TYPE" != "tag" ] && [ "$GITHUB_EVENT_NAME" != "workflow_dispatch" ]; then
+            reason="someone has to approve each Windows signature, so only version tags and builds started by hand are signed"
+          elif [ -n "$SIGNPATH_API_TOKEN" ] && [ -n "$SIGNPATH_ORGANIZATION_ID" ] && [ -n "$SIGNPATH_PROJECT" ] && [ -n "$SIGNPATH_POLICY" ]; then
             sign=true
           else
-            reason="the WINDOWS_CERTIFICATE_PFX and WINDOWS_CERTIFICATE_PASSWORD secrets aren't set"
+            reason="the SIGNPATH_API_TOKEN secret and the SIGNPATH_ORGANIZATION_ID, SIGNPATH_PROJECT and SIGNPATH_POLICY variables aren't all set"
           fi
         else
           reason="the AppImage isn't signed itself; the release job signs SHA256SUMS"
@@ -200,43 +204,37 @@ jobs:
         security delete-keychain "$RUNNER_TEMP/wordweaver-signing.keychain-db" || true
 
     # Windows: an NSIS installer.
-    - name: Find signtool and import the signing certificate
-      id: signtool
+    - name: Upload Wordweaver.exe for SignPath to sign
+      id: unsigned-app
       if: runner.os == 'Windows' && steps.signing.outputs.sign == 'true'
-      shell: pwsh
-      env:
-        WINDOWS_CERTIFICATE_PFX: ${{ secrets.WINDOWS_CERTIFICATE_PFX }}
-      run: |
-        $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1
-        if (-not $signtool) { throw "signtool.exe isn't installed." }
-        $pfx = Join-Path $env:RUNNER_TEMP "wordweaver-certificate.pfx"
-        [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE_PFX))
-        "path=$($signtool.FullName)" >> $env:GITHUB_OUTPUT
-        "pfx=$pfx" >> $env:GITHUB_OUTPUT
+      uses: actions/upload-artifact@v6
+      with:
+        # The release job only takes artifacts called wordweaver-*, so this can't end up in a Release.
+        name: unsigned-app
+        path: dist/Wordweaver.exe
+        if-no-files-found: error
+        retention-days: 1
     - name: Sign Wordweaver.exe
       if: runner.os == 'Windows' && steps.signing.outputs.sign == 'true'
-      shell: pwsh
-      env:
-        WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+      # v3.3. It's pinned to a commit because it gets the SignPath token.
+      uses: SignPath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb
+      with:
+        api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+        organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+        project-slug: ${{ vars.SIGNPATH_PROJECT }}
+        signing-policy-slug: ${{ vars.SIGNPATH_POLICY }}
+        artifact-configuration-slug: app
+        github-artifact-id: ${{ steps.unsigned-app.outputs.artifact-id }}
+        parameters: |
+          version: "${{ env.VERSION }}"
+        output-artifact-directory: signed
+        # It waits for someone to approve it on SignPath, for up to two hours.
+        wait-for-completion-timeout-in-seconds: 7200
+    - name: Swap in the signed app
+      if: runner.os == 'Windows' && steps.signing.outputs.sign == 'true'
+      shell: bash
       run: |
-        & "${{ steps.signtool.outputs.path }}" sign /f "${{ steps.signtool.outputs.pfx }}" /p "$env:WINDOWS_CERTIFICATE_PASSWORD" /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /d Wordweaver dist\Wordweaver.exe
-        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-    # Azure Trusted Signing (now Azure Artifact Signing) instead of a .pfx certificate: delete the two steps above and the
-    # "Sign the installer" step below, add AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET secrets, and sign each file
-    # (dist\Wordweaver.exe here, the installer after makensis) with:
-    # - name: Sign Wordweaver.exe with Azure Artifact Signing
-    #   uses: azure/artifact-signing-action@v2.0.0
-    #   with:
-    #     azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-    #     azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
-    #     azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
-    #     endpoint: https://eus.codesigning.azure.net/
-    #     signing-account-name: <account name>
-    #     certificate-profile-name: <certificate profile name>
-    #     files: ${{ github.workspace }}\dist\Wordweaver.exe
-    #     file-digest: SHA256
-    #     timestamp-rfc3161: http://timestamp.acs.microsoft.com
-    #     timestamp-digest: SHA256
+        mv -f "signed/Wordweaver.exe" dist/
     - name: Check the app has its on-demand modules and data files, and starts
       if: runner.os == 'Windows'
       shell: bash
@@ -262,21 +260,45 @@ jobs:
       run: |
         # VIProductVersion only takes numbers, so a pre-release like 0.2.0-beta also passes 0.2.0.
         makensis /NOCD "/DVERSION=$VERSION" "/DNUMERIC_VERSION=${VERSION%%-*}" src/wordweaver.nsi
+    - name: Upload the installer for SignPath to sign
+      id: unsigned-installer
+      if: runner.os == 'Windows' && steps.signing.outputs.sign == 'true'
+      uses: actions/upload-artifact@v6
+      with:
+        # The release job only takes artifacts called wordweaver-*, so this can't end up in a Release.
+        name: unsigned-installer
+        path: dist/Wordweaver-${{ env.VERSION }}-windows-x86_64-setup.exe
+        if-no-files-found: error
+        retention-days: 1
     - name: Sign the installer
       if: runner.os == 'Windows' && steps.signing.outputs.sign == 'true'
-      shell: pwsh
-      env:
-        WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+      # v3.3. It's pinned to a commit because it gets the SignPath token.
+      uses: SignPath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb
+      with:
+        api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+        organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+        project-slug: ${{ vars.SIGNPATH_PROJECT }}
+        signing-policy-slug: ${{ vars.SIGNPATH_POLICY }}
+        artifact-configuration-slug: installer
+        github-artifact-id: ${{ steps.unsigned-installer.outputs.artifact-id }}
+        parameters: |
+          version: "${{ env.VERSION }}"
+        output-artifact-directory: signed
+        wait-for-completion-timeout-in-seconds: 7200
+    - name: Swap in the signed installer
+      if: runner.os == 'Windows' && steps.signing.outputs.sign == 'true'
+      shell: bash
       run: |
-        & "${{ steps.signtool.outputs.path }}" sign /f "${{ steps.signtool.outputs.pfx }}" /p "$env:WINDOWS_CERTIFICATE_PASSWORD" /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /d "Wordweaver Setup" "dist\Wordweaver-$env:VERSION-windows-x86_64-setup.exe"
-        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-        & "${{ steps.signtool.outputs.path }}" verify /pa /v dist\Wordweaver.exe "dist\Wordweaver-$env:VERSION-windows-x86_64-setup.exe"
-        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-    - name: Delete the signing certificate
-      if: always() && runner.os == 'Windows' && steps.signtool.outputs.pfx != ''
+        mv -f "signed/Wordweaver-$VERSION-windows-x86_64-setup.exe" dist/
+    - name: Check the signatures
+      if: runner.os == 'Windows' && steps.signing.outputs.sign == 'true'
       shell: pwsh
       run: |
-        Remove-Item -Force -ErrorAction SilentlyContinue "${{ steps.signtool.outputs.pfx }}"
+        $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+        if (-not $signtool) { throw "signtool.exe isn't installed." }
+        # /tw warns when there's no timestamp, and a warning is a failure here.
+        & $signtool.FullName verify /pa /tw /v dist\Wordweaver.exe "dist\Wordweaver-$env:VERSION-windows-x86_64-setup.exe"
+        if ($LASTEXITCODE -ne 0) { exit 1 }
 
     - name: Upload the build
       uses: actions/upload-artifact@v6
@@ -306,6 +328,8 @@ jobs:
       uses: actions/download-artifact@v7
       with:
         path: artifacts
+        # Leaves out the unsigned-* files that SignPath signed.
+        pattern: wordweaver-*
         merge-multiple: true
     - name: Check every build is there
       run: |
@@ -352,5 +376,6 @@ jobs:
         # This version's section of CHANGELOG.md, from its heading up to the next one.
         awk -v v="$VERSION" '$0 ~ "^## \\[" v "\\]" {on=1; next} /^## \[/ {on=0} on' CHANGELOG.md > notes.md
         test -s notes.md || { echo "CHANGELOG.md has no section for $VERSION"; exit 1; }
+        printf '\n[Code signing policy](https://wordweaver-app.readthedocs.io/en/latest/code_signing_policy.html)\n' >> notes.md
         ls -l artifacts
         gh release create "$TAG" artifacts/* --draft --title "Wordweaver $VERSION" --notes-file notes.md

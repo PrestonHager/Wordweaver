@@ -50,6 +50,28 @@ class TestFileType(unittest.TestCase):
             self.assertTrue(line.startswith("DeleteRegKey /ifempty "), line)
         self.assertRegex(uninstall, re.compile(r'StrCmp \$0 "\$\{PROGID\}" 0 \+2\s+DeleteRegValue HKLM "Software\\Classes\\\.wwproj" ""'))
 
+class TestSigning(unittest.TestCase):
+    def test_signpath_signs_the_files_the_build_makes(self):
+        # SignPath refuses a file whose name, product name or version doesn't match.
+        installer = (ROOT / "src" / "wordweaver.nsi").read_text(encoding="utf-8")
+        self.assertIn('OutFile "dist\\Wordweaver-${VERSION}-windows-x86_64-setup.exe"', installer)
+        self.assertIn('VIAddVersionKey "ProductName" "Wordweaver"', installer)
+        self.assertIn('VIAddVersionKey "ProductVersion" "${VERSION}"', installer)
+        app = (ROOT / "Wordweaver.spec").read_text(encoding="utf-8")
+        self.assertIn("StringStruct('ProductName', 'Wordweaver')", app)
+        self.assertIn("StringStruct('ProductVersion', VERSION)", app)
+        namespace = "{http://signpath.io/artifact-configuration/v1}"
+        for name, path in (("app", "Wordweaver.exe"), ("installer", "Wordweaver-*-windows-x86_64-setup.exe")):
+            with self.subTest(name=name):
+                [file] = ElementTree.parse(PACKAGING / "windows" / f"signpath-{name}.xml").getroot().iter(f"{namespace}pe-file")
+                self.assertEqual((file.get("path"), file.get("product-name"), file.get("product-version")), (path, "Wordweaver", "${version}"))
+
+    def test_unsigned_files_stay_out_of_the_release(self):
+        workflow = (ROOT / ".github" / "workflows" / "python-app-build.yml").read_text(encoding="utf-8")
+        names = re.findall(r"actions/upload-artifact@\S+\s+with:\s+(?:#[^\n]*\s+)*name: (\S+)", workflow)
+        self.assertEqual(names, ["unsigned-app", "unsigned-installer", "wordweaver-${{"])
+        self.assertIn("pattern: wordweaver-*\n", workflow)
+
 class TestSmokeTest(unittest.TestCase):
     def setUp(self):
         self.smoke_test = load_smoke_test()
