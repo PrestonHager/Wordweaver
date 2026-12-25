@@ -2072,7 +2072,7 @@ wheels = [
 
 [[package]]
 name = "wordweaver"
-version = "0.3.0"
+version = "0.3.1rc1"
 source = { editable = "." }
 dependencies = [
     { name = "cryptography", marker = "sys_platform == 'linux'" },

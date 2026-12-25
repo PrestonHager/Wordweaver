@@ -6,6 +6,13 @@ Each version's section is also its GitHub Release's notes.
 ## [Unreleased]
 
 
+## [0.3.1-rc.1] - 2026-12-25
+
+A release candidate for 0.3.1, to try out before the final version. Nothing in the app itself has changed since 0.3.0.
+
+### Security
+- Updated docutils, which builds the documentation, to 0.23.2 for two security fixes. The app doesn't include it, so 0.3.0 isn't affected.
+
 ## [0.3.0] - 2026-12-24
 
 Wordweaver 0.3.0 can install newer versions by itself (#349). It also adds Phonotactics rules that couldn't be written before, and fixes the
