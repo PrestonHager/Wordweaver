@@ -163,14 +163,30 @@ Updating
 --------
 
 Wordweaver checks for a new version when it starts, at most once a day.
-If there is one, a **Wordweaver X is available** button appears at the right end of the status bar. Click it to open the release page.
+If there is one, it shows you what's new and offers to install it:
+
+- **Install** downloads the update, asks you to save your Project if it has changes, and opens your Project again on the new version.
+  The button is called *Install update*, *Install Update* or *Install and Restart*, depending on your computer.
+  On Windows, it also asks whether to let the installer make changes to your device. Click **Yes**.
+- **Remind me later** asks again another day. A **Wordweaver X is available** button stays at the right end of the status bar until then.
+- **Skip this version** doesn't mention that version again.
+
 If you're up to date, or the check fails because you're offline, it shows nothing.
 To check straight away, click **Help** → **Check for Updates**. It always tells you the result.
 
-The check only asks GitHub for the number of the latest version. It sends nothing from your Projects.
-To turn it off, untick **Help** → **Check for Updates Automatically**.
+Before it installs an update, Wordweaver checks that it's signed with our key, and refuses it if it isn't.
 
-To update, download the new version and install it the same way as the first time:
+You can change how updates work in the **Help** menu:
+
+- **Check for Updates Automatically** is on. Untick it to stop the daily check.
+- **Install Updates Automatically** is off. Tick it to download updates without being asked, and install them when you quit.
+- **Include Pre-releases** is off. Tick it to try new versions before they're finished. Keep copies of your Projects if you do.
+
+The check only asks GitHub for the list of versions. It sends nothing from your Projects.
+
+Some copies of Wordweaver can't install updates themselves: versions before 0.3.0, and ones run from the source code or installed with Nix.
+A Linux one also can't if it's in a folder you're not allowed to change.
+They open the release page instead. Download the new version there and install it the same way as the first time:
 
 - On Windows, run the new installer. It installs over the old version, in the same folder.
 - On macOS, drag the new Wordweaver into Applications, and pick **Replace** when it asks.

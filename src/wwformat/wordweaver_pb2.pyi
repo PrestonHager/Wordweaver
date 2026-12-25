@@ -597,16 +597,18 @@ class AllophoneRuleTable(_message.Message):
     def __init__(self, records: _Optional[_Iterable[_Union[AllophoneRule, _Mapping]]] = ...) -> None: ...
 
 class SyllableStructure(_message.Message):
-    __slots__ = ("id", "language_id", "notation", "long_positions")
+    __slots__ = ("id", "language_id", "notation", "long_positions", "frequency")
     ID_FIELD_NUMBER: _ClassVar[int]
     LANGUAGE_ID_FIELD_NUMBER: _ClassVar[int]
     NOTATION_FIELD_NUMBER: _ClassVar[int]
     LONG_POSITIONS_FIELD_NUMBER: _ClassVar[int]
+    FREQUENCY_FIELD_NUMBER: _ClassVar[int]
     id: int
     language_id: int
     notation: int
     long_positions: _containers.RepeatedScalarFieldContainer[int]
-    def __init__(self, id: _Optional[int] = ..., language_id: _Optional[int] = ..., notation: _Optional[int] = ..., long_positions: _Optional[_Iterable[int]] = ...) -> None: ...
+    frequency: float
+    def __init__(self, id: _Optional[int] = ..., language_id: _Optional[int] = ..., notation: _Optional[int] = ..., long_positions: _Optional[_Iterable[int]] = ..., frequency: _Optional[float] = ...) -> None: ...
 
 class SyllableStructureTable(_message.Message):
     __slots__ = ("records",)
@@ -615,7 +617,7 @@ class SyllableStructureTable(_message.Message):
     def __init__(self, records: _Optional[_Iterable[_Union[SyllableStructure, _Mapping]]] = ...) -> None: ...
 
 class PhonotacticConstraint(_message.Message):
-    __slots__ = ("id", "language_id", "atoms", "atom_classes", "part", "position", "across_boundaries", "mode", "disabled", "target", "target_class", "target_part", "feature")
+    __slots__ = ("id", "language_id", "atoms", "atom_classes", "part", "position", "across_boundaries", "mode", "disabled", "target", "target_class", "target_part", "feature", "newer")
     ID_FIELD_NUMBER: _ClassVar[int]
     LANGUAGE_ID_FIELD_NUMBER: _ClassVar[int]
     ATOMS_FIELD_NUMBER: _ClassVar[int]
@@ -629,6 +631,7 @@ class PhonotacticConstraint(_message.Message):
     TARGET_CLASS_FIELD_NUMBER: _ClassVar[int]
     TARGET_PART_FIELD_NUMBER: _ClassVar[int]
     FEATURE_FIELD_NUMBER: _ClassVar[int]
+    NEWER_FIELD_NUMBER: _ClassVar[int]
     id: int
     language_id: int
     atoms: _containers.RepeatedScalarFieldContainer[int]
@@ -642,7 +645,30 @@ class PhonotacticConstraint(_message.Message):
     target_class: bool
     target_part: int
     feature: int
-    def __init__(self, id: _Optional[int] = ..., language_id: _Optional[int] = ..., atoms: _Optional[_Iterable[int]] = ..., atom_classes: _Optional[_Iterable[bool]] = ..., part: _Optional[int] = ..., position: _Optional[int] = ..., across_boundaries: _Optional[bool] = ..., mode: _Optional[int] = ..., disabled: _Optional[bool] = ..., target: _Optional[int] = ..., target_class: _Optional[bool] = ..., target_part: _Optional[int] = ..., feature: _Optional[int] = ...) -> None: ...
+    newer: NewerConstraint
+    def __init__(self, id: _Optional[int] = ..., language_id: _Optional[int] = ..., atoms: _Optional[_Iterable[int]] = ..., atom_classes: _Optional[_Iterable[bool]] = ..., part: _Optional[int] = ..., position: _Optional[int] = ..., across_boundaries: _Optional[bool] = ..., mode: _Optional[int] = ..., disabled: _Optional[bool] = ..., target: _Optional[int] = ..., target_class: _Optional[bool] = ..., target_part: _Optional[int] = ..., feature: _Optional[int] = ..., newer: _Optional[_Union[NewerConstraint, _Mapping]] = ...) -> None: ...
+
+class NewerConstraint(_message.Message):
+    __slots__ = ("position", "mode", "feature", "disabled", "allowed")
+    POSITION_FIELD_NUMBER: _ClassVar[int]
+    MODE_FIELD_NUMBER: _ClassVar[int]
+    FEATURE_FIELD_NUMBER: _ClassVar[int]
+    DISABLED_FIELD_NUMBER: _ClassVar[int]
+    ALLOWED_FIELD_NUMBER: _ClassVar[int]
+    position: int
+    mode: int
+    feature: int
+    disabled: bool
+    allowed: _containers.RepeatedCompositeFieldContainer[AllowedSequence]
+    def __init__(self, position: _Optional[int] = ..., mode: _Optional[int] = ..., feature: _Optional[int] = ..., disabled: _Optional[bool] = ..., allowed: _Optional[_Iterable[_Union[AllowedSequence, _Mapping]]] = ...) -> None: ...
+
+class AllowedSequence(_message.Message):
+    __slots__ = ("atoms", "atom_classes")
+    ATOMS_FIELD_NUMBER: _ClassVar[int]
+    ATOM_CLASSES_FIELD_NUMBER: _ClassVar[int]
+    atoms: _containers.RepeatedScalarFieldContainer[int]
+    atom_classes: _containers.RepeatedScalarFieldContainer[bool]
+    def __init__(self, atoms: _Optional[_Iterable[int]] = ..., atom_classes: _Optional[_Iterable[bool]] = ...) -> None: ...
 
 class PhonotacticConstraintTable(_message.Message):
     __slots__ = ("records",)

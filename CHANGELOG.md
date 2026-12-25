@@ -5,6 +5,34 @@ Each version's section is also its GitHub Release's notes.
 
 ## [Unreleased]
 
+
+## [0.3.0] - 2026-12-24
+
+Wordweaver 0.3.0 can install newer versions by itself (#349). It also adds Phonotactics rules that couldn't be written before, and fixes the
+Word Generator getting stuck on some of them (#363).
+
+### Added
+- Wordweaver can install a newer version by itself on Windows, macOS and Linux, then open your Project again. It shows what's new, and you can
+  install it, be reminded later, or skip that version (#349). This works for updating from this version on, not to it.
+- Help has two new switches, both off: Install Updates Automatically downloads updates and installs them when you quit, and Include Pre-releases
+  offers versions that aren't finished yet.
+- Phonotactic Constraints can apply to every syllable except the last, for a cluster that's only allowed at the end of a word.
+- Constraints can limit a sequence to a list, like a vowel and a glide only as /ai̯/, /ei̯/ or /oi̯/.
+- A match constraint can ask for the same Phoneme, not only the same place, for doubled consonants like the /tt/ in *tatt*.
+- Syllable Structures can have a Frequency, so a rare shape only turns up in a few generated Forms.
+- The Wordweaver API can add, switch and remove Phonotactic Constraints, turn Length on, and say which positions can be long.
+
+### Fixed
+- The Word Generator no longer gets stuck when constraints leave a Syllable Structure few places to go. If the rules allow too few Forms, it stops and says so.
+- A constraint about the last syllable no longer keeps the Word Generator from using what it bans in the other syllables.
+- A constraint with **Anywhere** and **Across syllable boundaries** only catches sequences that start in the syllables you picked.
+  Before, one for the first or middle syllables also caught sequences in later ones, so **some Forms that broke the Phonotactics now pass.**
+
+### Changed
+- In a Language with Phonotactic Constraints, the same seed can give different Forms than in 0.2.0.
+- Wordweaver 0.2.0 can open a Project that uses the new kinds of constraints, but shows them switched off and in a simpler form.
+  **Saving the Project in 0.2.0 loses the new rules and the Frequencies of Syllable Structures.**
+
 ## [0.2.0] - 2026-12-24
 
 Wordweaver 0.2.0 opens Projects with a double-click, adds a download for Intel Macs, and fixes bugs with accented letters, /u̯/ and losing unsaved work.

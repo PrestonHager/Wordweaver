@@ -6,6 +6,13 @@ from pathlib import Path
 
 VERSION = Path('VERSION').read_text(encoding='utf-8').strip()
 
+sys.path.insert(0, 'src')
+from updater import read_public_key, sparkle_version
+# What updates are signed with (agent-docs/releasing.md). Without it, the app only links to a newer version.
+UPDATE_KEY = read_public_key(Path('packaging'))
+if UPDATE_KEY is None:
+    print("packaging/update-public-key.txt has no key, so this build can't update itself.")
+
 datas = [('src/icons/', 'icons/'), ('VERSION', '.'), ('src/default.wwproj', '.'), ('src/concept_lists/', 'concept_lists/'), ('src/translation_texts/', 'translation_texts/'), ('src/sound_change_catalog.json', '.'), ('src/fonts/', 'fonts/')]
 datas += collect_data_files('ipa3')
 # wn reads its schema and download index from package files when you first search for a sense.
@@ -15,12 +22,18 @@ hiddenimports = ['font_export', 'pathops'] + collect_submodules('fontTools.ttLib
 # PDF exports (pdf_document.py) only load ReportLab once a PDF is exported, and ReportLab reads some of its own data files.
 hiddenimports += ['dictionary_export', 'pdf_document', 'exports']
 datas += collect_data_files('reportlab')
+if UPDATE_KEY is not None:
+    datas += [('packaging/update-public-key.txt', '.')]
+# packaging/fetch_updater.py downloads this. The macOS and Linux updaters go in later, in packaging/macos/ and packaging/linux/,
+# since PyInstaller would take them apart.
+WINSPARKLE = Path('build/updater/WinSparkle.dll')
+binaries = [(str(WINSPARKLE), '.')] if sys.platform == 'win32' and WINSPARKLE.exists() else []
 
 
 a = Analysis(
     ['src/main.py'],
     pathex=[],
-    binaries=[],
+    binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,
     hookspath=[],
@@ -69,7 +82,7 @@ exe = EXE(
     bootloader_ignore_signals=False,
     strip=False,
     upx=True,
-    upx_exclude=[],
+    upx_exclude=['WinSparkle.dll'],
     runtime_tmpdir=None,
     console=False,
     disable_windowed_traceback=False,
@@ -103,7 +116,12 @@ if sys.platform == 'darwin':
             'CFBundleName': 'Wordweaver',
             'CFBundleDisplayName': 'Wordweaver',
             'CFBundleShortVersionString': VERSION,
-            'CFBundleVersion': VERSION,
+            'CFBundleVersion': sparkle_version(VERSION),
+            # Sparkle's settings. The app decides when to check for updates (src/update_check.py), so Sparkle doesn't.
+            **({'SUPublicEDKey': UPDATE_KEY} if UPDATE_KEY is not None else {}),
+            'SUEnableAutomaticChecks': False,
+            'SUAllowsAutomaticUpdates': True,
+            'SUVerifyUpdateBeforeExtraction': True,
             'NSPrincipalClass': 'NSApplication',
             'NSAppleScriptEnabled': False,
             'NSHighResolutionCapable': True,

@@ -20,10 +20,10 @@ and never send anything about the user's Projects, which may be unpublished conl
   The time is saved when a check starts, so a failed check waits a day too, and an offline user isn't asked again on every launch.
   The window itself never checks, so tests that build `App` never reach the network; they swap `App.release_source` for a fake.
 - **Quiet on startup, and always answers when asked.** A newer version shows a permanent **Wordweaver X is available** button in
-  the status bar's right corner, which opens the release's page. Up to date or failed, the startup check shows nothing and only logs.
+  the status bar's right corner, which opens the release's page. In a build that can install updates, it offers to install the new version instead ([ADR 0014](0014-each-os-installs-updates-with-its-own-library.md)). Up to date or failed, the startup check shows nothing and only logs.
   **Help → Check for Updates** checks now and always says what it found: the newer version, "You're on the latest version", or why it failed.
 - **On by default, opt-out.** **Help → Check for Updates Automatically** is a checkable menu item kept in `QSettings` with the theme and
-  the Translator's settings (`UpdateSettings`, keys `updates/check` and `updates/last_checked`), never in the Project, since whether
+  the Translator's settings (`UpdateSettings`, keys `updates/check` and `updates/last_checked`, and ADR 0014's `updates/install`, `updates/pre_releases` and `updates/skipped`), never in the Project, since whether
   the app goes online is a choice on this computer. It's on by default because a once-a-day request with nothing personal in it is a
   fair trade for knowing about fixes, unlike the Translator's LLM (ADR 0010), which sends your text and is off by default.
 - **Off the UI thread.** `UpdateChecker` runs `check(source, version)` on a `QThread` and hands the result back as a queued signal.
@@ -36,5 +36,6 @@ and never send anything about the user's Projects, which may be unpublished conl
 
 ## Not decided here
 
-- **Installing updates from inside the app is #349.** This check only tells you, and you download and install the new build yourself.
+- **Installing updates from inside the app is [ADR 0014](0014-each-os-installs-updates-with-its-own-library.md).** It builds on this check.
+  It also added **Include Pre-releases**, which asks for `/releases?per_page=20` instead, since `releases/latest` never has one.
 - Signing the builds is #350.

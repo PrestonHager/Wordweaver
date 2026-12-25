@@ -1,13 +1,14 @@
 # Releasing Wordweaver
 
 The Build workflow (`.github/workflows/python-app-build.yml`) builds the apps on every push to `dev` and `main`,
-and on pull requests that change the packaging (`Wordweaver.spec`, `src/wordweaver.nsi`, `packaging/**`, `pyproject.toml`, `uv.lock`, `.github/workflows/**`).
+and on pull requests that change the packaging (`Wordweaver.spec`, `src/wordweaver.nsi`, `packaging/**`, `src/updater*.py`, `pyproject.toml`, `uv.lock`, `.github/workflows/**`).
 Those builds are workflow artifacts only.
 A `v*` tag also runs the tests, then makes a draft GitHub Release with the builds, `SHA256SUMS`, and the version's notes from `CHANGELOG.md`.
 
 ## Cutting a release
 
 1. Pick the version, `X.Y.Z`, or `X.Y.Z-beta` for a pre-release. The Windows installer puts only the numbers in its file details.
+   A pre-release is only offered to people who turned on **Include Pre-releases**. The workflow marks its Release as one.
 2. Set it in both `VERSION` and `pyproject.toml`'s `version`, then run `~/.local/bin/uv lock` so `uv.lock` records it.
    The workflow fails if `VERSION`, `pyproject.toml` and the tag disagree.
 3. Add a `## [X.Y.Z] - YYYY-MM-DD` section to `CHANGELOG.md`.
@@ -26,7 +27,11 @@ A `v*` tag also runs the tests, then makes a draft GitHub Release with the build
 7. Open the draft on the Releases page. Check every file below is there, download each one, and try it on its OS:
    it should start, open the default Project, and export a Dictionary PDF and a font.
    Those exports load modules and data files on demand, so they're where a build breaks.
+   Read the release job's summary too. If it says the app can't install this version by itself, the update key isn't set up (see below).
 8. Publish the draft. Only a published, non-pre-release Release is "latest", which the in-app update check and AppImage updates read.
+   With **Include Pre-releases** on, the app reads the list of Releases instead.
+9. Open the version before it, and update it from **Help → Check for Updates** on each OS. Nothing in the Build workflow does this.
+   Try it with unsaved changes too: it should ask, and open the same Project afterwards.
 
 To redo a release, delete the draft and the tag (`git push origin :refs/tags/vX.Y.Z`), fix things, and tag again.
 
@@ -39,11 +44,16 @@ To redo a release, delete the draft and the tag (`git push origin :refs/tags/vX.
 | macOS (Intel) | `Wordweaver-X.Y.Z-macos-intel.dmg` | The same, built on `macos-26-intel`, so it's x86_64 only. |
 | Linux | `Wordweaver-X.Y.Z-linux-x86_64.AppImage` | Built on Ubuntu 22.04, so it runs on distributions with glibc 2.35 or newer. |
 | Linux | `Wordweaver-X.Y.Z-linux-x86_64.AppImage.zsync` | For AppImage delta updates. The AppImage embeds `gh-releases-zsync\|PrestonHager\|Wordweaver\|latest\|Wordweaver-*-linux-x86_64.AppImage.zsync`. |
+| Windows | `appcast-windows.xml` | What WinSparkle reads to install this version. |
+| macOS | `appcast-macos.xml`, `appcast-macos-intel.xml` | What Sparkle reads, for each kind of Mac. |
+| Linux | `Wordweaver-X.Y.Z-linux-x86_64.AppImage.sig` | The version, the AppImage's SHA-256, and a signature of both. |
 | All | `SHA256SUMS` | `sha256sum --check --ignore-missing SHA256SUMS` checks a download. |
 | All | `SHA256SUMS.asc` | GPG signature of `SHA256SUMS`, only when the GPG secrets are set. |
 
 macOS ships a `.dmg` and no longer a `.pkg`: dragging an app to Applications is what Mac users expect,
 it needs no administrator password, and signing a `.pkg` would need a second certificate (Developer ID Installer).
+
+The appcasts and the `.sig` are only there when the update key is set up.
 
 There are two disk images and not one universal2 app, because some of the locked wheels (`pyqt6-qt6`, `pillow`) only come for one architecture each.
 GitHub has no free `latest` label for Intel, so when it retires `macos-26-intel`, pick a newer one from
@@ -53,19 +63,26 @@ GitHub has no free `latest` label for Intel, so when it retires `macos-26-intel`
 
 - `Wordweaver.spec` is the one PyInstaller spec. Windows gets a one-file `dist/Wordweaver.exe`;
   Linux and macOS get a folder, `dist/Wordweaver/`, which macOS wraps in `dist/Wordweaver.app`.
+- `packaging/fetch_updater.py` downloads the library that installs updates on that OS into `build/updater/`, pinned by its SHA-256.
+  `Wordweaver.spec` bundles WinSparkle, `build-appimage.sh` adds AppImageUpdate, and `packaging/macos/add-sparkle.sh` adds Sparkle.
+  A build without it works, but can't update itself, and fails the self test.
+- `packaging/macos/sign-app.sh` signs the app and Sparkle inside it, with a certificate or without one.
+- `packaging/make_appcast.py` signs the updates and writes the feeds, in the release job.
 - `packaging/linux/build-appimage.sh` wraps `dist/Wordweaver/` in an AppImage with the `.desktop` file, icon, AppStream metadata and `application/x-wordweaver-project` MIME type from `packaging/linux/`.
   It downloads a pinned appimagetool and AppImage runtime and checks their SHA-256 sums; the comment at its top says how to update them.
 - `packaging/macos/build-dmg.sh` makes the disk image with `hdiutil`.
 - `packaging/smoke_test.py` checks each build: that the modules and data files loaded on demand are in the bundle,
   that `--self-test` exits with 0, and on Linux and macOS that the app keeps running offscreen for 15 seconds.
 - `Wordweaver --self-test` (`src/self_test.py`) imports the modules loaded on demand, reads the bundled data files, builds the window
-  with the default Project without showing it, and exports a font, a Dictionary PDF and a Grammar Sketch PDF to a temporary folder.
+  with the default Project without showing it, exports a font, a Dictionary PDF and a Grammar Sketch PDF to a temporary folder,
+  and loads the updater.
   It exits with 0 or 1 and prints what failed. It doesn't touch the user's settings, cache or Projects, or use the network.
   When you add a module that's only imported inside a function, add it to `ON_DEMAND_MODULES` there. The smoke test reads that list too.
 
 You can build the Linux AppImage locally:
 
 ```sh
+~/.local/bin/uv run python packaging/fetch_updater.py
 ~/.local/bin/uv run python -m PyInstaller --noconfirm Wordweaver.spec
 packaging/linux/build-appimage.sh
 ~/.local/bin/uv run python packaging/smoke_test.py contents dist/Wordweaver/Wordweaver dist/Wordweaver/_internal
@@ -85,6 +102,19 @@ Double-clicking a Project opens it in Wordweaver. `src/main.py` takes the file a
 
 Check it by hand when you change it, since the Build workflow never installs the app: double-click a Project, with Wordweaver closed and,
 on macOS, open. On Windows, uninstall it afterwards and check that `HKLM\Software\Classes\Wordweaver.Project` is gone.
+
+## Updates from inside the app
+
+[ADR 0014](adr/0014-each-os-installs-updates-with-its-own-library.md) has how this works. It needs a key, which you make once:
+
+```sh
+packaging/setup-signing.sh updates
+```
+
+That sets the `UPDATE_SIGNING_KEY` secret, and writes the public half to `packaging/update-public-key.txt` for you to commit.
+**Back up `~/.wordweaver-signing/update-key.der`.** Without it, no copy of the app that people have can update itself again.
+
+The first version with the public key in it can't be installed from inside an older one. The versions after it can.
 
 ## Code signing
 

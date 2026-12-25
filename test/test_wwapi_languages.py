@@ -4,6 +4,7 @@ import json
 import sys
 import tempfile
 import unittest
+from typing import Any
 from os import path
 
 sys.path.append(path.abspath(path.join(path.dirname(__file__), '../src')))
@@ -157,6 +158,50 @@ class TestSounds(SoundsCase):
             self.ww.add_syllable_structure("Proto-Sea", "(C")
         self.ww.remove_syllable_structure("Proto-Sea", "(C)V")
         self.assertEqual(self.ww.language("Proto-Sea")["syllable_structures"], [])
+
+    def test_length_and_frequency(self):
+        self.assertFalse(self.ww.language("Proto-Sea")["length"])
+        self.assertTrue(self.ww.set_language("Proto-Sea", length=True)["length"])
+        structure = self.ww.add_syllable_structure("Proto-Sea", "(C)V", long_positions=[1])
+        self.assertEqual((structure["long_positions"], structure["frequency"]), ([1], None))
+        structure = self.ww.set_syllable_structure("Proto-Sea", "(C)V", new_notation="(C)V(C)", frequency=0.05)
+        self.assertEqual((structure["notation"], structure["long_positions"], structure["frequency"]), ("(C)V(C)", [1], 0.05))
+        # A mistake leaves everything as it was.
+        mistakes: list[dict[str, Any]] = [{"long_positions": [7]}, {"new_notation": "CV", "frequency": -1}, {"new_notation": "C"}]
+        for bad in mistakes:
+            with self.assertRaises(Invalid):
+                self.ww.set_syllable_structure("Proto-Sea", "(C)V(C)", **bad)
+        with self.assertRaises(Invalid):
+            self.ww.add_syllable_structure("Proto-Sea", "V", long_positions=[1])
+        rules = self.ww.phonotactics("Proto-Sea")
+        self.assertTrue(rules["length"])
+        self.assertEqual(rules["syllable_structures"],
+                         [{"notation": "(C)V(C)", "long_positions": [1], "frequency": 0.05, "problem": None}])
+        with self.assertRaises(NotFound):
+            self.ww.set_syllable_structure("Proto-Sea", "CCV")
+
+    def test_constraints(self):
+        self.ww.add_syllable_structure("Proto-Sea", "(C)V(C)")
+        ban = self.ww.add_constraint("Proto-Sea", ["t"], part="coda", position="non-last")
+        self.assertEqual(ban["text"], "ban t in coda of any syllable except the last")
+        limit = self.ww.add_constraint("Proto-Sea", ["C", "Vowel"], mode="limit", allowed=[["t", "V"], ["k", "a"]])
+        self.assertEqual((limit["sequence"], limit["allowed"]), (["C", "V"], [["t", "V"], ["k", "a"]]))
+        match = self.ww.add_constraint("Proto-Sea", ["C"], mode="match", part="coda", feature="phoneme", target="C", target_part="onset")
+        self.assertEqual((match["feature"], match["target"], match["target_part"]), ("phoneme", "C", "onset"))
+        self.assertEqual([c["id"] for c in self.ww.phonotactics("Proto-Sea")["constraints"]], [ban["id"], limit["id"], match["id"]])
+        self.assertFalse(self.ww.set_constraint("Proto-Sea", ban["id"], False)["enabled"])
+        self.ww.remove_constraint("Proto-Sea", limit["id"])
+        self.assertEqual([c["enabled"] for c in self.ww.phonotactics("Proto-Sea")["constraints"]], [False, True])
+        with self.assertRaises(NotFound):
+            self.ww.remove_constraint("Proto-Sea", limit["id"])
+
+    def test_constraint_mistakes(self):
+        mistakes: list[dict[str, Any]] = [{"sequence": []}, {"sequence": ["ʒ"]}, {"sequence": ["t"], "mode": "limit"}, {"sequence": ["t"], "position": "second"},
+                    {"sequence": ["t", "a"], "mode": "match"}, {"sequence": ["t"], "allowed": [["t"]]}, {"sequence": ["t"], "target": "a"}]
+        for bad in mistakes:
+            with self.assertRaises(Invalid, msg=str(bad)):
+                self.ww.add_constraint("Proto-Sea", **bad)
+        self.assertEqual(self.ww.phonotactics("Proto-Sea")["constraints"], [])
 
     def test_allophone_rules_take_phonemes_classes_and_word_boundaries(self):
         vowel = next(c for c in self.ww.language("Proto-Sea")["classes"] if c["label"] == "V")["name"]

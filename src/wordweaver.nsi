@@ -12,6 +12,14 @@
   !define NUMERIC_VERSION "${VERSION}"
 !endif
 
+!include "FileFunc.nsh"
+!include "LogicLib.nsh"
+!include "Sections.nsh"
+
+; When Wordweaver installs its own update (src/updater_windows.py), it runs this with /S, which is NSIS's silent install, and:
+;   /UPDATE     wait for Wordweaver to close first, and only redo the parts that were picked before
+;   /RELAUNCH   open Wordweaver again afterwards
+
 ; The name of the installer
 Name "Wordweaver ${VERSION}"
 
@@ -56,11 +64,6 @@ UninstPage instfiles
 
 ;--------------------------------
 
-; The installer runs as an administrator, so put the shortcuts in the Start menu for every user, where the uninstaller removes them.
-Function .onInit
-  SetShellVarContext all
-FunctionEnd
-
 Function un.onInit
   SetShellVarContext all
 FunctionEnd
@@ -103,7 +106,7 @@ Section "Wordweaver (required)"
 SectionEnd
 
 ; Link .wwproj files to the app, for every user. The uninstaller removes it.
-Section "Open .wwproj files with Wordweaver"
+Section "Open .wwproj files with Wordweaver" SecFileType
 
   WriteRegStr HKLM "Software\Classes\${PROGID}" "" "Wordweaver Project"
   WriteRegStr HKLM "Software\Classes\${PROGID}\DefaultIcon" "" "$INSTDIR\Wordweaver.exe,0"
@@ -120,13 +123,66 @@ Section "Open .wwproj files with Wordweaver"
 SectionEnd
 
 ; Optional section (can be disabled by the user)
-Section "Start Menu Shortcuts"
+Section "Start Menu Shortcuts" SecStartMenu
 
   CreateDirectory "$SMPROGRAMS\Wordweaver"
   CreateShortcut "$SMPROGRAMS\Wordweaver\Uninstall.lnk" "$INSTDIR\uninstall.exe"
   CreateShortcut "$SMPROGRAMS\Wordweaver\Wordweaver.lnk" "$INSTDIR\Wordweaver.exe"
 
 SectionEnd
+
+; Wait until Wordweaver.exe can be replaced. Windows doesn't let anyone write to a program that's running.
+Function WaitForWordweaver
+  ${Do}
+    ; Up to 30 seconds, then ask.
+    ${For} $1 1 60
+      ${IfNot} ${FileExists} "$INSTDIR\Wordweaver.exe"
+        Return
+      ${EndIf}
+      ClearErrors
+      FileOpen $0 "$INSTDIR\Wordweaver.exe" a
+      ${IfNot} ${Errors}
+        FileClose $0
+        Return
+      ${EndIf}
+      Sleep 500
+    ${Next}
+    ; With no /SD, this is shown even in a silent install.
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Wordweaver is still open, so its update can't be installed. Close every Wordweaver window, then click Retry." IDRETRY +2
+      Abort
+  ${Loop}
+FunctionEnd
+
+; This is after the sections because it uses their names.
+Function .onInit
+  ; The installer runs as an administrator, so put the shortcuts in the Start menu for every user, where the uninstaller removes them.
+  SetShellVarContext all
+
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "/UPDATE" $R1
+  ${IfNot} ${Errors}
+    Call WaitForWordweaver
+    ; An update has no page to pick the parts on, so leave out the ones that aren't there now.
+    ReadRegStr $0 HKLM "Software\Classes\${PROGID}" ""
+    ${If} $0 == ""
+      !insertmacro UnselectSection ${SecFileType}
+    ${EndIf}
+    ${IfNot} ${FileExists} "$SMPROGRAMS\Wordweaver\Wordweaver.lnk"
+      !insertmacro UnselectSection ${SecStartMenu}
+    ${EndIf}
+  ${EndIf}
+FunctionEnd
+
+Function .onInstSuccess
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "/RELAUNCH" $R1
+  ${IfNot} ${Errors}
+    ; Explorer opens it as the user. Started from here, it would run as an administrator.
+    Exec '"$WINDIR\explorer.exe" "$INSTDIR\Wordweaver.exe"'
+  ${EndIf}
+FunctionEnd
 
 ;--------------------------------
 
