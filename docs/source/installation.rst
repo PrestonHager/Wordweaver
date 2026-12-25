@@ -184,7 +184,7 @@ You can change how updates work in the **Help** menu:
 
 The check only asks GitHub for the list of versions. It sends nothing from your Projects.
 
-Some copies of Wordweaver can't install updates themselves: version 0.3.0 and older, and ones run from the source code or installed with Nix.
+Some copies of Wordweaver can't install updates themselves: versions before 0.3.0, and ones run from the source code or installed with Nix.
 A Linux one also can't if it's in a folder you're not allowed to change.
 They open the release page instead. Download the new version there and install it the same way as the first time:
 

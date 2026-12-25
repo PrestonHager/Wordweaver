@@ -5,17 +5,17 @@ Each version's section is also its GitHub Release's notes.
 
 ## [Unreleased]
 
+
+## [0.3.0] - 2026-12-24
+
+Wordweaver 0.3.0 can install newer versions by itself (#349). It also adds Phonotactics rules that couldn't be written before, and fixes the
+Word Generator getting stuck on some of them (#363).
+
 ### Added
 - Wordweaver can install a newer version by itself on Windows, macOS and Linux, then open your Project again. It shows what's new, and you can
   install it, be reminded later, or skip that version (#349). This works for updating from this version on, not to it.
 - Help has two new switches, both off: Install Updates Automatically downloads updates and installs them when you quit, and Include Pre-releases
   offers versions that aren't finished yet.
-
-## [0.3.0] - 2026-12-24
-
-Wordweaver 0.3.0 adds Phonotactics rules that couldn't be written before, and fixes the Word Generator getting stuck on some of them (#363).
-
-### Added
 - Phonotactic Constraints can apply to every syllable except the last, for a cluster that's only allowed at the end of a word.
 - Constraints can limit a sequence to a list, like a vowel and a glide only as /ai̯/, /ei̯/ or /oi̯/.
 - A match constraint can ask for the same Phoneme, not only the same place, for doubled consonants like the /tt/ in *tatt*.
