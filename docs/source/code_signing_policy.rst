@@ -21,6 +21,9 @@ Only Wordweaver's own Windows app and installer, built by `GitHub Actions <https
 from the code in the `Wordweaver repository <https://github.com/PrestonHager/Wordweaver>`_.
 A person approves each one before it's signed.
 
+Updates that Wordweaver installs by itself are signed separately, on every computer, with a key of our own.
+Wordweaver refuses an update without that signature.
+
 Who's responsible
 -----------------
 
@@ -41,6 +44,8 @@ Wordweaver goes online for these:
   Wordweaver asks GitHub for the number of the latest version.
   GitHub sees your IP address and which version of Wordweaver you have, and nothing from your Projects.
   To turn off the daily check, untick **Help** → **Check for Updates Automatically**.
+- **Installing updates.** When you choose to install one, or turned on **Install Updates Automatically**, Wordweaver downloads it from GitHub,
+  which sees the same.
 - **Downloading dictionaries.** The first time you link a word to Concepticon or WordNet, or the Translator needs a dictionary,
   Wordweaver asks before it downloads one. The site it comes from sees your IP address, and nothing from your Projects.
 - **The LLM sense picker.** It's off unless you turn it on, and the downloads don't include it.

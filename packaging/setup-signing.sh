@@ -187,11 +187,13 @@ finish() {
 #
 #   packaging/setup-signing.sh macos      # Apple Developer ID and notarization
 #   packaging/setup-signing.sh windows    # SignPath Foundation
+#   packaging/setup-signing.sh updates    # The key that signs updates, which needs no account and costs nothing
 #
 # It runs in Git Bash on Windows, and on macOS and Linux. It needs gh (signed in), openssl and curl.
 # It can be stopped and run again: it asks before each part that may already be done.
 # Files it makes go in ~/.wordweaver-signing, never in the repository. Keep a backup of that folder.
 
+REPOSITORY="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SIGNING_DIR="$HOME/.wordweaver-signing"
 mkdir -p "$SIGNING_DIR"
 chmod 700 "$SIGNING_DIR" 2>/dev/null || true
@@ -407,9 +409,47 @@ setup_windows() {
   pause "Press Enter to finish"
 }
 
+setup_updates() {
+  local private public file="$REPOSITORY/packaging/update-public-key.txt"
+  TOTAL_STAGES=2
+  banner "Wordweaver: make the key that signs updates"
+
+  stage "Make the key"
+  say "Wordweaver only installs an update that's signed with this key."
+  if [[ -f update-key.der ]]; then
+    note "Using the key already in $SIGNING_DIR."
+  else
+    if [[ -s "$file" ]]; then
+      warn "The repository already has a public key, but its private key isn't in $SIGNING_DIR."
+      warn "With a new key, no copy of Wordweaver that people have now can install an update by itself again."
+      confirm "Make a new one anyway? Say no to restore your backup instead." || die "Put update-key.der back in $SIGNING_DIR, and run this again."
+    fi
+    openssl genpkey -algorithm ed25519 -outform DER -out new-update.der
+    mv new-update.der update-key.der
+    chmod 600 update-key.der
+  fi
+  # The keys themselves are the last 32 bytes of each file.
+  private=$(tail -c 32 update-key.der | base64 | tr -d '\r\n')
+  public=$(openssl pkey -inform DER -in update-key.der -pubout -outform DER | tail -c 32 | base64 | tr -d '\r\n')
+  [[ ${#private} == 44 && ${#public} == 44 ]] || die "openssl made a key this doesn't understand."
+  say "The key is in $SIGNING_DIR/update-key.der"
+  warn "Back it up now, somewhere private. If it's lost, everyone has to download the next version by hand."
+  confirm "Is it backed up?" || die "Run this again once it is. It keeps the same key."
+
+  stage "Save it"
+  say "This sets the UPDATE_SIGNING_KEY secret on $GH_REPO, and writes the public key to packaging/update-public-key.txt."
+  confirm "Do that now?" || die "Nothing was changed on GitHub."
+  set_secret UPDATE_SIGNING_KEY "$private"
+  printf '%s\n' "$public" > "$file"
+  step "Commit packaging/update-public-key.txt. The public key isn't a secret."
+  step "Every version after that can be installed from inside the one before it."
+  pause "Press Enter to finish"
+}
+
 case "${1:-}" in
   macos) check_tools; setup_macos ;;
   windows) check_tools; setup_windows ;;
-  *) echo "Usage: packaging/setup-signing.sh macos|windows" >&2; exit 2 ;;
+  updates) check_tools; setup_updates ;;
+  *) echo "Usage: packaging/setup-signing.sh macos|windows|updates" >&2; exit 2 ;;
 esac
 finish
