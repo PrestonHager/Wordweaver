@@ -38,6 +38,7 @@ def language_shape(project: "Project", language: "Language") -> dict:
         "phonemes": list(language.inventory.symbols),
         "classes": [class_shape(phoneme_class) for phoneme_class in language.classes],
         "stress": stress_of(language),
+        "length": language.suprasegmentals.length,
         "syllable_structures": [structure.notation for structure in language.phonotactics.syllable_structures],
         "allophone_rules": [allophone_rule_shape(rule) for rule in language.allophone_rules],
         "entries": len(language.lexicon),
@@ -47,6 +48,43 @@ def language_shape(project: "Project", language: "Language") -> dict:
 def class_shape(phoneme_class) -> dict:
     """A Phoneme Class: its name, the label notation uses for it, and its Phonemes."""
     return {"name": phoneme_class.name, "label": phoneme_class.label, "phonemes": list(phoneme_class.symbols)}
+
+def syllable_structure_shape(structure) -> dict:
+    """A Syllable Structure: its notation, which positions can be long (from 0), and how common it is in generated Forms (None counts as 1)."""
+    return {"notation": structure.notation, "long_positions": sorted(structure.long_positions), "frequency": structure.frequency,
+            "problem": structure.problem}
+
+def constraint_shape(constraint) -> dict:
+    """A Phonotactic Constraint: what it says in words, then its parts, named like `add_constraint` takes them."""
+    from phonotactics import ConstraintMode
+    shape = {
+        "id": constraint.id,
+        "text": str(constraint),
+        "enabled": constraint.enabled,
+        "mode": enum_name(constraint.mode),
+        "sequence": [atom.value for atom in constraint.atoms],
+        "part": enum_name(constraint.part) if constraint.part is not None else None,
+        "position": enum_name(constraint.position),
+        "across_boundaries": constraint.across_boundaries,
+    }
+    if constraint.mode is ConstraintMode.LIMIT:
+        shape["allowed"] = [[atom.value for atom in choice] for choice in constraint.allowed]
+    if constraint.mode is ConstraintMode.MATCH:
+        shape["feature"] = enum_name(constraint.feature)
+        shape["target"] = constraint.target.value if constraint.target is not None else None
+        shape["target_part"] = enum_name(constraint.target_part) if constraint.target_part is not None else None
+    return shape
+
+def phonotactics_shape(language: "Language") -> dict:
+    """A Language's Phonotactics: its Syllable Structures and Phonotactic Constraints, and whether it uses Stress and Length."""
+    rules = language.phonotactics
+    return {
+        "language": language.name,
+        "stress": stress_of(language),
+        "length": rules.uses_length,
+        "syllable_structures": [syllable_structure_shape(structure) for structure in rules.syllable_structures],
+        "constraints": [constraint_shape(constraint) for constraint in rules.constraints],
+    }
 
 def side_text(side) -> str | None:
     """One side of a context as notation: a Phoneme's symbol, a Phoneme Class's name, "#" for a word boundary, or None for anything."""

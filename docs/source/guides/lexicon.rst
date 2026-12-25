@@ -161,8 +161,9 @@ It's at the bottom of the **Phonotactics** page.
 3. Click **Generate**.
 
 It picks sounds by their Phoneme Frequency, so common Phonemes come up more (see :ref:`phoneme-frequency`), and skips Forms that are already in the Lexicon.
+A Syllable Structure with a low Frequency only turns up in a few of them.
 Each Form shows its syllable breaks, Stress, Tone, and Length, like *ˈka.ta*.
-If it can't make a Form, like when there are no Syllable Structures yet, it says why.
+If it can't make a Form, like when there are no Syllable Structures yet or the constraints rule nearly everything out, it says why.
 
 Pick some Forms in the list (hold **Ctrl** or **Shift** to pick several), then:
 

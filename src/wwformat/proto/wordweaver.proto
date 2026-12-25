@@ -356,6 +356,8 @@ message SyllableStructure {
   uint32 notation = 3;
   // Which positions can hold a long Phoneme, as indexes into the notation's positions.
   repeated uint32 long_positions = 4;
+  // How common it is in generated Forms, as a weight. Unset counts as 1.
+  optional double frequency = 5;
 }
 
 // Chunk SYLLABLE_STRUCTURES.
@@ -382,6 +384,26 @@ message PhonotacticConstraint {
   uint32 target_part = 12;
   // The IPA feature both spots must share. 0 is place.
   uint32 feature = 13;
+  // Set when the constraint uses something from after 0.2.0, which reports a file as damaged when it has a value it doesn't know.
+  // The fields above then hold a simpler constraint that's switched off, for 0.2.0 to show, and these replace them.
+  NewerConstraint newer = 14;
+}
+
+// What a Phonotactic Constraint really is, when 0.2.0 couldn't read it. See PhonotacticConstraint.newer.
+message NewerConstraint {
+  // These replace the fields with the same names in PhonotacticConstraint.
+  uint32 position = 1;
+  uint32 mode = 2;
+  uint32 feature = 3;
+  bool disabled = 4;
+  // The sequences a limit constraint (mode 3) allows, each as long as the constraint's atoms.
+  repeated AllowedSequence allowed = 5;
+}
+
+// One sequence a limit constraint allows, with atoms like PhonotacticConstraint's.
+message AllowedSequence {
+  repeated uint32 atoms = 1;
+  repeated bool atom_classes = 2;
 }
 
 // Chunk PHONOTACTIC_CONSTRAINTS.

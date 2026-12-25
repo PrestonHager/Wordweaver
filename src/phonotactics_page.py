@@ -139,6 +139,18 @@ class StructuresCard(Card):
         self.length_checks = FlowLayout(self.length_box)
         self.content.addWidget(self.length_box)
 
+        # Then how often the Word Generator picks the structure.
+        self.content.addWidget(label("FREQUENCY", "section", self))
+        note = label("How common the structure is in generated Forms, as a weight. Blank counts as 1, so 0.05 makes it rare next to the others. "
+                     "Checking a Form ignores it.", "muted", self)
+        note.setWordWrap(True)
+        self.content.addWidget(note)
+        self.frequency_input = QLineEdit(self)
+        self.frequency_input.setPlaceholderText("equal")
+        self.frequency_input.setMaximumWidth(90)
+        self.frequency_input.returnPressed.connect(self.save_structure)
+        self.content.addWidget(self.frequency_input)
+
         # Finally, the buttons and a place for errors.
         buttons = QHBoxLayout()
         self.add_button = Button("Add Structure", "plus", "primary", parent=self)
@@ -162,6 +174,7 @@ class StructuresCard(Card):
         self.selected = None
         self.long_positions = set()
         self.notation_input.clear()
+        self.frequency_input.clear()
         self.refresh()
 
     def refresh(self):
@@ -180,6 +193,8 @@ class StructuresCard(Card):
                 long = [f"({p.label})" if p.optional else p.label for p in structure.positions if p.allows_length]
                 if long:
                     text += f"  ·  Length: {' '.join(long)}"
+                if structure.frequency is not None:
+                    text += f"  ·  Frequency: {structure.frequency:g}"
             else:
                 text += f"    ⚠ {problem}"
             item = QListWidgetItem(text, self.list)
@@ -218,6 +233,7 @@ class StructuresCard(Card):
             self.long_positions = set(self.selected.long_positions)
             self._long_labels = [name for name, _optional in parse_notation(self.selected.notation)]
             self.notation_input.setText(self.selected.notation)
+            self.frequency_input.setText("" if self.selected.frequency is None else f"{self.selected.frequency:g}")
         self._preview()
 
     def _preview(self):
@@ -295,11 +311,13 @@ class StructuresCard(Card):
         if self.language is None:
             return
         try:
+            frequency = self._frequency()
             structure = self.language.phonotactics.add_syllable_structure(self.notation_input.text())
         except ValueError as e:
             self._show_error(str(e))
             return
         structure.long_positions = self.long_positions
+        structure.frequency = frequency
         self.selected = structure
         self._done()
 
@@ -308,12 +326,25 @@ class StructuresCard(Card):
             self.add_structure()
             return
         try:
+            frequency = self._frequency()
             self.selected.notation = self.notation_input.text()
         except ValueError as e:
             self._show_error(str(e))
             return
         self.selected.long_positions = self.long_positions
+        self.selected.frequency = frequency
         self._done()
+
+    def _frequency(self) -> float | None:
+        # Read the box before anything changes, so a mistake in it doesn't leave the structure half saved.
+        text = self.frequency_input.text().strip()
+        try:
+            frequency = float(text) if text else None
+        except ValueError:
+            frequency = 0
+        if frequency is not None and not 0 < frequency < float("inf"):
+            raise ValueError("The Frequency has to be a positive number, or blank.")
+        return frequency
 
     def remove_structure(self):
         if self.selected is None or self.language is None:
@@ -322,6 +353,7 @@ class StructuresCard(Card):
         self.selected = None
         self.long_positions = set()
         self.notation_input.clear()
+        self.frequency_input.clear()
         self._done()
 
     def _done(self):
@@ -573,6 +605,9 @@ class ConstraintsCard(Card):
         super().__init__(parent)
         self.language: Language | None = None
         self.atoms: list[ConstraintAtom] = []
+        # The sequences a limit constraint allows, once its own sequence is set. None means that hasn't happened yet.
+        self.limited: list[ConstraintAtom] | None = None
+        self.allowed: list[list[ConstraintAtom]] = []
         title = QHBoxLayout()
         title.addWidget(label("PHONOTACTIC CONSTRAINTS", "section"))
         self.count = label("0", "badge")
@@ -581,7 +616,8 @@ class ConstraintsCard(Card):
         self.content.addLayout(title)
         how_to = label("Ban a Phoneme or Class in a Syllable Part, or add several atoms to ban a sequence. "
                        "Sequences may cross syllable boundaries. Match a feature to make one spot share its place with a later one, "
-                       "like a Coda nasal and the next Onset. Untick a constraint to switch it off without removing it.", "muted", self)
+                       "like a Coda nasal and the next Onset, or be the same Phoneme. Limit a sequence to a list to allow only some pairs, "
+                       "like the diphthongs ai̯ and ei̯. Untick a constraint to switch it off without removing it.", "muted", self)
         how_to.setWordWrap(True)
         self.content.addWidget(how_to)
         self.list = QListWidget(self)
@@ -607,13 +643,15 @@ class ConstraintsCard(Card):
         self.position = QComboBox(self)
         for value, text in ((SyllablePosition.ANY, "Any syllable"), (SyllablePosition.FIRST, "First syllable"),
                             (SyllablePosition.MIDDLE, "Middle syllable"), (SyllablePosition.LAST, "Last syllable"),
-                            (SyllablePosition.ONLY, "Only syllable"), (SyllablePosition.NON_FIRST, "Non-first syllables")):
+                            (SyllablePosition.ONLY, "Only syllable"), (SyllablePosition.NON_FIRST, "Non-first syllables"),
+                            (SyllablePosition.NON_LAST, "Non-last syllables")):
             self.position.addItem(text, value)
         scope.addWidget(self.position)
         self.mode = QComboBox(self)
         self.mode.addItem("Ban sequence", ConstraintMode.BAN)
         self.mode.addItem("Only allow sequence", ConstraintMode.ALLOW)
         self.mode.addItem("Match a feature", ConstraintMode.MATCH)
+        self.mode.addItem("Limit sequence to a list", ConstraintMode.LIMIT)
         scope.addWidget(self.mode)
         self.across = QCheckBox("Across syllable boundaries", self)
         self.across.setChecked(True)
@@ -626,7 +664,8 @@ class ConstraintsCard(Card):
         match_row.addWidget(label("MATCHES", "section", self.match_box))
         self.feature = QComboBox(self.match_box)
         for value in IPAFeature:
-            self.feature.addItem(str(value).capitalize(), value)
+            text = str(value)
+            self.feature.addItem(text[:1].upper() + text[1:], value)
         match_row.addWidget(self.feature)
         match_row.addWidget(label("of", "muted", self.match_box))
         self.target = QComboBox(self.match_box)
@@ -639,6 +678,17 @@ class ConstraintsCard(Card):
         match_row.addWidget(self.target_part)
         match_row.addStretch()
         self.content.addWidget(self.match_box)
+        # A limit constraint needs its list, which is picked with the same buttons as the sequence.
+        self.limit_box = QWidget(self)
+        limit_row = QHBoxLayout(self.limit_box)
+        limit_row.setContentsMargins(0, 0, 0, 0)
+        self.limit_note = label("", "muted", self.limit_box)
+        self.limit_note.setWordWrap(True)
+        limit_row.addWidget(self.limit_note, 1)
+        self.limit_button = Button("Set Sequence", "plus", parent=self.limit_box)
+        self.limit_button.clicked.connect(self.add_limit_step)
+        limit_row.addWidget(self.limit_button)
+        self.content.addWidget(self.limit_box)
         self.mode.currentIndexChanged.connect(self._show_mode)
         self._show_mode()
         buttons = QHBoxLayout()
@@ -745,11 +795,37 @@ class ConstraintsCard(Card):
 
     def add_atom(self, value: str, is_class: bool):
         self.atoms.append(ConstraintAtom(value, is_class))
-        self.sequence.setText(" ".join(str(atom) for atom in self.atoms))
+        self._show_sequence()
 
     def clear_sequence(self):
         self.atoms = []
-        self.sequence.setText("No atoms selected")
+        self.limited = None
+        self.allowed = []
+        self._show_sequence()
+
+    def _show_sequence(self):
+        def write(atoms: list[ConstraintAtom]) -> str:
+            return " ".join(str(atom) for atom in atoms)
+        if self.limited is None:
+            self.sequence.setText(write(self.atoms) or "No atoms selected")
+            self.limit_note.setText("Pick the sequence to limit, like V G, then set it.")
+            self.limit_button.setText("Set Sequence")
+        else:
+            choices = [write(choice) for choice in self.allowed] + ([write(self.atoms)] if self.atoms else [])
+            self.sequence.setText(f"{write(self.limited)} only as {', '.join(choices) or '…'}")
+            self.limit_note.setText("Now pick each sequence to allow, like a i̯, and add it to the list.")
+            self.limit_button.setText("Allow This")
+
+    def add_limit_step(self):
+        # The first step keeps the sequence, and each one after that allows what's picked.
+        if not self.atoms:
+            return
+        if self.limited is None:
+            self.limited = self.atoms
+        else:
+            self.allowed.append(self.atoms)
+        self.atoms = []
+        self._show_sequence()
 
     def add_constraint(self):
         if self.language is None:
@@ -757,6 +833,8 @@ class ConstraintsCard(Card):
         try:
             if self.mode.currentData() is ConstraintMode.MATCH:
                 self._add_match()
+            elif self.mode.currentData() is ConstraintMode.LIMIT:
+                self._add_limit()
             else:
                 self.language.phonotactics.add_constraint(
                     self.atoms, self.part.currentData(), self.position.currentData(), self.across.isChecked(), self.mode.currentData())
@@ -780,10 +858,27 @@ class ConstraintsCard(Card):
             self.atoms[0], self.part.currentData(), target, self.target_part.currentData(),
             self.feature.currentData(), self.position.currentData(), self.across.isChecked())
 
+    def _add_limit(self):
+        assert self.language is not None
+        if self.limited is None:
+            raise ValueError("Set the sequence first, then add each one to allow")
+        # Count what's picked but not added to the list yet, since it shows in the list too.
+        allowed = self.allowed + ([self.atoms] if self.atoms else [])
+        self.language.phonotactics.add_limit_constraint(
+            self.limited, allowed, self.part.currentData(), self.position.currentData(), self.across.isChecked())
+
     def _show_mode(self):
         # In a match, the boundary box says whether the second spot is in the next syllable.
         matching = self.mode.currentData() is ConstraintMode.MATCH
+        limiting = self.mode.currentData() is ConstraintMode.LIMIT
         self.match_box.setVisible(matching)
+        self.limit_box.setVisible(limiting)
+        # Only a limit has steps, so leaving it puts its sequence back.
+        if not limiting and self.limited is not None:
+            self.atoms = self.limited
+            self.limited = None
+            self.allowed = []
+        self._show_sequence()
         self.across.setText("In the next syllable" if matching else "Across syllable boundaries")
 
     def remove_constraint(self):

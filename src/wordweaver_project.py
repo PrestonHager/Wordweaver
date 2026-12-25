@@ -38,7 +38,7 @@ from sound_change import NotationError, SoundChange, SoundRule
 from sound_context import WORD_BOUNDARY, Context, ContextSide, Sound
 from syllable_context import SuprasegmentalEdit, SyllableConditions, ToneTest
 from spelling_reader import TextReading
-from phonotactics import ConstraintAtom, ConstraintMode, IPAFeature, Phonotactics, StressRule, Syllable, SyllablePart, SyllablePosition, SyllableStructure, Violation, parse_notation
+from phonotactics import ConstraintAtom, ConstraintMode, IPAFeature, PhonotacticConstraint, Phonotactics, StressRule, Syllable, SyllablePart, SyllablePosition, SyllableStructure, Violation, parse_notation
 from suprasegmentals import Suprasegmentals
 from texts import PunctuationToken, Sentence, Text, Texts, Token, UnknownWordToken, WordToken
 from keyboard import KEYS, Key, KeyboardLayout, Layer, key as keyboard_key
@@ -787,22 +787,25 @@ class Project:
             for structure in language.phonotactics.syllable_structures:
                 contents.add_record(ChunkType.SYLLABLE_STRUCTURES, pb.SyllableStructure(  # pyright: ignore[reportAttributeAccessIssue]  Generated protobuf message.
                     id=structure.id, language_id=language.id, notation=strings.index(structure.notation),
-                    long_positions=sorted(structure.long_positions)))
+                    long_positions=sorted(structure.long_positions), frequency=structure.frequency))
             for constraint in language.phonotactics.constraints:
+                newer = _newer_constraint(constraint, strings)
                 contents.add_record(ChunkType.PHONOTACTIC_CONSTRAINTS, pb.PhonotacticConstraint(
                     id=constraint.id,
                     language_id=language.id,
                     atoms=[strings.index(atom.value) for atom in constraint.atoms],
                     atom_classes=[atom.is_class for atom in constraint.atoms],
                     part=0 if constraint.part is None else list(SyllablePart).index(constraint.part) + 1,
-                    position=int(constraint.position),
+                    # 0.2.0 can't read the newer values, so it gets the nearest ones it knows, switched off.
+                    position=int(constraint.position if constraint.position in _OLD_POSITIONS else SyllablePosition.ANY),
                     across_boundaries=constraint.across_boundaries,
-                    mode=int(constraint.mode),
-                    disabled=not constraint.enabled,
+                    mode=int(constraint.mode if constraint.mode in _OLD_MODES else ConstraintMode.BAN),
+                    disabled=newer is not None or not constraint.enabled,
                     target=strings.index(constraint.target.value) if constraint.target is not None else 0,
                     target_class=constraint.target is not None and constraint.target.is_class,
                     target_part=0 if constraint.target_part is None else list(SyllablePart).index(constraint.target_part) + 1,
-                    feature=int(constraint.feature),
+                    feature=int(constraint.feature if constraint.feature in _OLD_FEATURES else IPAFeature.PLACE),
+                    newer=newer,
                 ))
         for descent in self._descents:
             contents.add_record(ChunkType.DESCENTS, pb.Descent(id=descent.id, parent_language_id=descent.parent_id, daughter_language_id=descent.daughter_id,
@@ -1046,34 +1049,61 @@ class Project:
                 raise CorruptFileError(f"Syllable Structure {record.id} isn't written right") from e
             if any(i >= len(positions) for i in record.long_positions):
                 raise CorruptFileError(f"Syllable Structure {record.id} allows Length on a position it doesn't have")
-            languages[record.language_id].phonotactics._restore(record.id, strings[record.notation], record.long_positions)
+            try:
+                frequency = record.frequency if record.HasField("frequency") else None
+                languages[record.language_id].phonotactics._restore(record.id, strings[record.notation], record.long_positions, frequency)
+            except ValueError as e:
+                raise CorruptFileError(f"Syllable Structure {record.id} has an invalid frequency") from e
         for record in contents.records(ChunkType.PHONOTACTIC_CONSTRAINTS):
             if record.language_id not in languages:
                 raise CorruptFileError(f"Phonotactic Constraint {record.id} belongs to a Language that isn't in the file")
             if not record.atoms or len(record.atom_classes) != len(record.atoms):
                 raise CorruptFileError(f"Phonotactic Constraint {record.id} has no valid atom sequence")
+            # What came after 0.2.0 is kept apart from the fields it reads.
+            details = record.newer if record.HasField("newer") else record
             try:
                 part = None if record.part == 0 else list(SyllablePart)[record.part - 1]
-                position = SyllablePosition(record.position)
-                mode = ConstraintMode(record.mode)
+                position = SyllablePosition(details.position)
+                mode = ConstraintMode(details.mode)
                 target_part = None if record.target_part == 0 else list(SyllablePart)[record.target_part - 1]
-                feature = IPAFeature(record.feature)
+                feature = IPAFeature(details.feature)
             except (IndexError, ValueError) as e:
                 raise CorruptFileError(f"Phonotactic Constraint {record.id} has an invalid scope") from e
             atoms = tuple(ConstraintAtom(strings[value], is_class)
                           for value, is_class in zip(record.atoms, record.atom_classes))
             if mode is ConstraintMode.MATCH and len(atoms) != 1:
                 raise CorruptFileError(f"Phonotactic Constraint {record.id} matches a feature but doesn't have one first spot")
+            allowed = []
+            if mode is ConstraintMode.LIMIT:
+                allowed = [tuple(ConstraintAtom(strings[value], is_class) for value, is_class in zip(choice.atoms, choice.atom_classes))
+                           for choice in record.newer.allowed]
+                if not allowed or any(len(choice) != len(atoms) for choice in allowed):
+                    raise CorruptFileError(f"Phonotactic Constraint {record.id} has no valid list of allowed sequences")
             target = ConstraintAtom(strings[record.target], record.target_class) if record.target else None
             # Files from before the switch leave disabled out, so their constraints come back on.
             languages[record.language_id].phonotactics._restore_constraint(
-                record.id, atoms, part, position, record.across_boundaries, mode, not record.disabled,
-                target, target_part, feature)
+                record.id, atoms, part, position, record.across_boundaries, mode, not details.disabled,
+                target, target_part, feature, allowed)
         _load_scripts(project, contents)
         _load_orthographies(project, contents, languages)
         _load_texts(contents, languages)
         project._unknown_chunks = list(contents.unknown_chunks)
         return project
+
+# What a Phonotactic Constraint could use in 0.2.0, which reports a file with any other value as damaged.
+_OLD_POSITIONS = frozenset({SyllablePosition.ANY, SyllablePosition.FIRST, SyllablePosition.MIDDLE, SyllablePosition.LAST,
+                            SyllablePosition.ONLY, SyllablePosition.NON_FIRST})
+_OLD_MODES = frozenset({ConstraintMode.BAN, ConstraintMode.ALLOW, ConstraintMode.MATCH})
+_OLD_FEATURES = frozenset({IPAFeature.PLACE})
+
+def _newer_constraint(constraint: PhonotacticConstraint, strings: StringTable) -> "pb.NewerConstraint | None":
+    # What 0.2.0 can't read in a constraint, or None if it can read all of it.
+    if constraint.position in _OLD_POSITIONS and constraint.mode in _OLD_MODES and constraint.feature in _OLD_FEATURES:
+        return None
+    return pb.NewerConstraint(
+        position=int(constraint.position), mode=int(constraint.mode), feature=int(constraint.feature), disabled=not constraint.enabled,
+        allowed=[pb.AllowedSequence(atoms=[strings.index(atom.value) for atom in choice], atom_classes=[atom.is_class for atom in choice])
+                 for choice in constraint.allowed])
 
 def _stat(file: str | Path) -> tuple[int, int] | None:
     # If the file's size or modified time changed, something else wrote to it since we last did.

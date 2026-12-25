@@ -139,14 +139,22 @@ To add a structure:
    You can also type the notation straight into the box, like *(C)V(C)*, and the **×** button takes off the last position.
 2. Check the preview under the box. It draws the positions grouped under **Onset**, **Nucleus**, and **Coda**, with optional ones dashed.
 3. Under **Length**, tick the positions that can hold a long Phoneme, like *aː*. These are only on when **Uses Length** is ticked on the Phonology page.
-4. Click **Add Structure**.
+4. Under **Frequency**, type how common the structure is in generated Forms, or leave it blank (see `Rare structures`_).
+5. Click **Add Structure**.
 
 A Language can have several structures, like *CV* and *CVC*, and a Form fits if each of its syllables fits one of them.
-The list shows each structure with its parts and Length, like *(C)V(C)    Onset: (C)  ·  Nucleus: V  ·  Coda: (C)*.
+The list shows each structure with its parts, Length, and Frequency, like *(C)V(C)    Onset: (C)  ·  Nucleus: V  ·  Coda: (C)*.
 Pick one to load it into the builder, change it, and click **Save Changes**, or click **Remove** to take it out.
 
 If a structure names a Class that's been removed or relabeled, or its Nucleus Class no longer holds vowels, the list marks it with ⚠ and why.
 It's skipped until you fix it, on this page or on the Phonology page.
+
+Rare structures
+^^^^^^^^^^^^^^^
+
+The Word Generator picks each structure equally often, unless you give it a **Frequency**, a weight like a Phoneme's.
+A blank one counts as 1, so with *(C)V(C)* left blank and *(C)VCC* at *0.05*, about one syllable in twenty is a *(C)VCC*.
+It only changes what gets generated. A Form that uses a rare structure still fits the Phonotactics.
 
 Phonotactic Constraints
 ~~~~~~~~~~~~~~~~~~~~~~~
@@ -158,8 +166,9 @@ Each one you click is an atom, and the atoms you've picked show under the button
 Then pick where the constraint applies:
 
 - The Syllable Part: **Anywhere**, **Onset**, **Nucleus**, or **Coda**.
-- Which syllables: **Any syllable**, **First syllable**, **Middle syllable**, **Last syllable**, **Only syllable** (in a one-syllable word), or **Non-first syllables**.
-- What it does: **Ban sequence**, **Only allow sequence**, or **Match a feature**.
+- Which syllables: **Any syllable**, **First syllable**, **Middle syllable**, **Last syllable**, **Only syllable** (in a one-syllable word), **Non-first syllables**, or **Non-last syllables**.
+  The syllable of a one-syllable word is both the first and the last. A sequence that runs across syllables goes by the one it starts in.
+- What it does: **Ban sequence**, **Only allow sequence**, **Match a feature**, or **Limit sequence to a list**.
 - **Across syllable boundaries**, which lets a sequence run from one syllable into the next, like a Coda */n/* and the next Onset */k/*.
 
 Then click **Add Constraint**. It goes in the list written out, like *ban ŋ in onset of any syllable*. To take one out, pick it and click **Remove**.
@@ -171,6 +180,9 @@ Pick one atom to ban a Phoneme or Class from a place.
 For example, pick *ŋ*, **Onset**, **Any syllable**, and **Ban sequence** for *no /ŋ/ at the start of a syllable*,
 or pick *S* (Stop), **Coda**, **Last syllable** for *no stops at the end of a word*.
 
+To allow something only at the end of a word, ban it in the **Non-last syllables**.
+For example, *l k* in the **Coda** of the **Non-last syllables** lets */lk/* end a word, as in *talk* and *tatalk*, but not a syllable inside one, as in *talkta*.
+
 Sequence bans and requirements
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -180,6 +192,19 @@ With **Anywhere** and **Across syllable boundaries** ticked, the sequence is ban
 **Only allow sequence** works the other way round: in the syllables and part you picked, the sounds there have to be exactly that sequence.
 For example, *N* in the **Coda** of the **Last syllable** means a word can only end in a nasal.
 
+Only certain pairs
+^^^^^^^^^^^^^^^^^^
+
+**Limit sequence to a list** says that wherever a sequence turns up, it has to be one of the ones you list.
+Use it for a Language with the diphthongs */ai̯/*, */ei̯/*, and */oi̯/*, and no others:
+
+1. Pick **Limit sequence to a list**.
+2. Pick the sequence, like a Class of full vowels then a Class of glides, and click **Set Sequence**.
+3. Pick each pair to allow, like *a i̯*, and click **Allow This** after each one.
+4. Click **Add Constraint**.
+
+A vowel without a glide still passes, since the rule is only about the two together.
+
 The nasal place rule
 ^^^^^^^^^^^^^^^^^^^^
 
@@ -187,12 +212,19 @@ The nasal place rule
 When you pick it, a **Matches** row shows up:
 
 1. Pick one atom for the first spot, like *N*, and the part it's in, like **Coda**.
-2. Pick the feature. **Place** is the one there is for now.
+2. Pick the feature: **Place**, or **Whole Phoneme** when both have to be the same Phoneme (see `Doubled consonants`_).
 3. Pick the second spot: **Any Phoneme**, a Class, or a single Phoneme, and its part, which starts on **Onset**.
 4. Leave **In the next syllable** ticked to compare with the next syllable, or untick it to compare inside the same syllable.
 
 This one reads like *Coda Nasal matches place of next Onset*.
 Places count only when they're the same IPA place, so a dental and an alveolar don't match.
+
+Doubled consonants
+^^^^^^^^^^^^^^^^^^
+
+To let a Coda hold two consonants only when they're the same one, as in *tatt* but not *tatd*:
+pick *C* in the **Coda**, **Match a feature**, **Whole Phoneme**, and **Any Phoneme** in the **Coda**, and untick **In the next syllable**.
+It reads *Coda Consonant is the same Phoneme as Coda of the same syllable*.
 
 Switching constraints on and off
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

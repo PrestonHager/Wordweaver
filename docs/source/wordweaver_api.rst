@@ -123,11 +123,18 @@ Languages and Phonemes
 - ``add_language(name, kind, description)``: A new root Language. Kinds: language, proto-language, dialect, creole.
 - ``add_daughter(parent, name, kind, description)``: A daughter, starting with a copy of the parent's Phonemes.
 - ``link(parent, daughter)``, ``unlink(parent, daughter)``: Add a second parent, like a creole's, or detach one.
-- ``set_language(name, kind, description, stress, rename, descriptors)``: Edit a Language. ``stress`` is a rule like penultimate, or none.
+- ``set_language(name, kind, description, stress, rename, descriptors, length)``: Edit a Language. ``stress`` is a rule like penultimate, or none.
+  ``length`` turns Length on or off.
   ``descriptors`` replaces its Descriptors, like ``[{"name": "Era", "value": "Bronze Age"}]``, and leaves the description as it is.
 - ``set_phonemes``, ``add_phoneme``, ``remove_phoneme``: The Phoneme Inventory.
 - ``add_class``, ``set_class``, ``remove_class``: Phoneme Classes, by name or label.
-- ``add_syllable_structure``, ``remove_syllable_structure``: Syllable Structures, like ``(C)V(C)``.
+- ``phonotactics(language)``: Its Syllable Structures and Phonotactic Constraints, with their IDs, and whether it uses Stress and Length.
+- ``add_syllable_structure``, ``set_syllable_structure``, ``remove_syllable_structure``: Syllable Structures, like ``(C)V(C)``.
+  ``long_positions`` says which positions can hold a long Phoneme, counting from 0, and ``frequency`` how common it is in generated Forms.
+- ``add_constraint(language, sequence, mode, part, position, across_boundaries, allowed, feature, target, target_part)``: A Phonotactic Constraint.
+  ``mode`` is ban, allow, limit (to the sequences in ``allowed``) or match (a ``feature`` of a later sound, place or phoneme).
+  For example, ``add_constraint("Proto-Sea", ["l", "k"], part="coda", position="non-last")`` only lets */lk/* end a word.
+- ``set_constraint(language, constraint, enabled)``, ``remove_constraint(language, constraint)``: Switch one on or off, or remove it, by its ID.
 - ``add_allophone_rule``, ``remove_allophone_rule``: Allophones. Contexts are a Phoneme, a Class, or ``#`` for a word edge.
 
 Lexicon
