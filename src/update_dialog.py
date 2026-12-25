@@ -27,7 +27,7 @@ class UpdateDialog(QDialog):
         layout.setSpacing(12)
         self.heading = label(f"Wordweaver {update.version} is available", "title", self)
         layout.addWidget(self.heading)
-        self.text = label(f"You have {current}. Wordweaver will ask to save your Project, close, and open again on the new version.", "muted", self)
+        self.text = label(f"You have {current}. Once it's downloaded, Wordweaver closes and opens your Project again on the new version.", "muted", self)
         self.text.setWordWrap(True)
         layout.addWidget(self.text)
 
@@ -43,7 +43,7 @@ class UpdateDialog(QDialog):
         layout.addWidget(self.progress)
 
         buttons = QHBoxLayout()
-        self.skip = Button("Skip This Version", variant="ghost", parent=self)
+        self.skip = Button("Skip This Version", "skip-forward", "ghost", parent=self)
         self.skip.clicked.connect(self._skip)
         buttons.addWidget(self.skip)
         buttons.addStretch()
@@ -63,7 +63,7 @@ class UpdateDialog(QDialog):
     def show_progress(self):
         """Switch from offering the update to downloading it."""
         self._downloading = True
-        self.text.setText("Downloading the update. You can keep working until it's ready.")
+        self.text.setText("Downloading the update. You can keep working, and Wordweaver asks before it restarts.")
         self.progress.show()
         self.skip.hide()
         self.install.hide()

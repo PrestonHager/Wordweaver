@@ -174,7 +174,7 @@ class AppImageUpdater(Updater):
 
     def offer(self, update: UpdateAvailable, asked: bool, automatic: bool):
         if self._ready is not None and self._ready[1] == update.version:
-            self._install(update.version) if asked else self.waiting.emit(update.version)
+            (self.ready if asked else self.waiting).emit(update.version)
             return
         if self._download is not None:
             if self.dialog is not None:
@@ -214,23 +214,21 @@ class AppImageUpdater(Updater):
         if self.dialog is not None:
             self.dialog.finish()
             self.dialog = None
+        if download is not None and download.cancelled:
+            # They may have pressed Cancel just as it finished.
+            download.clean_up()
+            return
         if isinstance(result, UpdateFailed):
-            if download is None or not download.cancelled:
-                self.failed.emit(str(result), not automatic)
+            self.failed.emit(str(result), not automatic)
             return
         self._ready = (result, version)
-        if automatic:
-            self.waiting.emit(version)
-        else:
-            self._install(version)
+        # They could be in the middle of something by now, so it doesn't restart without asking.
+        (self.waiting if automatic else self.ready).emit(version)
 
-    def _install(self, version: str):
-        if self.can_quit():
+    def install_now(self):
+        if self._ready is not None and self.can_quit():
             self._relaunch = True
             self.quit_requested.emit()
-        else:
-            # They pressed Cancel to keep working, so it installs when they do quit.
-            self.waiting.emit(version)
 
     def _discard_ready(self):
         if self._ready is not None:

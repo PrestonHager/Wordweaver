@@ -942,12 +942,13 @@ class App(QMainWindow):
         self.update_notice.hide()
         # The newer version that was found, if one was.
         self._update: UpdateAvailable | None = None
-        # Whether prompt_save has just been answered for an update, so closing the window doesn't ask again.
+        # Whether the user chose to lose their changes for an update, so closing the window doesn't ask again.
+        self._discard_for_update = False
         self._closing_for_update = False
         self.status_bar.addPermanentWidget(self.update_notice)
         # What installs updates (ADR 0014), or None when this copy can't, like one run from source.
         self.updater: Updater | None = None
-        self._use_updater(make_updater(self.prompt_save, self))
+        self._use_updater(make_updater(self._can_quit_for_update, self))
 
     def _use_updater(self, updater: Updater | None):
         self.updater = updater
@@ -955,6 +956,8 @@ class App(QMainWindow):
         if updater is not None:
             updater.skipped.connect(self._skip_update)
             updater.waiting.connect(self._update_waiting)
+            updater.ready.connect(self._update_ready)
+            updater.install_changed.connect(self._set_install_updates)
             updater.failed.connect(self._update_failed)
             updater.quit_requested.connect(self._close_for_update)
 
@@ -979,6 +982,7 @@ class App(QMainWindow):
 
     def _set_install_updates(self, on: bool):
         update_settings.install = on
+        self.menu_actions["install_updates"].setChecked(on)
 
     def _set_pre_releases(self, on: bool):
         update_settings.pre_releases = on
@@ -989,13 +993,13 @@ class App(QMainWindow):
             self.logger.info(f"Couldn't check for updates: {result.reason}")
         if isinstance(result, UpdateAvailable) and (report or result.version != update_settings.skipped):
             self._update = result
-            installs = self._can_install(result)
+            updater = self._updater_for(result)
             self.update_notice.setText(f"Wordweaver {result.version} is available")
-            self.update_notice.setToolTip("See what's new and install it" if installs else "Open the release page to download it")
+            self.update_notice.setToolTip("See what's new and install it" if updater is not None else "Open the release page to download it")
             self.update_notice.show()
-            if installs and self.updater is not None:
+            if updater is not None:
                 self.status_bar.clearMessage()
-                self.updater.offer(result, asked=report, automatic=update_settings.install and not report)
+                updater.offer(result, asked=report, automatic=update_settings.install and not report)
                 return
         if not report:
             return
@@ -1019,14 +1023,16 @@ class App(QMainWindow):
             box.setText(f"You're on the latest version, {VERSION}.")
             box.exec()
 
-    def _can_install(self, update: UpdateAvailable) -> bool:
-        return self.updater is not None and self.updater.can_install(update)
+    def _updater_for(self, update: UpdateAvailable) -> Updater | None:
+        """What can install `update`, or None if it has to be downloaded from its page."""
+        return self.updater if self.updater is not None and self.updater.can_install(update) else None
 
     def _open_update(self):
         if self._update is None:
             return
-        if self.updater is not None and self._can_install(self._update):
-            self.updater.offer(self._update, asked=True, automatic=False)
+        updater = self._updater_for(self._update)
+        if updater is not None:
+            updater.offer(self._update, asked=True, automatic=False)
         else:
             self._open_update_page()
 
@@ -1043,6 +1049,20 @@ class App(QMainWindow):
         self.update_notice.setToolTip("It's downloaded. Quit Wordweaver to install it")
         self.update_notice.show()
 
+    def _update_ready(self, version: str):
+        self._update_waiting(version)
+        box = QMessageBox(self)
+        box.setWindowTitle("Update Wordweaver")
+        box.setIcon(QMessageBox.Icon.Question)
+        box.setText(f"Wordweaver {version} is ready to install.")
+        box.setInformativeText("Restart now, or keep working and it installs when you quit.")
+        restart = box.addButton("Restart Now", QMessageBox.ButtonRole.AcceptRole)
+        # The default, so typing when this comes up doesn't close the app.
+        box.setDefaultButton(box.addButton("When I Quit", QMessageBox.ButtonRole.RejectRole))
+        box.exec()
+        if box.clickedButton() is restart and self.updater is not None:
+            self.updater.install_now()
+
     def _update_failed(self, reason: str, asked: bool):
         self.logger.warning(f"Couldn't install the update: {reason}")
         if not asked:
@@ -1058,8 +1078,15 @@ class App(QMainWindow):
         if box.clickedButton() is page:
             self._open_update_page()
 
+    def _can_quit_for_update(self) -> bool:
+        can_quit = self.prompt_save()
+        # Still unsaved, so they picked Discard.
+        self._discard_for_update = can_quit and self.project is not None and self.project.is_dirty
+        return can_quit
+
     def _close_for_update(self):
-        # The updater has just asked prompt_save, so don't ask again.
+        # _can_quit_for_update has asked about unsaved changes. Windows may have taken a while to start the installer since then,
+        # so closeEvent asks about any newer ones, unless they picked Discard.
         self._closing_for_update = True
         self.close()
 
@@ -1083,10 +1110,11 @@ class App(QMainWindow):
         return super().closeEvent(a0)
 
     def closeEvent(self, a0: QCloseEvent | None) -> None:
-        # If there is an unsaved project, then prompt the user to save it, unless an update has just asked.
-        asked, self._closing_for_update = self._closing_for_update, False
+        # If there is an unsaved project, then prompt the user to save it, unless they've just discarded it for an update.
+        discarded = self._closing_for_update and self._discard_for_update
+        self._closing_for_update = False
         if self.project is not None:
-            if not asked and not self.prompt_save():
+            if not discarded and not self.prompt_save():
                 if a0 is not None:
                     a0.ignore()
                 return

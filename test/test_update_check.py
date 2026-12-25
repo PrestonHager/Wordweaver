@@ -79,6 +79,8 @@ class TestLatestRelease(unittest.TestCase):
     def test_skips_drafts_and_pre_releases(self):
         self.assertIsNone(latest_release(release("v0.2.0", draft=True)))
         self.assertIsNone(latest_release(release("v0.2.0", prerelease=True)))
+        # Someone forgot to mark this one on GitHub.
+        self.assertIsNone(latest_release(release("v0.2.0-beta")))
 
     def test_skips_payloads_in_the_wrong_shape(self):
         for payload in (None, [], "v0.2.0", {}, {"tag_name": 2}, {"tag_name": "nightly", "html_url": RELEASES_PAGE}):

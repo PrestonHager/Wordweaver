@@ -94,7 +94,8 @@ def latest_release(payload: object, pre_releases: bool = False) -> Release | Non
         return None
     tag = payload.get("tag_name")
     version = parse_version(tag) if isinstance(tag, str) else None
-    if version is None:
+    # A version like 0.4.0-beta counts as a pre-release even if nobody marked it as one on GitHub.
+    if version is None or (version.pre and not pre_releases):
         return None
     url = payload.get("html_url")
     # The link is opened in your browser, so only a page on the project's GitHub is trusted.

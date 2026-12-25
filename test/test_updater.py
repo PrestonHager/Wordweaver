@@ -61,12 +61,16 @@ class FakeUpdater(Updater):
         super().__init__(can_quit, parent)
         self.offers: list[tuple[str, bool, bool]] = []
         self.finished = 0
+        self.installed_now = 0
 
     def feed_name(self, version: str) -> str:
         return "fake-feed"
 
     def offer(self, update, asked, automatic):
         self.offers.append((update.version, asked, automatic))
+
+    def install_now(self):
+        self.installed_now += 1
 
     def finish(self):
         self.finished += 1
@@ -119,7 +123,7 @@ class TestWindow(unittest.TestCase):
         self.addCleanup(patcher.stop)
         self.window = App(Project("Test Project"))
         self.addCleanup(self.window.deleteLater)
-        self.updater = FakeUpdater(self.window.prompt_save, self.window)
+        self.updater = FakeUpdater(self.window._can_quit_for_update, self.window)
 
     def test_the_install_switch_is_only_there_with_an_updater(self):
         action = self.window.menu_actions["install_updates"]
@@ -195,6 +199,48 @@ class TestWindow(unittest.TestCase):
         self.assertEqual(warning.call_count, 1)
         self.assertEqual(self.updater.finished, 1)
         self.assertFalse(self.window.isVisible())
+
+    def test_changes_made_after_saving_for_an_update_are_asked_about(self):
+        self.window._use_updater(self.updater)
+        self.window.show()
+        with mock.patch.object(Project, "is_dirty", new_callable=mock.PropertyMock, return_value=False) as dirty, \
+                mock.patch.object(QMessageBox, "warning", return_value=QMessageBox.StandardButton.Cancel) as warning:
+            self.assertTrue(self.updater.can_quit())
+            # Windows is asking whether to run the installer, and they carry on working.
+            dirty.return_value = True
+            self.updater.quit_requested.emit()
+            self.assertEqual(warning.call_count, 1)
+            self.assertTrue(self.window.isVisible())
+            self.assertEqual(self.updater.finished, 0)
+        self.window.hide()
+
+    def test_discarding_for_an_update_doesnt_count_for_a_later_close(self):
+        self.window._use_updater(self.updater)
+        with mock.patch.object(Project, "is_dirty", new_callable=mock.PropertyMock, return_value=True), \
+                mock.patch.object(QMessageBox, "warning", return_value=QMessageBox.StandardButton.Discard) as warning:
+            self.updater.can_quit()
+            # The installer didn't start, so the app stayed open.
+            self.window.closeEvent(QCloseEvent())
+        self.assertEqual(warning.call_count, 2)
+
+    def test_a_ready_update_only_restarts_when_told_to(self):
+        self.window._use_updater(self.updater)
+        for restart in (False, True):
+            with self.subTest(restart=restart), mock.patch("main.QMessageBox") as box:
+                buttons = [mock.Mock(), mock.Mock()]
+                box.return_value.addButton.side_effect = buttons
+                box.return_value.clickedButton.return_value = buttons[0 if restart else 1]
+                self.updater.ready.emit("9.0.0")
+                box.return_value.setDefaultButton.assert_called_once_with(buttons[1])
+                self.assertEqual(self.updater.installed_now, int(restart))
+        self.assertIn("installs when you quit", self.window.update_notice.text())
+
+    def test_the_librarys_own_switch_changes_the_setting(self):
+        self.window._use_updater(self.updater)
+        for on in (True, False):
+            self.updater.install_changed.emit(on)
+            self.assertEqual(update_settings.install, on)
+            self.assertEqual(self.window.menu_actions["install_updates"].isChecked(), on)
 
     def test_cancelling_the_close_installs_nothing(self):
         self.window._use_updater(self.updater)
@@ -287,6 +333,25 @@ class TestWinSparkleUpdater(unittest.TestCase):
         self.updater.finish()
         self.launch.assert_called_once()
 
+    def test_a_waiting_one_can_be_installed_now(self):
+        ready = mock.Mock()
+        self.updater.ready.connect(ready)
+        self.updater.offer(UPDATE, asked=False, automatic=True)
+        self.from_another_thread("user_run_installer", "setup.exe")
+        self.updater.offer(UPDATE, asked=True, automatic=False)
+        ready.assert_called_once_with("9.0.0")
+        # Windows' question is answered with no, so it's still waiting.
+        self.launch.return_value = False
+        self.updater.install_now()
+        self.quits.assert_not_called()
+        self.launch.return_value = True
+        self.updater.install_now()
+        self.launch.assert_called_with("setup.exe", RELAUNCH_ARGUMENTS)
+        self.quits.assert_called_once()
+        self.launch.reset_mock()
+        self.updater.finish()
+        self.launch.assert_not_called()
+
     def test_closing_the_window_frees_a_waiting_question(self):
         self.updater.offer(UPDATE, asked=True, automatic=False)
         answers = []
@@ -337,7 +402,7 @@ class TestAppImageUpdater(unittest.TestCase):
         self.new = b"new version"
         self.signature = sign("9.0.0", hashlib.sha256(self.new).hexdigest())
         self.signals = {}
-        for name in ("waiting", "failed", "quit_requested", "skipped"):
+        for name in ("waiting", "ready", "failed", "quit_requested", "skipped"):
             self.signals[name] = mock.Mock()
             getattr(self.updater, name).connect(self.signals[name])
         self.information = []
@@ -364,7 +429,11 @@ class TestAppImageUpdater(unittest.TestCase):
         assert self.updater.dialog is not None
         self.assertEqual(self.information, [])
         self.updater.dialog.install.click()
-        process_events_until(lambda: self.signals["quit_requested"].called)
+        process_events_until(lambda: self.signals["ready"].called)
+        # It asks first, since they could be in the middle of something by now.
+        self.signals["quit_requested"].assert_not_called()
+        self.updater.install_now()
+        self.signals["quit_requested"].assert_called_once()
         self.can_quit.assert_called_once()
         self.assertEqual(self.information, [f"zsync|https://github.com/PrestonHager/Wordweaver/releases/download/v9.0.0/{LINUX}.zsync"])
         # Nothing changes until the window closes.
@@ -389,13 +458,30 @@ class TestAppImageUpdater(unittest.TestCase):
         self.updater.offer(UPDATE, asked=True, automatic=False)
         assert self.updater.dialog is not None
         self.updater.dialog.install.click()
-        process_events_until(lambda: self.signals["waiting"].called)
+        process_events_until(lambda: self.signals["ready"].called)
+        self.updater.install_now()
         self.signals["quit_requested"].assert_not_called()
         # Asking for it again doesn't download it again.
-        self.can_quit.return_value = True
         self.updater.offer(UPDATE, asked=True, automatic=False)
-        self.signals["quit_requested"].assert_called_once()
+        self.assertEqual(self.signals["ready"].call_count, 2)
         self.assertEqual(len(self.information), 1)
+        self.updater.finish()
+        self.assertEqual(self.appimage.read_bytes(), self.new)
+        self.popen.assert_not_called()
+
+    def test_cancelling_just_as_it_finishes_still_cancels(self):
+        self.updater.offer(UPDATE, asked=True, automatic=False)
+        assert self.updater.dialog is not None
+        self.updater.dialog.install.click()
+        download = self.updater._download
+        assert download is not None
+        # The thread is done, but the window hasn't heard yet.
+        download.wait()
+        self.updater.dialog.later.click()
+        process_events_until(lambda: self.updater._download is None)
+        for signal in self.signals.values():
+            signal.assert_not_called()
+        self.assertEqual(self.files(), [self.appimage.name])
 
     def test_a_file_that_isnt_the_signed_one_is_thrown_away(self):
         self.signature = sign("9.0.0", hashlib.sha256(b"something else").hexdigest())

@@ -13,7 +13,7 @@ from pathlib import Path
 import objc  # pyright: ignore[reportMissingImports]  Only installed on macOS.
 from PyQt6.QtCore import QObject
 
-from update_check import UpdateAvailable
+from update_check import UpdateAvailable, update_settings
 from updater import Updater
 
 # SPUUserUpdateChoice's first value.
@@ -42,6 +42,10 @@ class WordweaverUpdaterDelegate(objc.lookUpClass("NSObject")):
 
     @objc.typedSelector(b"v@:@q@@")
     def updater_userDidMakeChoice_forUpdate_state_(self, updater, choice, item, state):
+        # Sparkle's window has a checkbox for installing automatically, which it has saved by now.
+        automatic = bool(updater.automaticallyDownloadsUpdates())
+        if automatic != update_settings.install:
+            self.owner.install_changed.emit(automatic)
         if choice == CHOICE_SKIP:
             self.owner.skipped.emit(str(item.displayVersionString()))
 
@@ -72,7 +76,8 @@ class SparkleUpdater(Updater):
     def offer(self, update: UpdateAvailable, asked: bool, automatic: bool):
         self.feed = self.feed_url(update)
         updater = self._controller.updater()
-        updater.setAutomaticallyDownloadsUpdates_(automatic)
+        # The setting itself and not `automatic`, since Sparkle shows it as a checkbox. It still asks when the user asked for the update.
+        updater.setAutomaticallyDownloadsUpdates_(update_settings.install)
         if asked:
             self._controller.checkForUpdates_(None)
         elif not updater.sessionInProgress():

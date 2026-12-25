@@ -23,12 +23,19 @@ DOWNLOAD_URL = "https://github.com/PrestonHager/Wordweaver/releases/download"
 logger = logging.getLogger(__name__)
 
 class Updater(QObject):
-    """Installs a newer version. It asks before it does anything, and it never closes the app without `can_quit` saying yes."""
+    """Installs a newer version. It asks before it does anything, and it never closes the app without `can_quit` saying yes.
+
+    Sparkle and WinSparkle have windows of their own for some of what the signals say, so not every updater sends every signal.
+    """
 
     # The user picked Skip This Version, for this version.
     skipped = pyqtSignal(str)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
     # This version is downloaded, and installs when the app quits.
     waiting = pyqtSignal(str)  # pyright: ignore[reportCallIssue]
+    # The same, but the user asked for it, so ask them whether to restart now. If they say yes, call `install_now`.
+    ready = pyqtSignal(str)  # pyright: ignore[reportCallIssue]
+    # The user turned installing automatically on or off in the library's own window. Only Sparkle has a switch for it.
+    install_changed = pyqtSignal(bool)  # pyright: ignore[reportCallIssue]
     # Something went wrong, said for the user, and whether they asked for the update (and so should be told).
     failed = pyqtSignal(str, bool)  # pyright: ignore[reportCallIssue]
     # The update is ready and `can_quit` said yes, so close the window now.
@@ -55,6 +62,10 @@ class Updater(QObject):
 
         `asked` is whether the user asked for updates just now, so it's also offered if they skipped it before.
         """
+        raise NotImplementedError
+
+    def install_now(self):
+        """Close the app, install the update `ready` was about, and open the app again. `can_quit` can still stop it."""
         raise NotImplementedError
 
     def finish(self):

@@ -40,7 +40,7 @@ class _Question:
         self.answered = threading.Event()
 
 class WinSparkleUpdater(Updater):
-    _asked = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
+    _question_asked = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
 
     def __init__(self, dll: Path, key: str, can_quit: Callable[[], bool], parent: QObject | None = None, library=None):
         super().__init__(can_quit, parent)
@@ -48,11 +48,10 @@ class WinSparkleUpdater(Updater):
         self._started = False
         self._closing = False
         self._version = ""
-        self._user_asked = False
         self._automatic = False
         # The checked installer to run when the app quits.
         self._installer: str | None = None
-        self._asked.connect(self._answer, Qt.ConnectionType.QueuedConnection)
+        self._question_asked.connect(self._answer, Qt.ConnectionType.QueuedConnection)
 
         library = self._library
         library.win_sparkle_set_registry_path(REGISTRY_PATH)
@@ -80,10 +79,9 @@ class WinSparkleUpdater(Updater):
 
     def offer(self, update: UpdateAvailable, asked: bool, automatic: bool):
         if self._installer is not None and self._version == update.version:
-            self.waiting.emit(update.version)
+            (self.ready if asked else self.waiting).emit(update.version)
             return
         self._version = update.version
-        self._user_asked = asked
         self._automatic = automatic
         self._library.win_sparkle_set_appcast_url(self.feed_url(update).encode("ascii"))
         if not self._started:
@@ -95,6 +93,13 @@ class WinSparkleUpdater(Updater):
             self._library.win_sparkle_check_update_with_ui()
         else:
             self._library.win_sparkle_check_update_without_ui()
+
+    def install_now(self):
+        if self._installer is None or not self.can_quit():
+            return
+        if self._launch(self._installer, RELAUNCH_ARGUMENTS):
+            self._installer = None
+            self.quit_requested.emit()
 
     def finish(self):
         self._closing = True
@@ -141,7 +146,7 @@ class WinSparkleUpdater(Updater):
 
     def _ask(self, ask: Callable[[], bool]) -> bool:
         question = _Question(ask)
-        self._asked.emit(question)
+        self._question_asked.emit(question)
         while not question.answered.wait(0.2):
             # The window closed while this waited, so nothing will answer.
             if self._closing:

@@ -402,4 +402,6 @@ jobs:
       run: |
         printf '\n[Code signing policy](https://wordweaver-app.readthedocs.io/en/latest/code_signing_policy.html)\n' >> notes.md
         ls -l artifacts
-        gh release create "$TAG" artifacts/* --draft --title "Wordweaver $VERSION" --notes-file notes.md
+        # A version like 0.4.0-beta is a pre-release, which the app only offers to people who asked for those.
+        case "$VERSION" in *-*) prerelease=(--prerelease) ;; *) prerelease=() ;; esac
+        gh release create "$TAG" artifacts/* --draft "${prerelease[@]}" --title "Wordweaver $VERSION" --notes-file notes.md

@@ -1,14 +1,14 @@
 # Releasing Wordweaver
 
 The Build workflow (`.github/workflows/python-app-build.yml`) builds the apps on every push to `dev` and `main`,
-and on pull requests that change the packaging (`Wordweaver.spec`, `src/wordweaver.nsi`, `packaging/**`, `pyproject.toml`, `uv.lock`, `.github/workflows/**`).
+and on pull requests that change the packaging (`Wordweaver.spec`, `src/wordweaver.nsi`, `packaging/**`, `src/updater*.py`, `pyproject.toml`, `uv.lock`, `.github/workflows/**`).
 Those builds are workflow artifacts only.
 A `v*` tag also runs the tests, then makes a draft GitHub Release with the builds, `SHA256SUMS`, and the version's notes from `CHANGELOG.md`.
 
 ## Cutting a release
 
 1. Pick the version, `X.Y.Z`, or `X.Y.Z-beta` for a pre-release. The Windows installer puts only the numbers in its file details.
-   A pre-release is only offered to people who turned on **Include Pre-releases**, so mark its Release as a pre-release on GitHub.
+   A pre-release is only offered to people who turned on **Include Pre-releases**. The workflow marks its Release as one.
 2. Set it in both `VERSION` and `pyproject.toml`'s `version`, then run `~/.local/bin/uv lock` so `uv.lock` records it.
    The workflow fails if `VERSION`, `pyproject.toml` and the tag disagree.
 3. Add a `## [X.Y.Z] - YYYY-MM-DD` section to `CHANGELOG.md`.
@@ -29,6 +29,7 @@ A `v*` tag also runs the tests, then makes a draft GitHub Release with the build
    Those exports load modules and data files on demand, so they're where a build breaks.
    Read the release job's summary too. If it says the app can't install this version by itself, the update key isn't set up (see below).
 8. Publish the draft. Only a published, non-pre-release Release is "latest", which the in-app update check and AppImage updates read.
+   With **Include Pre-releases** on, the app reads the list of Releases instead.
 9. Open the version before it, and update it from **Help → Check for Updates** on each OS. Nothing in the Build workflow does this.
    Try it with unsaved changes too: it should ask, and open the same Project afterwards.
 

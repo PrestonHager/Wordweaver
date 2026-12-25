@@ -15,8 +15,11 @@ The app could tell people a newer version was out (ADR 0012), but they had to do
   since whoever could replace the file could replace the checksum too.
   Sparkle and WinSparkle check the signature themselves. AppImageUpdate can't check this kind, so `updater_linux.py` does.
 - **Without the key, the app only links to the Release page**, as before. That covers forks, older Releases, running from source, and the Nix package.
+- **The startup check now opens a window** when it finds a version it can install, unless you skipped that one. This replaces the part of ADR 0012
+  that only showed a button in the status bar. The button is still there, and offers it again.
 - **Nothing installs without asking, and the Project is offered for saving first.** With **Install Updates Automatically**, which is off
   until you turn it on, the update downloads by itself and installs when you quit.
+  After a download on Linux, the app asks again before it restarts, since you could be in the middle of something.
 
 This doesn't need the Apple and Windows certificates from #350. The update key is separate from them, and free.
 Sparkle accepts an app without a Developer ID as long as the update key's signature is good, and the files these libraries download
