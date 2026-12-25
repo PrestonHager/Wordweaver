@@ -19,6 +19,16 @@ STRESS_MARK = "ˈ"
 # How often the Word Generator makes a Phoneme long, in a position that allows Length.
 LENGTH_CHANCE = 0.25
 
+# How many steps the Word Generator searches for one Form before it draws new Syllable Structures and starts over.
+# A step is a Phoneme it tries. Starting over usually helps more than looking for longer,
+# so the limit only doubles after it runs out this many times.
+FIRST_SEARCH_STEPS = 500
+SEARCHES_PER_LIMIT = 8
+# How many steps it takes without finding a new Form before it gives up.
+MAX_SEARCH_STEPS = 50_000
+# Checking a finished Form is much slower than trying a Phoneme, so it counts as this many steps.
+CHECK_STEPS = 20
+
 # IPA tone letters, and the combining diacritics that mark tone on a vowel.
 TONE_LETTERS = frozenset("˥˦˧˨˩꜒꜓꜔꜕꜖ꜛꜜ")
 TONE_DIACRITICS = frozenset("\u0300\u0301\u0302\u0304\u030b\u030c\u030f\u1dc4\u1dc5\u1dc6\u1dc7\u1dc8\u1dc9")
@@ -59,6 +69,20 @@ class SyllablePosition(IntEnum):
     LAST = 3
     ONLY = 4
     NON_FIRST = 5
+    # A Form's only syllable is its last one, so it doesn't count here.
+    NON_LAST = 6
+
+    def includes(self, index: int, count: int) -> bool:
+        """Check whether the syllable at `index` is at this position, in a Form with `count` syllables."""
+        return {
+            SyllablePosition.ANY: True,
+            SyllablePosition.FIRST: index == 0,
+            SyllablePosition.MIDDLE: 0 < index < count - 1,
+            SyllablePosition.LAST: index == count - 1,
+            SyllablePosition.ONLY: count == 1,
+            SyllablePosition.NON_FIRST: index > 0,
+            SyllablePosition.NON_LAST: index < count - 1,
+        }[self]
 
 class StressRule(IntEnum):
     """Which syllable of a Form gets Stress. The values match the StressRule enum in the .proto."""
@@ -87,17 +111,20 @@ class StressRule(IntEnum):
         return max(0, min(index, count - 1))
 
 class ConstraintMode(IntEnum):
-    """Whether a Phonotactic Constraint bans or allows its sequence, or makes two spots share an IPA feature."""
+    """Whether a Phonotactic Constraint bans or allows its sequence, makes two spots share a feature, or limits its sequence to a list."""
     BAN = 0
     ALLOW = 1
     MATCH = 2
+    LIMIT = 3
 
 class IPAFeature(IntEnum):
-    """An IPA feature two Phonemes can be made to share, like place of articulation."""
+    """What two Phonemes can be made to share: an IPA feature, like place of articulation, or the whole Phoneme."""
     PLACE = 0
+    # They have to be the same Phoneme, like the /tt/ in /tatt/.
+    PHONEME = 1
 
     def __str__(self) -> str:
-        return {IPAFeature.PLACE: "place"}[self]
+        return {IPAFeature.PLACE: "place", IPAFeature.PHONEME: "whole Phoneme"}[self]
 
     def of(self, phoneme: Phoneme | None) -> str | None:
         """Get this feature's value for a Phoneme, or None if it doesn't have one, like a vowel's place.
@@ -106,6 +133,8 @@ class IPAFeature(IntEnum):
         """
         if phoneme is None:
             return None
+        if self is IPAFeature.PHONEME:
+            return phoneme.symbol
         ipa = phoneme.ipa
         if self is IPAFeature.PLACE:
             return ipa.place if isinstance(ipa, IPAConsonant) else None
@@ -124,8 +153,18 @@ class ConstraintAtom:
             return phoneme_class is not None and symbol in phoneme_class
         return symbol == self.value
 
+    def symbols(self, phonotactics: "Phonotactics") -> frozenset[str]:
+        """Every Phoneme this stands for."""
+        if self.is_class:
+            phoneme_class = phonotactics._classes.with_label(self.value) or phonotactics._classes.get(self.value)
+            return frozenset(phoneme_class.symbols) if phoneme_class is not None else frozenset()
+        return frozenset((self.value,))
+
     def __str__(self) -> str:
         return self.value
+
+# What can go in a syllable: the Phonemes that fit each of its positions, and which part each position is in.
+Shape = tuple[tuple[frozenset[str], ...], tuple[SyllablePart | None, ...]]
 
 class PhonotacticConstraint:
     """A rule banning a sequence in a part and/or position of a Form.
@@ -136,13 +175,17 @@ class PhonotacticConstraint:
     With `across_boundaries` the second spot is in the next syllable, and without it, it's later in the same syllable.
     The second spot's Phoneme is the first one there that fits. A Form with no such pair passes.
 
+    A limit constraint (mode LIMIT) says that wherever `atoms` show up in a row, they have to be one of the sequences in `allowed`,
+    like a vowel and a glide only as /ai̯/, /ei̯/, or /oi̯/. A Form without the sequence passes.
+
     A switched-off constraint stays in the list, but the check and the Word Generator ignore it.
     """
 
     def __init__(self, id: int, phonotactics: "Phonotactics", atoms: tuple[ConstraintAtom, ...],
                  part: SyllablePart | None, position: SyllablePosition, across_boundaries: bool,
                  mode: ConstraintMode, enabled: bool = True, target: ConstraintAtom | None = None,
-                 target_part: SyllablePart | None = None, feature: IPAFeature = IPAFeature.PLACE):
+                 target_part: SyllablePart | None = None, feature: IPAFeature = IPAFeature.PLACE,
+                 allowed: Iterable[tuple[ConstraintAtom, ...]] = ()):
         self._id = id
         self._phonotactics = phonotactics
         self.atoms = atoms
@@ -154,6 +197,7 @@ class PhonotacticConstraint:
         self.target = target
         self.target_part = target_part
         self.feature = feature
+        self.allowed = tuple(tuple(sequence) for sequence in allowed)
 
     @property
     def id(self) -> int:
@@ -169,9 +213,13 @@ class PhonotacticConstraint:
             SyllablePosition.LAST: "the last syllable",
             SyllablePosition.ONLY: "the only syllable",
             SyllablePosition.NON_FIRST: "a non-first syllable",
+            SyllablePosition.NON_LAST: "any syllable except the last",
         }
         if self.mode is ConstraintMode.MATCH:
             return self._describe_match(positions[self.position])
+        if self.mode is ConstraintMode.LIMIT:
+            allowed = ", ".join(" ".join(str(atom) for atom in choice) for choice in self.allowed)
+            return f"only allow {sequence} as {allowed} in {location.lower()} of {positions[self.position]}"
         action = "only allow" if self.mode is ConstraintMode.ALLOW else "ban"
         return f"{action} {sequence} in {location.lower()} of {positions[self.position]}"
 
@@ -183,7 +231,10 @@ class PhonotacticConstraint:
         else:
             where = f"{self.target_part} of the same syllable" if self.target_part is not None else "the rest of the syllable"
         second = where if self.target is None else f"{self._name(self.target)} in {where}"
-        text = f"{first} matches {self.feature} of {second}"
+        if self.feature is IPAFeature.PHONEME:
+            text = f"{first} is the same Phoneme as {second}"
+        else:
+            text = f"{first} matches {self.feature} of {second}"
         if self.position is not SyllablePosition.ANY:
             text += f", in {position}"
         return text
@@ -199,50 +250,82 @@ class PhonotacticConstraint:
     def matches(self, syllables: list["Syllable"]) -> bool:
         return self.where(syllables) is not None
 
-    def where(self, syllables: list["Syllable"]) -> int | None:
+    def where(self, syllables: list["Syllable"], count: int | None = None) -> int | None:
         """Find the index of the first syllable that breaks this constraint, or None if it isn't broken.
 
         For a sequence that crosses syllable boundaries, it's the syllable the sequence starts in.
+        `count` is how many syllables the whole Form will have, when `syllables` are only its start.
         """
         if not syllables or not self.atoms:
             return None
-        selected = [
-            index for index in range(len(syllables))
-            if self.position is SyllablePosition.ANY
-            or self.position is SyllablePosition.FIRST and index == 0
-            or self.position is SyllablePosition.LAST and index == len(syllables) - 1
-            or self.position is SyllablePosition.ONLY and len(syllables) == 1
-            or self.position is SyllablePosition.MIDDLE and 0 < index < len(syllables) - 1
-            or self.position is SyllablePosition.NON_FIRST and index > 0
-        ]
+        if count is None:
+            count = len(syllables)
         if self.mode is ConstraintMode.MATCH:
-            return self._where_match(syllables, selected)
-        if self.mode is ConstraintMode.ALLOW:
-            for index in selected:
-                syllable = syllables[index]
-                sequence = syllable.phonemes if self.part is None else syllable._in(self.part)
-                if len(sequence) != len(self.atoms) or not all(
-                    atom.matches(symbol, self._phonotactics)
-                    for atom, symbol in zip(self.atoms, sequence)
-                ):
+            return self._where_match(syllables, [i for i in range(len(syllables)) if self.position.includes(i, count)])
+        for index, sequence, owners in self._sequences([(s.phonemes, s.parts) for s in syllables], count):
+            if self.mode is ConstraintMode.ALLOW:
+                if len(sequence) != len(self.atoms) or not self._fits(self.atoms, sequence):
                     return index
-            return None
-        if self.part is None and self.across_boundaries:
-            starts = [0] if self.position is SyllablePosition.ANY else selected
-            for start in starts:
-                # Run the syllables together, but remember which one each Phoneme came from.
-                owners = [index for index in range(start, len(syllables)) for _ in syllables[index].phonemes]
-                sequence = tuple(symbol for syllable in syllables[start:] for symbol in syllable.phonemes)
-                found = self._find(sequence)
-                if found is not None:
-                    return owners[found]
-            return None
-        for index in selected:
-            syllable = syllables[index]
-            sequence = syllable.phonemes if self.part is None else syllable._in(self.part)
-            if self._find(sequence) is not None:
-                return index
+                continue
+            for start in self._starts(sequence, owners, count):
+                found = sequence[start:start + len(self.atoms)]
+                if self._fits(self.atoms, found) and not (
+                        self.mode is ConstraintMode.LIMIT and any(self._fits(choice, found) for choice in self.allowed)):
+                    return owners[start]
         return None
+
+    def unfillable(self, shapes: "list[Shape]", count: int) -> "dict[tuple[int, int], frozenset[str]]":
+        """Find Phonemes that would break this constraint in a position, whichever Phonemes go in the positions before it.
+
+        It gives a set for each position it finds, by the index of its syllable and its index there.
+        The Word Generator uses it to skip shapes that could never be filled, since one with a position that nothing can go in is no use.
+        It only finds the simple cases, so an empty answer doesn't mean the shapes can be filled.
+        """
+        if self.mode is ConstraintMode.MATCH:
+            return {}
+        atoms = [atom.symbols(self._phonotactics) for atom in self.atoms]
+        allowed = [[atom.symbols(self._phonotactics) for atom in choice] for choice in self.allowed]
+        found: dict[tuple[int, int], frozenset[str]] = {}
+        # Keep where each position is next to its Phonemes, since a part leaves some positions out.
+        placed = [(tuple(((i, j), symbols) for j, symbols in enumerate(positions)), parts) for i, (positions, parts) in enumerate(shapes)]
+        for _index, sequence, owners in self._sequences(placed, count):
+            if self.mode is ConstraintMode.ALLOW:
+                fits = len(sequence) == len(atoms)
+                for i, (place, symbols) in enumerate(sequence):
+                    found[place] = found.get(place, frozenset()) | (symbols - atoms[i] if fits else symbols)
+                continue
+            for start in self._starts(sequence, owners, count):
+                *before, (place, symbols) = sequence[start:start + len(atoms)]
+                if not all(here <= atom for atom, (_, here) in zip(atoms, before)):
+                    continue
+                banned = symbols & atoms[-1]
+                for choice in allowed:
+                    if not any(atom.isdisjoint(here) for atom, (_, here) in zip(choice, before)):
+                        banned -= choice[-1]
+                found[place] = found.get(place, frozenset()) | banned
+        return found
+
+    def _sequences(self, syllables: list[tuple[tuple, tuple]], count: int) -> Iterator[tuple[int, tuple, list[int]]]:
+        # Get each run of sounds to look at, with the syllable it starts in and the one each sound is in.
+        # `syllables` are (sounds, parts) pairs. An allow constraint is about one syllable at a time, even with nothing in it.
+        if self.mode is not ConstraintMode.ALLOW and self.part is None and self.across_boundaries:
+            # Run the syllables together, but remember which one each Phoneme came from.
+            yield (0, tuple(sound for sounds, _ in syllables for sound in sounds),
+                   [index for index, (sounds, _) in enumerate(syllables) for _ in sounds])
+            return
+        for index, (sounds, parts) in enumerate(syllables):
+            if self.position.includes(index, count):
+                sequence = tuple(sound for sound, part in zip(sounds, parts) if self.part is None or part is self.part)
+                yield index, sequence, [index] * len(sequence)
+
+    def _starts(self, sequence: tuple, owners: list[int], count: int) -> Iterator[int]:
+        # Where the atoms could start in a sequence. Only the syllable they start in has to be at this constraint's position.
+        for start in range(len(sequence) - len(self.atoms) + 1):
+            if self.position.includes(owners[start], count):
+                yield start
+
+    def _fits(self, atoms: tuple[ConstraintAtom, ...], sequence: tuple[str, ...]) -> bool:
+        return all(atom.matches(symbol, self._phonotactics) for atom, symbol in zip(atoms, sequence))
 
     def _where_match(self, syllables: list["Syllable"], selected: list[int]) -> int | None:
         # Look at each Phoneme in the first spot, then find its partner and see if they share the feature.
@@ -273,13 +356,6 @@ class PhonotacticConstraint:
             if (self.target_part is None or part is self.target_part) and (
                     self.target is None or self.target.matches(symbol, self._phonotactics)):
                 return symbol
-        return None
-
-    def _find(self, sequence: tuple[str, ...]) -> int | None:
-        # Find where the atoms first show up in a row in the sequence.
-        for start in range(len(sequence) - len(self.atoms) + 1):
-            if all(atom.matches(symbol, self._phonotactics) for atom, symbol in zip(self.atoms, sequence[start:start + len(self.atoms)])):
-                return start
         return None
 
 def parse_notation(notation: str) -> list[tuple[str, bool]]:
@@ -339,14 +415,18 @@ class SyllableStructure:
     """The allowed shape of a syllable, written like (C)V(C).
 
     It's stored as its notation, so the labels are looked up again each time it's used.
-    It also keeps which positions can hold a long Phoneme, by their index in the notation.
+    It also keeps which positions can hold a long Phoneme, by their index in the notation,
+    and an optional frequency, for how often the Word Generator picks it.
     """
 
-    def __init__(self, id: int, phonotactics: "Phonotactics", notation: str, long_positions: Iterable[int] = ()):
+    def __init__(self, id: int, phonotactics: "Phonotactics", notation: str, long_positions: Iterable[int] = (),
+                 frequency: float | None = None):
         self._id = id
         self._phonotactics = phonotactics
         self._notation = notation
         self._long_positions = frozenset(long_positions)
+        self._frequency: float | None = None
+        self.frequency = frequency
 
     @property
     def id(self) -> int:
@@ -384,6 +464,25 @@ class SyllableStructure:
         if any(i < 0 or i >= count for i in indexes):
             raise ValueError(f"{self._notation} only has {count} positions")
         self._long_positions = indexes
+
+    @property
+    def frequency(self) -> float | None:
+        """How common the structure is in generated Forms, as a weight, or None if it hasn't been set, which counts as 1.
+
+        Checking a Form ignores it, so a rare structure is still allowed.
+        """
+        return self._frequency
+
+    @frequency.setter
+    def frequency(self, frequency: float | None):
+        """
+        :raises ValueError: If it isn't a positive number.
+        """
+        if frequency is not None:
+            frequency = float(frequency)
+            if not 0 < frequency < float("inf"):
+                raise ValueError(f"A Syllable Structure's frequency has to be a positive number, not {frequency:g}")
+        self._frequency = frequency
 
     def allows_length(self, index: int) -> bool:
         return index in self._long_positions
@@ -575,6 +674,8 @@ class Phonotactics:
             raise ValueError("A Phonotactic Constraint needs at least one Phoneme or Phoneme Class")
         if mode is ConstraintMode.MATCH:
             raise ValueError("Use add_match_constraint for a constraint that matches an IPA feature")
+        if mode is ConstraintMode.LIMIT:
+            raise ValueError("Use add_limit_constraint for a constraint that limits a sequence to a list")
         for atom in atoms:
             self._check_atom(atom)
         constraint = PhonotacticConstraint(self._new_id(), self, tuple(atoms), part, position, across_boundaries, mode)
@@ -597,6 +698,34 @@ class Phonotactics:
             self._check_atom(target)
         constraint = PhonotacticConstraint(self._new_id(), self, (atom,), part, position, across_boundaries,
                                            ConstraintMode.MATCH, True, target, target_part, feature)
+        self._constraints.append(constraint)
+        return constraint
+
+    def add_limit_constraint(self, atoms: Iterable[ConstraintAtom], allowed: Iterable[Iterable[ConstraintAtom]],
+                             part: SyllablePart | None = None, position: SyllablePosition = SyllablePosition.ANY,
+                             across_boundaries: bool = True) -> PhonotacticConstraint:
+        """Add a rule that a sequence can only be one of a list, like a vowel and a glide only as /ai̯/, /ei̯/, or /oi̯/.
+
+        :raises ValueError: If there's no sequence or nothing allowed, a Phoneme or Phoneme Class isn't in this Language,
+            or something allowed doesn't fit the sequence.
+        """
+        atoms = tuple(atoms)
+        choices = tuple(tuple(choice) for choice in allowed)
+        if not atoms:
+            raise ValueError("A Phonotactic Constraint needs at least one Phoneme or Phoneme Class")
+        if not choices:
+            raise ValueError("List at least one sequence to allow, or ban the sequence instead")
+        for atom in (*atoms, *(atom for choice in choices for atom in choice)):
+            self._check_atom(atom)
+        sequence = " ".join(str(atom) for atom in atoms)
+        for choice in choices:
+            text = " ".join(str(atom) for atom in choice)
+            if len(choice) != len(atoms):
+                raise ValueError(f"{text} has {len(choice)} sounds, but {sequence} has {len(atoms)}")
+            if any(atom.symbols(self).isdisjoint(allowed_atom.symbols(self)) for atom, allowed_atom in zip(atoms, choice)):
+                raise ValueError(f"{text} isn't a kind of {sequence}")
+        constraint = PhonotacticConstraint(self._new_id(), self, atoms, part, position, across_boundaries,
+                                           ConstraintMode.LIMIT, allowed=choices)
         self._constraints.append(constraint)
         return constraint
 
@@ -736,8 +865,9 @@ class Phonotactics:
 
         The syllables carry the Language's Suprasegmentals, so write them with `write_syllables` to show the marks.
         ``syllable_range`` is an inclusive minimum and maximum. Forms in ``existing`` are
-        skipped, and ``seed`` makes the batch repeatable, free stress included. A ValueError is raised when
-        the requested batch cannot be produced before the attempt limit.
+        skipped, and ``seed`` makes the batch repeatable, free stress included. A Syllable Structure's frequency says
+        how often it's picked. A ValueError is raised when the requested batch cannot be produced before the attempt limit,
+        or when the search goes on too long without finding a new Form.
         """
         if count < 0:
             raise ValueError("The number of Forms can't be negative")
@@ -761,14 +891,30 @@ class Phonotactics:
         found = set(existing or ())
         result: list[list[Syllable]] = []
         rng = random.Random(seed)
+        # Only weigh the structures when one has a frequency, so other Languages get the same Forms as before.
+        frequencies = None
+        if any(structure.frequency is not None for structure in usable):
+            frequencies = [1.0 if structure.frequency is None else structure.frequency for structure in usable]
+        gave_up = wasted = 0
         for _ in range(attempt_limit):
             if len(result) == count:
                 return result
-            chosen = [rng.choice(usable) for _ in range(rng.randint(minimum, maximum))]
+            length = rng.randint(minimum, maximum)
+            chosen = [rng.choice(usable) for _ in range(length)] if frequencies is None else rng.choices(usable, frequencies, k=length)
             variants = [self._generation_variants(structure, rng) for structure in chosen]
-            generated_syllables = self._fill_syllables(chosen, variants, weights, rng, found)
+            search = _Search(FIRST_SEARCH_STEPS * 2 ** (gave_up // SEARCHES_PER_LIMIT))
+            try:
+                generated_syllables = self._fill_syllables(chosen, variants, weights, rng, found, search)
+            except _OutOfSteps:
+                generated_syllables = None
+                gave_up += 1
             if generated_syllables is None:
+                wasted += search.steps
+                if wasted >= MAX_SEARCH_STEPS:
+                    raise ValueError(f"Couldn't generate {count} Forms: the search found {len(result)}, then went on too long "
+                                     "without a new one. The Phonotactics may allow too few Forms")
                 continue
+            gave_up = wasted = 0
             form = _form_of(generated_syllables)
             if form not in found:
                 found.add(form)
@@ -791,18 +937,41 @@ class Phonotactics:
 
     def _fill_syllables(self, structures: list[SyllableStructure], variants: list[list[list[int]]],
                         weights: dict[str, float], rng: random.Random,
-                        excluded: set[Form] | None = None) -> list[Syllable] | None:
-        """Find one valid set of syllables for selected structures by backtracking."""
+                        excluded: set[Form], search: "_Search") -> list[Syllable] | None:
+        """Find one valid set of syllables for selected structures by backtracking.
+
+        :raises _OutOfSteps: If `search` runs out first.
+        """
         selected: list[tuple[SyllableStructure, list[int]]] = []
+        shapes: list[Shape] = []
+        constraints = [constraint for constraint in self._constraints if constraint.enabled]
+        all_positions = [structure.positions for structure in structures]
+
+        def unfillable() -> bool:
+            # Put together what every constraint rules out, since several can leave a position empty between them.
+            banned: dict[tuple[int, int], frozenset[str]] = {}
+            for constraint in constraints:
+                for place, symbols in constraint.unfillable(shapes, len(structures)).items():
+                    banned[place] = banned.get(place, frozenset()) | symbols
+            return any(shapes[i][0][j] <= symbols for (i, j), symbols in banned.items())
 
         def choose_variants(index: int) -> list[Syllable] | None:
             if index == len(variants):
                 return fill_phonemes(0, [])
             structure = structures[index]
             for positions in variants[index]:
+                search.step()
+                here = [all_positions[index][i] for i in positions]
+                shapes.append((tuple(frozenset(p.phoneme_class.symbols if p.phoneme_class is not None else ()) for p in here),
+                               tuple(p.part for p in here)))
+                # Skip shapes that can't be filled, so we don't try every Phoneme in them to find that out.
+                if unfillable():
+                    shapes.pop()
+                    continue
                 selected.append((structure, positions))
                 answer = choose_variants(index + 1)
                 selected.pop()
+                shapes.pop()
                 if answer is not None:
                     return answer
             return None
@@ -810,9 +979,12 @@ class Phonotactics:
         def fill_phonemes(index: int, syllables: list[Syllable]) -> list[Syllable] | None:
             if index == len(selected):
                 form = _form_of(syllables)
-                return syllables if form not in (excluded or set()) and not self.check(form) else None
+                if form in excluded:
+                    return None
+                search.step(CHECK_STEPS)
+                return syllables if not self.check(form) else None
             structure, position_indexes = selected[index]
-            positions = structure.positions
+            positions = all_positions[index]
             classes = [positions[i].phoneme_class for i in position_indexes]
             if any(phoneme_class is None for phoneme_class in classes):
                 return None
@@ -836,17 +1008,15 @@ class Phonotactics:
                         return None
                     syllable = Syllable(tuple(chosen), structure, tuple(position_indexes),
                                         tuple(part for part in parts if part is not None), long=long)
-                    # Match constraints can be checked early too, since a pair only counts once both its syllables are here.
-                    if any(
-                        constraint.enabled and constraint.mode in (ConstraintMode.BAN, ConstraintMode.MATCH)
-                        and constraint.matches(syllables + [syllable])
-                        for constraint in self._constraints
-                    ):
+                    # Check the constraints on what's here so far. A match pair only counts once both its syllables are here.
+                    so_far = syllables + [syllable]
+                    if any(constraint.where(so_far, len(selected)) is not None for constraint in constraints):
                         return None
-                    return fill_phonemes(index + 1, syllables + [syllable])
+                    return fill_phonemes(index + 1, so_far)
                 options = list(symbols[position])
                 options.sort(key=lambda symbol: -math.log(max(rng.random(), 1e-12)) / weights[symbol])
                 for symbol in options:
+                    search.step()
                     chosen.append(symbol)
                     answer = fill_position(position + 1)
                     chosen.pop()
@@ -918,9 +1088,9 @@ class Phonotactics:
             raise ValueError(f"There's already a Syllable Structure {notation}")
         return notation
 
-    def _restore(self, id: int, notation: str, long_positions: Iterable[int] = ()) -> SyllableStructure:
+    def _restore(self, id: int, notation: str, long_positions: Iterable[int] = (), frequency: float | None = None) -> SyllableStructure:
         # Put back a structure, keeping its ID. Loaded ones aren't checked, since a Class might have been relabelled since.
-        structure = SyllableStructure(id, self, notation, long_positions)
+        structure = SyllableStructure(id, self, notation, long_positions, frequency)
         self._structures.append(structure)
         return structure
 
@@ -928,14 +1098,30 @@ class Phonotactics:
                             position: SyllablePosition, across_boundaries: bool,
                             mode: ConstraintMode, enabled: bool = True, target: ConstraintAtom | None = None,
                             target_part: SyllablePart | None = None,
-                            feature: IPAFeature = IPAFeature.PLACE) -> PhonotacticConstraint:
+                            feature: IPAFeature = IPAFeature.PLACE,
+                            allowed: Iterable[tuple[ConstraintAtom, ...]] = ()) -> PhonotacticConstraint:
         constraint = PhonotacticConstraint(id, self, atoms, part, position, across_boundaries, mode, enabled,
-                                           target, target_part, feature)
+                                           target, target_part, feature, allowed)
         self._constraints.append(constraint)
         return constraint
 
     def __iter__(self) -> Iterator[SyllableStructure]:
         return iter(list(self._structures))
+
+class _OutOfSteps(Exception):
+    """The Word Generator's search for one Form used up its steps."""
+
+class _Search:
+    """Counts the steps of one search in the Word Generator, and stops it when it goes on too long."""
+
+    def __init__(self, limit: int):
+        self.limit = limit
+        self.steps = 0
+
+    def step(self, count: int = 1):
+        self.steps += count
+        if self.steps > self.limit:
+            raise _OutOfSteps
 
 def _form_of(syllables: list[Syllable]) -> Form:
     # Join syllables back into a Form, with the ː on long Phonemes.

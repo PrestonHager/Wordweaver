@@ -5,12 +5,12 @@
 from typing import Literal
 
 from phoneme_classes import PhonemeClass
-from phonotactics import StressRule
+from phonotactics import ConstraintAtom, ConstraintMode, IPAFeature, PhonotacticConstraint, StressRule, SyllablePart, SyllablePosition, SyllableStructure
 from wordweaver_project import Language, LanguageKind
 from wwapi._base import Base, descriptor_pairs, model_errors, mutation, operation
 from wwapi.errors import Invalid, NotFound
 from wwapi.resolve import Ref, candidates, enum_name, parse_enum, resolve
-from wwapi.shapes import allophone_rule_shape, class_shape, language_shape, link_shape
+from wwapi.shapes import allophone_rule_shape, class_shape, constraint_shape, language_shape, link_shape, phonotactics_shape, syllable_structure_shape
 
 # What `stress` takes to turn Stress off.
 NO_STRESS = "none"
@@ -76,7 +76,7 @@ class LanguagesMixin(Base):
 
     @mutation
     def set_language(self, name: Ref, kind: str | None = None, description: str | None = None, stress: str | None = None,
-                     rename: str | None = None, descriptors: list[dict] | None = None) -> dict:
+                     rename: str | None = None, descriptors: list[dict] | None = None, length: bool | None = None) -> dict:
         """Edit a Language's settings. Leave out what shouldn't change.
 
         :param name: The Language's name or ID.
@@ -86,6 +86,7 @@ class LanguagesMixin(Base):
         :param rename: A new name, which no other Language may have.
         :param descriptors: Its Descriptors, which replace the ones it has, in this order, each like {"name": "Era", "value": "Bronze Age"}.
             They're apart from the description, which stays. [] takes them all off.
+        :param length: Whether it uses Length, long Phonemes like aː. `set_syllable_structure` says which positions can be long.
         """
         language = self._language(name)
         pairs = descriptor_pairs(descriptors) if descriptors is not None else None
@@ -106,6 +107,8 @@ class LanguagesMixin(Base):
             language.suprasegmentals.stress = rule is not None
             if rule is not None:
                 language.phonotactics.stress_rule = rule
+        if length is not None:
+            language.suprasegmentals.length = length
         if new_name is not None:
             language.name = new_name
         return language_shape(self._project, language)
@@ -234,16 +237,24 @@ class LanguagesMixin(Base):
         return {"removed": phoneme_class.name, "language": target.name}
 
     @mutation
-    def add_syllable_structure(self, language: Ref, notation: str) -> dict:
+    def add_syllable_structure(self, language: Ref, notation: str, long_positions: list[int] | None = None,
+                               frequency: float | None = None) -> dict:
         """Add a Syllable Structure to a Language's Phonotactics.
 
         :param language: The Language's name or ID.
         :param notation: The structure in Class labels, with optional parts in brackets, like "(C)V(C)".
+        :param long_positions: Which positions can hold a long Phoneme, counting from 0, when the Language uses Length.
+        :param frequency: How common it is in generated Forms, as a weight. 1 is normal, and 0.05 is rare.
         """
         target = self._language(language)
         with model_errors():
             structure = target.phonotactics.add_syllable_structure(notation)
-        return {"language": target.name, "notation": structure.notation,
+            try:
+                self._change_structure(structure, long_positions, frequency)
+            except ValueError:
+                target.phonotactics.remove_syllable_structure(structure)
+                raise
+        return {"language": target.name, **syllable_structure_shape(structure),
                 "syllable_structures": [s.notation for s in target.phonotactics.syllable_structures]}
 
     @mutation
@@ -254,12 +265,138 @@ class LanguagesMixin(Base):
         :param notation: The structure, written as it's listed, like "(C)V(C)".
         """
         target = self._language(language)
-        structures = target.phonotactics.syllable_structures
+        target.phonotactics.remove_syllable_structure(self._structure(target, notation))
+        return {"language": target.name, "syllable_structures": [s.notation for s in target.phonotactics.syllable_structures]}
+
+    @mutation
+    def set_syllable_structure(self, language: Ref, notation: str, new_notation: str | None = None,
+                               long_positions: list[int] | None = None, frequency: float | None = None) -> dict:
+        """Edit a Syllable Structure. Leave out what shouldn't change.
+
+        :param language: The Language's name or ID.
+        :param notation: The structure, written as it's listed, like "(C)V(C)".
+        :param new_notation: What to change it to. Positions that keep their label keep their Length.
+        :param long_positions: Which positions can hold a long Phoneme, counting from 0, so [1] is the V of "(C)V(C)". [] allows none.
+            It only matters when the Language uses Length, which `set_language` turns on.
+        :param frequency: How common it is in generated Forms, as a weight. 1 is normal, and 0.05 is rare.
+        """
+        target = self._language(language)
+        structure = self._structure(target, notation)
+        old = (structure.notation, structure.long_positions, structure.frequency)
+        with model_errors():
+            try:
+                if new_notation is not None:
+                    structure.notation = new_notation
+                self._change_structure(structure, long_positions, frequency)
+            except ValueError:
+                # Put back anything that changed first, so a mistake leaves the structure as it was.
+                structure._notation, structure.long_positions, structure.frequency = old
+                raise
+        return {"language": target.name, **syllable_structure_shape(structure)}
+
+    @operation("read")
+    def phonotactics(self, language: Ref) -> dict:
+        """A Language's Phonotactics: its Syllable Structures with their Length and frequency, its Phonotactic Constraints with their IDs,
+        and whether it uses Stress and Length.
+
+        :param language: The Language's name or ID.
+        """
+        return phonotactics_shape(self._language(language))
+
+    @mutation
+    def add_constraint(self, language: Ref, sequence: list[str], mode: str = "ban", part: str | None = None, position: str = "any",
+                       across_boundaries: bool = True, allowed: list[list[str]] | None = None, feature: str = "place",
+                       target: str | None = None, target_part: str | None = None) -> dict:
+        """Add a Phonotactic Constraint, a rule about which Phonemes can go where. Give each sound as a Phoneme, or a Class's label or name.
+
+        :param language: The Language's name or ID.
+        :param sequence: The sounds in a row that it's about, like ["l", "k"] or ["N"]. A "match" takes just one.
+        :param mode: "ban" the sequence, "allow" nothing else in that part, "limit" the sequence to the ones in `allowed`,
+            or make its sound "match" a later one.
+        :param part: The syllable part it's in: "onset", "nucleus" or "coda". Leave it out for anywhere.
+        :param position: Which syllables it's about: "any", "first", "middle", "last", "only", "non-first" or "non-last".
+            A one-syllable word's syllable is both first and last.
+        :param across_boundaries: Whether a sequence can run into the next syllable. For a "match", whether the later sound is in the next
+            syllable, and not in the same one.
+        :param allowed: For "limit", what the sequence can be, like [["a", "i̯"], ["e", "i̯"]] for ["V", "G"].
+        :param feature: For "match", what the two sounds share: "place", or "phoneme" when they have to be the same Phoneme.
+        :param target: For "match", which later sound it has to match. Leave it out for any Phoneme.
+        :param target_part: For "match", the syllable part the later sound is in. Leave it out for anywhere.
+        """
+        owner = self._language(language)
+        kind = parse_enum("constraint mode", ConstraintMode, mode)
+        where = parse_enum("syllable part", SyllablePart, part) if part is not None else None
+        which = parse_enum("syllable position", SyllablePosition, position)
+        shared = parse_enum("feature", IPAFeature, feature)
+        target_where = parse_enum("syllable part", SyllablePart, target_part) if target_part is not None else None
+        if allowed is not None and kind is not ConstraintMode.LIMIT:
+            raise Invalid("Only a \"limit\" constraint takes `allowed`")
+        if kind is not ConstraintMode.MATCH and (target is not None or target_part is not None or shared is not IPAFeature.PLACE):
+            raise Invalid("Only a \"match\" constraint takes `feature`, `target` and `target_part`")
+        atoms = [self._atom(owner, sound) for sound in sequence]
+        rules = owner.phonotactics
+        with model_errors():
+            if kind is ConstraintMode.MATCH:
+                if len(atoms) != 1:
+                    raise Invalid("A \"match\" constraint takes one sound in `sequence`")
+                constraint = rules.add_match_constraint(atoms[0], where, self._atom(owner, target) if target is not None else None,
+                                                        target_where, shared, which, across_boundaries)
+            elif kind is ConstraintMode.LIMIT:
+                choices = [[self._atom(owner, sound) for sound in choice] for choice in allowed or []]
+                constraint = rules.add_limit_constraint(atoms, choices, where, which, across_boundaries)
+            else:
+                constraint = rules.add_constraint(atoms, where, which, across_boundaries, kind)
+        return {"language": owner.name, **constraint_shape(constraint)}
+
+    @mutation
+    def set_constraint(self, language: Ref, constraint: int, enabled: bool) -> dict:
+        """Switch a Phonotactic Constraint on or off. A switched-off one stays in the list, but nothing follows it.
+
+        :param language: The Language's name or ID.
+        :param constraint: The constraint's ID, from `phonotactics`.
+        :param enabled: Whether it's on.
+        """
+        owner = self._language(language)
+        found = self._constraint(owner, constraint)
+        found.enabled = enabled
+        return {"language": owner.name, **constraint_shape(found)}
+
+    @mutation
+    def remove_constraint(self, language: Ref, constraint: int) -> dict:
+        """Remove a Phonotactic Constraint.
+
+        :param language: The Language's name or ID.
+        :param constraint: The constraint's ID, from `phonotactics`.
+        """
+        owner = self._language(language)
+        found = self._constraint(owner, constraint)
+        owner.phonotactics.remove_constraint(found)
+        return {"removed": str(found), "language": owner.name}
+
+    def _structure(self, language: Language, notation: str) -> SyllableStructure:
+        structures = language.phonotactics.syllable_structures
         structure = next((s for s in structures if s.notation == notation.strip()), None)
         if structure is None:
-            raise NotFound(f"{target.name} has no Syllable Structure {notation}. It has: {candidates(structures, lambda s: s.notation)}")
-        target.phonotactics.remove_syllable_structure(structure)
-        return {"language": target.name, "syllable_structures": [s.notation for s in target.phonotactics.syllable_structures]}
+            raise NotFound(f"{language.name} has no Syllable Structure {notation}. It has: {candidates(structures, lambda s: s.notation)}")
+        return structure
+
+    def _change_structure(self, structure: SyllableStructure, long_positions: list[int] | None, frequency: float | None):
+        if long_positions is not None:
+            structure.long_positions = long_positions
+        if frequency is not None:
+            structure.frequency = frequency
+
+    def _constraint(self, language: Language, id: int) -> PhonotacticConstraint:
+        return resolve("Phonotactic Constraint", language.phonotactics.constraints, id, name=str, where=f" in {language.name}")
+
+    def _atom(self, language: Language, sound: str) -> ConstraintAtom:
+        # A Class by its label or name, or else a Phoneme, like a context takes them.
+        side = self._side(language, sound)
+        if isinstance(side, PhonemeClass):
+            return ConstraintAtom(side.label or side.name, True)
+        # The model says so if it isn't in the Language.
+        phoneme = language.inventory.get(sound.strip())
+        return ConstraintAtom(phoneme.symbol if phoneme is not None else sound.strip(), False)
 
     @mutation
     def add_allophone_rule(self, language: Ref, phoneme: str, allophone: str, before: str | None = None, after: str | None = None) -> dict:

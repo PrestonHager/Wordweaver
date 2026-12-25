@@ -216,10 +216,10 @@ def copy_sounds(parent: "Language", language: "Language", new_id):
                                                             parent.suprasegmentals.length)
     phonotactics.stress_rule = source.stress_rule
     for structure in source.syllable_structures:
-        phonotactics._restore(new_id(), structure.notation, structure.long_positions)
+        phonotactics._restore(new_id(), structure.notation, structure.long_positions, structure.frequency)
     for c in source.constraints:
         phonotactics._restore_constraint(new_id(), c.atoms, c.part, c.position, c.across_boundaries, c.mode, c.enabled,
-                                         c.target, c.target_part, c.feature)
+                                         c.target, c.target_part, c.feature, c.allowed)
 
 def _moving_exceptions(descents: "Descents", descent: "Descent", stage: IntermediateStage | None,
                        first_stages: "list[IntermediateStage] | None"=None) -> "list[tuple[EntryException, int | None]]":

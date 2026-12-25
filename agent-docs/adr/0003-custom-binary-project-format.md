@@ -30,6 +30,8 @@ The format has to be extendable, so new versions of the app can add to the model
 - A major bump changes the layout, and the loader migrates older files forward one version at a time.
   Saving always writes the newest version.
 - An app refuses to open a file with a newer major version than it knows about.
+- A new value for an existing enum isn't a minor change by itself, since an older app can report the file as damaged.
+  Write a value the older app knows, and put the new one in a new optional field, like `PhonotacticConstraint.newer` (#363).
 - The first release of this format is v1.
   Files from before it aren't supported.
 

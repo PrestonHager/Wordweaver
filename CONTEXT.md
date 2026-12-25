@@ -94,6 +94,7 @@ _Avoid_: Constraints (on its own), syllable rules
 The allowed shape of a syllable, like `(C)V(C)`, built from Onset, Nucleus, and Coda positions that each draw from a Phoneme Class.
 Each position is written as a Class's short label, parentheses make it optional, and positions next to each other make a cluster, like `(C)(C)V`.
 Checking a Form splits it into syllables by maximal Onset, and a Form that can't be split breaks the Phonotactics.
+It can have a frequency, a weight like a Phoneme Frequency for how often the Word Generator picks it. Checking a Form ignores it.
 _Avoid_: Syllable pattern, template, constraint
 
 **Onset**, **Nucleus**, **Coda**:
@@ -103,7 +104,8 @@ A Nucleus needs at least one syllabic vowel. A non-syllabic vowel like /e̯/ fil
 **Phonotactic Constraint**:
 A rule that bans or limits which Phonemes can appear where, such as "no /ŋ/ in an Onset" or "no stops in a word's last Coda".
 A constraint can depend on where the syllable sits in the word.
-A constraint can also require two spots to share an IPA feature, like "a Coda nasal matches the place of the next Onset".
+A constraint can also require two spots to share an IPA feature, like "a Coda nasal matches the place of the next Onset", or to be the same Phoneme.
+And it can limit a sequence to a list, like "a vowel and a glide only as /ai̯/ or /ei̯/".
 _Avoid_: Phonemic constraint, restriction
 
 ## Words
@@ -194,7 +196,7 @@ It gets the source Entry's Definitions, and the Morphemes are its Morpheme break
 _Avoid_: Loan translation (fine as a plain-language label)
 
 **Word Generator**:
-The tool that invents new Forms that follow a Language's Phonotactics and Phoneme Frequencies, skipping Forms already in the Lexicon.
+The tool that invents new Forms that follow a Language's Phonotactics, Phoneme Frequencies, and Syllable Structure frequencies, skipping Forms already in the Lexicon.
 _Avoid_: Phoneme generator, randomizer
 
 ## Grammar
