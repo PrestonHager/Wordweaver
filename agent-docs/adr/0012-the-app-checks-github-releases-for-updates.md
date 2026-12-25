@@ -36,5 +36,6 @@ and never send anything about the user's Projects, which may be unpublished conl
 
 ## Not decided here
 
-- **Installing updates from inside the app is #349.** This check only tells you, and you download and install the new build yourself.
+- **Installing updates from inside the app is [ADR 0014](0014-each-os-installs-updates-with-its-own-library.md).** It builds on this check.
+  It also added **Include Pre-releases**, which asks for `/releases?per_page=20` instead, since `releases/latest` never has one.
 - Signing the builds is #350.

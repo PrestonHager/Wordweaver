@@ -9,10 +9,14 @@ authors = [
     {name = "Preston Hager", email = "preston@prestonhager.com"}
 ]
 dependencies = [
+    # Checks the signature of an AppImage's update. Sparkle and WinSparkle check their own (ADR 0014).
+    "cryptography>=46.0.0; sys_platform == 'linux'",
     "fonttools>=4.69.1",
     "ipa3>=0.1.0",
     "platformdirs>=4.14.5",
     "protobuf>=7.36.2",
+    # Loads Sparkle, which updates the macOS app (ADR 0014).
+    "pyobjc-core>=12.0; sys_platform == 'darwin'",
     "pyqt6>=6.12.1",
     "reportlab>=5.1.2",
     "skia-pathops>=0.9.2",
@@ -68,6 +72,8 @@ fr-core-news-sm = { url = "https://github.com/explosion/spacy-models/releases/do
 [dependency-groups]
 # PyInstaller builds the release executables (Wordweaver.spec); flake8 and pylint lint in CI.
 dev = [
+    # Signs updates in the release workflow (packaging/make_appcast.py). The tests use it on every OS.
+    "cryptography>=46.0.0",
     "flake8>=7.3.0",
     "pyinstaller>=6.22.3",
     "pylint>=3.0.0",

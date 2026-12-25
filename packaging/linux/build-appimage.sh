@@ -16,7 +16,8 @@ APPIMAGETOOL_SHA256="ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb3
 RUNTIME_URL="https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64"
 RUNTIME_SHA256="2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d"
 
-# AppImage update tools (#349) read this from the AppImage to find the newest release's .zsync file.
+# AppImage update tools, like Gear Lever, read this from the AppImage to find the newest release's .zsync file.
+# The app itself (src/updater_linux.py) says which release's file it wants.
 UPDATE_INFORMATION="gh-releases-zsync|PrestonHager|Wordweaver|latest|Wordweaver-*-linux-x86_64.AppImage.zsync"
 
 ID="com.prestonhager.wordweaver"
@@ -45,6 +46,12 @@ rm -rf "$APPDIR"
 mkdir -p "$APPDIR/usr/lib" "$APPDIR/usr/share/applications" "$APPDIR/usr/share/metainfo" "$APPDIR/usr/share/mime/packages" \
     "$APPDIR/usr/share/icons/hicolor/256x256/apps" "$APPDIR/usr/share/icons/hicolor/256x256/mimetypes"
 cp -a dist/Wordweaver "$APPDIR/usr/lib/wordweaver"
+# What installs updates (src/updater_linux.py), from packaging/fetch_updater.py.
+if test -d build/updater/appimageupdatetool; then
+    cp -a build/updater/appimageupdatetool "$APPDIR/usr/lib/wordweaver/_internal/appimageupdatetool"
+else
+    echo "build/updater/appimageupdatetool is missing, so this AppImage can't update itself." >&2
+fi
 # The PyInstaller bootloader finds its files from /proc/self/exe, so AppRun can be a link to it.
 ln -s usr/lib/wordweaver/Wordweaver "$APPDIR/AppRun"
 

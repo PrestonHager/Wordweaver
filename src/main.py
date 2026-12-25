@@ -47,6 +47,7 @@ from texts_page import TextsPage
 from theme import theme
 from translator.page import TranslatorPage
 from update_check import CheckFailed, GitHubReleases, ReleaseSource, UpdateAvailable, UpdateChecker, UpdateResult, check_due, update_settings
+from updater import Updater, make_updater
 from widgets import Button, guard_wheel, label
 from texts import Text
 from wordweaver_project import Language, LanguageKind, Project, ProjectFileError
@@ -394,6 +395,15 @@ class App(QMainWindow):
         automatic.setCheckable(True)
         automatic.setChecked(update_settings.enabled)
         self.menu_actions["auto_updates"] = automatic
+        # This one is only there when this copy of the app can update itself (see _use_updater).
+        install = self._action(self.help_menu, "&Install Updates Automatically", None, "", self._set_install_updates)
+        install.setCheckable(True)
+        install.setChecked(update_settings.install)
+        self.menu_actions["install_updates"] = install
+        pre_releases = self._action(self.help_menu, "Include &Pre-releases", None, "", self._set_pre_releases)
+        pre_releases.setCheckable(True)
+        pre_releases.setChecked(update_settings.pre_releases)
+        self.menu_actions["pre_releases"] = pre_releases
         self.help_menu.addSeparator()
         self.menu_actions["about"] = self._action(self.help_menu, "A&bout", "info", "F1", self.open_about)
         menubar.addMenu(self.help_menu)
@@ -926,41 +936,67 @@ class App(QMainWindow):
         self.update_checker = UpdateChecker(self)
         self.update_checker.finished.connect(self._update_checked)
         self._report_update_check = False
-        # A newer version's notice stays in the status bar's right corner, and opens the release page when clicked.
-        self.update_notice = Button("A new version is available", "download", "ghost", "Open the release page to download it",
-                                    self.status_bar, icon_size=16)
-        self.update_notice.clicked.connect(self._open_update_page)
+        # A newer version's notice stays in the status bar's right corner. Clicking it offers to install it, or opens the release page.
+        self.update_notice = Button("A new version is available", "download", "ghost", "", self.status_bar, icon_size=16)
+        self.update_notice.clicked.connect(self._open_update)
         self.update_notice.hide()
-        self._update_url = ""
+        # The newer version that was found, if one was.
+        self._update: UpdateAvailable | None = None
+        # Whether prompt_save has just been answered for an update, so closing the window doesn't ask again.
+        self._closing_for_update = False
         self.status_bar.addPermanentWidget(self.update_notice)
+        # What installs updates (ADR 0014), or None when this copy can't, like one run from source.
+        self.updater: Updater | None = None
+        self._use_updater(make_updater(self.prompt_save, self))
+
+    def _use_updater(self, updater: Updater | None):
+        self.updater = updater
+        self.menu_actions["install_updates"].setVisible(updater is not None)
+        if updater is not None:
+            updater.skipped.connect(self._skip_update)
+            updater.waiting.connect(self._update_waiting)
+            updater.failed.connect(self._update_failed)
+            updater.quit_requested.connect(self._close_for_update)
 
     def check_for_updates_on_startup(self):
         """Check quietly for a newer version, if it's turned on and it's been a day. Only a newer version shows anything."""
         now = datetime.now(timezone.utc)
         if not update_settings.enabled or not check_due(update_settings.last_checked, now):
             return
-        if self.update_checker.start(self.release_source, VERSION):
+        if self.update_checker.start(self.release_source, VERSION, update_settings.pre_releases):
             update_settings.last_checked = now
             self.logger.info("Checking GitHub for a newer version")
 
     def check_for_updates(self):
         """Help > Check for Updates: check now, and always say what was found."""
         self._report_update_check = True
-        if self.update_checker.start(self.release_source, VERSION):
+        if self.update_checker.start(self.release_source, VERSION, update_settings.pre_releases):
             update_settings.last_checked = datetime.now(timezone.utc)
         self.status_bar.showMessage("Checking for updates…", 4000)
 
     def _set_automatic_updates(self, on: bool):
         update_settings.enabled = on
 
+    def _set_install_updates(self, on: bool):
+        update_settings.install = on
+
+    def _set_pre_releases(self, on: bool):
+        update_settings.pre_releases = on
+
     def _update_checked(self, result: UpdateResult):
         report, self._report_update_check = self._report_update_check, False
-        if isinstance(result, UpdateAvailable):
-            self._update_url = result.html_url
-            self.update_notice.setText(f"Wordweaver {result.version} is available")
-            self.update_notice.show()
         if isinstance(result, CheckFailed):
             self.logger.info(f"Couldn't check for updates: {result.reason}")
+        if isinstance(result, UpdateAvailable) and (report or result.version != update_settings.skipped):
+            self._update = result
+            installs = self._can_install(result)
+            self.update_notice.setText(f"Wordweaver {result.version} is available")
+            self.update_notice.setToolTip("See what's new and install it" if installs else "Open the release page to download it")
+            self.update_notice.show()
+            if installs and self.updater is not None:
+                self.status_bar.clearMessage()
+                self.updater.offer(result, asked=report, automatic=update_settings.install and not report)
+                return
         if not report:
             return
         self.status_bar.clearMessage()
@@ -983,9 +1019,49 @@ class App(QMainWindow):
             box.setText(f"You're on the latest version, {VERSION}.")
             box.exec()
 
+    def _can_install(self, update: UpdateAvailable) -> bool:
+        return self.updater is not None and self.updater.can_install(update)
+
+    def _open_update(self):
+        if self._update is None:
+            return
+        if self.updater is not None and self._can_install(self._update):
+            self.updater.offer(self._update, asked=True, automatic=False)
+        else:
+            self._open_update_page()
+
     def _open_update_page(self):
-        if self._update_url:
-            web_open(self._update_url)
+        if self._update is not None:
+            web_open(self._update.html_url)
+
+    def _skip_update(self, version: str):
+        update_settings.skipped = version
+        self.update_notice.hide()
+
+    def _update_waiting(self, version: str):
+        self.update_notice.setText(f"Wordweaver {version} installs when you quit")
+        self.update_notice.setToolTip("It's downloaded. Quit Wordweaver to install it")
+        self.update_notice.show()
+
+    def _update_failed(self, reason: str, asked: bool):
+        self.logger.warning(f"Couldn't install the update: {reason}")
+        if not asked:
+            return
+        box = QMessageBox(self)
+        box.setWindowTitle("Update Wordweaver")
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setText(f"Couldn't install the update. {reason}")
+        box.setInformativeText("You can download it yourself from the release page.")
+        page = box.addButton("Open Release Page", QMessageBox.ButtonRole.AcceptRole)
+        box.addButton(QMessageBox.StandardButton.Close)
+        box.exec()
+        if box.clickedButton() is page:
+            self._open_update_page()
+
+    def _close_for_update(self):
+        # The updater has just asked prompt_save, so don't ask again.
+        self._closing_for_update = True
+        self.close()
 
     def copy(self):
         # Copy the current Language's Phoneme Inventory.
@@ -1007,9 +1083,10 @@ class App(QMainWindow):
         return super().closeEvent(a0)
 
     def closeEvent(self, a0: QCloseEvent | None) -> None:
-        # If there is an unsaved project, then prompt the user to save it
+        # If there is an unsaved project, then prompt the user to save it, unless an update has just asked.
+        asked, self._closing_for_update = self._closing_for_update, False
         if self.project is not None:
-            if not self.prompt_save():
+            if not asked and not self.prompt_save():
                 if a0 is not None:
                     a0.ignore()
                 return
@@ -1025,6 +1102,9 @@ class App(QMainWindow):
         # A thread still analyzing text for the Translator would crash the app if it were deleted while running.
         self.translator_page.wait()
         self.update_checker.wait()
+        # Last, since this can start the new version, which opens the Project saved above.
+        if self.updater is not None:
+            self.updater.finish()
         return super().closeEvent(a0)
 
 class WordweaverApplication(QApplication):

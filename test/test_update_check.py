@@ -15,7 +15,7 @@ from PyQt6.QtWidgets import QApplication, QMessageBox
 
 from main import App
 from theme import theme
-from update_check import (CHECK_INTERVAL, LATEST_RELEASE_URL, RELEASES_PAGE, CheckFailed, GitHubReleases, UpdateAvailable,
+from update_check import (CHECK_INTERVAL, LATEST_RELEASE_URL, RELEASES_PAGE, RELEASES_URL, CheckFailed, GitHubReleases, UpdateAvailable,
                           UpdateCheckError, UpdateSettings, UpToDate, Version, check, check_due, latest_release, parse_version,
                           update_settings)
 from wordweaver_project import Project
@@ -38,8 +38,9 @@ class FakeSource:
         self.error = error
         self.calls = 0
 
-    def latest(self) -> object:
+    def latest(self, pre_releases: bool = False) -> object:
         self.calls += 1
+        self.pre_releases = pre_releases
         if self.error is not None:
             raise self.error
         return self.payload
@@ -88,6 +89,22 @@ class TestLatestRelease(unittest.TestCase):
         found = latest_release(release("v0.2.0", "https://example.com/evil"))
         assert found is not None
         self.assertEqual(found.html_url, RELEASES_PAGE)
+
+    def test_reads_what_installing_it_needs(self):
+        found = latest_release(release("v0.2.0", body="**New**", assets=[{"name": "SHA256SUMS"}, {"name": 3}, "x", {"name": "appcast-windows.xml"}]))
+        assert found is not None
+        self.assertEqual((found.tag, found.notes, found.files), ("v0.2.0", "**New**", {"SHA256SUMS", "appcast-windows.xml"}))
+
+    def test_pre_releases_are_only_for_people_who_opt_in(self):
+        # GitHub lists the newest first by date, so a fix to an old version can come before a newer version.
+        releases = [release("v0.3.1"), release("v0.4.0-beta.2", prerelease=True), release("v0.4.0-beta.10", prerelease=True),
+                    release("v0.5.0", draft=True), "junk", release("v0.3.0")]
+        for pre_releases, expected in ((False, "0.3.1"), (True, "0.4.0-beta.10")):
+            with self.subTest(pre_releases=pre_releases):
+                found = latest_release(releases, pre_releases)
+                assert found is not None
+                self.assertEqual(str(found.version), expected)
+        self.assertIsNone(latest_release([], True))
 
 class TestCheck(unittest.TestCase):
     def test_a_newer_release_is_an_update(self):
@@ -143,6 +160,14 @@ class TestGitHubReleases(unittest.TestCase):
                          {"accept": "application/vnd.github+json", "user-agent": "Wordweaver/0.1.0"})
         self.assertLessEqual(urlopen.call_args.kwargs["timeout"], 15)
 
+    def test_pre_releases_need_the_list_of_releases(self):
+        response = mock.MagicMock()
+        response.__enter__.return_value.read.return_value = b"[]"
+        with mock.patch("update_check.urlopen", return_value=response) as urlopen:
+            self.assertEqual(GitHubReleases("0.1.0").latest(True), [])
+        self.assertEqual(urlopen.call_args.args[0].full_url, RELEASES_URL)
+        self.assertEqual(RELEASES_URL, "https://api.github.com/repos/PrestonHager/Wordweaver/releases?per_page=20")
+
     def test_network_errors_become_update_check_errors(self):
         with mock.patch("update_check.urlopen", side_effect=OSError("no network")):
             with self.assertRaises(UpdateCheckError):
@@ -166,6 +191,18 @@ class TestUpdateSettings(unittest.TestCase):
         again = UpdateSettings(QSettings(os.path.join(self.temp_dir.name, "settings.ini"), QSettings.Format.IniFormat))
         self.assertFalse(again.enabled)
         self.assertEqual(again.last_checked, when)
+
+    def test_installing_and_pre_releases_are_off_until_turned_on(self):
+        self.assertFalse(self.settings.install)
+        self.assertFalse(self.settings.pre_releases)
+        self.assertEqual(self.settings.skipped, "")
+        self.settings.install = self.settings.pre_releases = True
+        self.settings.skipped = "0.4.0"
+        self.settings.settings.sync()
+        again = UpdateSettings(QSettings(os.path.join(self.temp_dir.name, "settings.ini"), QSettings.Format.IniFormat))
+        self.assertTrue(again.install)
+        self.assertTrue(again.pre_releases)
+        self.assertEqual(again.skipped, "0.4.0")
 
     def test_a_garbled_last_check_is_never(self):
         self.settings.settings.setValue("updates/last_checked", "yesterday-ish")

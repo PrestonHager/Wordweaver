@@ -3,11 +3,11 @@
 # The in-app update check (#348, ADR 0012): ask GitHub's Releases API for the latest published release, and say whether it's
 # newer than the running version. At most once a day on startup, or whenever you pick Help > Check for Updates.
 # The request is a plain GET with a generic User-Agent, so nothing about you or your Projects is sent.
-# Installing updates from inside the app is #349.
+# Installing the update it finds is updater.py's job (#349, ADR 0014).
 
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Protocol
 from urllib.error import HTTPError
@@ -16,6 +16,8 @@ from urllib.request import Request, urlopen
 from PyQt6.QtCore import QObject, QSettings, QThread, pyqtSignal
 
 LATEST_RELEASE_URL = "https://api.github.com/repos/PrestonHager/Wordweaver/releases/latest"
+# Newest first, with pre-releases, which only people who opt in are offered.
+RELEASES_URL = "https://api.github.com/repos/PrestonHager/Wordweaver/releases?per_page=20"
 # Where a newer version's notice links to when the release's own page can't be used.
 RELEASES_PAGE = "https://github.com/PrestonHager/Wordweaver/releases/latest"
 CHECK_INTERVAL = timedelta(hours=24)
@@ -73,10 +75,22 @@ def parse_version(tag: str) -> Version | None:
 class Release:
     version: Version
     html_url: str
+    # The tag as GitHub has it, like v0.2.0, for the links to its files.
+    tag: str = ""
+    # What's new, as Markdown.
+    notes: str = field(default="", compare=False)
+    # The names of the files attached to it.
+    files: frozenset[str] = field(default=frozenset(), compare=False)
 
-def latest_release(payload: object) -> Release | None:
-    """The release in a GitHub `releases/latest` answer, or None if it's a draft, a pre-release, or not a release at all."""
-    if not isinstance(payload, dict) or payload.get("draft") or payload.get("prerelease"):
+def latest_release(payload: object, pre_releases: bool = False) -> Release | None:
+    """The newest release in GitHub's answer, or None if there isn't one.
+
+    The answer is one release, or a list of them from RELEASES_URL. Drafts never count, and pre-releases only do with `pre_releases`.
+    """
+    if isinstance(payload, list):
+        found = [release for release in (latest_release(item, pre_releases) for item in payload if isinstance(item, dict)) if release is not None]
+        return max(found, key=lambda release: release.version, default=None)
+    if not isinstance(payload, dict) or payload.get("draft") or (payload.get("prerelease") and not pre_releases):
         return None
     tag = payload.get("tag_name")
     version = parse_version(tag) if isinstance(tag, str) else None
@@ -86,7 +100,11 @@ def latest_release(payload: object) -> Release | None:
     # The link is opened in your browser, so only a page on the project's GitHub is trusted.
     if not isinstance(url, str) or not url.startswith("https://github.com/PrestonHager/Wordweaver/"):
         url = RELEASES_PAGE
-    return Release(version, url)
+    notes = payload.get("body")
+    assets = payload.get("assets")
+    names = [asset.get("name") for asset in assets if isinstance(asset, dict)] if isinstance(assets, list) else []
+    return Release(version, url, str(tag).strip(), notes if isinstance(notes, str) else "",
+                   frozenset(name for name in names if isinstance(name, str)))
 
 @dataclass(frozen=True)
 class UpToDate:
@@ -96,6 +114,10 @@ class UpToDate:
 class UpdateAvailable:
     version: str
     html_url: str
+    # The rest is for installing it. See Release.
+    tag: str = field(default="", compare=False)
+    notes: str = field(default="", compare=False)
+    files: frozenset[str] = field(default=frozenset(), compare=False)
 
 @dataclass(frozen=True)
 class CheckFailed:
@@ -107,8 +129,9 @@ class UpdateCheckError(Exception):
     """Asking for the latest release didn't work. The message says why, for the user."""
 
 class ReleaseSource(Protocol):
-    def latest(self) -> object:
-        """The latest release as GitHub's JSON. Blocks, so it's called off the UI thread. Raises UpdateCheckError when it fails."""
+    def latest(self, pre_releases: bool = False) -> object:
+        """The latest release as GitHub's JSON, or with `pre_releases`, a list of the newest ones.
+        Blocks, so it's called off the UI thread. Raises UpdateCheckError when it fails."""
         ...
 
 class GitHubReleases:
@@ -117,10 +140,10 @@ class GitHubReleases:
     def __init__(self, version: str):
         self.version = version
 
-    def latest(self) -> object:
-        request = Request(LATEST_RELEASE_URL, headers={"Accept": "application/vnd.github+json", "User-Agent": f"Wordweaver/{self.version}"})
+    def latest(self, pre_releases: bool = False) -> object:
+        request = Request(RELEASES_URL if pre_releases else LATEST_RELEASE_URL, headers={"Accept": "application/vnd.github+json", "User-Agent": f"Wordweaver/{self.version}"})
         try:
-            with urlopen(request, timeout=TIMEOUT_SECONDS, context=_ssl_context()) as response:
+            with urlopen(request, timeout=TIMEOUT_SECONDS, context=ssl_context()) as response:
                 body = response.read(MAX_RESPONSE_BYTES + 1)
         except HTTPError as error:
             if error.code == 404:
@@ -137,7 +160,7 @@ class GitHubReleases:
         except ValueError as error:
             raise UpdateCheckError("GitHub's answer wasn't a release.") from error
 
-def _ssl_context():
+def ssl_context():
     # Packaged builds may not find the OS's certificates, so certifi's are used when it's installed.
     try:
         import certifi
@@ -146,22 +169,22 @@ def _ssl_context():
     import ssl
     return ssl.create_default_context(cafile=certifi.where())
 
-def check(source: ReleaseSource, current: str) -> UpdateResult:
+def check(source: ReleaseSource, current: str, pre_releases: bool = False) -> UpdateResult:
     """Ask `source` for the latest release and compare it with `current`, the running version. Never raises."""
     running = parse_version(current)
     if running is None:
         return CheckFailed(f"This build's version, {current}, isn't one that can be compared.")
     try:
-        payload = source.latest()
+        payload = source.latest(pre_releases)
     except UpdateCheckError as error:
         return CheckFailed(str(error))
     except Exception:
         return CheckFailed("Something went wrong asking GitHub for the latest release.")
-    release = latest_release(payload)
+    release = latest_release(payload, pre_releases)
     if release is None:
         return CheckFailed("GitHub's answer wasn't a published release.")
     if release.version > running:
-        return UpdateAvailable(str(release.version), release.html_url)
+        return UpdateAvailable(str(release.version), release.html_url, release.tag, release.notes, release.files)
     return UpToDate(current)
 
 def check_due(last_checked: datetime | None, now: datetime) -> bool:
@@ -189,13 +212,43 @@ class UpdateSettings:
     @property
     def enabled(self) -> bool:
         """Whether the app checks for a newer version on startup."""
-        value = self.settings.value("updates/check", True)
-        # QSettings gives back strings from some formats, like ini files.
-        return value is True or str(value).lower() == "true"
+        return self._switch("updates/check", True)
 
     @enabled.setter
     def enabled(self, on: bool):
         self.settings.setValue("updates/check", bool(on))
+
+    def _switch(self, key: str, default: bool) -> bool:
+        value = self.settings.value(key, default)
+        # QSettings gives back strings from some formats, like ini files.
+        return value is True or str(value).lower() == "true"
+
+    @property
+    def install(self) -> bool:
+        """Whether a newer version downloads by itself and installs when you quit. Off until you turn it on."""
+        return self._switch("updates/install", False)
+
+    @install.setter
+    def install(self, on: bool):
+        self.settings.setValue("updates/install", bool(on))
+
+    @property
+    def pre_releases(self) -> bool:
+        """Whether pre-releases count as newer versions. Off until you turn it on."""
+        return self._switch("updates/pre_releases", False)
+
+    @pre_releases.setter
+    def pre_releases(self, on: bool):
+        self.settings.setValue("updates/pre_releases", bool(on))
+
+    @property
+    def skipped(self) -> str:
+        """The version you picked Skip This Version for, or "". The startup check doesn't mention it again."""
+        return str(self.settings.value("updates/skipped", "") or "")
+
+    @skipped.setter
+    def skipped(self, version: str):
+        self.settings.setValue("updates/skipped", version)
 
     @property
     def last_checked(self) -> datetime | None:
@@ -219,13 +272,14 @@ update_settings = UpdateSettings()
 class _CheckThread(QThread):
     done = pyqtSignal(object)  # pyright: ignore[reportCallIssue]  PyQt6 stub bug, see pyproject.
 
-    def __init__(self, source: ReleaseSource, current: str, parent: QObject | None = None):
+    def __init__(self, source: ReleaseSource, current: str, pre_releases: bool, parent: QObject | None = None):
         super().__init__(parent)
         self.source = source
         self.current = current
+        self.pre_releases = pre_releases
 
     def run(self):
-        self.done.emit(check(self.source, self.current))
+        self.done.emit(check(self.source, self.current, self.pre_releases))
 
 class UpdateChecker(QObject):
     """Runs a check on its own thread, so a slow network never freezes the window, and hands the result back on the UI thread."""
@@ -239,11 +293,11 @@ class UpdateChecker(QObject):
     def running(self) -> bool:
         return self._thread is not None and self._thread.isRunning()
 
-    def start(self, source: ReleaseSource, current: str) -> bool:
+    def start(self, source: ReleaseSource, current: str, pre_releases: bool = False) -> bool:
         """Start a check, unless one is already running. Returns whether it started."""
         if self.running():
             return False
-        self._thread = _CheckThread(source, current, self)
+        self._thread = _CheckThread(source, current, pre_releases, self)
         self._thread.done.connect(self.finished.emit)
         self._thread.start()
         return True
@@ -255,6 +309,7 @@ class UpdateChecker(QObject):
         if self._thread is not None:
             self._thread.wait()
 
-__all__ = ["CHECK_INTERVAL", "LATEST_RELEASE_URL", "RELEASES_PAGE", "CheckFailed", "GitHubReleases", "Release", "ReleaseSource",
+__all__ = ["CHECK_INTERVAL", "LATEST_RELEASE_URL", "RELEASES_PAGE", "RELEASES_URL", "CheckFailed", "GitHubReleases", "Release", "ReleaseSource",
            "UpdateAvailable", "UpdateCheckError", "UpdateChecker", "UpdateResult", "UpdateSettings", "UpToDate", "Version", "check",
-           "check_due", "latest_release", "parse_version", "update_settings"]
+           "check_due", "latest_release", "parse_version", "ssl_context",
+           "update_settings"]

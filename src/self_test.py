@@ -21,6 +21,10 @@ from pathlib import Path
 ON_DEMAND_MODULES = ["font_export", "dictionary_export", "pdf_document", "interlinear_pdf", "exports", "pathops", "reportlab.pdfgen.canvas",
                      "fontTools.ttLib.tables._g_l_y_f", "wn", "wn.ili"]
 
+# And the ones that install updates, which are different on each OS.
+ON_DEMAND_MODULES += {"win32": ["updater_windows"], "darwin": ["updater_macos"],
+                      "linux": ["updater_linux", "cryptography.hazmat.primitives.asymmetric.ed25519"]}.get(sys.platform, [])
+
 def isolate(folder: Path):
     """Keep this process away from the user's files, settings and screen, by using `folder` instead.
 
@@ -108,11 +112,32 @@ def _export(folder: Path):
         if not (pdf.startswith(b"%PDF-") and b"%%EOF" in pdf[-1024:]):
             raise RuntimeError(f"The exported {name} isn't a whole PDF")
 
+def _load_updater(folder: Path):
+    # Only a build has the libraries that install updates. This loads each one, and does nothing with it that lasts.
+    bundle = Path(getattr(sys, "_MEIPASS", ""))
+    if not getattr(sys, "frozen", False):
+        return
+    if sys.platform == "win32":
+        import base64
+        import ctypes
+        key = base64.b64encode(bytes(32))
+        if ctypes.CDLL(str(bundle / "WinSparkle.dll")).win_sparkle_set_eddsa_public_key(key) != 1:
+            raise RuntimeError("WinSparkle doesn't work")
+    elif sys.platform == "darwin":
+        from updater_macos import load_controller
+        if load_controller(None, start=False).updater() is None:
+            raise RuntimeError("Sparkle doesn't work")
+    elif "APPIMAGE" in os.environ:
+        import subprocess
+        from updater_linux import clean_environment
+        subprocess.run([str(bundle / "appimageupdatetool" / "usr" / "bin" / "appimageupdatetool"), "--version"], env=clean_environment(), check=True)
+
 STEPS: list[tuple[str, Callable[[Path], None]]] = [
     ("import the modules loaded on demand", _import_modules),
     ("read the bundled data files", _read_data_files),
     ("open the default Project", _open_default_project),
     ("export a font and PDFs", _export),
+    ("load the updater", _load_updater),
 ]
 
 def _say(text: str):
